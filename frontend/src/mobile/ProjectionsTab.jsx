@@ -1226,7 +1226,14 @@ export default function ProjectionsTab({ prefill }) {
     setMode('prop')
     if (prefill.tour) setTour(prefill.tour)
     if (prefill.surface) setSurface(prefill.surface)
-    setCourt(prefill.court || '')
+    // RESOLVED TO A PICKER NAME, not copied. The board and the pick log carry
+    // the slate's own string ("Shanghai, China"); the picker's options are
+    // the backend's venue names ("Shanghai Masters"). Setting the raw string
+    // matched no option, so the select silently showed Generic on every
+    // handoff (operator, 2026-10-08). Resolved against the tour and surface
+    // being handed over — the state values are still last run's here.
+    setCourt(resolveCourtName(prefill.court, tournamentConfig,
+                              prefill.tour || tour, prefill.surface || surface))
     if (prefill.prop) setProp(prefill.prop)
     if (prefill.line != null) setLine(String(prefill.line))
     setPlayer(prefill.playerId
@@ -1272,8 +1279,12 @@ export default function ProjectionsTab({ prefill }) {
           setSurface(nm.surface)
           clearResult()   // whatever is on screen was computed on the wrong court
         }
-        setCourt(resolveCourtName(nm.tournament, tournamentConfig,
-                                  player.tour || tour, nm.surface || surface))
+        // Only when the scheduled match names a venue the picker knows. An
+        // empty answer used to overwrite a court the handoff had just set
+        // with Generic.
+        const rc = resolveCourtName(nm.tournament, tournamentConfig,
+                                    player.tour || tour, nm.surface || surface)
+        if (rc) setCourt(rc)
       })
       .catch(() => { /* leave the picker as the reader left it */ })
     return () => { alive = false }
