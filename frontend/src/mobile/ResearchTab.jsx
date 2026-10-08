@@ -8,7 +8,13 @@ import { shortProp } from './data'
 import { projectRow, cachedProjection } from './project'
 import { useBookmarks } from './useBookmarks'
 
-export default function ResearchTab({ onOpenPlayer }) {
+// A saved prop is a tennis row unless the board that saved it said otherwise
+// (NFL and NBA props are tagged by boardBookmark). Tennis rows are re-priced in
+// the browser; the other two are server-priced boards, so a saved one keeps
+// the projection it was saved with.
+const isTennis = (b) => !b.sport || b.sport === 'tennis'
+
+export default function ResearchTab({ onOpenPlayer, onProject }) {
   const { list, toggle } = useBookmarks()
   const props = list.filter(b => b.kind === 'prop')
   const players = list.filter(b => b.kind === 'player')
@@ -18,7 +24,7 @@ export default function ResearchTab({ onOpenPlayer }) {
   const [proj, setProj] = useState({})
   useEffect(() => {
     let alive = true
-    props.forEach(b => {
+    props.filter(isTennis).forEach(b => {
       const c = cachedProjection(b)
       if (c !== undefined) { setProj(m => (b.key in m ? m : { ...m, [b.key]: c || { failed: true } })); return }
       setProj(m => (m[b.key]?.loading ? m : { ...m, [b.key]: { loading: true } }))
@@ -26,6 +32,14 @@ export default function ResearchTab({ onOpenPlayer }) {
     })
     return () => { alive = false }
   }, [list.length])
+
+  // Where a saved prop's card goes: the player sheet for tennis, the
+  // projection for NFL and NBA (the sheet is tennis-shaped and cannot show
+  // them; the board they came from opens the projection too).
+  const openProp = (b) => {
+    if (isTennis(b)) { onOpenPlayer({ name: b.player, tour: b.tour, prop: b.propType, line: b.line }); return }
+    onProject?.({ sport: b.sport, player: b.player, team: b.team, prop: b.prop, line: b.line })
+  }
 
   if (!list.length) {
     return (
@@ -43,12 +57,14 @@ export default function ResearchTab({ onOpenPlayer }) {
 
       {props.length > 0 && <SectionLabel>Saved Props · {props.length}</SectionLabel>}
       {props.map((b, i) => {
-        const p = proj[b.id] || proj[b.key] || {}
+        const p = isTennis(b)
+          ? (proj[b.id] || proj[b.key] || {})
+          : { projection: b.projection, edge: b.edge, confidence: b.confidence }
         const done = !p.loading && !p.failed && p.projection != null
         const { side, tone, rgb } = sideTone(done ? p.edge : null)
         return (
           <Reveal key={b.id} i={i}>
-            <Card onClick={() => onOpenPlayer({ name: b.player, tour: b.tour })}
+            <Card onClick={() => openProp(b)}
                   style={{ padding: '12px 12px 13px 17px', marginBottom: T.s2,
                            position: 'relative', overflow: 'hidden',
                            ...tierCardStyle(p.confidence, rgb) }}>
@@ -62,6 +78,7 @@ export default function ResearchTab({ onOpenPlayer }) {
                     {b.player}
                   </div>
                   <div style={{ color: T.muted2, fontSize: 11.5, marginTop: 1 }}>
+                    {!isTennis(b) && b.tour ? `${b.tour} · ` : ''}
                     {shortProp(b.propType)}
                     {b.opponent ? ` · vs ${b.opponent}` : ''}
                   </div>

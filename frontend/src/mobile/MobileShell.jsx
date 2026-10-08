@@ -172,10 +172,12 @@ export default function MobileShell() {
           >
             {tab === 'board' && <BoardTab boards={boards} book={book} setBook={setBook} loading={loading} error={error} reload={load} onOpenPlayer={onOpenPlayer} onProject={onProject} />}
             {tab === 'project' && <ProjectionsTab prefill={projectPrefill} />}
-            {tab === 'picks' && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} />}
+            {/* The Picks tab hands a pick to Projections the way the board
+                does (operator, 2026-10-08: "it should work for both"). */}
+            {tab === 'picks' && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} onProject={onProject} />}
             {tab === 'players' && <PlayersTab boards={boards} loading={loading} onOpenPlayer={onOpenPlayer} />}
             {tab === 'search' && <SearchTab onOpenPlayer={onOpenPlayer} />}
-            {tab === 'research' && <ResearchTab onOpenPlayer={onOpenPlayer} />}
+            {tab === 'research' && <ResearchTab onOpenPlayer={onOpenPlayer} onProject={onProject} />}
           </motion.div>
         </AnimatePresence>
       </main>

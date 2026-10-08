@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { T } from './theme'
 import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup, groupByPlayer } from './BoardTab'
-import { useBookmarks } from './useBookmarks'
+import { useBookmarks, boardBookmark } from './useBookmarks'
 import { fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 
 // ── NBA BOARD ────────────────────────────────────────────────────────────────
@@ -200,7 +200,8 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject }) {
                                            prop: r._pick?.prop_type,
                                            line: r._pick?.line })}
                 saved={r => has(r.key)}
-                onSave={(r, e) => { e.stopPropagation(); toggle(r.key) }} />
+                onSave={(r, e) => { e?.stopPropagation?.()
+                                    toggle(boardBookmark(r, 'nba')) }} />
 
       <SectionLabel right={
         tally.w + tally.l > 0
@@ -217,7 +218,7 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject }) {
                        open={openKey === g.key}
                        onToggle={() => setOpenKey(k => (k === g.key ? null : g.key))}
                        saved={has(g.rows[0].key)}
-                       onSave={() => toggle(g.rows[0].key)}
+                       onSave={() => toggle(boardBookmark(g.rows[0], 'nba'))}
                        onOpen={(r) => { const row = r || g.rows[0]
                                         onProject?.({ sport: 'nba',
                                                       player: row.player,

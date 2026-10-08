@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { T } from './theme'
 import { Card, Spinner, Empty, ResultBadge, SectionLabel, sideTone, SideRail,
          TierBadge, ConfBar, tierCardStyle, PageTitle, GlassTabs } from './bits'
-import { shortProp, fmt, prettyDate, etToday, derivePicks, monthRecord, etMonthLabel, resultMeta } from './data'
+import { shortProp, fmt, prettyDate, etToday, derivePicks, monthRecord, etMonthLabel, resultMeta, PROP_TYPES } from './data'
+import { resolvePlayer } from './project'
 
 const BOOKS = [
   { key: 'prizepicks', label: 'PrizePicks' },
@@ -14,7 +15,7 @@ const BOOKS = [
 //
 // The two books are never merged. Underdog has its own lines and its own market,
 // so it earns its own record, exactly as the backend scores it.
-export default function PicksTab({ record, slate, loading, error, onOpenPlayer }) {
+export default function PicksTab({ record, slate, loading, error, onOpenPlayer, onProject }) {
   const [book, setBook] = useState('prizepicks')
 
   const { days } = useMemo(() => derivePicks(record, book, slate), [record, book, slate])
@@ -87,7 +88,9 @@ export default function PicksTab({ record, slate, loading, error, onOpenPlayer }
                 {prettyDate(d.date)}{d.date === today ? ' · Today' : ''}
               </SectionLabel>
               {d.rows.map(r => (
-                <PickRow key={r.key} r={r} onOpen={() => onOpenPlayer({ name: r.player, tour: r.tour })} />
+                <PickRow key={r.key} r={r} onProject={onProject}
+                         onOpen={() => onOpenPlayer({ name: r.player, tour: r.tour,
+                                                      prop: r.propType, line: r.line })} />
               ))}
             </div>
           ))}
@@ -123,11 +126,42 @@ function DayTally({ day }) {
   )
 }
 
-function PickRow({ r, onOpen }) {
+function PickRow({ r, onOpen, onProject }) {
   const meta = resultMeta(r.result)
   const dim = meta.tone === 'void'
+  // STRAIGHT TO THE FULL PROJECTION, the same handoff a board row makes
+  // (operator, 2026-10-08: tapping a pick "should work" like the board). A
+  // pick carries names, not ids, and the Projections tab only auto-runs with
+  // both ids — so they are resolved here first, exactly as the board's own
+  // pricing resolves them, and the tab opens filled and running. If either
+  // name cannot be resolved the tab still opens with the prop, the line and
+  // the surface set, and the reader picks the players.
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    if (!onProject) { onOpen(); return }
+    if (busy) return
+    setBusy(true)
+    let p = null, o = null
+    try {
+      p = await resolvePlayer(r.player, r.tour)
+      if (r.opponent) o = await resolvePlayer(r.opponent, p?.tour || r.tour)
+    } catch { /* fall through with what resolved */ }
+    setBusy(false)
+    onProject({
+      sport: 'tennis',
+      player: r.player, playerId: p?.id,
+      opponent: r.opponent, opponentId: o?.id,
+      tour: p?.tour || r.tour,
+      surface: r.surface || undefined,
+      court: r.tournament || '',
+      // Only a prop the Projections tab knows; an unknown key would leave its
+      // picker pointing at nothing.
+      prop: PROP_TYPES.some(t => t.key === r.propType) ? r.propType : undefined,
+      line: r.line,
+    })
+  }
   return (
-    <Card onClick={onOpen} style={{
+    <Card onClick={go} style={{
       padding: '12px 12px 12px 16px', marginBottom: 10, opacity: dim ? 0.55 : 1,
       position: 'relative', overflow: 'hidden',
       // Same rail and glow as the board, so a pick reads identically whether it
@@ -137,7 +171,15 @@ function PickRow({ r, onOpen }) {
       <SideRail rgb={sideTone(r.lean).rgb} weight={2} />
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19, color: T.white, letterSpacing: 0.3 }}>
+          {/* The NAME still opens the player sheet — that is where the form,
+              the hit strips and the surface splits live — while the rest of
+              the card goes to the projection. */}
+          <span role="link" tabIndex={0}
+                onClick={(e) => { e.stopPropagation(); onOpen() }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onOpen() } }}
+                style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19, color: T.white, letterSpacing: 0.3,
+                         textDecoration: 'underline', textDecorationColor: `${T.green}55`,
+                         textUnderlineOffset: 3, cursor: 'pointer' }}>
             {r.player}
           </span>
           <TierBadge conf={r.confidence} tone={sideTone(r.lean).tone} rgb={sideTone(r.lean).rgb} />
@@ -172,6 +214,18 @@ function PickRow({ r, onOpen }) {
           )}
         </div>
       </div>
+
+      {onProject && (
+        /* The card is tappable and nothing said so — the same label the
+           player sheet's prop cards carry. */
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 9 }}>
+          {busy ? <Spinner size={12} /> : null}
+          <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 10, letterSpacing: 1.1,
+                         color: T.muted2, whiteSpace: 'nowrap' }}>
+            {busy ? 'OPENING PROJECTION…' : 'FULL PROJECTION →'}
+          </span>
+        </div>
+      )}
     </Card>
   )
 }

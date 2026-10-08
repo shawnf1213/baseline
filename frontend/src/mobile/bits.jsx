@@ -105,8 +105,14 @@ export function Delta({ value, size = 15 }) {
 }
 
 export function Heart({ active, onClick, size = 22 }) {
+  // THE EVENT IS PASSED THROUGH. This called onClick() with nothing, and every
+  // heart on the Saved tab is wired as `(e) => { e.stopPropagation();
+  // toggle(b) }` — so the handler threw on `e` before it reached toggle, and a
+  // saved prop or player could be saved but never unsaved (operator,
+  // 2026-10-08: "when picks are saved, they cannot be unsaved"). Propagation
+  // is already stopped here; a caller stopping it again is harmless.
   return (
-    <button onClick={(e) => { e.stopPropagation(); onClick?.() }} aria-label="bookmark" style={{
+    <button onClick={(e) => { e.stopPropagation(); onClick?.(e) }} aria-label="bookmark" style={{
       background: 'transparent', border: 'none', cursor: 'pointer', padding: 8,
       minWidth: 40, minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       WebkitTapHighlightColor: 'transparent',
