@@ -116,6 +116,15 @@ VARIANCE_CAP = 82
 DEEP_SAMPLE_GAMES = 25
 SHALLOW_CEILING = 84
 
+# ── THE PRESEASON CEILING ────────────────────────────────────────────────────
+# An exhibition priced on this autumn's minutes (usage.player_usage with
+# preseason=True) sits between two existing ceilings: it has CURRENT evidence
+# about the player's role, which the prior-season-only cap (65) lacks — but
+# that evidence is two or three exhibition box scores, and the per-minute rates
+# behind the number are still last season's. 70 says both. Applies ONLY to rows
+# the usage layer marked preseason; a regular-season row never sees it.
+PRESEASON_CEILING = int(os.getenv("NBA_PRESEASON_CEILING", "70") or 70)
+
 # ── KNIFE EDGE ───────────────────────────────────────────────────────────────
 # A projection sitting within one typical single-event increment of the line is
 # a coin flip dressed as an edge, and the increment differs per stat: one made
@@ -192,7 +201,10 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
         # high-variance-player penalty.
         cv = float(usage.get("minutes_cv") or 0.0)
         rot = usage.get("rotation") or "unknown"
-        if rot == "stable":
+        if usage.get("preseason") and int(usage.get("pre_games") or 0) < 2:
+            # One exhibition appearance: no spread to score, neither way.
+            ms, mlbl = 0, "minutes from a single exhibition game — stability unknown"
+        elif rot == "stable":
             ms, mlbl = 8, f"minutes stable (cv {cv:.2f})"
         elif rot == "variable":
             ms, mlbl = 0, f"minutes move week to week (cv {cv:.2f})"
@@ -209,7 +221,14 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
         lean_over = (projection or 0) >= (line or 0)
         s = (usage.get("stats") or {}).get(stat)
         recent_lbl, rs = "recency unavailable", 0
-        if isinstance(s, (int, float)) and isinstance(line, (int, float)):
+        if usage.get("preseason"):
+            # NO IN-SEASON FORM TO ALIGN. The stat mean here is last season's
+            # per-game figure on last season's minutes; an exhibition line is
+            # set for half those minutes, so the comparison said "form points
+            # the other way" on nearly every UNDER (measured 2026-10-08: 40 of
+            # 45 priced rows took the -8) — a verdict about minutes, not form.
+            recent_lbl = "no in-season form to align — preseason"
+        elif isinstance(s, (int, float)) and isinstance(line, (int, float)):
             agrees = (s >= line) == lean_over
             rs = 5 if agrees else -8
             recent_lbl = ("recent form agrees with the lean" if agrees
@@ -314,6 +333,14 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             data_ceiling = 65
             cap_reason = "priced on prior-season usage — no current-season games"
             cap_tag = "data-capped"
+
+        # ── Preseason ────────────────────────────────────────────────────────
+        if usage.get("preseason") and data_ceiling > PRESEASON_CEILING:
+            data_ceiling = PRESEASON_CEILING
+            # Short: the card's caveat line already spells out the minutes
+            # and the rate window, and the two sit next to each other.
+            cap_reason = f"preseason ceiling {PRESEASON_CEILING} — exhibition evidence"
+            cap_tag = "preseason-capped"
 
         # ── Knife edge ───────────────────────────────────────────────────────
         coin_flip = False

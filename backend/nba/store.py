@@ -67,11 +67,17 @@ def available() -> bool:
 
 
 def log_board(rows: list, book: str, slate_date: str, star_player=None,
-              shadow: bool = True, season=None) -> int:
+              shadow: bool = True, season=None, preseason: bool = False) -> int:
     """Persist a posted board. Returns rows written; 0 when unavailable.
 
     The backend dedupes on (book, slate_date, player, prop_type), so a retry or
-    a second post of the same board cannot double-count a play into the record.
+    a second post of the same board cannot double-count a play into the record
+    — and a 3pm rescan that re-posts an 11am play keeps the 11am line.
+
+    `preseason` (or a row's own preseason flag) stores the pick with
+    preseason=1: graded like any other, recapped in the NBA channels, and
+    hidden from the website and the app, which ask for the record without it
+    (operator, 2026-10-08: Discord-only, for stat tracking).
     """
     if not rows:
         return 0
@@ -89,6 +95,7 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
             "usage_window": r.get("window") or "",
             "prior_season_only": 1 if r.get("prior_season_only") else 0,
             "shadow": 1 if shadow else 0,
+            "preseason": 1 if (preseason or r.get("preseason")) else 0,
             "season": season,
             # THE MODEL'S INPUTS, KEPT — the same decision nfl/store.py made
             # after measuring that rush_yards over-projected while receptions
@@ -99,6 +106,10 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "minutes": r.get("minutes"),
                 "minutes_cv": r.get("minutes_cv"),
                 "rotation": r.get("rotation"),
+                "preseason": bool(r.get("preseason")),
+                "pre_games": r.get("pre_games"),
+                "pre_minutes": r.get("pre_minutes"),
+                "rates_window": r.get("rates_window"),
                 "pace_factor": r.get("pace_factor"),
                 "usage_vacuum": r.get("usage_vacuum"),
                 "back_to_back": r.get("back_to_back"),
@@ -133,7 +144,9 @@ def update_result(pick_id, result: str, value=None) -> bool:
 
 
 def picks_for(slate_date: str = None, book: str = None,
-              since_days: int = None) -> list:
+              since_days: int = None, preseason=None) -> list:
+    """The record. `preseason`: None -> regular-season picks only (what the
+    website and the app read), "1" -> preseason picks only, "all" -> both."""
     params = {}
     if slate_date:
         params["slate_date"] = slate_date
@@ -141,6 +154,8 @@ def picks_for(slate_date: str = None, book: str = None,
         params["book"] = book
     if since_days:
         params["since_days"] = since_days
+    if preseason is not None:
+        params["preseason"] = str(preseason)
     return _get("/api/nba/results/record", params).get("picks") or []
 
 

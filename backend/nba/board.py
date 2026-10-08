@@ -76,6 +76,13 @@ STAR_ELIGIBLE = ("pts", "reb", "ast", "fg3m")
 REQUIRE_CURRENT_SEASON = os.getenv(
     "NBA_ALLOW_PRIOR_SEASON", "0").strip() not in ("1", "true", "True", "yes", "on")
 
+# What the last scan_board call saw, per book — {book: {...}}. A scan that
+# returns [] because the feed failed and one that returns [] because nothing
+# cleared the bar look identical to a caller, and the afternoon rescan must
+# not announce "every morning play is off the board" over a dead feed. "ok"
+# is False when the lines could not be fetched or the scan raised.
+LAST_SCAN = {}
+
 
 def _et_today() -> str:
     import datetime
@@ -168,6 +175,29 @@ def _game_for(team: str, idx: dict) -> dict:
     return idx.get(normalize_team(team or "")) or {}
 
 
+def slate_is_preseason(day: str = None, games: list = None):
+    """True when every game on the slate is an exhibition, False when none is,
+    None when the slate has no games (or the schedule is unavailable).
+
+    Read by the bot before it publishes or notifies: a preseason slate is
+    Discord-only (operator, 2026-10-08), and the website refresh has nothing
+    to do on one.
+    """
+    from . import client as _client
+    try:
+        day = day or slate_date()
+        if games is None:
+            games = _client.upcoming(days=3)
+        on = games_on(games, day, 0)
+        if not on:
+            return None
+        pre = sum(1 for g in on if g.get("preseason"))
+        return pre == len(on) if pre in (0, len(on)) else None
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("nba slate_is_preseason failed")
+        return None
+
+
 def _win_prob(r: dict):
     """The model's probability on the side it actually likes."""
     lean = (r.get("lean") or "").upper()
@@ -207,10 +237,15 @@ def _passes(r: dict) -> bool:
 
 
 def star_eligible(r: dict) -> bool:
-    """May this row hold the star slot? Combos may not — see module docstring."""
+    """May this row hold the star slot? Combos may not — see module docstring.
+
+    Nor may an exhibition: a preseason board exists to track the model, not
+    to headline a play, and a ⭐ on it would be logged as a starred pick.
+    """
     return (r.get("prop") in STAR_ELIGIBLE
             and not r.get("coin_flip")
-            and not r.get("prior_season_only"))
+            and not r.get("prior_season_only")
+            and not r.get("preseason"))
 
 
 def scan_board(book: str = "prizepicks", season: int = None,
@@ -218,11 +253,14 @@ def scan_board(book: str = "prizepicks", season: int = None,
                window_days: int = None) -> list:
     """Price every supported line on ONE book. Returns ranked rows; [] on failure."""
     from . import lines as _lines, props as _props, client as _client
+    LAST_SCAN[book] = {"ok": False, "lines": 0, "games": 0, "priced": 0,
+                       "qualified": 0, "pre_thin": 0}
     try:
         posted = _lines.fetch_lines(book)
         if not posted:
             log.warning("nba board (%s): no lines fetched — nothing to price", book)
             return []
+        LAST_SCAN[book]["lines"] = len(posted)
         try:
             games = _client.upcoming(days=3)
         except Exception:  # noqa: BLE001 — Rule 2
@@ -245,6 +283,11 @@ def scan_board(book: str = "prizepicks", season: int = None,
         if not idx:
             log.warning("nba board (%s): no upcoming games — every row would be "
                         "unmatched", book)
+        _n_pre = sum(1 for g in games if g.get("preseason"))
+        if games and _n_pre:
+            log.info("nba board (%s): %d of %d game(s) on this slate are "
+                     "PRESEASON — priced on exhibition minutes only when "
+                     "NBA_PRESEASON is on", book, _n_pre, len(games))
 
         # ONE INJURY FETCH FOR THE WHOLE SCAN. usage_vacuum is called per line
         # and would otherwise re-fetch the report for each of them.
@@ -253,13 +296,30 @@ def scan_board(book: str = "prizepicks", season: int = None,
         except Exception:  # noqa: BLE001 — Rule 2
             inj = {}
 
-        rows, skipped, no_usage, off_slate = [], 0, 0, 0
+        rows, skipped, no_usage, off_slate, wrong_game = [], 0, 0, 0, 0
+        pre_thin = 0
+        LAST_SCAN[book]["games"] = len(games)
         for (_nkey, prop), ln in posted.items():
             game = _game_for(ln.get("team"), idx)
             if not game:
                 # Not playing on this slate. A player who is not playing today
                 # does not belong on today's board at all.
                 off_slate += 1
+                continue
+            # THE LINE MUST BE FOR THIS GAME, not merely this team. In October
+            # a book lists tonight's exhibition and opening night side by side
+            # for the same player, and a team's slate fixture is one of them.
+            # Matched on the game's date and kind: a 10/20 line never prices a
+            # 10/8 exhibition, and an exhibition line never prices a regular-
+            # season game. A line with no date or kind is trusted as before.
+            _ls = _et_date(ln.get("start")) if ln.get("start") else None
+            if _ls and _et_date(game.get("tipoff")) and \
+                    _ls != _et_date(game.get("tipoff")):
+                wrong_game += 1
+                continue
+            if ln.get("preseason") is not None and \
+                    bool(ln.get("preseason")) != bool(game.get("preseason")):
+                wrong_game += 1
                 continue
             # The book publishes a position on its own board rows; passing it
             # saves a roster lookup and is the more current of the two.
@@ -270,7 +330,10 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 no_usage += 1
                 continue
             if r.get("skipped"):
-                skipped += 1
+                if r.get("pre_thin"):
+                    pre_thin += 1
+                else:
+                    skipped += 1
                 continue
             r.update({
                 "book": book,
@@ -283,12 +346,21 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 "game_id": game.get("game_id"),
                 "win_prob": _win_prob(r),
                 "slate_date": _day,
+                # The game's kind decides where the row may go: a preseason
+                # row is Discord-only (no ⭐, never published to the website,
+                # logged with preseason=1 so the app's record never shows it).
+                "preseason": bool(game.get("preseason")),
             })
             rows.append(r)
 
         log.info("nba board (%s): priced %d of %d line(s) — %d not on this "
-                 "slate, %d no usage, %d below the minutes floor", book,
-                 len(rows), len(posted), off_slate, no_usage, skipped)
+                 "slate, %d for another game, %d no usage, %d below the "
+                 "minutes floor%s", book, len(rows), len(posted), off_slate,
+                 wrong_game, no_usage, skipped,
+                 (f", {pre_thin} held for too few preseason appearances"
+                  if pre_thin else ""))
+        LAST_SCAN[book].update({"priced": len(rows), "pre_thin": pre_thin,
+                                "ok": True})
 
         # Filters applied AFTER pricing so the log above reports true coverage.
         stale = [r for r in rows if r.get("prior_season_only")]
@@ -326,9 +398,11 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 log.info("nba board (%s): %d row(s) dropped by one-prop-per-player",
                          book, len(keep) - len(dedup))
             keep = dedup
+        LAST_SCAN[book]["qualified"] = len(keep)
         return keep
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba board (%s) failed: %s", book, exc)
+        LAST_SCAN[book]["ok"] = False
         return []
 
 

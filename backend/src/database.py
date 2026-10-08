@@ -183,6 +183,12 @@ try:
         generated_at       = Column(DateTime(timezone=True), server_default=func.now())
         resolved_at        = Column(DateTime(timezone=True), nullable=True)
         excluded_from_record = Column(Integer, default=0)
+        # 1 = an EXHIBITION pick (the October preseason). Graded and recapped
+        # like any other — that is the point of tracking it — but OUT of the
+        # record the website and the app read: nba_picks() leaves these rows
+        # out unless a caller asks for them (operator, 2026-10-08: "Discord
+        # only for now, allowing for stat tracking").
+        preseason          = Column(Integer, default=0)
         # JSON snapshot of the projector's drivers — minutes, rotation cv, pace
         # factor, usage vacuum, per-stat components. The NBA version of the
         # question nfl_picks.drivers exists to answer: when a projection misses,
@@ -676,6 +682,16 @@ def init_db() -> None:
                 for _c in ("player_rank", "opponent_rank", "both_challenger_level"):
                     conn.execute(text(
                         "ALTER TABLE picks ADD COLUMN IF NOT EXISTS %s INTEGER" % _c))
+                # nba_picks.preseason (2026-10-08): exhibition picks, tracked
+                # but kept out of the public record. Every row that exists
+                # when the column is first added was a regular-season pick,
+                # so NULL -> 0 once; new rows default to 0 and the bot sets 1.
+                conn.execute(text(
+                    "ALTER TABLE nba_picks ADD COLUMN IF NOT EXISTS preseason INTEGER"))
+                conn.execute(text(
+                    "UPDATE nba_picks SET preseason = 0 WHERE preseason IS NULL"))
+                conn.execute(text(
+                    "ALTER TABLE nba_picks ALTER COLUMN preseason SET DEFAULT 0"))
         except Exception as mexc:  # noqa: BLE001 — non-fatal; column may already exist
             logger.warning("picks pick_group migration skipped: %s", mexc)
         _READY = True
@@ -2106,13 +2122,27 @@ def nba_update_result(pick_id: int, result: str, value=None) -> bool:
 
 
 def nba_picks(slate_date: str = None, book: str = None,
-              since_days: int = None) -> list:
+              since_days: int = None, preseason=None) -> list:
+    """The NBA record.
+
+    `preseason` is the exhibition filter: None or "0" -> regular-season picks
+    only, which is what the website and the app get by asking for nothing;
+    "1" -> exhibition picks only (the bot's preseason recap); "all" -> both.
+    Default-exclude, so a caller that has never heard of the preseason cannot
+    show one.
+    """
     if not is_ready():
         return []
     try:
         import datetime
         with _session() as s:
             q = s.query(NbaPick).filter(NbaPick.excluded_from_record == 0)
+            _p = str(preseason).strip().lower() if preseason is not None else "0"
+            if _p in ("0", "none", "false", ""):
+                q = q.filter(func.coalesce(NbaPick.preseason, 0) == 0)
+            elif _p in ("1", "true", "pre", "preseason"):
+                q = q.filter(NbaPick.preseason == 1)
+            # anything else ("all") -> no filter
             if slate_date:
                 q = q.filter(NbaPick.slate_date == slate_date)
             if book:

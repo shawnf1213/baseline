@@ -706,11 +706,18 @@ async def nba_results_update(payload: dict = Body(...)):
 
 @app.get("/api/nba/results/record")
 async def nba_results_record(slate_date: str = None, book: str = None,
-                             since_days: int = None):
-    """Every NBA pick, for the recap. Read-only."""
+                             since_days: int = None, preseason: str = None):
+    """Every NBA pick, for the recap. Read-only.
+
+    Without `preseason` the exhibition picks are left out — that is what the
+    website and the app call, and the preseason is Discord-only (operator,
+    2026-10-08). The bot's preseason recap asks with preseason=1; "all" returns
+    both. See database.nba_picks.
+    """
     from src import database
     return {"picks": database.nba_picks(slate_date=slate_date, book=book,
-                                        since_days=since_days),
+                                        since_days=since_days,
+                                        preseason=preseason),
             "ready": database.is_ready()}
 
 

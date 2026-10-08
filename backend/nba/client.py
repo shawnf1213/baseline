@@ -134,9 +134,10 @@ def season_str(season: int = None) -> str:
     return f"{s - 1}-{str(s)[-2:]}"
 
 
-def _cache_path(dataset: str, season: int) -> str:
+def _cache_path(dataset: str, season: int, pre: bool = False) -> str:
     os.makedirs(CACHE_DIR, exist_ok=True)
-    return os.path.join(CACHE_DIR, f"{dataset}_{season}.parquet")
+    return os.path.join(CACHE_DIR,
+                        f"{dataset}_{'pre_' if pre else ''}{season}.parquet")
 
 
 def _stats_get(endpoint: str, params: dict):
@@ -165,11 +166,25 @@ def _stats_get(endpoint: str, params: dict):
         return None, None
 
 
-def load(dataset: str = "player_game_logs", season: int = None):
+def load(dataset: str = "player_game_logs", season: int = None,
+         pre: bool = False):
     """Load one NBA dataset as a DataFrame. Empty frame on any failure.
 
     dataset: "player_game_logs"  every player's every game, one row each
              "team_game_logs"    every team's every game (pace / opponent work)
+    pre:     the PRESEASON logs of that season instead of the regular season.
+
+    THE PRESEASON IS A SEPARATE FRAME, NEVER MIXED INTO THIS ONE. With pre=False
+    this returns regular-season rows only, exactly as it always has, so every
+    consumer that prices a regular-season game — usage, ratings, queries, the
+    website — sees no exhibition game in its window. Preseason minutes are
+    structurally different (starters play 15-25, the last game is a dress
+    rehearsal, rookies and two-ways soak up the rest), and letting them into a
+    "last 10" would move every October projection for the wrong reason. The
+    preseason frame is read ONLY where a preseason game is being priced or
+    graded (usage.player_usage(preseason=True), recap.resolve). A season_type
+    column ("PRE"/"REG") marks every row so a concatenation stays
+    self-describing.
 
     Column names are LOWERCASED at the boundary. stats.nba.com returns SHOUTING
     headers (PTS, FG3M, NBA_FANTASY_PTS) and every consumer in this module reads
@@ -178,7 +193,7 @@ def load(dataset: str = "player_game_logs", season: int = None):
     """
     import pandas as pd
     season = season or current_season()
-    key = (dataset, season)
+    key = (dataset, season, bool(pre))
 
     # ── THE IN-PROCESS MEMO EXPIRES FOR THE CURRENT SEASON ───────────────────
     # nfl/client.py has the full account of why this matters: an un-evicted memo
@@ -196,10 +211,11 @@ def load(dataset: str = "player_game_logs", season: int = None):
     if _missed is not None and (time.time() - _missed) < NEG_TTL:
         return pd.DataFrame()
 
-    path = _cache_path(dataset, season)
+    path = _cache_path(dataset, season, pre)
     ttl = TTL_CURRENT if season >= current_season() else TTL_FINISHED
     fresh = (os.path.exists(path)
              and (time.time() - os.path.getmtime(path)) <= ttl)
+    label = f"{dataset} {'preseason ' if pre else ''}{season}"
     if fresh:
         try:
             df = pd.read_parquet(path)
@@ -212,23 +228,26 @@ def load(dataset: str = "player_game_logs", season: int = None):
                 else "teamgamelogs")
     hdr, rows = _stats_get(endpoint, {
         "LeagueID": "00", "Season": season_str(season),
-        "SeasonType": "Regular Season",
+        # Verified 2026-10-08 through the bot's proxy: "Pre Season" returned
+        # 535 player rows / 34 team rows for 2026-27 while "Regular Season"
+        # returned none — the two are disjoint sets on the same endpoint.
+        "SeasonType": "Pre Season" if pre else "Regular Season",
     })
     if not rows:
         # Log once per retry window, not once per caller — before opening night
         # this fires for every line on the board otherwise.
         if _mem_neg.get(key) is None:
-            log.warning("nba load: %s %s returned no rows — suppressing retries "
+            log.warning("nba load: %s returned no rows — suppressing retries "
                         "for %ds (the season may not have tipped off yet)",
-                        dataset, season, NEG_TTL)
+                        label, NEG_TTL)
         _mem_neg[key] = time.time()
         # A stale cache beats nothing: if a previous fetch succeeded, serve it
         # rather than returning empty and making every projection refuse.
         if os.path.exists(path):
             try:
                 df = pd.read_parquet(path)
-                log.warning("nba load: serving STALE %s %s (%d rows) — the live "
-                            "fetch came back empty", dataset, season, len(df))
+                log.warning("nba load: serving STALE %s (%d rows) — the live "
+                            "fetch came back empty", label, len(df))
                 return df
             except Exception:  # noqa: BLE001
                 pass
@@ -237,18 +256,19 @@ def load(dataset: str = "player_game_logs", season: int = None):
         df = pd.DataFrame(rows, columns=[str(h).lower() for h in hdr])
         if "game_date" in df.columns:
             df["game_date"] = pd.to_datetime(df["game_date"], errors="coerce")
+        df["season_type"] = "PRE" if pre else "REG"
         try:
             df.to_parquet(path, index=False)
         except Exception as exc:  # noqa: BLE001 — a cache miss is not an error
             log.warning("nba load: could not cache %s: %s", path, str(exc)[:120])
         _mem[key], _mem_at[key] = df, time.time()
         _mem_neg.pop(key, None)     # it exists after all
-        log.info("nba load: %s %s -> %d rows, %d player(s)", dataset, season,
+        log.info("nba load: %s -> %d rows, %d player(s)", label,
                  len(df), df["player_id"].nunique() if "player_id" in df else 0)
         return df
     except Exception as exc:  # noqa: BLE001
-        log.warning("nba load: could not build frame for %s %s: %s",
-                    dataset, season, str(exc)[:160])
+        log.warning("nba load: could not build frame for %s: %s",
+                    label, str(exc)[:160])
         return pd.DataFrame()
 
 
@@ -336,6 +356,17 @@ def get_schedule(date: str = None) -> list:
             teams = {c.get("homeAway"): c for c in (comp.get("competitors") or [])}
             home, away = teams.get("home") or {}, teams.get("away") or {}
             odds = (comp.get("odds") or [{}])[0]
+            # WHICH KIND OF GAME. ESPN stamps every event with its season
+            # type (verified 2026-10-08: {"year": 2027, "type": 1, "slug":
+            # "preseason"} on every October exhibition); 2 is the regular
+            # season, 3 the playoffs. Carried as both the slug and a boolean so
+            # the board can refuse to price an exhibition on regular-season
+            # usage, and so a preseason board can say what it is.
+            _st = ((e.get("season") or {}).get("type"))
+            _slug = str((e.get("season") or {}).get("slug") or "").lower()
+            season_type = ("pre" if _st == 1 or _slug == "preseason"
+                           else "post" if _st == 3 or "post" in _slug
+                           else "reg")
             spread_home = odds.get("spread")
             if spread_home is None:
                 # ESPN sometimes gives only "BOS -6.5"; parse the favourite out.
@@ -363,9 +394,13 @@ def get_schedule(date: str = None) -> list:
                                 else None),
                 "total": (float(odds["overUnder"])
                           if odds.get("overUnder") is not None else None),
+                "season_type": season_type,
+                "preseason": season_type == "pre",
             })
-        log.info("nba schedule: %d game(s)%s", len(out),
-                 f" for {date}" if date else "")
+        log.info("nba schedule: %d game(s)%s%s", len(out),
+                 f" for {date}" if date else "",
+                 (f" ({sum(1 for g in out if g['preseason'])} preseason)"
+                  if any(g["preseason"] for g in out) else ""))
         return out
     except Exception as exc:  # noqa: BLE001
         log.warning("nba schedule failed%s: %s",
@@ -399,17 +434,26 @@ def upcoming(days: int = 2) -> list:
     return out
 
 
-def last_game_dates(season: int = None) -> dict:
+def last_game_dates(season: int = None, include_pre: bool = False) -> dict:
     """{team abbr: [game dates, newest first]} for the season.
 
     This is what back-to-back detection reads. Derived from the TEAM log rather
     than the player log so a player who sat still has his team's schedule — a
     rested star coming back on the second night of a back-to-back is exactly the
     case that matters, and his own log would not show the first night at all.
+
+    `include_pre` adds the preseason team log — asked for only when the game
+    being priced is itself a preseason game, so an exhibition back-to-back is
+    seen while October's rest state for opening night still reads from the
+    regular-season log alone.
     """
     import pandas as pd
     try:
         df = load("team_game_logs", season)
+        if include_pre:
+            pre = load("team_game_logs", season, pre=True)
+            if len(pre):
+                df = pd.concat([df, pre], ignore_index=True) if len(df) else pre
         if not len(df) or "team_abbreviation" not in df.columns:
             return {}
         d = df[["team_abbreviation", "game_date"]].dropna()

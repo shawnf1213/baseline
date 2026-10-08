@@ -61,8 +61,42 @@ _HEADERS = {
     "Accept": "application/json",
 }
 
-# The exact PrizePicks league name we price. Exact, not prefix — see docstring.
-PP_LEAGUE = "NBA"
+# The exact PrizePicks league names we price, and which kind of game each one
+# is. Exact, not prefix — see docstring. NBAP is the preseason product (the
+# NFLP of basketball): observed live 2026-10-08 with 72 lines for that night's
+# exhibitions — Points, Pts+Rebs+Asts, 3-PT Made, 63 of them standard — while
+# "NBA" held only opening-night (10/20) lines. A line from NBAP is marked
+# preseason=True and is DROPPED unless nba.NBA_PRESEASON is on, so a deploy
+# without the flag prices exactly what it priced before.
+PP_LEAGUES = {"NBA": False, "NBAP": True}
+PP_LEAGUE = "NBA"      # kept for callers that read the regular-season name
+
+
+def _preseason_on() -> bool:
+    """nba.NBA_PRESEASON, read at call time so a test can flip it."""
+    try:
+        from . import NBA_PRESEASON
+        return bool(NBA_PRESEASON)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _keep_earlier(out: dict, key, rec: dict) -> None:
+    """Insert a line, keeping the NEARER game when the key already exists.
+
+    A player can be on two boards at once in October: tonight's exhibition on
+    NBAP and opening night on NBA, same prop, different line. Keyed on (name,
+    prop) alone the later one in feed order silently replaced the first; the
+    nearer game is the one tonight's slate is about, and by the time the
+    farther one is current the nearer has left the feed.
+    """
+    old = out.get(key)
+    if old is None:
+        out[key] = rec
+        return
+    a, b = str(old.get("start") or ""), str(rec.get("start") or "")
+    if b and (not a or b < a):
+        out[key] = rec
 
 # PrizePicks stat_type -> canonical prop. Strings VERIFIED LIVE 2026-10-02
 # against the feed; this is not a guess at what they might be called.
@@ -169,6 +203,8 @@ def fetch_prizepicks_lines() -> dict:
         inc = {(i.get("type"), i.get("id")): i
                for i in (board.get("included") or [])}
         out, skipped, unmapped, other_league = {}, 0, {}, 0
+        pre_dropped, pre_kept = 0, 0
+        pre_on = _preseason_on()
         for proj in (board.get("data") or []):
             a = proj.get("attributes") or {}
             rel = proj.get("relationships") or {}
@@ -176,9 +212,14 @@ def fetch_prizepicks_lines() -> dict:
             lname = ((inc.get((lref.get("type"), lref.get("id"))) or {})
                      .get("attributes", {}).get("name") or "")
             # EXACT match. NBASZN is a different product — see module docstring.
-            if lname.strip().upper() != PP_LEAGUE:
-                if lname.strip().upper().startswith("NBA"):
+            lkey = lname.strip().upper()
+            if lkey not in PP_LEAGUES:
+                if lkey.startswith("NBA"):
                     other_league += 1
+                continue
+            pre = PP_LEAGUES[lkey]
+            if pre and not pre_on:
+                pre_dropped += 1
                 continue
             stat = (a.get("stat_type") or "").strip()
             prop = PP_PROP_MAP.get(stat)
@@ -202,17 +243,29 @@ def fetch_prizepicks_lines() -> dict:
                 line = float(a["line_score"])
             except (TypeError, ValueError):
                 continue
-            out[(_norm(name), prop)] = {
+            if pre:
+                pre_kept += 1
+            _keep_earlier(out, (_norm(name), prop), {
                 "player": name, "line": line, "prop": prop,
                 "team": (pattrs.get("team") or "").strip() or None,
                 "position": (pattrs.get("position") or "").strip() or None,
-                "over_price": None, "under_price": None, "book": "prizepicks"}
+                "over_price": None, "under_price": None, "book": "prizepicks",
+                # Which game this line is for — the board matches it to the
+                # slate's fixture by team AND date, and refuses a preseason
+                # line against a regular-season game or vice versa.
+                "preseason": pre,
+                "start": str(a.get("start_time") or "") or None})
         if skipped:
             log.info("nba prizepicks: skipped %d non-standard (demon/goblin) line(s)",
                      skipped)
         if other_league:
             log.info("nba prizepicks: skipped %d line(s) from other NBA leagues "
                      "(NBASZN etc.)", other_league)
+        if pre_dropped:
+            log.info("nba prizepicks: dropped %d NBAP (preseason) line(s) — "
+                     "NBA_PRESEASON is off", pre_dropped)
+        if pre_kept:
+            log.info("nba prizepicks: %d preseason (NBAP) line(s) kept", pre_kept)
         if unmapped:
             log.info("nba prizepicks: %d unmapped stat_type(s): %s",
                      len(unmapped), dict(sorted(unmapped.items(),
@@ -255,9 +308,18 @@ def fetch_underdog_lines() -> dict:
         # account). The payload carries the translation itself: each game has
         # the two team UUIDs and an abbreviated_title of the form "AWAY @ HOME".
         team_abbr = {}
+        # WHICH KIND OF GAME each appearance belongs to. Underdog stamps every
+        # game with season_type — observed 2026-10-08: "pre" on the October
+        # exhibitions, "regular" on NFL/NHL, "post" on MLB — and an appearance
+        # names its game by match_id. Read here so a preseason line is marked
+        # as one, and dropped unless nba.NBA_PRESEASON is on.
+        game_pre, game_start = {}, {}
         for g in (board.get("games") or []):
             if str(g.get("sport_id", "")).upper() != "NBA":
                 continue
+            game_pre[g.get("id")] = (str(g.get("season_type") or "").lower()
+                                     .startswith("pre"))
+            game_start[g.get("id")] = str(g.get("scheduled_at") or "") or None
             title = (g.get("abbreviated_title") or "")
             if " @ " not in title:
                 continue
@@ -266,6 +328,8 @@ def fetch_underdog_lines() -> dict:
                 team_abbr[g["away_team_id"]] = away
             if g.get("home_team_id") and home:
                 team_abbr[g["home_team_id"]] = home
+        pre_on = _preseason_on()
+        pre_dropped, pre_kept = 0, 0
         if not team_abbr:
             log.warning("nba underdog: could not build a team_id -> abbr map "
                         "from %d game(s) — rows will carry no team and the "
@@ -290,6 +354,10 @@ def fetch_underdog_lines() -> dict:
                 continue
             if ln.get("live_event"):
                 continue
+            pre = game_pre.get(app.get("match_id"))
+            if pre and not pre_on:
+                pre_dropped += 1
+                continue
             pl = players.get(app.get("player_id")) or {}
             name = f"{pl.get('first_name','')} {pl.get('last_name','')}".strip()
             if not name:
@@ -307,15 +375,26 @@ def fetch_underdog_lines() -> dict:
             abbr = team_abbr.get(pl.get("team_id"))
             if not abbr:
                 no_team += 1
-            out[(_norm(name), prop)] = {
+            if pre:
+                pre_kept += 1
+            _keep_earlier(out, (_norm(name), prop), {
                 "player": name, "line": line, "prop": prop,
                 "team": abbr,
                 "position": (pl.get("position_id") or None),
                 "over_price": over_px, "under_price": under_px,
-                "book": "underdog"}
+                "book": "underdog",
+                # None when the appearance's game is not in the payload: the
+                # board then trusts the slate match alone.
+                "preseason": pre,
+                "start": game_start.get(app.get("match_id"))})
         if no_team:
             log.warning("nba underdog: %d line(s) have no resolvable team — "
                         "the board will treat them as off-slate", no_team)
+        if pre_dropped:
+            log.info("nba underdog: dropped %d preseason line(s) — "
+                     "NBA_PRESEASON is off", pre_dropped)
+        if pre_kept:
+            log.info("nba underdog: %d preseason line(s) kept", pre_kept)
         if skipped_mult:
             log.info("nba underdog: skipped %d multiplier/one-sided line(s)",
                      skipped_mult)

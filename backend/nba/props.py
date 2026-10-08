@@ -107,12 +107,26 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
     """
     from . import usage as _usage, ratings as _rat, confidence as _conf
     from . import distributions as _dist, client as _c
+    from . import NBA_PRESEASON as _pre_on
     try:
         if prop not in SUPPORTED:
             return {}
-        u = _usage.player_usage(player, season=season, as_of=as_of)
+        # AN EXHIBITION IS PRICED AS ONE — on this autumn's minutes — only when
+        # the schedule row says so AND the service has NBA_PRESEASON on. With
+        # the flag off (the backend, so the website and the app) the standard
+        # path runs and the row is held back by the board for having no
+        # current-season usage, exactly as before. See nba/__init__.py.
+        pre = bool((game or {}).get("preseason")) and bool(_pre_on)
+        u = _usage.player_usage(player, season=season, as_of=as_of,
+                                preseason=pre)
         if not u:
             return {}
+        if u.get("skipped"):
+            # Too few exhibition appearances — handed up with its reason, the
+            # same shape as the minutes-floor skip below.
+            return {"skipped": True, "pre_thin": bool(u.get("pre_thin")),
+                    "player": u.get("player") or player, "prop": prop,
+                    "reason": u.get("reason") or "not enough preseason games"}
 
         # ── THE MINUTES FLOOR ────────────────────────────────────────────────
         # Below this the SHAPE of every distribution is different, not merely
@@ -148,7 +162,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         pace = (_rat.pace_factor(opponent, season) if opponent
                 else {"factor": 1.0, "basis": "no opponent supplied"})
         vac = _usage.usage_vacuum(team, player, season=season, inj=inj)
-        rest = _usage.rest_state(team, (game or {}).get("tipoff"), season)
+        rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
+                                 preseason=pre)
         rest_f = B2B_FACTOR if rest.get("back_to_back") else 1.0
 
         parts = COMBO_PARTS.get(prop)
@@ -251,6 +266,14 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # has no matchup behind it and is a weaker claim.
             "matchup_applied": bool(opponent),
             "prior_season_only": u.get("window") == "prior season only",
+            # An exhibition priced on this autumn's minutes. Carried through
+            # to the board (no ⭐, never published to the website), the record
+            # (preseason=1, hidden from the app) and the card's caveats.
+            "preseason": bool(u.get("preseason")),
+            "pre_games": u.get("pre_games"),
+            "pre_dnp": u.get("pre_dnp"),
+            "pre_minutes": u.get("pre_minutes"),
+            "rates_window": u.get("rates_window"),
         }
 
         if isinstance(line, (int, float)):

@@ -93,13 +93,20 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
         if not rows:
             return out
         season = season or _c.current_season()
+        import pandas as pd
         df = _c.load("player_game_logs", season)
+        # The preseason log too, so an exhibition pick grades. A slate date
+        # belongs to one kind of game or the other, so matching on player and
+        # date below cannot cross them, and the regular-season frame itself
+        # stays untouched (client.load keeps the two apart).
+        pre = _c.load("player_game_logs", season, pre=True)
+        if len(pre):
+            df = pd.concat([df, pre], ignore_index=True) if len(df) else pre
         if not len(df):
             out["error"] = (f"no {season} game logs published yet — picks "
                             f"stay PENDING")
             out["pending"] = len(rows)
             return out
-        import pandas as pd
         df = df.copy()
         df["_key"] = df["player_name"].astype(str).map(_c._norm_name)
         for p in rows:
@@ -150,12 +157,15 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
 
 
 def record(slate_date: str = None, book: str = None,
-           since_days: int = None) -> dict:
-    """The graded record, optionally scoped. Never raises."""
+           since_days: int = None, preseason=None) -> dict:
+    """The graded record, optionally scoped. Never raises.
+
+    `preseason`: None -> regular-season picks (the public record), "1" ->
+    exhibition picks only, "all" -> both. See store.picks_for."""
     from . import store as _store
     try:
         picks = _store.picks_for(slate_date=slate_date, book=book,
-                                 since_days=since_days)
+                                 since_days=since_days, preseason=preseason)
         w = sum(1 for p in picks if p.get("result") == "W")
         l = sum(1 for p in picks if p.get("result") == "L")
         pu = sum(1 for p in picks if p.get("result") == "PUSH")
@@ -172,12 +182,20 @@ def record(slate_date: str = None, book: str = None,
                 "pending": 0, "win_rate": None}
 
 
-def build_recap_embed(book: str, slate_date: str, shadow: bool = True):
-    """One book's recap for one slate. None when there is nothing to show."""
+def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
+                      preseason: bool = False):
+    """One book's recap for one slate. None when there is nothing to show.
+
+    `preseason` reads the exhibition picks instead of the record and titles
+    the embed as a preseason recap — the two never share an embed, because a
+    slate is one kind of game or the other and the record must not be read
+    as containing exhibitions.
+    """
     import discord
     from .post import COLOR, COLOR_SHADOW, FOOTER_RECAP, _md
     from .props import PROP_LABEL
-    rec = record(slate_date=slate_date, book=book)
+    rec = record(slate_date=slate_date, book=book,
+                 preseason=("1" if preseason else None))
     rows = rec.get("picks") or []
     if not rows:
         return None
@@ -213,13 +231,22 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True):
     if rec["voids"]:
         day += f"\n_{rec['voids']} void_"
 
-    e = discord.Embed(title=f"📊 {md} NBA {label} Recap",
-                      colour=COLOR_SHADOW if shadow else COLOR)
+    e = discord.Embed(
+        title=f"📊 {md} NBA {label} {'Preseason ' if preseason else ''}Recap",
+        colour=COLOR_SHADOW if (shadow or preseason) else COLOR)
+    notes = []
+    if preseason:
+        notes.append("Preseason — tracked apart from the record; these "
+                     "exhibition plays are not part of the public track record.")
     if shadow:
-        e.description = ("⚠️ **SHADOW** — NBA is in testing. This record is "
-                         "separate and is not part of the public track record.")
+        notes.append("⚠️ **SHADOW** — NBA is in testing. This record is "
+                     "separate and is not part of the public track record.")
+    if notes:
+        e.description = "\n".join(notes)
     e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
                 inline=False)
     e.add_field(name="📋 Record", value=day, inline=False)
-    e.set_footer(text=f"{FOOTER_RECAP} • {md}" + (" · shadow" if shadow else ""))
+    e.set_footer(text=f"{FOOTER_RECAP} • {md}"
+                 + (" · preseason" if preseason else "")
+                 + (" · shadow" if shadow else ""))
     return e

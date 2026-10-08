@@ -89,6 +89,13 @@ def _caveats(row: dict) -> list:
     out = []
     if row.get("prior_season_only"):
         out.append("priced on last season only")
+    if row.get("preseason"):
+        _pm = row.get("pre_minutes") or []
+        out.append(f"preseason — minutes from {row.get('pre_games') or 0} "
+                   f"exhibition game(s)"
+                   + (f" ({', '.join(f'{m:g}' for m in _pm[:5])})" if _pm else "")
+                   + (f", {row['pre_dnp']} DNP" if row.get("pre_dnp") else "")
+                   + "; per-minute rates from last season")
     if row.get("rotation") == "volatile":
         out.append(f"ROTATION RISK (minutes cv {row.get('minutes_cv')})")
     elif row.get("rotation") == "variable":
@@ -150,8 +157,18 @@ def _ranked_line(row: dict, rank: int) -> str:
     return f"**{rank}. {row.get('player')}**\n" + " · ".join(bits)
 
 
+PRESEASON_NOTE = ("Preseason — minutes from this preseason's games, per-minute "
+                  "rates from last season. Tracked apart from the record.")
+
+
+def _play_key(row: dict):
+    """(player, prop) — the identity of a play across the day's scans."""
+    return (row.get("player"), row.get("prop") or row.get("prop_type"))
+
+
 def build_board_embed(rows: list, book: str, shadow: bool = True,
-                      slate: str = None, star=None):
+                      slate: str = None, star=None, preseason: bool = False,
+                      rescan: str = None, new_keys=None, dropped: list = None):
     """The ranked NBA board for one book — the tennis board's shape.
 
     TITLE IS M/D, NOT AN ISO DATE. It read "2026-10-05 PrizePicks NBA Board"
@@ -162,16 +179,33 @@ def build_board_embed(rows: list, book: str, shadow: bool = True,
 
     The footer carries the slate too, matching tennis's trailing "• 10/5" —
     without it a board scrolled past in a channel has no date on it at all.
+
+    `preseason` names the board as one and adds the one-line note above; an
+    exhibition board is otherwise the same shape. `rescan` is the label of a
+    later scan of the same slate ("3pm Rescan"): plays in `new_keys` (a set of
+    (player, prop)) were not on the earlier board and are marked 🆕, and
+    `dropped` lists the earlier plays that no longer clear the bar, so a
+    reader can see what moved without diffing two posts.
     """
     import discord
     label = "PrizePicks" if book == "prizepicks" else "Underdog"
     md = _md(slate)
-    title = f"🏀 {md} {label} NBA Board".replace("  ", " ").strip()
-    foot = FOOTER_GENERIC + (f" • {md}" if md else "") + (" · shadow" if shadow else "")
+    kind = "NBA Preseason Board" if preseason else "NBA Board"
+    title = (f"🏀 {md} {label} {kind}" + (f" · {rescan}" if rescan else "")
+             ).replace("  ", " ").strip()
+    foot = (FOOTER_GENERIC + (f" • {md}" if md else "")
+            + (" · preseason" if preseason else "")
+            + (" · shadow" if shadow else ""))
     e = discord.Embed(title=title,
                       colour=COLOR_SHADOW if shadow else COLOR)
+    new_keys = set(new_keys or ())
     if not rows:
         e.description = "No plays cleared the bar on this slate."
+        if dropped:
+            e.description += ("\n\n**Off the board since the earlier scan:** "
+                              + " · ".join(dropped)[:800])
+        if preseason:
+            e.description = PRESEASON_NOTE + "\n\n" + e.description
         e.set_footer(text=foot)
         return e
 
@@ -189,11 +223,20 @@ def build_board_embed(rows: list, book: str, shadow: bool = True,
             blocks.append("**— Volume plays (60–79%) —**")
             divided = True
         line = _ranked_line(r, i)
-        blocks.append(("⭐ " + line) if star is not None and r is star else line)
+        if star is not None and r is star:
+            line = "⭐ " + line
+        elif rescan and _play_key(r) in new_keys:
+            line = "🆕 " + line
+        blocks.append(line)
+    if dropped:
+        blocks.append("**Off the board since the earlier scan:** "
+                      + " · ".join(dropped)[:800])
     e.description = "\n\n".join(blocks)[:4000]
+    if preseason:
+        e.description = (PRESEASON_NOTE + "\n\n" + e.description)[:4000]
     if shadow:
         e.description = ("⚠️ **SHADOW** — NBA is in testing. This board is not "
-                         "part of the public record.\n\n" + e.description)
+                         "part of the public record.\n\n" + e.description)[:4000]
     e.set_footer(text=foot)
     return e
 
@@ -236,7 +279,9 @@ def build_prop_embed(r: dict, line=None):
     # see "28th vs guards" and "24.1 home / 20.8 away" has to take the
     # projection on trust, which is the opposite of what this product sells.
     ctx = [f"**Minutes** {_fmt(r.get('minutes'))} ({r.get('rotation')})"
-           f" · **Games** {r.get('games_in_window')}"]
+           + (f" · preseason, {r.get('pre_games') or 0} games"
+              if r.get("preseason") else "")
+           + f" · **Games** {r.get('games_in_window')}"]
     if r.get("def_basis"):
         tag = "vs position" if r.get("def_by_position") else "team-level"
         ctx.append(f"**Defense** {r['def_basis']} → ×{r.get('def_factor')} "

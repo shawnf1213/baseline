@@ -67,9 +67,21 @@ def publish(rows: list, book: str, slate_date: str) -> int:
                     "NOT being updated (ingest is closed, not open)")
         return 0
     try:
+        # PRESEASON ROWS NEVER REACH THE WEBSITE (operator, 2026-10-08: "this
+        # is a Discord-only change for now"). Withheld HERE, at the one door
+        # to the website table, rather than at each caller, so no scheduled
+        # refresh can carry an exhibition onto the app's board. The slate is
+        # still replaced — with what remains, usually nothing — so a stale
+        # earlier publish cannot linger either.
+        rows = list(rows or [])
+        _pre = [r for r in rows if r.get("preseason")]
+        if _pre:
+            rows = [r for r in rows if not r.get("preseason")]
+            log.info("nba publish: %d preseason row(s) withheld from the "
+                     "website board (%s %s) — preseason is Discord-only",
+                     len(_pre), book, slate_date)
         payload = {"book": book, "slate_date": slate_date,
-                   "rows": [_row(r, slate_date, book) for r in (rows or [])
-                            [:MAX_ROWS]]}
+                   "rows": [_row(r, slate_date, book) for r in rows[:MAX_ROWS]]}
         r = requests.post(f"{API_BASE}/api/nba/board", json=payload,
                           headers={"x-nba-board-token": TOKEN, **_svc_headers()},
                           timeout=TIMEOUT)

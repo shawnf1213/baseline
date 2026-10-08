@@ -123,7 +123,8 @@ def _series(rows: list, col: str) -> list:
     return out
 
 
-def player_usage(player: str, season: int = None, as_of=None) -> dict:
+def player_usage(player: str, season: int = None, as_of=None,
+                 preseason: bool = False) -> dict:
     """Per-game usage for one player. {} when there is not enough to price.
 
     Returns the blended per-game mean for every base stat, the sigma the EVR
@@ -133,6 +134,24 @@ def player_usage(player: str, season: int = None, as_of=None) -> dict:
     `as_of` (a date) restricts the log to games BEFORE it — used by the backtest
     and by the reproducibility check, so a trace can be re-run against the same
     information the live scan had.
+
+    `preseason` says the game being priced is an EXHIBITION (operator,
+    2026-10-08: "a better estimate on playing minutes"). Then:
+
+        MINUTES  come from the player's OWN preseason appearances this autumn
+                 (the same recency blend, over that series), because an
+                 exhibition's minutes have nothing to do with last April's —
+                 starters play 15-25, the final game is a dress rehearsal,
+                 and a rested veteran plays none.
+        RATES    (per-minute production, sigma, home/away splits) still come
+                 from the standard window — the prior regular season until the
+                 current one has rows — because three exhibition box scores
+                 cannot measure a rate.
+
+    So the projection is preseason minutes x regular-season rate, labelled as
+    such on the row. A player with fewer than PRE_MIN_GAMES preseason
+    appearances (minutes > 0) is NOT priced: one game is a data point, not a
+    role. The regular-season path is untouched by this argument.
     """
     from . import client as _c
     try:
@@ -174,10 +193,61 @@ def player_usage(player: str, season: int = None, as_of=None) -> dict:
             sum(mins) / len(mins))
         recent_min = mins[:RECENT_N]
         min_sd = _st.pstdev(recent_min) if len(recent_min) > 1 else 0.0
+        # THE RATE BASIS: the per-minute rates below divide the blended stat by
+        # THIS mean, so it must stay the minutes of the same window the stats
+        # came from — never the preseason minutes, which would turn a
+        # per-minute rate into a per-exhibition-minute one.
         min_mean = sum(recent_min) / len(recent_min)
         min_cv = (min_sd / min_mean) if min_mean > 0 else 0.0
         rotation = ("stable" if min_cv <= ROTATION_STABLE
                     else "variable" if min_cv <= ROTATION_RISKY else "volatile")
+
+        # ── PRESEASON MINUTES ────────────────────────────────────────────────
+        # See the docstring. The rate window above stands; only the minutes,
+        # their stability, the player's current team and the inactivity
+        # reference are taken from this autumn's exhibitions.
+        pre_rows, pre_all, pre_df = [], [], None
+        if preseason:
+            from . import PRE_MIN_GAMES
+            pre_df = _c.load("player_game_logs", season, pre=True)
+            if len(pre_df) and "player_name" in pre_df.columns:
+                pdf = pre_df[pre_df["player_name"].astype(str)
+                             .map(_c._norm_name) == key]
+                pdf = pdf.sort_values("game_date", ascending=False)
+                if as_of is not None:
+                    import pandas as pd
+                    pdf = pdf[pdf["game_date"] < pd.Timestamp(as_of)]
+                pre_all = pdf.to_dict("records")
+                pre_rows = [r for r in pre_all
+                            if isinstance(r.get("min"), (int, float))
+                            and float(r.get("min")) > 0]
+            if len(pre_rows) < PRE_MIN_GAMES:
+                log.info("nba usage: %s has %d preseason appearance(s) "
+                         "(< %d) - not priced for an exhibition", player,
+                         len(pre_rows), PRE_MIN_GAMES)
+                # A SKIP, NOT AN ABSENCE: the board counts these apart from
+                # players with no usable log at all, so a log line can say
+                # how much of a slate was held for thin exhibition evidence.
+                return {"skipped": True, "pre_thin": True,
+                        "player": player,
+                        "reason": (f"{len(pre_rows)} preseason appearance(s) "
+                                   f"- needs {PRE_MIN_GAMES}")}
+            pre_mins = _series(pre_rows, "min")
+            proj_min = RECENT_W * _weighted_recent(pre_mins) + (
+                1 - RECENT_W) * (sum(pre_mins) / len(pre_mins))
+            recent_pre = pre_mins[:RECENT_N]
+            _pre_mean = sum(recent_pre) / len(recent_pre)
+            if len(recent_pre) > 1:
+                min_sd = _st.pstdev(recent_pre)
+                min_cv = (min_sd / _pre_mean) if _pre_mean > 0 else 0.0
+                rotation = ("stable" if min_cv <= ROTATION_STABLE
+                            else "variable" if min_cv <= ROTATION_RISKY
+                            else "volatile")
+            else:
+                # One appearance: its spread is unknowable, so it is neither
+                # a stable rotation (no bonus) nor a volatile one (no
+                # penalty). confidence.py labels it as a single game.
+                min_sd, min_cv, rotation = 0.0, 0.0, "variable"
 
         stats, sigma, per_min = {}, {}, {}
         for col in BASE_STATS:
@@ -262,11 +332,17 @@ def player_usage(player: str, season: int = None, as_of=None) -> dict:
         # the league is idle that is his own last game and nobody is stale; once
         # the season is running it is last night, and a player who has not
         # played in two weeks is correctly flagged.
-        last_date = rows[0].get("game_date")
+        # In preseason mode the reference is this autumn's exhibitions: his
+        # last appearance against the league's last game played, so a player
+        # rested for a week of exhibitions is flagged and one who played last
+        # night is not — and April's log is not consulted for "when did he last
+        # play", because it would say the same thing about everyone.
+        ref_rows, ref_df = (pre_rows, pre_df) if pre_rows else (rows, df)
+        last_date = ref_rows[0].get("game_date")
         days_since = None
         try:
             import pandas as pd
-            league_last = df["game_date"].max()
+            league_last = ref_df["game_date"].max()
             ref = pd.Timestamp(as_of) if as_of is not None else None
             # During the season the league's last game is ~yesterday, so this is
             # the same number as before. Out of season it collapses to zero.
@@ -282,14 +358,17 @@ def player_usage(player: str, season: int = None, as_of=None) -> dict:
             elif days_since >= STALE_AMBER_DAYS:
                 stale = "amber"
 
-        team = str(rows[0].get("team_abbreviation") or "")
+        # The CURRENT team is the newest row of the newest evidence: this
+        # autumn's exhibitions when pricing one (an offseason mover's April
+        # team is not where he plays tonight), the window itself otherwise.
+        team = str(ref_rows[0].get("team_abbreviation") or "")
         # A player who changed team mid-season carries two roles in one log.
         # Flagged rather than corrected: the recency weighting already favours
         # the current one, and a hard cut to post-trade games only would leave
         # a freshly traded player with three games of sample.
-        teams = {str(r.get("team_abbreviation") or "") for r in rows}
+        teams = {str(r.get("team_abbreviation") or "") for r in ref_rows}
 
-        return {
+        out = {
             "player": str(rows[0].get("player_name") or player),
             "player_id": rows[0].get("player_id"),
             "team": _c.normalize_team(team),
@@ -308,13 +387,28 @@ def player_usage(player: str, season: int = None, as_of=None) -> dict:
             "days_since_last": days_since,
             "stale": stale,
             "last_game": (str(last_date)[:10] if last_date is not None else None),
+            "preseason": False,
         }
+        if pre_rows:
+            out.update({
+                "preseason": True,
+                "pre_games": len(pre_rows),
+                # Dressed and did not play — a coach's decision the next
+                # exhibition may repeat. Reported, not projected from.
+                "pre_dnp": len(pre_all) - len(pre_rows),
+                "pre_minutes": [round(float(r.get("min")), 1) for r in pre_rows],
+                "rates_window": window,
+                "window": (f"preseason minutes ({len(pre_rows)} games) · "
+                           f"{window} rates"),
+            })
+        return out
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba usage failed for %s: %s", player, exc)
         return {}
 
 
-def rest_state(team: str, game_date=None, season: int = None) -> dict:
+def rest_state(team: str, game_date=None, season: int = None,
+               preseason: bool = False) -> dict:
     """Rest context for a team on a given date.
 
     {days_rest, back_to_back, games_in_7}
@@ -325,13 +419,17 @@ def rest_state(team: str, game_date=None, season: int = None) -> dict:
     adjustment that would imply we know more than we do. Same treatment the
     tennis HOME flag gets: shown, not fed into the number, until the ledger
     justifies more.
+
+    `preseason` reads the exhibition schedule too, so an exhibition on the
+    second night of one is seen; a regular-season date never looks at it.
     """
     from . import client as _c
     out = {"days_rest": None, "back_to_back": False, "games_in_7": None}
     try:
         import datetime as _dt
         import pandas as pd
-        dates = _c.last_game_dates(season).get(_c.normalize_team(team) or "")
+        dates = _c.last_game_dates(season, include_pre=preseason).get(
+            _c.normalize_team(team) or "")
         if not dates:
             return out
         ref = (pd.Timestamp(game_date).date() if game_date is not None
