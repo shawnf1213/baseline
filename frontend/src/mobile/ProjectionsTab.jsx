@@ -17,6 +17,14 @@ import { useTournamentConfig } from '../utils/tournaments'
 // the court picker speaks COURT_CPR keys ("Guadalajara WTA"). Map one to the
 // other so the picker can actually show what the match is being played at, and
 // so this screen sends the same court the board sends.
+// Lowercase, accent-folded, punctuation dropped, tour tags removed — the same
+// normalisation the backend's resolve_court_name applies, so the two agree on
+// what "the same venue" means.
+const normCourt = (s) => String(s || '')
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/\b(atp|wta)\b/g, ' ')
+  .replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean)
+
 function resolveCourtName(tournament, cfg, tour, surface) {
   const list = cfg?.[tour]?.[surface] || []
   if (!tournament) return ''
@@ -25,7 +33,19 @@ function resolveCourtName(tournament, cfg, tour, surface) {
   const city = tournament.split(',')[0].trim().toLowerCase()
   if (!city) return ''
   const hit = list.find(c => c.name.toLowerCase().startsWith(city))
-  return hit ? hit.name : ''
+  if (hit) return hit.name
+  // THE CITY ANYWHERE IN THE NAME, as a whole phrase. The venue list spells
+  // Beijing "China Open Beijing", so a prefix match on "beijing" found nothing,
+  // the handoff sent an empty court, and the backend priced Andreeva on the
+  // generic hard-court pace with none of her Beijing matches blended in —
+  // 5.0 OVER on the website against 4.0 UNDER in Discord (2026-10-09).
+  const cityT = normCourt(city)
+  if (!cityT.length) return ''
+  const phrase = list.find(c => {
+    const t = normCourt(c.name)
+    return t.some((_, i) => cityT.every((w, j) => t[i + j] === w))
+  })
+  return phrase ? phrase.name : ''
 }
 
 // ── SERVE / RETURN STAT BLOCK ────────────────────────────────────────────────
@@ -1157,6 +1177,20 @@ export default function ProjectionsTab({ prefill }) {
   const [court, setCourt] = useState('')
 
   const tournamentConfig = useTournamentConfig()
+  // Declared after `court` because the options include it: a handoff can carry
+  // a venue string the list does not spell the same way (see the prefill
+  // effect), and a select whose value matches no option silently displays its
+  // first one — "Generic" — while the request carries the real venue. The
+  // transient option makes the picker show what will be sent.
+  const courtOptions = useMemo(() => {
+    const list = tournamentConfig?.[tour]?.[surface] || []
+    const opts = [{ value: '', label: 'Generic (no venue)' }]
+      .concat(list.map(c => ({ value: c.name, label: c.name })))
+    if (court && !opts.some(o => o.value === court)) {
+      opts.push({ value: court, label: court })
+    }
+    return opts
+  }, [tournamentConfig, tour, surface, court])
   // Courts are TOUR-specific as well as surface-specific. COURTS_BY_SURFACE —
   // which this used — is labelled "legacy flat list (backward compat)" in
   // constants.js and has no tour dimension, so selecting WTA still offered
@@ -1165,11 +1199,6 @@ export default function ProjectionsTab({ prefill }) {
   // backend's COURT_CPR, so these resolve rather than silently falling back to
   // generic. It is FETCHED (see useTournamentConfig) so this picker and the
   // bot's cannot drift apart again.
-  const courtOptions = useMemo(() => {
-    const list = tournamentConfig?.[tour]?.[surface] || []
-    return [{ value: '', label: 'Generic (no venue)' }]
-      .concat(list.map(c => ({ value: c.name, label: c.name })))
-  }, [tournamentConfig, tour, surface])
   const [line, setLine] = useState('')
   // Which tile the one shared search panel is filling.
   const [picking, setPicking] = useState(null)
@@ -1232,8 +1261,14 @@ export default function ProjectionsTab({ prefill }) {
     // matched no option, so the select silently showed Generic on every
     // handoff (operator, 2026-10-08). Resolved against the tour and surface
     // being handed over — the state values are still last run's here.
+    // A venue the picker does not list is still sent AS GIVEN, never as
+    // Generic: the backend resolves the slate's own string to its pace index
+    // and recognises the player's matches at that event from it, which an
+    // empty court throws away. The picker shows the string as a transient
+    // option (see courtOptions) so what is sent is what is shown.
     setCourt(resolveCourtName(prefill.court, tournamentConfig,
-                              prefill.tour || tour, prefill.surface || surface))
+                              prefill.tour || tour, prefill.surface || surface)
+             || prefill.court || '')
     if (prefill.prop) setProp(prefill.prop)
     if (prefill.line != null) setLine(String(prefill.line))
     setPlayer(prefill.playerId
