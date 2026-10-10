@@ -2331,15 +2331,16 @@ def _court_load(matches, tournament: str = "", now_ts: float = None) -> dict:
         out["days_rest"] = round(days_rest, 2)
         out["last_match_sets"] = last.get("sets_played")
 
-        _tn = (tournament or "").strip().lower()
+        _tn = (tournament or "").strip()
         for m in ms:
             age = (now - float(m["timestamp"])) / 86400.0
             if age <= 7.0:
                 out["games_7d"] += _games(m)
                 out["matches_7d"] += 1
-            # Same EVENT: name match, and within a fortnight so last year's
-            # edition of the same tournament cannot count as this week's grind.
-            if _tn and age <= 14.0 and _tn in (m.get("tournament") or "").strip().lower():
+            # Same EVENT: name match (raw or canonical court — see
+            # _same_event), and within a fortnight so last year's edition of
+            # the same tournament cannot count as this week's grind.
+            if _tn and age <= 14.0 and _same_event(_tn, m.get("tournament") or ""):
                 out["event_games"] += _games(m)
                 out["event_matches"] += 1
 
@@ -2394,6 +2395,44 @@ def _tiebreak_rate(surf_log):
     return round(tb / sp * 100, 1)
 
 
+def _same_event(court: str, tournament: str) -> bool:
+    """Is a logged match's tournament ("Beijing, China") the event `court`
+    names, whatever form the court arrived in?
+
+    THE SAME MATCH PRICED TWO WAYS (2026-10-09). The bot sends Sofascore's own
+    string ("Beijing, China"), which resolve_court_name turns into "Beijing
+    WTA"; the website's picker sends the canonical "China Open Beijing". Both
+    carry the same pace index, but the old test here — the normalised court as
+    a SUBSTRING of the log's tournament — matched "beijing" and not "china open
+    beijing", so the website never saw Andreeva's four Beijing matches, never
+    applied the in-tournament blend, and printed 5.0 OVER against Discord's
+    4.0 UNDER on the identical pick.
+
+    So: the substring rule stays, and the event also matches when the log's
+    CITY (the part before the first comma, normalised) appears whole inside
+    the court's tokens — "beijing" in {china, open, beijing}; "bad homburg" in
+    {bad, homburg}. The city is compared, never the country, so "China Open
+    Beijing" does not claim a Wuhan match.
+    """
+    ct = _norm_court(court or "")
+    tn_full = _norm_court(tournament or "")
+    if not ct or not tn_full:
+        return False
+    if ct in tn_full:
+        return True
+    city = _norm_court((tournament or "").split(",")[0])
+    if not city:
+        return False
+    ctoks = ct.split()
+    ctoks_set = set(ctoks)
+    cityt = city.split()
+    if not cityt or not all(t in ctoks_set for t in cityt):
+        return False
+    # Consecutive, so a multi-word city is matched as a phrase.
+    n = len(cityt)
+    return any(ctoks[i:i + n] == cityt for i in range(len(ctoks) - n + 1))
+
+
 def _in_tournament_blend(s, surf_log, current_tournament, weight=0.35):
     """Improvement 2 — current-tournament form is the highest-weight signal
     (exact same courts/conditions). When the player has ≥2 matches in the
@@ -2401,10 +2440,10 @@ def _in_tournament_blend(s, surf_log, current_tournament, weight=0.35):
     into the stat at 35%. Returns True if applied."""
     if not current_tournament:
         return False
-    ct = _norm_court(current_tournament)
     cyear = str(datetime.datetime.now().year)
     it = [m for m in (surf_log or [])
-          if isinstance(m, dict) and ct and ct in _norm_court(m.get("tournament", ""))
+          if isinstance(m, dict)
+          and _same_event(current_tournament, m.get("tournament", ""))
           and str(m.get("date", ""))[:4] == cyear]
     if len(it) < 2:
         return False
