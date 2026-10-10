@@ -2727,6 +2727,43 @@ def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_o
     }
 
 
+def match_scenario_probs(player_stats, opponent_stats, p1_win_prob, games_combined,
+                         tour="ATP", match_format="best_of_3"):
+    """The match's four-scenario probabilities {S1..S4} for the SELECTED player,
+    built the way project_player_games_won builds them, with no line involved.
+
+    WHY THIS EXISTS (2026-10-09). The game spread reads off ptgw_scenario_probs,
+    which only the Player Total Games Won projection produced — and only when a
+    line was supplied. The website's spread screen asks for Total Games with a
+    spread and no line, so every spread came back with no answer and the card
+    printed NO COVER beside a blank number. The scenario probabilities are a
+    property of the MATCH (win prob, length, breakability, level), not of any
+    line, so they can be derived from the Total Games projection directly.
+    Same breakability overlay, same hold-gap and level mapping as the PTGW
+    path, so a spread answers identically whichever prop carried the request.
+
+    Returns None when the win probability is missing. Never raises.
+    """
+    try:
+        if not isinstance(p1_win_prob, (int, float)):
+            return None
+        p_sel = max(0.02, min(0.98, float(p1_win_prob) / 100.0))
+        ps, os_ = (player_stats or {}), (opponent_stats or {})
+        hp, ho = ps.get("service_games_won_pct"), os_.get("service_games_won_pct")
+        both = isinstance(hp, (int, float)) and isinstance(ho, (int, float))
+        mean_hold = (((hp + ho) / 2.0) / 100.0) if both else None
+        hold_gap = (abs(hp - ho) / 100.0) if both else None
+        gc = (float(games_combined)
+              if isinstance(games_combined, (int, float)) and games_combined > 0 else None)
+        mix = ptgw_scenario_mixture(p_sel, 10.5, tour=tour, match_format=match_format,
+                                    mean_hold=mean_hold, hold_gap=hold_gap,
+                                    games_combined=gc, level=_match_level(ps, os_))
+        return mix.get("scenario_probs") if isinstance(mix, dict) else None
+    except Exception as exc:  # noqa: BLE001 — a spread must never cost the projection
+        logger.warning("match_scenario_probs failed: %s", exc)
+        return None
+
+
 def _mixture_median(p_over_at, lo, hi, iters=30):
     """Solve for the line where P(over) = 0.50 (the distribution's MEDIAN) by
     bisection. p_over_at(x) must be monotonically DECREASING in x. This is the

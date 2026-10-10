@@ -5854,9 +5854,27 @@ async def prop_calculate(req: PropRequest):
         # when the caller passes a spread; None otherwise.
         _spread_res = None
         if req.spread is not None:
+            _scen = result.get("ptgw_scenario_probs")
+            if not _scen:
+                # Not a PTGW request with a line (the website's spread screen
+                # asks for Total Games), so derive the match's scenario
+                # probabilities from the projection's own win probability and
+                # length — see props.match_scenario_probs. The win prob is the
+                # one the card displays, so the cover answer and the match
+                # answer beside it describe the same match.
+                from src.calculations.props import match_scenario_probs as _msp
+                _gc = (result.get("games_combined")
+                       if isinstance(result.get("games_combined"), (int, float))
+                       else result.get("projection") if req.prop_type == "Total Games"
+                       else None)
+                _scen = _msp(p1_s, p2_s, result.get("p1_win_prob"), _gc,
+                             tour=req.tour, match_format=match_fmt)
+                if _scen:
+                    logger.info("GAME_SPREAD | scenario probs derived from the "
+                                "match (p1_win_prob=%s games=%s): %s",
+                                result.get("p1_win_prob"), _gc, _scen)
             _spread_res = game_spread_mixture(
-                result.get("ptgw_scenario_probs"), req.spread,
-                tour=req.tour, match_format=match_fmt)
+                _scen, req.spread, tour=req.tour, match_format=match_fmt)
             if _spread_res:
                 logger.info("GAME_SPREAD | %s %s%.1f | p_cover=%.3f margin_proj=%+.2f",
                             req.player_name, "+" if _spread_res["spread"] > 0 else "",
