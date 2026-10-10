@@ -662,6 +662,15 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
   const tone = cover == null ? T.muted2 : covers ? T.green : T.red
   const rgb = cover == null ? '107,107,107' : covers ? '0,230,118' : '255,68,68'
   const sp = Number(spread)
+  // NO ANSWER IS NOT "NO COVER". When the backend returns no cover
+  // probability the card used to print the NO COVER badge beside a blank
+  // number — a verdict the model never gave (operator, 2026-10-09).
+  const badge = cover == null ? 'NO ANSWER' : covers ? 'COVERS' : 'NO COVER'
+  // Competitiveness arrives as a LABEL ("Clear favorite"), not a number; the
+  // cell rounded it and printed "NaN%".
+  const comp = res.competitiveness
+  const compText = typeof comp === 'number' ? `${Math.round(comp)}%`
+    : (typeof comp === 'string' && comp) ? comp : '—'
 
   return (
     <Verdict rgb={rgb}>
@@ -686,14 +695,19 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
               letterSpacing: 1, color: tone, padding: '3px 10px',
               borderRadius: 8, background: `rgba(${rgb},0.14)`,
               border: `1px solid rgba(${rgb},0.34)`,
-            }}>{covers ? 'COVERS' : 'NO COVER'}</span>
+            }}>{badge}</span>
           </div>
           <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
-            projected margin{' '}
-            <b style={{ color: T.white }}>
-              {typeof margin === 'number'
-                ? `${margin > 0 ? '+' : ''}${margin.toFixed(1)} games` : '—'}
-            </b>
+            {cover == null ? (
+              <>The model could not price this spread for this matchup.</>
+            ) : (
+              <>projected margin{' '}
+                <b style={{ color: T.white }}>
+                  {typeof margin === 'number'
+                    ? `${margin > 0 ? '+' : ''}${margin.toFixed(1)} games` : '—'}
+                </b>
+              </>
+            )}
           </div>
         </div>
         {cover != null && (
@@ -712,9 +726,8 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
         ['Exp. sets', res.expected_sets != null
           ? res.expected_sets.toFixed(2) : '—', T.white, null],
         ['Format', res.match_format_label || '—', T.muted, null],
-        ['Competitive', res.competitiveness != null
-          ? `${Math.round(res.competitiveness)}%` : '—', T.white,
-         res.competitiveness],
+        ['Matchup', compText, T.white,
+         typeof comp === 'number' ? comp : null],
       ]} />
     </Verdict>
   )
