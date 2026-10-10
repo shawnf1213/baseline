@@ -721,14 +721,24 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
         )}
       </div>
       <VerdictStats cells={[
-        ['Win prob', res.p1_win_prob != null
-          ? `${Math.round(res.p1_win_prob)}%` : '—', T.white, res.p1_win_prob],
+        // The win probability the SPREAD was priced on. Blends the market
+        // moneyline the way the games-won and break-point props do, so the
+        // cover answer and this number describe the same match.
+        ['Win prob', (res.spread_win_prob ?? res.p1_win_prob) != null
+          ? `${Math.round(res.spread_win_prob ?? res.p1_win_prob)}%` : '—', T.white,
+         res.spread_win_prob ?? res.p1_win_prob],
         ['Exp. sets', res.expected_sets != null
           ? res.expected_sets.toFixed(2) : '—', T.white, null],
         ['Format', res.match_format_label || '—', T.muted, null],
         ['Matchup', compText, T.white,
          typeof comp === 'number' ? comp : null],
       ]} />
+      {res.spread_anchored ? (
+        <div style={{ color: T.muted2, fontSize: 11, marginTop: 8, lineHeight: 1.45 }}>
+          Win probability blends the market moneyline with the model, as the
+          games-won and break-point props do.
+        </div>
+      ) : null}
     </Verdict>
   )
 }

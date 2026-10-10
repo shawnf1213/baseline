@@ -3575,7 +3575,11 @@ def _proj_cache_key(req) -> tuple:
     return (str(req.player_id), str(req.opponent_id), req.prop_type,
             float(req.prop_line or 0), (req.tour or "").upper(),
             (req.surface or ""), (req.court or ""), bool(req.qualifying),
-            req.indoor if isinstance(req.indoor, bool) else None)
+            req.indoor if isinstance(req.indoor, bool) else None,
+            # The spread changes the answer and was missing from the key, so a
+            # second spread on the same matchup inside the TTL was served the
+            # first one's cover probability (2026-10-09).
+            float(req.spread) if isinstance(req.spread, (int, float)) else None)
 
 
 def _proj_cache_get(req):
@@ -5853,26 +5857,57 @@ async def prop_calculate(req: PropRequest):
         # the set/match outcomes — it can never disagree with them. Only computed
         # when the caller passes a spread; None otherwise.
         _spread_res = None
+        _spread_wp = None          # the win prob (0-1) the spread was priced on
+        _spread_anchored = False
         if req.spread is not None:
             _scen = result.get("ptgw_scenario_probs")
-            if not _scen:
+            if _scen:
+                _spread_wp = result.get("ptgw_blended_wp")
+                _spread_anchored = bool(result.get("ptgw_anchored"))
+            else:
                 # Not a PTGW request with a line (the website's spread screen
-                # asks for Total Games), so derive the match's scenario
-                # probabilities from the projection's own win probability and
-                # length — see props.match_scenario_probs. The win prob is the
-                # one the card displays, so the cover answer and the match
-                # answer beside it describe the same match.
+                # asks for Total Games), so build the match's scenario
+                # probabilities here — see props.match_scenario_probs — on the
+                # SAME market-anchored win probability the games-won and
+                # break-point props use, with the length recomputed on it, as
+                # the PTGW block above does. Priced on the model's own read the
+                # same spread answered 49% to cover through Total Games and
+                # 67% through Player Total Games Won (2026-10-09); one match,
+                # one number.
                 from src.calculations.props import match_scenario_probs as _msp
+                _sp_model = (result.get("p1_win_prob") or 50.0) / 100.0
+                _sp_ml = await asyncio.to_thread(
+                    get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
+                    req.player_name or "", req.opponent_name or "")
+                _sp_mkt = _sp_ml.get("market_p1") if isinstance(_sp_ml, dict) else None
                 _gc = (result.get("games_combined")
                        if isinstance(result.get("games_combined"), (int, float))
                        else result.get("projection") if req.prop_type == "Total Games"
                        else None)
-                _scen = _msp(p1_s, p2_s, result.get("p1_win_prob"), _gc,
+                if isinstance(_sp_mkt, (int, float)):
+                    _spread_anchored = True
+                    _spread_wp = (WINPROB_MARKET_WEIGHT * _sp_mkt
+                                  + (1.0 - WINPROB_MARKET_WEIGHT) * _decompress_wp(_sp_model))
+                    try:
+                        _gc = project_total_games(
+                            p1_s, p2_s, req.surface, h2h_games_avg,
+                            h2h_games_n=h2h_games_n,
+                            tour=req.tour, court=court_for_calc,
+                            match_format=match_fmt,
+                            player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                            p1_win_prob_override=_spread_wp,
+                        ).get("projection") or _gc
+                    except Exception:  # noqa: BLE001 — the model length still serves
+                        logger.exception("GAME_SPREAD | anchored length failed")
+                else:
+                    _spread_wp = _sp_model
+                _scen = _msp(p1_s, p2_s, _spread_wp * 100.0, _gc,
                              tour=req.tour, match_format=match_fmt)
-                if _scen:
-                    logger.info("GAME_SPREAD | scenario probs derived from the "
-                                "match (p1_win_prob=%s games=%s): %s",
-                                result.get("p1_win_prob"), _gc, _scen)
+                logger.info("GAME_SPREAD | %s | scenario probs from the match: "
+                            "model_wp=%.3f market=%s used=%.3f games=%s -> %s",
+                            req.player_name, _sp_model,
+                            ("%.3f" % _sp_mkt) if isinstance(_sp_mkt, (int, float)) else "None",
+                            _spread_wp, _gc, _scen)
             _spread_res = game_spread_mixture(
                 _scen, req.spread, tour=req.tour, match_format=match_fmt)
             if _spread_res:
@@ -5892,6 +5927,13 @@ async def prop_calculate(req: PropRequest):
             "spread_margin_proj":   (_spread_res or {}).get("margin_proj"),
             "spread_value":         (_spread_res or {}).get("spread"),
             "spread_scenarios":     (_spread_res or {}).get("scenarios"),
+            # The win probability the spread was priced on (percent) and
+            # whether it blended the market moneyline — shown on the card so
+            # the cover answer and the number beside it describe one match.
+            "spread_win_prob":      (round(_spread_wp * 100.0, 1)
+                                     if isinstance(_spread_wp, (int, float)) and _spread_res
+                                     else None),
+            "spread_anchored":      bool(_spread_anchored) if _spread_res else False,
             "recent_form_avg":      recent_form_avg,
             "consistency_tier":     consistency_tier,
             "retirement_risk":      retirement_risk,
