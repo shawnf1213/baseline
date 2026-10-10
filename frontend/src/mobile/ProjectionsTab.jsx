@@ -349,7 +349,21 @@ function PlayerSearchPanel({ label, tour, onPick, onCancel }) {
 // control takes focus and the user is left pinched in on a form they were only
 // trying to tap.
 function NumField({ label, value, onChange, placeholder, signed, width = 108 }) {
-  const clean = (v) => v.replace(signed ? /[^\d.\-]/g : /[^\d.]/g, '')
+  // A signed field keeps ONE leading minus and nothing else non-numeric, so a
+  // typed "4-5" cannot become a value Number() rejects.
+  const clean = (v) => {
+    const digits = v.replace(/[^\d.\-]/g, '')
+    if (!signed) return digits.replace(/-/g, '')
+    return (digits.startsWith('-') ? '-' : '') + digits.replace(/-/g, '')
+  }
+  // THE SIGN IS A BUTTON ON A PHONE. inputMode="decimal" is the right keypad
+  // for a line — digits and a point — but iOS's decimal pad has no minus key,
+  // so a games spread could not be entered as negative at all (operator,
+  // 2026-10-09). The toggle flips the sign of whatever is typed, and a typed
+  // minus still works where the keyboard offers one.
+  const neg = signed && String(value || '').startsWith('-')
+  const flip = () => onChange(neg ? String(value).slice(1)
+                                  : '-' + String(value || ''))
   return (
     <div style={{
       width, flexShrink: 0, position: 'relative', minHeight: 46,
@@ -367,11 +381,27 @@ function NumField({ label, value, onChange, placeholder, signed, width = 108 }) 
         placeholder={placeholder}
         style={{
           width: '100%', boxSizing: 'border-box', minHeight: 46,
-          padding: '13px 11px 0', background: 'transparent', border: 'none',
+          padding: signed ? '13px 46px 0 11px' : '13px 11px 0',
+          background: 'transparent', border: 'none',
           color: T.white, fontSize: 19, fontWeight: 800, outline: 'none',
           fontVariantNumeric: 'tabular-nums',
         }}
       />
+      {signed ? (
+        <button type="button" onClick={flip}
+                aria-label={neg ? 'Make the spread positive' : 'Make the spread negative'}
+                title="Flip the sign"
+                style={{
+                  position: 'absolute', right: 5, top: 5, bottom: 5, width: 36,
+                  borderRadius: 9, cursor: 'pointer', padding: 0,
+                  background: neg ? `${T.red}1F` : 'rgba(255,255,255,0.05)',
+                  border: `1px solid ${neg ? `${T.red}66` : T.glassLine}`,
+                  color: neg ? T.red : T.muted, fontSize: 20, fontWeight: 800,
+                  lineHeight: 1, WebkitTapHighlightColor: 'transparent',
+                }}>
+          {neg ? '−' : '+'}
+        </button>
+      ) : null}
     </div>
   )
 }
