@@ -4648,7 +4648,13 @@ async def _before_nba_board_refresh():
 # settled. One pending play holds the day, because an incomplete recap is worse
 # than a late one. And the 50% floor applies here too — a losing day is graded,
 # logged and not announced.
-NBA_RECAP_LOOKBACK_DAYS = int(os.getenv("NBA_RECAP_LOOKBACK_DAYS", "3") or "3")
+# FIVE DAYS, NOT THREE (2026-10-11). A pick can settle late — a rested
+# player's pick only became a VOID once the grader learned to read an absent
+# box-score row as "did not play" — and a slate that settles after it has aged
+# out of the lookback never gets its recap: the 10/8 PrizePicks recap sat
+# unposted for that reason. The channel-history dedupe makes a wider window
+# free; it cannot repost a day that is already up.
+NBA_RECAP_LOOKBACK_DAYS = int(os.getenv("NBA_RECAP_LOOKBACK_DAYS", "5") or "5")
 
 
 async def _nba_recap_already_posted(channel, slate: str, book: str,
