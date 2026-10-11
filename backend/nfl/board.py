@@ -430,6 +430,18 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 "prior_season_only": r.get("window") == "prior season only",
                 "role_change": r.get("role_change"),
             })
+            # RECORDED, NOT RENDERED (operator, 2026-10-11). The opponent's
+            # coverage and pressure habits and this offence's own, kept on
+            # the row so store.log_board can write them into the pick's
+            # drivers. A separate key from `drivers` on purpose: post.py
+            # prints the first numeric drivers on the projection card, and
+            # this must appear on no card, embed or page.
+            try:
+                from . import tendencies as _tend
+                r["tendencies"] = _tend.tendencies_for(game.get("player_team"),
+                                                       game.get("opponent_team"))
+            except Exception:  # noqa: BLE001 — never cost a price
+                log.exception("nfl board: tendencies failed for %s", ln.get("player"))
             rows.append(r)
 
         log.info("nfl board (%s): priced %d of %d line(s) — %d not on this "

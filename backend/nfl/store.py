@@ -84,6 +84,26 @@ def log_board(rows: list, book: str, slate_date: str, potd_player=None,
         from . import client as _c
         season = season or _c.current_season()
         week = week or _c.current_week()
+
+        def _drivers_json(r: dict) -> str:
+            """The projector's drivers plus the matchup tendencies, as JSON
+            that is never cut mid-document. The old [:4000] slice could leave
+            an unparseable tail; now the tendencies go first if the document
+            is too long, and the drivers alone are capped as a last resort."""
+            d = dict(r.get("drivers") or {})
+            if r.get("tendencies"):
+                d["tendencies"] = r["tendencies"]
+            s = _json.dumps(d, default=str)
+            if len(s) > 8000:
+                d.pop("tendencies", None)
+                s = _json.dumps(d, default=str)
+            if len(s) > 8000:
+                s = _json.dumps({"_truncated": True,
+                                 **{k: v for k, v in d.items()
+                                    if isinstance(v, (int, float, str))}},
+                                default=str)[:8000]
+            return s
+
         payload = [{
             "book": book, "slate_date": slate_date,
             "player": r.get("player"), "team": r.get("team") or "",
@@ -106,7 +126,10 @@ def log_board(rows: list, book: str, slate_date: str, potd_player=None,
             # wrong, and only the drivers can answer it. json.dumps rather than a
             # column each: the keys differ per prop and this is diagnostic data,
             # not something queried in a hot path.
-            "drivers": _json.dumps(r.get("drivers") or {}, default=str)[:4000],
+            # Plus `tendencies` — the opponent's coverage and pressure habits
+            # and this offence's own (nfl/tendencies.py). Logged for the
+            # record to grade against; rendered nowhere (operator, 2026-10-11).
+            "drivers": _drivers_json(r),
         } for r in rows if r.get("player")]
         d = _post("/api/nfl/results/log", {"picks": payload})
         n = int(d.get("written") or 0)
