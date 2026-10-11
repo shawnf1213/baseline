@@ -535,14 +535,21 @@ _POD_EXCLUDE_PROPS = {"Total Games"}
 # proj_premull), so posting them produces the component data shadow was waiting
 # for, on live boards, instead of in a holding pattern. Set
 # SHADOW_PROPS="Aces,Double Faults" to put them back.
+#
+# ACES BACK IN SHADOW, BOTH BOOKS (operator, 2026-10-11: "remove aces from
+# posting on lists"). The default below says so in code, and the Railway
+# variables SHADOW_PROPS / SHADOW_PROPS_UNDERDOG are set to "Aces" as well, so
+# neither a lost variable nor a stale deploy can put Aces back on a board.
+# Still evaluated and logged as excluded_from_record every day, graded by the
+# resolver, out of every post and the ⭐. An empty variable ("") clears it.
 SHADOW_PROPS = {
-    x.strip() for x in os.getenv("SHADOW_PROPS", "").split(",")
+    x.strip() for x in os.getenv("SHADOW_PROPS", "Aces").split(",")
     if x.strip()
 }
 SHADOW_PROPS_BY_BOOK = {
     "prizepicks": SHADOW_PROPS,
     "underdog": {
-        x.strip() for x in os.getenv("SHADOW_PROPS_UNDERDOG", "").split(",")
+        x.strip() for x in os.getenv("SHADOW_PROPS_UNDERDOG", "Aces").split(",")
         if x.strip()
     },
 }

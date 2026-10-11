@@ -109,23 +109,53 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
             return out
         df = df.copy()
         df["_key"] = df["player_name"].astype(str).map(_c._norm_name)
+        try:
+            df["_day"] = df["game_date"].dt.strftime("%Y-%m-%d")
+        except Exception:  # noqa: BLE001
+            df["_day"] = df["game_date"].astype(str).str[:10]
+        df["_team"] = (df["team_abbreviation"].astype(str).map(_c.normalize_team)
+                       if "team_abbreviation" in df.columns else "")
+        today = et_today()
         for p in rows:
             cols = RESULT_COL.get(p.get("prop_type"))
             if not cols or any(c not in df.columns for c in cols):
                 out["pending"] += 1
                 continue
-            sd = p.get("slate_date")
+            sd = str(p.get("slate_date") or "")
             m = df[(df["_key"] == _c._norm_name(p.get("player") or ""))]
             if sd:
-                try:
-                    m = m[m["game_date"].dt.strftime("%Y-%m-%d") == str(sd)]
-                except Exception:  # noqa: BLE001
-                    pass
+                m = m[m["_day"] == sd]
             if not len(m):
-                # No box score for that player on that date. Either the game has
-                # not been published yet or he did not dress; both stay PENDING
-                # until the giveup window upstream decides otherwise. Grading an
-                # absent row as a zero is the misgrade this guards against.
+                # No box score for that player on that date. Two different
+                # things look like this: the game has not been published yet,
+                # or he did not dress — stats.nba.com emits no row at all for
+                # a player who was inactive. The first stays PENDING. The
+                # second is a VOID, and the two must be told apart or the
+                # recap holds for ever: Jalen Johnson sat Atlanta's 10/8
+                # exhibition, his pick never graded, and that slate's recap
+                # waited on it (operator, 2026-10-11: "preseason recaps have
+                # been stuck"). Grading an absent row as a zero would still be
+                # the misgrade this guards against; this grades it as absent.
+                #
+                # THE TEST IS HIS TEAM'S BOX SCORE. Team-mates with rows on
+                # that date mean the game is published and he is not in it:
+                # DNP, void. With no team on the pick, a date two or more days
+                # old with any rows published for it is read the same way.
+                _tm = _c.normalize_team(str(p.get("team") or ""))
+                _day_rows = df[df["_day"] == sd] if sd else df.iloc[0:0]
+                if _tm:
+                    _published = bool(len(_day_rows[_day_rows["_team"] == _tm]))
+                else:
+                    _cutoff = str(_dt.date.fromisoformat(today) - _dt.timedelta(days=2))
+                    _published = bool(len(_day_rows)) and bool(sd) and sd <= _cutoff
+                if _published:
+                    if commit:
+                        _store.update_result(p.get("id"), "VOID", None)
+                    out["void"] += 1
+                    log.info("nba recap resolve: %s %s on %s -> VOID (box score "
+                             "published, no row for the player — did not play)",
+                             p.get("player"), p.get("prop_type"), sd)
+                    continue
                 out["pending"] += 1
                 continue
             row = m.iloc[0].to_dict()
