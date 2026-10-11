@@ -134,32 +134,46 @@ def _cache_path(dataset: str, season: int, ext: str) -> str:
     return os.path.join(CACHE_DIR, f"{dataset}_{season}.{ext}")
 
 
-def _download(url: str, path: str) -> bool:
-    """Stream a release asset to disk. False on failure; never raises."""
+def _download(url: str, path: str, attempts: int = 2) -> bool:
+    """Stream a release asset to disk. False on failure; never raises.
+
+    ONE RETRY ON A TRANSPORT ERROR, through a fresh proxy port. The residential
+    proxy drops a CONNECT tunnel now and then (502/522 on one port while the
+    next works), and a single failed fetch used to cost the dataset for the
+    whole NEG_TTL: on 2026-10-11 the FTN charting file failed that way seconds
+    after two participation files came down cleanly, and a scan ran without it.
+    A 404 is not retried — the file is genuinely absent.
+    """
     import requests
-    try:
+    for attempt in range(1, max(1, attempts) + 1):
         tmp = path + ".part"
-        # nflverse is GitHub and has never blocked us, but it DOES rate-limit,
-        # and a board scan pulls several files. Routed the same way so one
-        # switch covers every NFL egress.
-        from core import proxy as _px
-        _pxy, _ = _px.proxies_for("nfl")
-        with requests.get(url, headers=_HEADERS, timeout=TIMEOUT,
-                          stream=True, proxies=_pxy) as r:
-            r.raise_for_status()
-            with open(tmp, "wb") as fh:
-                for chunk in r.iter_content(1 << 20):
-                    fh.write(chunk)
-        os.replace(tmp, path)          # atomic: a killed download never
-        return True                    # leaves a truncated file behind
-    except Exception as exc:  # noqa: BLE001
-        log.warning("nfl download failed (%s): %s", url, str(exc)[:160])
         try:
-            if os.path.exists(path + ".part"):
-                os.remove(path + ".part")
-        except OSError:
-            pass
-        return False
+            # nflverse is GitHub and has never blocked us, but it DOES
+            # rate-limit, and a board scan pulls several files. Routed the
+            # same way so one switch covers every NFL egress.
+            from core import proxy as _px
+            _pxy, _ = _px.proxies_for("nfl")
+            with requests.get(url, headers=_HEADERS, timeout=TIMEOUT,
+                              stream=True, proxies=_pxy) as r:
+                r.raise_for_status()
+                with open(tmp, "wb") as fh:
+                    for chunk in r.iter_content(1 << 20):
+                        fh.write(chunk)
+            os.replace(tmp, path)          # atomic: a killed download never
+            return True                    # leaves a truncated file behind
+        except requests.exceptions.HTTPError as exc:
+            log.warning("nfl download failed (%s): %s", url, str(exc)[:160])
+            break                          # 404/403: retrying cannot help
+        except Exception as exc:  # noqa: BLE001
+            log.warning("nfl download failed (%s) attempt %d/%d: %s", url,
+                        attempt, attempts, str(exc)[:160])
+        finally:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+    return False
 
 
 def load(dataset: str, season: int = None, ext: str = "parquet"):
