@@ -240,7 +240,7 @@ def games_on(games: list, day=None, window_days: int = 0) -> list:
     return out
 
 
-def _team_index(games: list, earliest: bool = False) -> dict:
+def _team_index(games: list, earliest: bool = True) -> dict:
     """team abbr -> (game, is_home). Both sides of every upcoming game.
 
     earliest=True keeps each team's FIRST game rather than its last. It only
@@ -248,8 +248,15 @@ def _team_index(games: list, earliest: bool = False) -> dict:
     does but the week-long website board does: a club that plays Sunday and
     again on Thursday has both inside seven days, and a book's line is always
     for the NEXT one. Without this the later game overwrote the earlier and the
-    row was priced against the wrong opponent, spread and total. The default is
-    unchanged so the other callers behave exactly as before.
+    row was priced against the wrong opponent, spread and total.
+
+    EARLIEST IS NOW THE DEFAULT (2026-10-12). The board already asked for it;
+    the Project endpoint, the player sheet's next-game lookup and /nflprop
+    took the old last-wins default, and a subscriber caught the result on
+    Monday of a week with a Monday night game: Kyren Williams priced against
+    Arizona on 10/18 while the Rams played Buffalo that night. The list is
+    pre-game only (client.upcoming_week), so the earliest kickoff is the game
+    that has not happened yet. No caller wants the other answer.
     """
     from .client import normalize_team
     seq = list(games or [])

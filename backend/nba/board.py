@@ -156,13 +156,24 @@ def games_on(games: list, day: str = None, window_days: int = 0) -> list:
 
 
 def _team_index(games: list) -> dict:
-    """{team abbr: the game row}, both sides of every fixture."""
+    """{team abbr: the game row}, both sides of every fixture — each team's
+    NEXT game when the list spans several days.
+
+    Last-wins was the old behaviour: a team listed tonight and again in two
+    nights was indexed to the later game, so the Project tool and /nbaprop
+    priced tonight's player against the wrong opponent. The NFL helper had the
+    same fault and the website caught it on 2026-10-12 (Kyren Williams priced
+    against Arizona on 10/18 while the Rams played Buffalo that night). The
+    list is pre-game only (client.upcoming), so the earliest tip-off is the
+    game that has not happened yet.
+    """
     from .client import normalize_team
+    seq = sorted(games or [], key=lambda g: str(g.get("tipoff") or "9999"))
     idx = {}
-    for g in games:
+    for g in seq:
         for side, other in (("home_abbr", "away_abbr"), ("away_abbr", "home_abbr")):
             tm = normalize_team(g.get(side) or "")
-            if not tm:
+            if not tm or tm in idx:
                 continue
             idx[tm] = dict(g, player_team=tm,
                            opponent_team=normalize_team(g.get(other) or ""),
