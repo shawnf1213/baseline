@@ -55,10 +55,13 @@ def trace(player, prop, line, team, opponent, why, home=True, position=None):
               f"({a(d['opponent_basis'])})")
     if r.get("components"):
         tot = sum(r["components"].values())
-        print(f"    components   {r['components']}  sum={tot:.2f}")
-        assert abs(tot - r["projection"]) < 0.02, \
-            "COMBO MISMATCH — components do not sum to the projection"
-        print("    [OK] components sum to the projection")
+        # The components sum to the MEAN; the published projection is the
+        # fair line since 2026-10-12 (projection_mean carries the mean).
+        mean = r.get("projection_mean", r["projection"])
+        print(f"    components   {r['components']}  sum={tot:.2f}  (mean {mean})")
+        assert abs(tot - mean) < 0.02, \
+            "COMBO MISMATCH — components do not sum to the mean projection"
+        print("    [OK] components sum to the mean projection")
     print(f"    usage vacuum x{r['usage_vacuum']}  ({a(r['usage_vacuum_basis'])})")
     print(f"    back-to-back {r['back_to_back']}  rest={r['rest']}")
     for st, d in (r.get("drivers") or {}).items():

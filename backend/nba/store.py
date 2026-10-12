@@ -103,6 +103,9 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
             # term or the rate term was at fault. Here the equivalent question
             # is minutes versus per-minute rate, and it will be asked.
             "drivers": _json.dumps({
+                # model_projection is the fair line since 2026-10-12; the
+                # expected value rides here for any mean-based analysis.
+                "projection_mean": r.get("projection_mean"),
                 "minutes": r.get("minutes"),
                 "minutes_cv": r.get("minutes_cv"),
                 "rotation": r.get("rotation"),

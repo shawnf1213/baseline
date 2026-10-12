@@ -91,6 +91,11 @@ def log_board(rows: list, book: str, slate_date: str, potd_player=None,
             an unparseable tail; now the tendencies go first if the document
             is too long, and the drivers alone are capped as a last resort."""
             d = dict(r.get("drivers") or {})
+            # The expected value behind the published fair line — see
+            # props.project. model_projection is the fair line since
+            # 2026-10-12; a bias analysis wants the mean, so it rides here.
+            if isinstance(r.get("projection_mean"), (int, float)):
+                d["projection_mean"] = r["projection_mean"]
             if r.get("tendencies"):
                 d["tendencies"] = r["tendencies"]
             s = _json.dumps(d, default=str)

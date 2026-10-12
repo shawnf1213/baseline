@@ -29,13 +29,15 @@ per-game sums — see usage.COMBO_PARTS. Measured on Tyrese Maxey's 2025-26 log,
 assuming independence would have understated PRA sigma by 7%, which inflates the
 edge-to-variance ratio and hands a compounded prop confidence it has not earned.
 
-THE PROJECTION IS THE MEAN; THE LEAN COMES FROM THE MEDIAN. Every stat on this
-board is right-skewed (the fitted table in _ratios.py puts the median at 0.86 to
-0.98 of the mean depending on stat and minutes), so a line between the median
-and the mean is one where those two disagree. fair_line is the coin-flip point
-and edge is measured from it, which makes edge, lean and P(over) agree by
-construction. nfl/props.py learned this the hard way — "proj 50, UNDER 45" on a
-card — and NBA has it from the first line of code.
+THE PUBLISHED PROJECTION IS THE FAIR LINE; THE MEAN IS projection_mean. Every
+stat on this board is right-skewed (the fitted table in _ratios.py puts the
+median at 0.86 to 0.98 of the mean depending on stat and minutes), so a line
+between the median and the mean is one where those two disagree. fair_line is
+the coin-flip point; the lean, the edge AND the number every surface prints
+come from it, so projection-vs-line and the lean agree by construction
+(operator, 2026-10-12: a projection above the line with an UNDER beside it is
+a bug, however it arose). The mean survives as projection_mean — the combo
+components sum to it, and the stored drivers carry it.
 
 Rule 2: returns {} on failure, never raises.
 """
@@ -318,6 +320,14 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 out["edge_sd"] = (round(abs(out["edge"]) / sd, 3) if sd else None)
                 out["edge_basis"] = ("fair line" if fair is not None
                                      else "mean (no empirical table)")
+                # THE PUBLISHED PROJECTION IS THE FAIR LINE (operator,
+                # 2026-10-12) — the number every surface prints is the one the
+                # lean is derived from, so "proj 18.7 · UNDER 17.5" cannot
+                # happen. The mean survives as projection_mean: the combo
+                # components still sum to it, and the card says so.
+                if isinstance(fair, (int, float)):
+                    out["projection_mean"] = out["projection"]
+                    out["projection"] = fair
 
             # ── CONFIDENCE ───────────────────────────────────────────────────
             c = _conf.calculate_confidence(

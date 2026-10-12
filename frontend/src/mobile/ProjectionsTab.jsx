@@ -699,7 +699,7 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
           </div>
           <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
             {cover == null ? (
-              <>The model could not price this spread for this matchup.</>
+              <>projected margin <b style={{ color: T.white }}>—</b></>
             ) : (
               <>projected margin{' '}
                 <b style={{ color: T.white }}>
@@ -733,12 +733,6 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }) {
         ['Matchup', compText, T.white,
          typeof comp === 'number' ? comp : null],
       ]} />
-      {res.spread_anchored ? (
-        <div style={{ color: T.muted2, fontSize: 11, marginTop: 8, lineHeight: 1.45 }}>
-          Win probability blends the market moneyline with the model, as the
-          games-won and break-point props do.
-        </div>
-      ) : null}
     </Verdict>
   )
 }
@@ -888,7 +882,11 @@ function NflProjections({ prefill }) {
                         player pages still work." />
   }
 
-  const mean = typeof res?.projection === 'number' ? res.projection : null
+  // Since 2026-10-12 the backend's `projection` IS the fair line and the
+  // expected value arrives as `projection_mean`; older responses carried the
+  // mean in `projection`, which is why both are read.
+  const mean = typeof res?.projection_mean === 'number' ? res.projection_mean
+    : typeof res?.projection === 'number' ? res.projection : null
   const ln = Number(line)
   // THE FAIR LINE IS THE NUMBER, as it is on the Discord board since
   // 2026-09-24. `projection` is a MEAN; the lean comes from P(over) of a
@@ -904,9 +902,6 @@ function NflProjections({ prefill }) {
     ? Math.round((proj - ln) * 10) / 10 : null
   const lean = res?.lean || (edge == null ? null
     : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : null)
-  // The average lands on the other side of the line from the lean: say why.
-  const skewed = fair != null && mean != null && !isNaN(ln)
-    && Math.abs(mean - fair) >= 0.5 && ((mean > ln) !== (fair > ln))
   const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
   const rgb = lean === 'OVER' ? '0,230,118'
             : lean === 'UNDER' ? '255,68,68' : '107,107,107'
@@ -1023,9 +1018,6 @@ function NflProjections({ prefill }) {
       {busy && (
         <Card style={{ padding: 24, textAlign: 'center' }}>
           <Spinner />
-          <div style={{ color: T.muted2, fontSize: 12, marginTop: 10 }}>
-            First run of the day pulls the nflverse datasets — give it a moment.
-          </div>
         </Card>
       )}
 
@@ -1080,16 +1072,7 @@ function NflProjections({ prefill }) {
                     <> · edge <b style={{ color: tone }}>
                       {edge > 0 ? '+' : ''}{fmt(edge)}</b></>
                   ) : null}
-                  {fair != null && mean != null && Math.abs(mean - fair) >= 0.05 ? (
-                    <> · avg <b style={{ color: T.white }}>{fmt(mean)}</b></>
-                  ) : null}
                 </div>
-                {skewed ? (
-                  <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 6, lineHeight: 1.45 }}>
-                    The average is {fmt(mean)} because a few big games lift it;
-                    the typical game is {fmt(fair)}, and the lean reads from there.
-                  </div>
-                ) : null}
               </div>
               {res.confidence != null && (
                 <Ring pct={res.confidence} size={92} stroke={8} tone={tone}
@@ -1158,24 +1141,6 @@ function NflDrivers({ res }) {
               </div>
             </div>
           ))}
-        </div>
-        <div style={{ color: T.muted2, fontSize: 11, marginTop: 11, paddingTop: 9,
-                      borderTop: `1px solid ${T.glassLine}`, lineHeight: 1.5 }}>
-          {res.opponent
-            ? <>Opponent <b style={{ color: T.white }}>{res.opponent}</b>
-                {res.opponent_rank?.rank
-                  ? <> — <b style={{ color: T.white }}>
-                        {ordinal(res.opponent_rank.rank)} of {res.opponent_rank.of}
-                      </b> {matchupLabel(res.prop)} ({toughness(res.opponent_rank.rank,
-                        res.opponent_rank.of)}), allowing {res.opponent_rank.raw}
-                      {' '}{res.opponent_rank.raw_label}</>
-                  : null} — applied to the RATE at ×{res.opponent_factor}, never
-                to volume, which the spread already reflects.</>
-            : res.opponent_basis}
-          {res.window ? <> · usage window: {res.window}.</> : null}
-          {v.market_known === false
-            ? ' No market for this game yet, so the script mixture is unweighted.'
-            : ''}
         </div>
       </Card>
     </Reveal>

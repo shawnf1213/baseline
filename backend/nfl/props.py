@@ -497,10 +497,20 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                     # construction. Same pattern Break Points Won already uses in
                     # tennis (_FAIR_LINE_PROPS), which is why BPW never shows this.
                     #
-                    # `projection` is deliberately LEFT AS THE MEAN: it is what
-                    # the resolver and any bias analysis must compare actuals
-                    # against. Storing a median there would recreate exactly the
-                    # mean-vs-median error that makes prop_bias invalid for BPW.
+                    # THE PUBLISHED PROJECTION IS THE FAIR LINE (operator,
+                    # 2026-10-12: "baseline projected 25 against a 20 book
+                    # line and posted an under, that's not how it has worked
+                    # ever"). Leaving `projection` as the mean while the lean
+                    # came from the median put "25.1 · UNDER 21.5" on the
+                    # website, the app, the record and the line watch — the
+                    # Discord board alone had switched to the fair line. Now
+                    # the number every surface shows is the one the lean is
+                    # derived from, so projection-vs-line and the lean can
+                    # never disagree — the same thing tennis's mixture props
+                    # (Break Points Won, Fantasy Score, Games Won) have always
+                    # done. The mean survives as `projection_mean`, stored
+                    # with the pick's drivers, for any analysis that needs the
+                    # expected value rather than the coin-flip point.
                     _mr = e.get("median_ratio")
                     _fair = (round(mu * float(_mr), 2)
                              if isinstance(_mr, (int, float)) and _mr > 0 else None)
@@ -511,6 +521,9 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                                 "median_ratio": _mr,
                                 "fair_line": _fair,
                                 "dist_basis": e["basis"]})
+                    if isinstance(_fair, (int, float)):
+                        out["projection_mean"] = out["projection"]
+                        out["projection"] = _fair
                 else:
                     pg = _gamma_sf(float(line), mu, cv)
                     out.update({"line": line, "p_over": round(pg, 4),

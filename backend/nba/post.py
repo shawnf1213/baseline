@@ -267,10 +267,14 @@ def build_prop_embed(r: dict, line=None):
     e.description = "\n".join(body)
 
     if r.get("components"):
+        # The components sum to the MEAN; the headline is the fair line.
+        _mean = r.get("projection_mean", r.get("projection"))
         e.add_field(
             name="Components",
             value=" + ".join(f"{k} {v}" for k, v in r["components"].items())
-                  + f" = {_fmt(r.get('projection'), 2)}",
+                  + f" = {_fmt(_mean, 2)} avg"
+                  + (f" · fair line {_fmt(r.get('projection'), 2)}"
+                     if r.get("projection_mean") is not None else ""),
             inline=False)
 
     # ── SUPPORTING STATS ─────────────────────────────────────────────────────
