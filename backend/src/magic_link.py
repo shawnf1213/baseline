@@ -271,21 +271,35 @@ def verify_code(email: str, code: str) -> dict:
     after it has been used."""
     addr = (email or "").strip().lower()
     if not addr or not _EMAIL_RE.match(addr):
-        return {"error": "enter the 6-digit code from the email"}
-    # Reviewer first, and only for the reviewer. Compared constant-time, on
-    # the raw (trimmed) input — the fixed code is not six digits.
+        return {"error": "enter the email on your subscription"}
+    # THE REVIEWER'S PASSWORD WORKS WITH ANY ADDRESS. It used to be accepted
+    # only when the typed address was the designated review address, so a
+    # reviewer who typed a different one — which is what the second App Review
+    # device did on 2026-10-12: three rejected passwords, then five emails
+    # requested for an address that is not a subscriber, none of which could
+    # arrive — got a code-shaped error and nothing else. The code is a 12+
+    # character secret held in Railway; possessing it is the proof, and what
+    # it unlocks is the reviewer identity (active member, never owner), so the
+    # session is issued FOR THE REVIEW ADDRESS whatever was typed. Compared
+    # constant-time on the raw (trimmed) input — the fixed code is not six
+    # digits.
     try:
         from . import discord_auth
-        is_reviewer = addr in discord_auth.REVIEWER_EMAILS
+        reviewer_addrs = sorted(discord_auth.REVIEWER_EMAILS)
     except Exception:  # noqa: BLE001
-        is_reviewer = False
-    if (is_reviewer and len(REVIEWER_CODE) >= REVIEWER_CODE_MIN_LEN
+        reviewer_addrs = []
+    if (reviewer_addrs and len(REVIEWER_CODE) >= REVIEWER_CODE_MIN_LEN
             and hmac.compare_digest(str(code or "").strip(), REVIEWER_CODE)):
-        logger.info("reviewer signed in with the fixed code")
-        return {"email": addr}
+        who = addr if addr in reviewer_addrs else reviewer_addrs[0]
+        logger.info("reviewer signed in with the fixed code (typed address %s the review address)",
+                    "is" if who == addr else "is not")
+        return {"email": who}
     digits = "".join(ch for ch in str(code or "") if ch.isdigit())
     if len(digits) != 6:
-        return {"error": "enter the 6-digit code from the email"}
+        # One message for a wrong password and a malformed code: the same
+        # form field takes both, and saying which one was expected tells a
+        # caller which addresses have a password.
+        return {"error": "that code or password does not match this email"}
     try:
         from . import database
         key = _CODE_KEY.format(addr)
