@@ -12,7 +12,7 @@ import { PickSheet } from '@/components/PickSheet'
 import { HeaderAccount } from '@/components/HeaderAccount'
 import { Ring } from '@/components/Ring'
 import { CardGlow } from '@/components/Glow'
-import { Book, PickDay, PickRow, derivePicksFor, etHour, etMonthLabel, etToday, loadPicksRaw,
+import { Book, PickDay, PickRow, derivePicksFor, etMonthLabel, etToday, loadPicksRaw,
          monthRecord, prettyDate } from '@/lib/picks'
 import { SportKey, SportSwitch, useSport } from '@/lib/sports'
 import { F, T } from '@/theme'
@@ -21,18 +21,6 @@ const BOOKS: { key: Book; label: string }[] = [
   { key: 'prizepicks', label: 'PrizePicks' },
   { key: 'underdog', label: 'Underdog' },
 ]
-const SUB: Record<SportKey, string> = {
-  tennis: "Baseline's released tennis board, graded in public",
-  nfl: "Baseline's released NFL board, graded in public",
-  nba: "Baseline's released NBA board, graded in public",
-  mlb: "Baseline's released MLB board",
-}
-const WHEN: Record<SportKey, string> = {
-  tennis: 'The tennis board posts around 3 PM ET each day.',
-  nfl: 'NFL boards post the evening before game day.',
-  nba: 'NBA boards post in the late afternoon on game days.',
-  mlb: '',
-}
 
 export default function Picks() {
   const { sport } = useSport()
@@ -63,7 +51,7 @@ export default function Picks() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => load(sport, true)}>
-      <PageTitle sub={SUB[sport]} right={<HeaderAccount />}>Picks</PageTitle>
+      <PageTitle right={<HeaderAccount />}>Picks</PageTitle>
       <SportSwitch />
       <Segmented options={BOOKS} value={book} onChange={b => { setBook(b); setMoreDays(0) }} compact />
 
@@ -75,8 +63,7 @@ export default function Picks() {
       ) : error ? (
         <Empty title="Couldn't load picks" hint={`${error} Pull down to try again.`} />
       ) : !latest ? (
-        <Empty title={`No ${bookName} ${sportName} picks yet`}
-               hint={`${WHEN[sport]} Picks appear here with their results.`} />
+        <Empty title={`No ${bookName} ${sportName} picks yet`} />
       ) : (
         <>
           {/* LATEST BOARD */}
@@ -84,15 +71,10 @@ export default function Picks() {
             {latest.date === today ? 'Today' : latest.date > today ? `${prettyDate(latest.date)} · upcoming`
               : `Latest board · ${prettyDate(latest.date)}`}
           </SectionLabel>
-          {latest.date < today ? (
-            <Muted size={12} style={{ marginBottom: 10 }}>
-              {sport === 'tennis' && etHour() < 15 ? "Today's board posts around 3 PM ET." : WHEN[sport]}
-            </Muted>
-          ) : null}
           {latest.star ? <PickCard r={latest.star} hero onPress={setOpen} />
             : latest.rows.length ? (
               // Said, not implied — the line Discord posts when the slot is empty.
-              <Muted size={12} style={{ marginBottom: 10 }}>No Pick of the Day on this board. No play qualified for the ⭐ slot.</Muted>
+              <Muted size={12} style={{ marginBottom: 10 }}>No Pick of the Day on this board.</Muted>
             ) : null}
           {latest.rest.map(r => <PickCard key={r.key} r={r} onPress={setOpen} />)}
 

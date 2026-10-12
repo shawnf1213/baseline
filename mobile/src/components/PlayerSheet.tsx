@@ -16,6 +16,7 @@ import { Skeleton } from './Skeleton'
 import { PlayerAvatar } from './Avatar'
 import { CardGlow } from './Glow'
 import { Divider, Figures, GameChart, HitWindows, Meter } from './charts'
+import { H2HCard, VsOpponentCard } from './Matchup'
 import { fetchForm, fetchHistory, fetchNbaPlayer, fetchNextMatch, fetchNflPlayer, fetchStats } from '@/lib/api'
 import { PlayerLine, boardLinesFor } from '@/lib/board'
 import { Found, Hist, NBA_PROPS, NFL_PROPS, PROP_TYPES, fmt, fmtLine, nbaHistory, nflHistory, prettyDate,
@@ -110,11 +111,7 @@ function PropHistory({ sport, name, propKey, hist, line, lean, gamesWord, surfac
       {ref != null ? (
         <View style={{ marginTop: 10 }}>
           <HitWindows hist={hist} lean={haveSide ? lean : 'OVER'} line={ref} gamesWord={gamesWord} season={!!line} />
-          <Muted size={11} style={{ marginTop: 6, marginBottom: 12 }}>
-            {haveSide ? `How often ${name.split(' ').slice(-1)[0]} finished ${lean.toLowerCase()} ${fmtLine(ref)}`
-                      : `How often ${name.split(' ').slice(-1)[0]} went over ${line ? 'the line' : 'their average'} of ${fmt(ref)}`}
-            {surface ? ` on ${surface.toLowerCase()}` : ''} · {hist.sample} {gamesWord}
-          </Muted>
+          <View style={{ height: 12 }} />
           <GameChart hist={hist} line={ref} lean={haveSide ? lean : 'OVER'} gamesWord={gamesWord} />
         </View>
       ) : null}
@@ -257,7 +254,7 @@ function TennisPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
 
       <K>Surface splits</K>
       {statsState === 'loading' ? (
-        <Card><Skeleton h={80} r={10} /><Muted size={11} style={{ marginTop: 8 }}>Pulling the full match log — up to half a minute on a player we haven't seen today.</Muted></Card>
+        <Card><Skeleton h={80} r={10} /></Card>
       ) : statsState === 'error' || !stats ? (
         <Card><Muted size={12.5}>Surface stats aren't available right now.</Muted></Card>
       ) : <SurfaceSplits stats={stats} />}
@@ -352,12 +349,16 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
   }
   const pct = (v: unknown) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '—')
   const n1 = (v: unknown) => (typeof v === 'number' ? v.toFixed(1) : '—')
+  // His next opponent: the board line's, else the published matchup's. The
+  // lead line decides which prop the history against them is charted on.
+  const opponent: string | null = lines[0]?.row.opponent || profile.matchup?.opponent || null
+  const leadProp = lines[0]?.propType || (prof?.position === 'QB' ? 'pass_yards' : prof?.position === 'RB' ? 'rush_yards' : 'receiving_yards')
   return (
     <View>
       <Header sport="nfl" team={prof?.team || p.team} name={p.name} badges={[prof?.position || p.position, prof?.team || p.team,
-        profile.depth_pos && profile.depth_rank ? `${profile.depth_pos}${profile.depth_rank} on the depth chart` : null]} />
+        profile.depth_pos && profile.depth_rank ? `${profile.depth_pos}${profile.depth_rank}` : null]} />
       {state === 'loading' ? <Card style={{ marginTop: 8 }}><Skeleton h={70} r={10} /></Card>
-        : state === 'none' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>No published profile for this player yet — profiles are published with each slate's board.</Muted></Card>
+        : state === 'none' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>No published profile yet.</Muted></Card>
         : state === 'error' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>Couldn't load this player right now.</Muted></Card>
         : (
           <>
@@ -383,7 +384,6 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
                       <Text style={s.statV}>{m?.rank ? `${m.rank} of ${m.of}` : '—'}{typeof m?.factor === 'number' ? ` · ×${m.factor}` : ''}</Text>
                     </View>
                   ))}
-                  <Muted size={11} style={{ marginTop: 8 }}>Rank 1 allows the least. The factor is what the model applies to the rate.</Muted>
                 </>
               ) : null}
             </Card>
@@ -396,6 +396,14 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
             })}
           </>
         )}
+      {opponent ? (
+        <>
+          <K>{`Against ${opponent}`}</K>
+          <VsOpponentCard sport="nfl" player={p.name} opponent={opponent} prop={leadProp}
+                          line={lines[0]?.line ?? null} lean={lines[0]?.lean || ''} />
+          <H2HCard sport="nfl" team={prof?.team || p.team} opponent={opponent} />
+        </>
+      ) : null}
     </View>
   )
 }
@@ -427,6 +435,7 @@ function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
       prop, line: line != null ? String(line) : '', t: String(Date.now()) } })
   }
   const teamFromLog = games[0]?.matchup ? String(games[0].matchup).split(/\s+/)[0] : null
+  const opponent: string | null = lines[0]?.row.opponent || null
   return (
     <View>
       <Header sport="nba" team={p.team || teamFromLog} name={p.name} badges={[p.team || teamFromLog, usage?.position || null,
@@ -458,6 +467,14 @@ function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
             })}
           </>
         )}
+      {opponent ? (
+        <>
+          <K>{`Against ${opponent}`}</K>
+          <VsOpponentCard sport="nba" player={p.name} opponent={opponent} prop={lines[0]?.propType || 'pts'}
+                          line={lines[0]?.line ?? null} lean={lines[0]?.lean || ''} />
+          <H2HCard sport="nba" team={p.team || teamFromLog} opponent={opponent} />
+        </>
+      ) : null}
     </View>
   )
 }

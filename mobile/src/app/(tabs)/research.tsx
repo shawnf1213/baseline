@@ -50,7 +50,7 @@ export default function Research() {
 
   return (
     <Screen>
-      <PageTitle sub="Any player, their form, and the props on them" right={<HeaderAccount />}>Research</PageTitle>
+      <PageTitle right={<HeaderAccount />}>Research</PageTitle>
       <SportSwitch />
       {sport === 'tennis' ? <Segmented options={TOURS} value={tour} onChange={setTour} compact /> : null}
       <View style={s.searchWrap}>
@@ -77,9 +77,7 @@ export default function Research() {
         <>
           <SectionLabel right={mySaved.length ? `${mySaved.length}` : undefined}>Saved</SectionLabel>
           {!mySaved.length ? (
-            <Muted size={12.5} style={{ lineHeight: 17, marginBottom: 6 }}>
-              Nothing saved for {sportWord} yet. Open a player and tap Save to keep them here.
-            </Muted>
+            <Muted size={12.5} style={{ lineHeight: 17, marginBottom: 6 }}>Nothing saved yet.</Muted>
           ) : mySaved.map(p => (
             <PersonRow key={p.key} name={p.name} meta={[p.tour, p.rank ? `#${p.rank}` : null, p.team].filter(Boolean).join(' · ')}
                        avatar={<PlayerAvatar sport={p.sport} name={p.name} size={44} ring={T.green} team={p.team} />}
@@ -97,10 +95,7 @@ export default function Research() {
             </>
           ) : null}
           {!mySaved.length && !myRecent.length ? (
-            <Empty title={`Look up any ${sportWord} player`}
-                   hint={sport === 'tennis' ? 'Stats by surface, recent form, and how each prop has landed.'
-                     : sport === 'nfl' ? 'Role, this week\'s matchup, and the game log for every prop.'
-                     : 'Minutes, recent averages, and the game log for every prop.'} />
+            <Empty title={`Look up any ${sportWord} player`} />
           ) : null}
         </>
       )}

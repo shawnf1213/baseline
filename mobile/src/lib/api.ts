@@ -119,6 +119,12 @@ export const fetchNflProps  = () => api.get<any>('/api/nfl/props')
 export const projectNfl     = (body: unknown, signal?: AbortSignal) =>
   api.price<any>('/api/nfl/project', body, signal)
 export const fetchNflPlayer = (player: string) => api.get<any>('/api/nfl/players', { player })
+// Past meetings between two clubs, and a player's games against one opponent
+// across the last three seasons (the tennis H2H panel, for football).
+export const fetchNflH2h = (team: string, opponent: string) =>
+  api.get<any>('/api/nfl/h2h', { team, opponent }, undefined, 120_000)
+export const fetchNflHistory = (player: string, opponent?: string | null, prop?: string | null, line?: number | null) =>
+  api.get<any>('/api/nfl/history', { player, opponent, prop, line }, undefined, 120_000)
 
 // NBA — same five, against the NBA tables.
 export const fetchNbaBoard  = () => api.get<any>('/api/nba/board')
@@ -129,6 +135,10 @@ export const projectNba     = (body: unknown, signal?: AbortSignal) =>
   api.price<any>('/api/nba/project', body, signal)
 export const fetchNbaPlayer = (player: string, games = 10) =>
   api.get<any>('/api/nba/player', { player, games }, undefined, 120_000)
+export const fetchNbaH2h = (team: string, opponent: string) =>
+  api.get<any>('/api/nba/h2h', { team, opponent }, undefined, 120_000)
+export const fetchNbaHistory = (player: string, opponent?: string | null, prop?: string | null, line?: number | null) =>
+  api.get<any>('/api/nba/history', { player, opponent, prop, line }, undefined, 120_000)
 
 // Account — identity comes from the session on the server, never from a body.
 export const billingPortalUrl = () =>

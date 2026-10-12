@@ -16,6 +16,12 @@ export default function SignIn() {
   const [step, setStep] = useState<Step>('choose')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
+  // A plain password field for an account that has one (the App Store review
+  // account). Reviewers looked for a password field and found only "Email me
+  // a code" (2026-10-07); the code box always accepted the password, but
+  // nothing said so. Same backend call either way.
+  const [usePw, setUsePw] = useState(false)
+  const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   // Already a member (cold start restored a keychain session, or a deep link
@@ -35,11 +41,13 @@ export default function SignIn() {
     router.replace(me.active ? '/(tabs)' : '/locked')
   })
   const sendCode = () => run(async () => { await requestEmailCode(email); setStep('code') })
-  const checkCode = () => run(async () => {
-    const me = await verifyEmailCode(email, code)
+  const finish = async (secret: string) => {
+    const me = await verifyEmailCode(email, secret)
     apply(me)
     router.replace(me.active ? '/(tabs)' : '/locked')
-  })
+  }
+  const checkCode = () => run(() => finish(code))
+  const checkPw = () => run(() => finish(pw))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/welcome'))
 
   return (
@@ -63,19 +71,33 @@ export default function SignIn() {
           <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
                      keyboardType="email-address" textContentType="emailAddress" autoComplete="email"
                      placeholder="you@example.com" placeholderTextColor={T.muted2} style={s.input} editable={!busy} />
-          <Button label="Email me a code" onPress={sendCode} busy={busy} disabled={!email.includes('@')} style={{ marginTop: T.s3 }} />
+          {usePw ? (
+            <>
+              <Text style={[s.label, { marginTop: T.s3 }]}>Password</Text>
+              <TextInput value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" autoCorrect={false}
+                         textContentType="password" autoComplete="password" placeholder="Your password"
+                         placeholderTextColor={T.muted2} style={s.input} editable={!busy} onSubmitEditing={checkPw} />
+              <Button label="Sign in" onPress={checkPw} busy={busy} disabled={!email.includes('@') || pw.length < 6} style={{ marginTop: T.s3 }} />
+              <Button label="Email me a code instead" kind="quiet" onPress={() => setUsePw(false)} disabled={busy} />
+            </>
+          ) : (
+            <>
+              <Button label="Email me a code" onPress={sendCode} busy={busy} disabled={!email.includes('@')} style={{ marginTop: T.s3 }} />
+              <Button label="Sign in with a password instead" kind="quiet" onPress={() => setUsePw(true)} disabled={busy} />
+            </>
+          )}
           <Button label="Back" kind="quiet" onPress={() => setStep('choose')} disabled={busy} />
         </Card>
       ) : (
         <Card>
           <Text style={s.label}>Check your inbox</Text>
-          <Muted>If that address has a membership, a 6-digit code is on its way. It works once, for 10 minutes.</Muted>
+          <Muted>If that address has a membership, a 6-digit code is on its way. It works once, for 10 minutes. If this account has a password, enter it here instead.</Muted>
           {/* Not number-pad and not capped at six: the emailed code is six
-              digits, but the App Store reviewer's fixed code is longer and
-              not numeric, and the field has to accept both. */}
+              digits, but an account's password is longer and not numeric,
+              and the field accepts both. */}
           <TextInput value={code} onChangeText={v => setCode(v.replace(/\s/g, '').slice(0, 40))}
                      keyboardType="default" textContentType="oneTimeCode" autoComplete="one-time-code"
-                     autoCapitalize="none" autoCorrect={false} placeholder="6-digit code"
+                     autoCapitalize="none" autoCorrect={false} placeholder="6-digit code or password"
                      placeholderTextColor={T.muted2} maxLength={40} style={[s.input, s.code]} editable={!busy} />
           <Button label="Sign in" onPress={checkCode} busy={busy} disabled={code.length < 6} style={{ marginTop: T.s3 }} />
           <Button label="Send a new code" kind="quiet" onPress={sendCode} disabled={busy} />

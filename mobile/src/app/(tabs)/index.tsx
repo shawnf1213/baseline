@@ -180,9 +180,6 @@ export default function Board() {
         <SelectField label="Sort" value={SORTS.find(o => o.value === sort)?.label || 'Start time'}
                      onPress={() => setSheet('sort')} style={{ flex: 1, minHeight: 50 }} />
       </View>
-      {!loading && !error && sport === 'tennis' && baseRows.some(r => r.state === 'pending') ? (
-        <Muted size={11.5} style={{ marginBottom: 10 }}>Baseline is pricing the rest of the board — rows fill in on their own.</Muted>
-      ) : null}
     </View>
   )
 
@@ -209,12 +206,7 @@ export default function Board() {
         ListEmptyComponent={body}
         ListFooterComponent={!body ? (
           <View>
-            <Muted size={11} style={{ textAlign: 'center', marginTop: 12, lineHeight: 16 }}>
-              Live {bookName} lines with Baseline's projection. Edge is projection minus line.
-              {sport === 'nfl' ? ' ⭐ marks the Pick of the Day.' : sport === 'nba' ? " ⭐ marks the board's starred play." : ''}
-              {book === 'underdog' ? ' Multiplier and one-sided lines are left out.' : ''}
-            </Muted>
-            <Muted size={10.5} style={{ textAlign: 'center', marginTop: 10 }}>Projections are for informational purposes only.</Muted>
+            <Muted size={10.5} style={{ textAlign: 'center', marginTop: 14 }}>Projections are for informational purposes only.</Muted>
           </View>
         ) : null}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: insets.top + T.s3, paddingBottom: T.s5 }}

@@ -9,6 +9,7 @@ import { Skeleton } from './Skeleton'
 import { Sheet } from './Sheet'
 import { OptionSheet } from './OptionSheet'
 import { Divider, EdgeScale, Figures, GameChart, HitWindows } from './charts'
+import { H2HCard, VsOpponentCard } from './Matchup'
 import { BigLine, ConfRing, FactTile, NumField, SelectField, Tile, pb } from './projectBits'
 import { PlayerAvatar } from './Avatar'
 import { CardGlow } from './Glow'
@@ -117,9 +118,10 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
     return Math.round((hits / hist.games.length) * 100)
   }, [hist, lean, line])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  const teamAbbr: string | null = res?.team || player?.team || null
+
   if (avail === false) {
-    return <Empty title={`${sport.toUpperCase()} pricing unavailable`}
-                  hint="This deploy does not carry the model for this sport. Picks and the board still work." />
+    return <Empty title={`${sport.toUpperCase()} pricing unavailable`} />
   }
 
   return (
@@ -148,9 +150,6 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
             </View>
             <Skeleton w={76} h={76} r={38} />
           </View>
-          <Muted size={11.5} style={{ marginTop: 14, lineHeight: 16 }}>
-            Pricing {player?.name}. The first run of the day pulls this player's season, which can take up to a minute.
-          </Muted>
         </Card>
       ) : null}
 
@@ -172,7 +171,6 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
                 <Text style={pb.under}>
                   Book line <Text style={{ color: T.white, fontFamily: F.bodySemi }}>{fmtLine(ln)}</Text>
                   {edge != null ? <> · edge <Text style={{ color: side.tone, fontFamily: F.bodySemi }}>{fmtSigned(edge)}</Text></> : null}
-                  {typeof res.fair_line === 'number' ? <> · fair line <Text style={{ color: T.white, fontFamily: F.bodySemi }}>{fmt(res.fair_line)}</Text></> : null}
                 </Text>
               </View>
               <ConfRing conf={typeof res.confidence === 'number' ? res.confidence : null} tone={side.tone} />
@@ -196,6 +194,14 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
 
           <Drivers sport={sport} res={res} />
 
+          {opponentName ? (
+            <>
+              <VsOpponentCard sport={sport} player={player.name} opponent={opponentName}
+                              prop={prop} line={isNum(line) ? ln : null} lean={lean} />
+              <H2HCard sport={sport} team={teamAbbr} opponent={opponentName} />
+            </>
+          ) : null}
+
           {hist ? (
             <Card style={{ marginTop: 10 }}>
               <Text style={[pb.k, { marginBottom: 10 }]}>Recent form</Text>
@@ -218,7 +224,9 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
   )
 }
 
-// What the number is built from — the drivers and the opponent, in a sentence.
+// What the number is built from — the drivers, as numbers. The opponent's
+// defensive rank and the factor applied to the rate ride as two more cells;
+// no sentence (every explanatory line left the app on 2026-10-12).
 function Drivers({ sport, res }: { sport: SportKey; res: any }) {
   const d = res?.drivers || {}
   const rows: [string, number][] = []
@@ -226,30 +234,28 @@ function Drivers({ sport, res }: { sport: SportKey; res: any }) {
     if (typeof v === 'number') rows.push([k, v])
     else if (v && typeof v === 'object') for (const [k2, v2] of Object.entries(v as any)) if (typeof v2 === 'number') rows.push([`${k} ${k2}`, v2])
   }
+  if (sport === 'nfl') {
+    if (typeof res?.opponent_factor === 'number') rows.push(['opponent factor', res.opponent_factor])
+    if (typeof res?.opponent_rank?.rank === 'number') rows.push(['defence rank', res.opponent_rank.rank])
+  } else {
+    if (typeof res?.pace_factor === 'number') rows.push(['pace factor', res.pace_factor])
+    if (typeof res?.usage_vacuum === 'number') rows.push(['usage vacuum', res.usage_vacuum])
+  }
   const label = (k: string) => k.replace(/_/g, ' ')
-  const fmtDriver = (x: number) => (x > 0 && x < 1 ? `${Math.round(x * 100)}%` : x.toFixed(2))
-  const sentence = sport === 'nfl'
-    ? (res.opponent
-        ? `Opponent ${res.opponent}${res.opponent_rank?.rank ? `, ranked ${res.opponent_rank.rank} of ${res.opponent_rank.of} (${res.opponent_rank.raw} ${res.opponent_rank.raw_label || ''})` : ''}, applied to the rate at ×${res.opponent_factor ?? '—'}.`
-        : String(res.opponent_basis || ''))
-    : [res.def_basis ? `Defence: ${res.def_basis}.` : '', res.pace_basis ? `Pace: ${res.pace_basis}.` : '',
-       res.usage_vacuum_basis ? `Usage: ${res.usage_vacuum_basis}.` : '',
-       res.home_basis ? `Home/away: ${res.home_basis}.` : '', res.back_to_back ? 'Back-to-back game.' : ''].filter(Boolean).join(' ')
-  if (!rows.length && !sentence) return null
+  const fmtDriver = (k: string, x: number) =>
+    (k === 'defence rank' ? String(x) : x > 0 && x < 1 ? `${Math.round(x * 100)}%` : x.toFixed(2))
+  if (!rows.length) return null
   return (
     <Card style={{ marginTop: 10 }}>
       <Text style={[pb.k, { marginBottom: 10 }]}>What the number is built from</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {rows.slice(0, 8).map(([k, x]) => (
+        {rows.slice(0, 10).map(([k, x]) => (
           <View key={k} style={{ minWidth: '30%' }}>
             <Text style={pb.k} numberOfLines={1}>{label(k)}</Text>
-            <Text style={{ fontFamily: F.condHeavy, fontSize: 18, color: T.white }}>{fmtDriver(x)}</Text>
+            <Text style={{ fontFamily: F.condHeavy, fontSize: 18, color: T.white }}>{fmtDriver(k, x)}</Text>
           </View>
         ))}
       </View>
-      {sentence ? <Text style={[pb.read, { marginTop: 10, fontSize: 12.5, lineHeight: 17 }]}>
-        {sentence}{res.window ? ` Usage window: ${res.window}.` : ''}
-      </Text> : null}
     </Card>
   )
 }

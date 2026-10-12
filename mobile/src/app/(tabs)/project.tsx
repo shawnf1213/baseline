@@ -40,7 +40,7 @@ export default function Project() {
   const { sport } = useSport()
   return (
     <Screen>
-      <PageTitle sub="Price any matchup with Baseline's model" right={<HeaderAccount />}>Project</PageTitle>
+      <PageTitle right={<HeaderAccount />}>Project</PageTitle>
       <SportSwitch />
       {sport === 'tennis' ? <TennisProject params={params} /> : <TeamProject sport={sport} params={params} />}
     </Screen>
@@ -229,10 +229,6 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
             </View>
             <Skeleton w={76} h={76} r={38} />
           </View>
-          <Muted size={11.5} style={{ marginTop: 14, lineHeight: 16 }}>
-            Pricing {player?.name.split(' ').slice(-1)[0]} vs {opponent?.name.split(' ').slice(-1)[0]}. A player we haven't
-            priced today can take up to a minute to pull.
-          </Muted>
         </Card>
       ) : null}
 

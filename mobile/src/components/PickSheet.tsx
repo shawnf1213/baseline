@@ -9,6 +9,8 @@
 // Points Saved included — the backend computes them per match with the same
 // formulas the resolver grades with). NFL reads the published profile's
 // weekly log; NBA the recent game log. All cancelled if the sheet closes.
+// NFL and NBA picks also carry the player's history against the opponent and
+// the two clubs' meetings (Matchup.tsx), as the tennis page always has.
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
@@ -20,19 +22,17 @@ import { ResultBadge, SurfaceChip } from './PickCard'
 import { PlayerAvatar, TeamLogo } from './Avatar'
 import { ConfRing } from './Ring'
 import { CardGlow } from './Glow'
+import { H2HCard, VsOpponentCard } from './Matchup'
 import { F, T, sideTone, tier } from '@/theme'
 import { fetchHistory, fetchNbaPlayer, fetchNflPlayer } from '@/lib/api'
-import { Found, Hist, PickRow, fmt, fmtLine, fmtSigned, kickoffLabel, nbaHistory, nflHistory,
+import { Found, Hist, PickRow, fmtLine, fmtSigned, kickoffLabel, nbaHistory, nflHistory,
          prettyDate, propHasHistory, propLabel, propUnit, resolvePlayer, resultMeta, shapeHistory,
          startTimeLabel } from '@/lib/picks'
 import { useSport } from '@/lib/sports'
 import { tap } from '@/lib/haptics'
 
 const TIER_WORD: Record<string, string> = {
-  ELITE: 'Elite — the model\'s strongest band',
-  STRONG: 'Strong',
-  LEAN: 'Lean — a smaller edge',
-  '': 'Below the posting bar',
+  ELITE: 'Elite', STRONG: 'Strong', LEAN: 'Lean', '': 'Below the posting bar',
 }
 const BOOK: Record<string, string> = { prizepicks: 'PrizePicks', underdog: 'Underdog' }
 
@@ -89,10 +89,11 @@ export function PickSheet({ pick, onClose }: { pick: PickRow | null; onClose: ()
   const who = form.who || null
   const label = propLabel(r.sport, r.propType)
   const unit = propUnit(r.sport, r.propType)
-  const last = r.player.split(' ').slice(-1)[0]
   const priced = r.projection != null
   const gamesWord = r.sport === 'tennis' ? 'matches' : 'games'
   const when = r.sport === 'tennis' ? (r.startTs ? startTimeLabel(r.startTs) : '') : kickoffLabel(r.startsAt)
+  const context = [r.usageWindow, r.minutes != null ? `${Math.round(r.minutes)} min` : '',
+                   r.rotation && r.rotation !== 'stable' ? r.rotation : ''].filter(Boolean).join(' · ')
 
   const openProject = () => {
     tap()
@@ -156,23 +157,17 @@ export function PickSheet({ pick, onClose }: { pick: PickRow | null; onClose: ()
             </View>
             <Text style={s.edgeLine}>
               Edge <Text style={{ color: side.tone, fontFamily: F.bodySemi }}>{fmtSigned(r.edge)} {unit}</Text>
-              {' '}between Baseline's number and the book's line.
               {r.overPrice != null && r.underPrice != null
-                ? ` Underdog prices: over ${r.overPrice > 0 ? '+' : ''}${r.overPrice}, under ${r.underPrice > 0 ? '+' : ''}${r.underPrice}.` : ''}
+                ? ` · over ${r.overPrice > 0 ? '+' : ''}${r.overPrice} / under ${r.underPrice > 0 ? '+' : ''}${r.underPrice}` : ''}
             </Text>
             <View style={s.tierRow}>
               <View style={[s.tierDot, { backgroundColor: tr.tone }]} />
               <Text style={s.tierWord}>{TIER_WORD[tr.label]}</Text>
+              {context ? <Muted size={11.5} style={{ marginLeft: 'auto' }}>{context}</Muted> : null}
             </View>
-            <Muted size={11} style={{ marginTop: 4, lineHeight: 15 }}>
-              Confidence is the model's own 0–100 score — the same number the Discord card shows.
-              {r.usageWindow ? ` Usage window: ${r.usageWindow}.` : ''}
-              {r.minutes != null ? ` Projected minutes: ${Math.round(r.minutes)}.` : ''}
-              {r.rotation && r.rotation !== 'stable' ? ` Rotation: ${r.rotation}.` : ''}
-            </Muted>
           </>
         ) : (
-          <Text style={s.edgeLine}>Baseline hasn't priced this line yet — rows are priced on a schedule and this one is in the queue. Check back in a few minutes, or use Project this matchup to run it now.</Text>
+          <Text style={s.edgeLine}>Not priced yet.</Text>
         )}
       </Card>
 
@@ -182,16 +177,15 @@ export function PickSheet({ pick, onClose }: { pick: PickRow | null; onClose: ()
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.k}>Result</Text>
             {meta.tone === 'pending' ? (
-              <Text style={s.resultText}>Not graded yet — results post after the {r.sport === 'tennis' ? 'match' : 'game'} finishes.</Text>
+              <Text style={s.resultText}>Not graded yet.</Text>
             ) : meta.tone === 'void' ? (
-              <Text style={s.resultText}>{meta.label} — this play did not count (did not play, walkover, or a line that changed).</Text>
+              <Text style={s.resultText}>{meta.label}</Text>
             ) : (
               <Text style={s.resultText}>
-                {last} finished with{' '}
                 <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
-                  {r.resultValue != null ? `${fmtLine(r.resultValue)} ${unit}` : 'a graded result'}
+                  {r.resultValue != null ? `${fmtLine(r.resultValue)} ${unit}` : meta.label}
                 </Text>
-                {r.resultValue != null && r.line != null ? ` against a line of ${fmtLine(r.line)}.` : '.'}
+                {r.resultValue != null && r.line != null ? ` · line ${fmtLine(r.line)}` : ''}
               </Text>
             )}
           </View>
@@ -207,25 +201,28 @@ export function PickSheet({ pick, onClose }: { pick: PickRow | null; onClose: ()
             {[0, 1, 2].map(i => <Skeleton key={i} h={110} r={14} style={{ flex: 1 }} />)}
           </View>
           <Skeleton h={150} r={12} style={{ marginTop: 12 }} />
-          <Muted size={11} style={{ marginTop: 10 }}>Pulling {last}'s recent {gamesWord}…</Muted>
         </Card>
       ) : form.state === 'none' ? (
-        <Card><Muted size={12.5} style={{ lineHeight: 17 }}>
-          There is no per-{r.sport === 'tennis' ? 'match' : 'game'} log for {label}. Use Project this matchup for the full breakdown.
-        </Muted></Card>
+        <Card><Muted size={12.5}>No per-{r.sport === 'tennis' ? 'match' : 'game'} log for {label}.</Muted></Card>
       ) : form.state === 'error' ? (
         <Card><Muted size={12.5}>No recent {gamesWord} with this stat{r.surface ? ` on ${r.surface.toLowerCase()}` : ''} yet.</Muted></Card>
       ) : (
         <Card>
           <HitWindows hist={form.hist!} lean={r.lean || 'OVER'} line={r.line} gamesWord={gamesWord} />
-          <Muted size={11} style={{ marginTop: 10, marginBottom: 16, lineHeight: 15 }}>
-            How often {last} finished {r.lean === 'UNDER' ? 'under' : 'over'} {fmtLine(r.line)}
-            {r.surface ? ` on ${r.surface.toLowerCase()}` : ''}
-            {form.hist!.average != null ? ` · average ${fmt(form.hist!.average)}` : ''}
-          </Muted>
+          <View style={{ height: 14 }} />
           <GameChart hist={form.hist!} line={r.line} lean={r.lean || 'OVER'} gamesWord={gamesWord} />
         </Card>
       )}
+
+      {/* AGAINST THIS OPPONENT — the team sports' answer to the tennis H2H. */}
+      {r.sport !== 'tennis' && r.opponent ? (
+        <>
+          <Text style={[s.k, { marginTop: 22 }]}>Against {r.opponent}</Text>
+          <VsOpponentCard sport={r.sport} player={r.player} opponent={r.opponent}
+                          prop={r.propType} line={r.line} lean={r.lean} />
+          <H2HCard sport={r.sport} team={r.team} opponent={r.opponent} />
+        </>
+      ) : null}
 
       <Disclaimer />
     </Sheet>
