@@ -71,12 +71,21 @@ export function team(abbr) {
 // club we mapped wrong, be blocked, or simply be unavailable with the app
 // offline — and an empty box where a crest should be is worse than two letters
 // in the right colours. `onError` swaps to it silently.
-const logoUrl = (abbr, px) =>
-  'https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500/'
-  + `${String(abbr || '').toLowerCase()}.png&h=${px}&w=${px}`
+// ESPN spells a few NBA clubs differently from stats.nba.com (GSW -> gs,
+// NYK -> ny, UTA -> utah); the crest request has to use ESPN's code.
+const NBA_LOGO = { GSW: 'gs', NYK: 'ny', NOP: 'no', SAS: 'sa', UTA: 'utah',
+                   WAS: 'wsh', PHX: 'phx' }
+const logoUrl = (abbr, px, sport = 'nfl') => {
+  const k = String(abbr || '').toUpperCase()
+  const code = sport === 'nba' ? (NBA_LOGO[k] || k.toLowerCase()) : k.toLowerCase()
+  return `https://a.espncdn.com/combiner/i?img=/i/teamlogos/${sport}/500/`
+    + `${code}.png&h=${px}&w=${px}`
+}
 
-export function TeamMark({ abbr, size = 42, plain = false }) {
-  const t = team(abbr)
+// `sport` picks the crest set. NBA clubs have no colour map here, so they take
+// the neutral ring — the crest itself carries the colour.
+export function TeamMark({ abbr, size = 42, plain = false, sport = 'nfl' }) {
+  const t = sport === 'nfl' ? team(abbr) : { n: abbr, c1: T.muted, c2: '#1e1e1e' }
   const [failed, setFailed] = useState(false)
   const label = String(abbr || '').toUpperCase().slice(0, 3)
   // Ask for 2x so the crest stays sharp on a phone's retina screen.
@@ -96,7 +105,7 @@ export function TeamMark({ abbr, size = 42, plain = false }) {
   if (abbr && !failed) {
     return (
       <div style={box}>
-        <img src={logoUrl(abbr, px)} alt={label} loading="lazy"
+        <img src={logoUrl(abbr, px, sport)} alt={label} loading="lazy"
              onError={() => setFailed(true)}
              style={{ width: '76%', height: '76%', objectFit: 'contain',
                       filter: `drop-shadow(0 1px 4px ${t.c1}55)` }} />

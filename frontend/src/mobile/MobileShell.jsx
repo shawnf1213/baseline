@@ -9,16 +9,26 @@ import PlayersTab from './PlayersTab'
 import SearchTab from './SearchTab'
 import ResearchTab from './ResearchTab'
 import PlayerDashboard from './PlayerDashboard'
+import NflPlayerSheet from './NflPlayerSheet'
+import NbaPlayerSheet from './NbaPlayerSheet'
 import InstallPrompt from '../components/InstallPrompt'
 import AccountSheet from './AccountSheet'
-import { fetchPrizePicksBoard, fetchUnderdogBoard, fetchSlate, fetchRecord } from '../utils/api'
+import { fetchPrizePicksBoard, fetchUnderdogBoard, fetchSlate, fetchRecord,
+         fetchNflBoard, fetchNflRecord, fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 import { parsePrizePicksBoard, parseUnderdogBoard } from './data'
 
 const EMPTY_BOARD = { date: null, isToday: false, rows: [] }
+// rows/posted null = not loaded yet; [] = loaded and empty.
+const EMPTY_TEAM = { rows: null, posted: null, error: null }
 
 export default function MobileShell() {
   const [tab, setTab] = useState('board')
   const [book, setBook] = useState('prizepicks')
+  // ONE SPORT FOR EVERY TAB. The switch is drawn on Boards, Project, Picks,
+  // Players and Search, and it is one control — switching to NFL on the board
+  // and opening Picks shows the NFL picks (operator, 2026-10-12: the Picks,
+  // Players and Search tabs showed tennis only).
+  const [sport, setSport] = useState('tennis')
   const [accountOpen, setAccountOpen] = useState(false)
   const [openPlayer, setOpenPlayer] = useState(null)
   // A prop tapped on the board, handed to the Projections tab to run straight
@@ -28,6 +38,9 @@ export default function MobileShell() {
   const [boards, setBoards] = useState({ prizepicks: EMPTY_BOARD, underdog: EMPTY_BOARD })
   const [record, setRecord] = useState(null)
   const [slate, setSlate] = useState(null)
+  // The NFL and NBA boards the bot published, with their posted records — read
+  // once here so Players, Picks and the player sheets share one copy.
+  const [teamData, setTeamData] = useState({ nfl: EMPTY_TEAM, nba: EMPTY_TEAM })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [recordError, setRecordError] = useState(null)
@@ -60,7 +73,27 @@ export default function MobileShell() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  // The team sports load beside tennis rather than behind it: four small
+  // JSON reads, each failing on its own without touching the others.
+  const loadTeams = useCallback(async () => {
+    const one = async (sport, board, rec) => {
+      const [rows, posted] = await Promise.all([
+        board().then(d => d?.rows || []).catch(e => ({ __err: e })),
+        rec().then(d => d?.picks || []).catch(e => ({ __err: e })),
+      ])
+      setTeamData(t => ({ ...t, [sport]: {
+        rows: rows?.__err ? [] : rows,
+        posted: posted?.__err ? [] : posted,
+        error: rows?.__err && posted?.__err ? (rows.__err?.message || 'load failed') : null,
+      } }))
+    }
+    await Promise.all([
+      one('nfl', fetchNflBoard, fetchNflRecord),
+      one('nba', fetchNbaBoard, fetchNbaRecord),
+    ])
+  }, [])
+
+  useEffect(() => { load(); loadTeams() }, [load, loadTeams])
 
   // Open at the TOP. Browsers restore the previous scroll offset on reload, and
   // in an installed PWA that persists across launches — so the app could open
@@ -87,9 +120,12 @@ export default function MobileShell() {
     // stamped so re-tapping the SAME prop re-runs rather than being ignored as
     // an unchanged prop
     setProjectPrefill({ ...payload, _at: Date.now() })
+    if (payload?.sport) setSport(payload.sport)
     setTab('project')
     window.scrollTo(0, 0)
   }, [])
+
+  const openSport = openPlayer?.sport || 'tennis'
 
   return (
     <div style={{ minHeight: '100vh', background: 'transparent', color: T.white, fontFamily: T.font }}>
@@ -170,13 +206,13 @@ export default function MobileShell() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           >
-            {tab === 'board' && <BoardTab boards={boards} book={book} setBook={setBook} loading={loading} error={error} reload={load} onOpenPlayer={onOpenPlayer} onProject={onProject} />}
-            {tab === 'project' && <ProjectionsTab prefill={projectPrefill} />}
+            {tab === 'board' && <BoardTab boards={boards} book={book} setBook={setBook} loading={loading} error={error} reload={load} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} />}
+            {tab === 'project' && <ProjectionsTab prefill={projectPrefill} sport={sport} setSport={setSport} />}
             {/* The Picks tab hands a pick to Projections the way the board
                 does (operator, 2026-10-08: "it should work for both"). */}
-            {tab === 'picks' && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} onProject={onProject} />}
-            {tab === 'players' && <PlayersTab boards={boards} loading={loading} onOpenPlayer={onOpenPlayer} />}
-            {tab === 'search' && <SearchTab onOpenPlayer={onOpenPlayer} />}
+            {tab === 'picks' && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} teamData={teamData} />}
+            {tab === 'players' && <PlayersTab boards={boards} loading={loading} onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} teamData={teamData} />}
+            {tab === 'search' && <SearchTab onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} />}
             {tab === 'research' && <ResearchTab onOpenPlayer={onOpenPlayer} onProject={onProject} />}
           </motion.div>
         </AnimatePresence>
@@ -185,7 +221,10 @@ export default function MobileShell() {
       <BottomNav active={tab} onChange={setTab} />
       <InstallPrompt />
 
-      {openPlayer && (
+      {/* The player page, by sport: tennis's dashboard, or the NFL / NBA
+          sheet the boards open — the same page whether it was reached from
+          the board, Players, Picks or Search. */}
+      {openPlayer && openSport === 'tennis' && (
         <PlayerDashboard
           key={openPlayer.name}
           player={openPlayer}
@@ -193,6 +232,28 @@ export default function MobileShell() {
           onClose={() => setOpenPlayer(null)}
           onOpenPlayer={onOpenPlayer}
           onProject={onProject}
+        />
+      )}
+      {openPlayer && openSport === 'nfl' && (
+        <NflPlayerSheet
+          key={`nfl-${openPlayer.name}`}
+          player={{ player: openPlayer.name, team: openPlayer.team,
+                    opponent: openPlayer.opponent, slate_date: openPlayer.slate_date }}
+          rows={teamData.nfl.rows || []} posted={teamData.nfl.posted || []}
+          focusProp={openPlayer.prop || null}
+          onProject={onProject}
+          onClose={() => setOpenPlayer(null)}
+        />
+      )}
+      {openPlayer && openSport === 'nba' && (
+        <NbaPlayerSheet
+          key={`nba-${openPlayer.name}`}
+          player={{ player: openPlayer.name, team: openPlayer.team,
+                    opponent: openPlayer.opponent, slate_date: openPlayer.slate_date }}
+          rows={teamData.nba.rows || []} posted={teamData.nba.posted || []}
+          focusProp={openPlayer.prop || null}
+          onProject={onProject}
+          onClose={() => setOpenPlayer(null)}
         />
       )}
     </div>

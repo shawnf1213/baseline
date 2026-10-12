@@ -744,3 +744,107 @@ def search_teams(query: str, limit: int = 25) -> list:
         if len(out) >= limit:
             break
     return out
+
+
+# ── /api/nfl/history — HIS GAMES AGAINST THIS OPPONENT ───────────────────────
+# The tennis player page answers "how has he done against THIS one before"
+# from the H2H panel. NFL had the data (every weekly row names its opponent)
+# and no way to ask it: the published profile carried one season of form and
+# the sheet filtered that for the opponent client-side, which found a game
+# 29% of the time. Three seasons rather than one, because most opponents are
+# faced once a year and only a divisional rival twice.
+HISTORY_COLS = ("targets", "receptions", "receiving_yards", "carries",
+                "rushing_yards", "attempts", "completions", "passing_yards")
+
+
+def _player_rows_multi(name: str, seasons: int = 3):
+    """This player's weekly rows across the last `seasons` seasons, oldest
+    first. None when he is in none of them; {"ambiguous": [...]} when the
+    name matches several people in any of them (never guessed)."""
+    from . import client as _c
+    import pandas as pd
+    cur = _c.current_season()
+    frames = []
+    for yr in range(cur, cur - max(1, int(seasons)), -1):
+        got = _rows_from(_c.load("stats_player_week", yr), name)
+        if isinstance(got, dict):
+            return got
+        if got is not None and len(got):
+            frames.append(got)
+    if not frames:
+        return None
+    df = pd.concat(frames, ignore_index=True)
+    keys = [c for c in ("season", "week") if c in df.columns]
+    return df.sort_values(keys) if keys else df
+
+
+def player_vs_opponent(name: str, opponent: str = None, prop: str = None,
+                       line=None, seasons: int = 3, limit: int = 40) -> dict:
+    """His games against `opponent` across the last `seasons` seasons, each
+    with every counting stat and the prop's value, plus a tally against
+    `line`. With no opponent: his last `limit` games, same shape — the game
+    log for a player who has no published profile.
+
+    Regular season only: a playoff row would count a different kind of game,
+    and the record grades regular-season props.
+    """
+    from .client import normalize_team
+    try:
+        opp = normalize_team(opponent or "") if opponent else ""
+        rows = _player_rows_multi(name, seasons)
+        if isinstance(rows, dict) and rows.get("ambiguous"):
+            return rows
+        if rows is None or not len(rows):
+            return {}
+        if "season_type" in rows.columns:
+            reg = rows[rows["season_type"].astype(str) == "REG"]
+            rows = reg if len(reg) else rows
+        col = PROP_COL.get(prop or "")
+        namecol = ("player_display_name" if "player_display_name" in rows.columns
+                   else "player_name")
+        mine = rows
+        if opp and "opponent_team" in rows.columns:
+            mine = rows[rows["opponent_team"].astype(str).map(normalize_team) == opp]
+        elif opp:
+            mine = rows.iloc[0:0]
+        mine = mine.tail(max(1, int(limit)))
+
+        def _num(v):
+            if _isna(v):
+                return None
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+
+        games = []
+        for _, r in mine.iterrows():
+            g = {"season": None if _isna(r.get("season")) else int(r["season"]),
+                 "week": None if _isna(r.get("week")) else int(r["week"]),
+                 "team": None if _isna(r.get("team")) else str(r.get("team")),
+                 "opponent": (None if _isna(r.get("opponent_team"))
+                              else normalize_team(str(r.get("opponent_team"))))}
+            for c in HISTORY_COLS:
+                if c in mine.columns:
+                    g[c] = _num(r.get(c))
+            g["value"] = g.get(col) if col else None
+            games.append(g)
+        vals = [g["value"] for g in games if isinstance(g.get("value"), float)]
+        out = {"player": str(rows[namecol].iloc[-1]), "opponent": opp or None,
+               "prop": prop, "stat": col, "line": line,
+               "seasons": sorted({g["season"] for g in games if g["season"]}),
+               "games": games, "n": len(games),
+               "mean": round(sum(vals) / len(vals), 1) if vals else None}
+        if col and col in rows.columns:
+            allv = [float(v) for v in rows[col].dropna().tolist()]
+            out["overall_mean"] = round(sum(allv) / len(allv), 1) if allv else None
+            out["overall_n"] = len(allv)
+        if line is not None and vals:
+            ln = float(line)
+            out["over"] = sum(1 for v in vals if v > ln)
+            out["under"] = sum(1 for v in vals if v < ln)
+            out["push"] = sum(1 for v in vals if v == ln)
+        return out
+    except Exception as exc:  # noqa: BLE001 — Rule 2
+        log.exception("nfl player_vs_opponent(%r, %r) failed: %s", name, opponent, exc)
+        return {}

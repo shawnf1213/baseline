@@ -85,6 +85,156 @@ def recent_games(player: str, n: int = 20, season: int = None) -> list:
         return []
 
 
+def _frames(dataset: str, seasons: int = 2) -> list:
+    """The dataset's regular-season frames for the current season and the
+    ones before it, newest first, skipping any that are empty. In October the
+    current season's frame is empty or a few games deep, so a question about
+    "past meetings" has to reach back a season to have an answer."""
+    from . import client as _c
+    cur = _c.current_season()
+    out = []
+    for s in range(cur, cur - max(1, int(seasons)), -1):
+        try:
+            df = _c.load(dataset, s)
+        except Exception:  # noqa: BLE001 — one missing season is not an error
+            continue
+        if df is not None and len(df):
+            out.append(df)
+    return out
+
+
+def _matchup_opponent(matchup) -> str:
+    """'LAL vs. UTA' -> 'UTA', 'LAL @ GSW' -> 'GSW'. The opponent is always
+    the last token of the matchup string, whichever side was home."""
+    s = str(matchup or "").strip()
+    if not s:
+        return ""
+    return s.replace("vs.", "@").split("@")[-1].strip().upper()
+
+
+def _matchup_home(matchup) -> bool:
+    return "vs." in str(matchup or "")
+
+
+# ── /api/nba/h2h ─────────────────────────────────────────────────────────────
+def head_to_head(team: str, opponent: str, limit: int = 8,
+                 seasons: int = 2) -> dict:
+    """Past meetings between two clubs — the NBA answer to tennis's /h2h.
+
+    From the TEAM game log, one row per team per game: the team's points are
+    `pts` and the opponent's are pts − plus_minus, so one row carries the
+    whole score. Regular season only; the preseason frame is never mixed in
+    (see client.load), so an exhibition cannot count as a meeting.
+    """
+    from . import client as _c
+    import pandas as pd
+    try:
+        a, b = _c.normalize_team(team or ""), _c.normalize_team(opponent or "")
+        if not a or not b:
+            return {}
+        empty = {"team_a": a, "team_b": b, "a_wins": 0, "b_wins": 0,
+                 "total": 0, "meetings": []}
+        frames = _frames("team_game_logs", seasons)
+        if not frames:
+            return empty
+        df = pd.concat(frames, ignore_index=True)
+        if "team_abbreviation" not in df.columns or "matchup" not in df.columns:
+            return empty
+        d = df[df["team_abbreviation"].astype(str).map(_c.normalize_team) == a].copy()
+        d["_opp"] = d["matchup"].map(_matchup_opponent).map(_c.normalize_team)
+        d = d[d["_opp"] == b].sort_values("game_date")
+        out, aw, bw = [], 0, 0
+        for _, r in d.iterrows():
+            try:
+                pts = float(r["pts"])
+            except (TypeError, ValueError):
+                continue
+            pm = r.get("plus_minus")
+            opp_pts = None if pd.isna(pm) else int(round(pts - float(pm)))
+            won = str(r.get("wl") or "").upper() == "W"
+            if won:
+                aw += 1
+            else:
+                bw += 1
+            out.append({"date": str(r["game_date"])[:10],
+                        "season": str(r.get("season_year") or ""),
+                        "home": _matchup_home(r["matchup"]),
+                        "matchup": str(r["matchup"]),
+                        "a_pts": int(pts), "b_pts": opp_pts,
+                        "winner": a if won else b})
+        return {"team_a": a, "team_b": b, "a_wins": aw, "b_wins": bw,
+                "total": len(out), "meetings": out[-max(1, int(limit)):]}
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("nba head_to_head failed")
+        return {}
+
+
+# ── /api/nba/history — HIS GAMES AGAINST THIS OPPONENT ───────────────────────
+def player_vs_opponent(player: str, opponent: str = None, stat: str = None,
+                       line=None, n: int = 12, seasons: int = 2) -> dict:
+    """His last `n` games against `opponent` (newest first), each with the
+    counting stats and the prop's value, plus a tally against `line`. With no
+    opponent: his last `n` games against anyone.
+
+    Combos are summed from their components exactly as recap.RESULT_COL does,
+    so "cleared" here means what a graded result means.
+    """
+    from . import client as _c
+    from .recap import RESULT_COL
+    import pandas as pd
+    try:
+        key = _c._norm_name(player or "")
+        opp = _c.normalize_team(opponent or "") if opponent else ""
+        if not key:
+            return {}
+        frames = _frames("player_game_logs", seasons)
+        if not frames:
+            return {}
+        df = pd.concat(frames, ignore_index=True)
+        d = df[df["player_name"].astype(str).map(_c._norm_name) == key].copy()
+        if not len(d):
+            return {}
+        d["_opp"] = d["matchup"].map(_matchup_opponent).map(_c.normalize_team)
+        if opp:
+            d = d[d["_opp"] == opp]
+        d = d.sort_values("game_date", ascending=False).head(max(1, int(n)))
+        cols = tuple(RESULT_COL.get(stat, (stat,))) if stat else ()
+        if cols and not all(c in d.columns for c in cols):
+            cols = ()
+        games = []
+        for _, r in d.iterrows():
+            g = {"game_date": str(r["game_date"])[:10],
+                 "matchup": str(r["matchup"]),
+                 "opponent": str(r["_opp"]),
+                 "home": _matchup_home(r["matchup"]),
+                 "season": str(r.get("season_year") or ""),
+                 "wl": str(r.get("wl") or "")}
+            for c in ("min", "pts", "reb", "ast", "fg3m", "nba_fantasy_pts"):
+                v = r.get(c)
+                g[c] = None if v is None or pd.isna(v) else float(v)
+            if cols:
+                try:
+                    g["value"] = float(sum(float(r.get(c) or 0) for c in cols))
+                except (TypeError, ValueError):
+                    g["value"] = None
+            else:
+                g["value"] = None
+            games.append(g)
+        vals = [g["value"] for g in games if isinstance(g["value"], float)]
+        out = {"player": player, "opponent": opp or None, "stat": stat,
+               "line": line, "games": games, "n": len(games),
+               "mean": round(sum(vals) / len(vals), 1) if vals else None}
+        if line is not None and vals:
+            ln = float(line)
+            out["over"] = sum(1 for v in vals if v > ln)
+            out["under"] = sum(1 for v in vals if v < ln)
+            out["push"] = sum(1 for v in vals if v == ln)
+        return out
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("nba player_vs_opponent failed")
+        return {}
+
+
 def line_history(player: str, stat: str, line: float, n: int = 20,
                  season: int = None) -> dict:
     """How often the player cleared `line` in his last `n`.

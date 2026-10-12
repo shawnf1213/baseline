@@ -3,6 +3,7 @@ import { T } from './theme'
 import { Card, Spinner, Empty, ResultBadge, SectionLabel, sideTone, SideRail,
          TierBadge, ConfBar, tierCardStyle, PageTitle, GlassTabs } from './bits'
 import { shortProp, fmt, prettyDate, etToday, derivePicks, monthRecord, etMonthLabel, resultMeta, PROP_TYPES } from './data'
+import { SPORT_TABS, deriveTeamPicks, etWeekday } from './teamdata'
 import { resolvePlayer } from './project'
 
 const BOOKS = [
@@ -10,18 +11,29 @@ const BOOKS = [
   { key: 'underdog', label: 'Underdog' },
 ]
 
-// Baseline's OWN picks, per book. This is the one surface that mirrors the bot —
-// the Boards tabs are independent research views of the live market.
+// Baseline's OWN picks, per sport and per book. This is the one surface that
+// mirrors the bot — the Boards tabs are independent research views of the
+// live market.
 //
-// The two books are never merged. Underdog has its own lines and its own market,
-// so it earns its own record, exactly as the backend scores it.
-export default function PicksTab({ record, slate, loading, error, onOpenPlayer, onProject }) {
+// The two books are never merged. Underdog has its own lines and its own
+// market, so it earns its own record, exactly as the backend scores it.
+// The sport switch is the one the Boards tab draws (operator, 2026-10-12:
+// "the picks tab, nothing for switching between nfl and tennis and nba").
+export default function PicksTab({ record, slate, loading, error, onOpenPlayer, onProject,
+                                   sport = 'tennis', setSport, teamData }) {
   const [book, setBook] = useState('prizepicks')
 
-  const { days } = useMemo(() => derivePicks(record, book, slate), [record, book, slate])
+  const team = teamData?.[sport] || {}
+  const { days } = useMemo(() => (
+    sport === 'tennis'
+      ? derivePicks(record, book, slate)
+      : deriveTeamPicks(sport, team.posted || [], book)
+  ), [record, book, slate, sport, team.posted])
   const month = useMemo(() => monthRecord(days), [days])
   const monthName = etMonthLabel()
   const today = etToday()
+  const isLoading = sport === 'tennis' ? loading : (team.posted == null && !team.error)
+  const isError = sport === 'tennis' ? error : team.error
 
   // RENDER A WINDOW, NOT THE WHOLE LOG. Every pick ever released was mounted at
   // once — hundreds of animated cards in a single commit. React stayed busy long
@@ -42,29 +54,37 @@ export default function PicksTab({ record, slate, loading, error, onOpenPlayer, 
   const [extraDays, setExtraDays] = useState(0)
   const visibleDays = days.slice(0, baseWindow + extraDays)
   const moreDays = days.length - visibleDays.length
+  const bookName = book === 'underdog' ? 'Underdog' : 'PrizePicks'
+  const sportName = sport === 'tennis' ? '' : ` ${sport.toUpperCase()}`
 
   return (
     <div style={{ paddingBottom: 8 }}>
-      <PageTitle sub="The board Baseline actually released, with how each play landed.">
-        Baseline Picks
-      </PageTitle>
+      <PageTitle>Baseline Picks</PageTitle>
 
-      <GlassTabs value={book} onChange={setBook} style={{ marginBottom: T.s4 }}
+      <GlassTabs value={sport} onChange={k => { setSport?.(k); setExtraDays(0) }}
+                 style={{ marginBottom: T.s2 }} options={SPORT_TABS} />
+
+      <GlassTabs value={book} onChange={b => { setBook(b); setExtraDays(0) }}
+                 style={{ marginBottom: T.s4 }}
                  options={BOOKS.map(b => ({ key: b.key, label: b.label }))} />
 
-      {loading && <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner size={28} /></div>}
+      {isLoading && <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner size={28} /></div>}
 
-      {!loading && error && (
+      {!isLoading && isError && (
         <Empty icon="⚠️" title="Couldn't load the record" hint="The pick log didn't load. Pull to retry." />
       )}
 
-      {!loading && !error && !days.length && (
+      {!isLoading && !isError && !days.length && (
         <Empty icon="📋"
-          title={`No ${book === 'underdog' ? 'Underdog' : 'PrizePicks'} picks logged`}
-          hint="Boards are released in the evening. Check back after the next scan." />
+          title={`No ${bookName}${sportName} picks logged`}
+          hint={sport === 'tennis'
+            ? 'Boards are released in the evening. Check back after the next scan.'
+            : sport === 'nfl'
+              ? 'NFL boards post the evening before each game day.'
+              : 'NBA boards post in the afternoon on game days.'} />
       )}
 
-      {!loading && !error && !!days.length && (
+      {!isLoading && !isError && !!days.length && (
         <>
           {month.decided > 0 && (
             <Card style={{ padding: '12px 14px', marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -88,9 +108,10 @@ export default function PicksTab({ record, slate, loading, error, onOpenPlayer, 
                 {prettyDate(d.date)}{d.date === today ? ' · Today' : ''}
               </SectionLabel>
               {d.rows.map(r => (
-                <PickRow key={r.key} r={r} onProject={onProject}
-                         onOpen={() => onOpenPlayer({ name: r.player, tour: r.tour,
-                                                      prop: r.propType, line: r.line })} />
+                <PickRow key={r.key} r={r} sport={sport} onProject={onProject}
+                         onOpen={() => onOpenPlayer(sport === 'tennis'
+                           ? { name: r.player, tour: r.tour, prop: r.propType, line: r.line }
+                           : { sport, name: r.player, team: r.team, slate_date: r.date })} />
               ))}
             </div>
           ))}
@@ -126,19 +147,25 @@ function DayTally({ day }) {
   )
 }
 
-function PickRow({ r, onOpen, onProject }) {
+function PickRow({ r, sport = 'tennis', onOpen, onProject }) {
   const meta = resultMeta(r.result)
   const dim = meta.tone === 'void'
+  const isTennis = sport === 'tennis'
   // STRAIGHT TO THE FULL PROJECTION, the same handoff a board row makes
   // (operator, 2026-10-08: tapping a pick "should work" like the board). A
-  // pick carries names, not ids, and the Projections tab only auto-runs with
-  // both ids — so they are resolved here first, exactly as the board's own
-  // pricing resolves them, and the tab opens filled and running. If either
+  // tennis pick carries names, not ids, and the Projections tab only auto-runs
+  // with both ids — so they are resolved here first, exactly as the board's
+  // own pricing resolves them, and the tab opens filled and running. If either
   // name cannot be resolved the tab still opens with the prop, the line and
-  // the surface set, and the reader picks the players.
+  // the surface set, and the reader picks the players. An NFL or NBA pick
+  // carries everything the projection needs on the row.
   const [busy, setBusy] = useState(false)
   const go = async () => {
     if (!onProject) { onOpen(); return }
+    if (!isTennis) {
+      onProject({ sport, player: r.player, team: r.team, prop: r.prop, line: r.line })
+      return
+    }
     if (busy) return
     setBusy(true)
     let p = null, o = null
@@ -160,6 +187,7 @@ function PickRow({ r, onOpen, onProject }) {
       line: r.line,
     })
   }
+  const day = !isTennis ? etWeekday(r.kickoff) : ''
   return (
     <Card onClick={go} style={{
       padding: '12px 12px 12px 16px', marginBottom: 10, opacity: dim ? 0.55 : 1,
@@ -172,15 +200,15 @@ function PickRow({ r, onOpen, onProject }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           {/* The NAME still opens the player sheet — that is where the form,
-              the hit strips and the surface splits live — while the rest of
-              the card goes to the projection. */}
+              the hit strips and the history live — while the rest of the
+              card goes to the projection. */}
           <span role="link" tabIndex={0}
                 onClick={(e) => { e.stopPropagation(); onOpen() }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onOpen() } }}
                 style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19, color: T.white, letterSpacing: 0.3,
                          textDecoration: 'underline', textDecorationColor: `${T.green}55`,
                          textUnderlineOffset: 3, cursor: 'pointer' }}>
-            {r.player}
+            {r.isPotd ? '⭐ ' : ''}{r.player}
           </span>
           <TierBadge conf={r.confidence} tone={sideTone(r.lean).tone} rgb={sideTone(r.lean).rgb} />
           {r.isThreeX && (
@@ -190,8 +218,16 @@ function PickRow({ r, onOpen, onProject }) {
             }}>3X</span>
           )}
           <div style={{ color: T.muted, fontSize: 12.5, marginTop: 2 }}>
-            vs {r.opponent}{r.surface ? ` · ${r.surface}` : ''}
-            {r.tour && !r.tourInferred ? ` · ${r.tour}` : ''}
+            {isTennis ? (
+              <>
+                vs {r.opponent}{r.surface ? ` · ${r.surface}` : ''}
+                {r.tour && !r.tourInferred ? ` · ${r.tour}` : ''}
+              </>
+            ) : (
+              <>
+                {r.team ? `${r.team} · ` : ''}vs {r.opponent || '—'}{day ? ` · ${day}` : ''}
+              </>
+            )}
           </div>
         </div>
         <ResultBadge tone={meta.tone} label={meta.label}
@@ -205,7 +241,7 @@ function PickRow({ r, onOpen, onProject }) {
           background: r.lean === 'UNDER' ? 'rgba(255,82,82,0.08)' : 'rgba(0,230,118,0.08)',
           border: `1px solid ${T.border}`, padding: '4px 10px', borderRadius: 8,
         }}>
-          {r.lean} {fmt(r.line, Number.isInteger(r.line) ? 0 : 1)} {shortProp(r.propType)}
+          {r.lean} {fmt(r.line, Number.isInteger(r.line) ? 0 : 1)} {isTennis ? shortProp(r.propType) : r.propType}
         </span>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
           <Metric label="Proj" value={fmt(r.projection)} accent />

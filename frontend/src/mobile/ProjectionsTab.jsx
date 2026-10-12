@@ -9,8 +9,11 @@ import { usePlayerSearch } from '../hooks/usePlayerSearch'
 import { PROP_TYPES, SURFACES, shortProp, hitStrip, fmt,
          matchupLabel, toughness, ordinal } from './data'
 import { calcProp, fetchHistory, searchNflPlayers,
-         fetchNflPropTypes, projectNfl, fetchNextMatch } from '../utils/api'
+         fetchNflPropTypes, projectNfl, fetchNextMatch,
+         searchNbaPlayers, fetchNbaPropTypes, projectNba } from '../utils/api'
 import { useTournamentConfig } from '../utils/tournaments'
+import { H2HBlock, VsOpponentBlock } from './H2H'
+import { SPORT_TABS, NBA_PROP_LABEL } from './teamdata'
 
 
 // The slate names a tournament the way a broadcast does ("Guadalajara, Mexico");
@@ -1105,9 +1108,416 @@ function NflProjections({ prefill }) {
           </Verdict>
 
           <NflDrivers res={res} />
+
+          {/* AGAINST THIS OPPONENT, AND THE TWO CLUBS — the tennis card's H2H
+              panel, for football. Numbers only. */}
+          {g.opponent_team ? (
+            <Reveal i={2}>
+              <VsOpponentBlock sport="nfl" player={player.name}
+                               opponent={g.opponent_team} prop={prop}
+                               line={!isNaN(ln) ? ln : null} lean={lean} />
+              {(player.team || g.player_team) ? (
+                <H2HBlock sport="nfl" team={player.team || g.player_team}
+                          opponent={g.opponent_team} />
+              ) : null}
+            </Reveal>
+          ) : null}
         </>
       )}
     </>
+  )
+}
+
+// ── NBA ──────────────────────────────────────────────────────────────────────
+// The same screen as NflProjections against /api/nba/project: one player (the
+// opponent is a fact from the schedule), a prop, the book line. Since
+// 2026-10-12 the backend's `projection` is the fair line and the expected
+// value arrives as `projection_mean`, exactly as it does for the NFL.
+function NbaProjections({ prefill }) {
+  const [avail, setAvail] = useState(null)
+  const [autoRun, setAutoRun] = useState(false)
+  const [props, setProps] = useState([])
+  const [prop, setProp] = useState('pts')
+  const [player, setPlayer] = useState(null)
+  const [picking, setPicking] = useState(false)
+  const [line, setLine] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState(null)
+  const [err, setErr] = useState(null)
+
+  useEffect(() => {
+    let alive = true
+    fetchNbaPropTypes()
+      .then(d => { if (!alive) return
+        setAvail(!!d?.available)
+        setProps((d?.props || []).map(p => ({ key: p.value ?? p.key,
+                                              label: p.label || NBA_PROP_LABEL[p.value] || p.value }))) })
+      .catch(() => { if (alive) setAvail(false) })
+    return () => { alive = false }
+  }, [])
+
+  useEffect(() => {
+    if (!prefill || prefill.sport !== 'nba') return
+    if (prefill.prop) setProp(prefill.prop)
+    if (prefill.line != null) setLine(String(prefill.line))
+    setPlayer(prefill.player ? { name: prefill.player, team: prefill.team } : null)
+    setRes(null); setErr(null)
+    setAutoRun(Boolean(prefill.player))
+  }, [prefill?._at])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ready = !!player && !!prop && line !== '' && !isNaN(Number(line))
+  const missing = !player ? 'Add a player'
+    : !line ? 'Enter the book line' : 'Run projection'
+
+  const run = async () => {
+    if (!ready) return
+    setBusy(true); setErr(null); setRes(null)
+    try {
+      const d = await projectNba({ player: player.name, prop,
+                                   line: Number(line), team: player.team })
+      if (!d || d.available === false) setErr('NBA pricing is not available right now.')
+      else if (d.error === 'timeout') setErr('The projection took too long — try again.')
+      else if (d.skipped || typeof d.projection !== 'number') {
+        setErr(d.reason || 'Not enough games to price this player.')
+      } else setRes(d)
+    } catch (e) {
+      setErr(e?.response?.data?.detail || e?.message || 'Projection failed')
+    } finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (autoRun && ready && !busy) { setAutoRun(false); run() }
+  }, [autoRun, ready])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (avail === false) {
+    return <Empty icon="🏀" title="NBA pricing unavailable"
+                  hint="This deploy does not carry the NBA model. The board and
+                        player pages still work." />
+  }
+
+  const mean = typeof res?.projection_mean === 'number' ? res.projection_mean
+    : typeof res?.projection === 'number' ? res.projection : null
+  const ln = Number(line)
+  const fair = typeof res?.fair_line === 'number' ? res.fair_line
+    : typeof res?.projection === 'number' ? res.projection : null
+  const proj = fair != null ? fair : mean
+  const edge = proj != null && !isNaN(ln)
+    ? Math.round((proj - ln) * 10) / 10 : null
+  const lean = res?.lean || (edge == null ? null
+    : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : null)
+  const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
+  const rgb = lean === 'OVER' ? '0,230,118'
+            : lean === 'UNDER' ? '255,68,68' : '107,107,107'
+  const teamAbbr = res?.team || player?.team || ''
+  const opponent = res?.opponent || ''
+
+  return (
+    <>
+      <Card style={{ padding: 16, marginBottom: T.s3 }}>
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
+          {player ? (
+            <div style={{
+              flex: 1, minWidth: 0, padding: '14px 10px', borderRadius: T.r2,
+              background: 'rgba(255,255,255,0.035)',
+              border: `1px solid ${T.glassLine}`, textAlign: 'center',
+              position: 'relative',
+            }}>
+              <button onClick={() => { setPlayer(null); setRes(null); setErr(null) }}
+                      style={{
+                position: 'absolute', top: 4, right: 6, background: 'transparent',
+                border: 'none', color: T.muted2, fontSize: 19, cursor: 'pointer',
+                lineHeight: 1, padding: 4,
+              }}>×</button>
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <PlayerPhoto name={player.name} size={52} />
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: T.white,
+                            marginTop: 8, lineHeight: 1.25 }}>{player.name}</div>
+              <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 2 }}>
+                {[player.team, player.games != null ? `${player.games} games` : '']
+                  .filter(Boolean).join(' · ')}
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => setPicking(true)} style={{
+              flex: 1, padding: '14px 10px', borderRadius: T.r2,
+              background: picking ? `${T.green}0F` : 'transparent',
+              border: `1.5px dashed ${picking ? `${T.green}77` : T.glassLine}`,
+              cursor: 'pointer', textAlign: 'center', fontFamily: T.font,
+            }}>
+              <div style={{
+                width: 52, height: 52, borderRadius: 26, margin: '0 auto',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                border: `1.5px dashed ${picking ? `${T.green}77` : T.glassLine}`,
+                color: picking ? T.green : T.muted2, fontSize: 24,
+              }}>+</div>
+              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 8,
+                            color: picking ? T.green : T.muted }}>Player</div>
+              <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 2 }}>
+                {picking ? 'search below' : 'tap to add'}
+              </div>
+            </button>
+          )}
+
+          <div style={{
+            flex: 1, minWidth: 0, padding: '14px 10px', borderRadius: T.r2,
+            background: 'rgba(255,255,255,0.02)',
+            border: `1px dashed ${T.glassLine}`, textAlign: 'center',
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            {opponent ? (
+              <>
+                <TeamMark abbr={opponent} size={52} sport="nba" />
+                <div style={{ fontSize: 14, fontWeight: 700, color: T.white,
+                              marginTop: 8 }}>{opponent}</div>
+                <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 2 }}>
+                  {res?.back_to_back ? 'back-to-back' : 'opponent'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 22, color: T.muted2 }}>🏀</div>
+                <div style={{ fontSize: 12.5, color: T.muted2, marginTop: 8,
+                              lineHeight: 1.4 }}>
+                  Opponent comes<br />from the schedule
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {picking && (
+          <NbaSearchPanel onCancel={() => setPicking(false)}
+                          onPick={p => { setPlayer(p); setPicking(false) }} />
+        )}
+
+        <div style={{ height: 1, background: T.glassLine,
+                      margin: `${T.s3}px 0` }} />
+
+        <div style={{ display: 'flex', gap: T.s2, alignItems: 'stretch' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Select value={prop} onChange={setProp} inline bare
+                    options={props.map(p => ({ value: p.key, label: p.label }))} />
+          </div>
+          <NumField label="LINE" value={line} onChange={setLine}
+                    placeholder="24.5" />
+        </div>
+
+        <button onClick={run} disabled={!ready || busy} style={{
+          width: '100%', minHeight: 54, borderRadius: T.r2,
+          border: ready && !busy ? 'none' : `1px dashed ${T.glassLine}`,
+          background: ready && !busy
+            ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+          color: ready && !busy ? '#04240f' : T.muted2,
+          fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
+          textTransform: 'uppercase',
+          cursor: ready && !busy ? 'pointer' : 'default', marginTop: T.s4,
+          boxShadow: ready && !busy ? `0 10px 30px ${T.green}3D` : 'none',
+        }}>{busy ? 'Projecting…' : ready ? 'Run projection' : missing}</button>
+      </Card>
+
+      {busy && (
+        <Card style={{ padding: 24, textAlign: 'center' }}>
+          <Spinner />
+        </Card>
+      )}
+
+      {err && !busy && <Empty title="Could not project" hint={String(err)} />}
+
+      {res && !busy && player && (
+        <>
+          <Verdict rgb={rgb}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+              <PlayerPhoto name={player.name} size={44} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19,
+                              color: T.white, lineHeight: 1.1 }}>
+                  {player.name}
+                </div>
+                <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 2 }}>
+                  {[teamAbbr, opponent ? `vs ${opponent}` : '',
+                    res.position || ''].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+              {opponent ? <TeamMark abbr={opponent} size={34} sport="nba" /> : null}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: T.s3,
+                          marginTop: T.s4 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11.5,
+                              letterSpacing: 1.6, textTransform: 'uppercase',
+                              color: T.muted2 }}>
+                  {(props.find(p => p.key === prop) || {}).label || NBA_PROP_LABEL[prop] || prop}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10,
+                              marginTop: 2 }}>
+                  <Num value={proj} decimals={1} style={{
+                    fontSize: 'clamp(46px, 13vw, 62px)', fontWeight: 800,
+                    color: T.white, lineHeight: 1, letterSpacing: -2.5,
+                    fontVariantNumeric: 'tabular-nums' }} />
+                  <span style={{
+                    fontFamily: T.cond, fontWeight: 800, fontSize: 20,
+                    letterSpacing: 1, color: tone, padding: '3px 10px',
+                    borderRadius: 8, background: `rgba(${rgb},0.14)`,
+                    border: `1px solid rgba(${rgb},0.34)`,
+                  }}>{lean || '—'}</span>
+                </div>
+                <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
+                  book line <b style={{ color: T.white }}>{fmt(ln)}</b>
+                  {edge != null ? (
+                    <> · edge <b style={{ color: tone }}>
+                      {edge > 0 ? '+' : ''}{fmt(edge)}</b></>
+                  ) : null}
+                </div>
+              </div>
+              {res.confidence != null && (
+                <Ring pct={res.confidence} size={92} stroke={8} tone={tone}
+                      delay={0.15}>
+                  <Num value={res.confidence} decimals={0} style={{
+                    fontSize: 24, fontWeight: 800, color: T.white,
+                    lineHeight: 1 }} />
+                  <span style={{ fontFamily: T.cond, fontWeight: 700,
+                                 fontSize: 9, letterSpacing: 1.2,
+                                 color: T.muted2, marginTop: 2 }}>CONF</span>
+                </Ring>
+              )}
+            </div>
+
+            <div style={{ marginTop: T.s3 }}>
+              <EdgeScale line={ln} proj={proj} tone={tone} rgb={rgb} />
+            </div>
+
+            <VerdictStats cells={[
+              ['P(over)', res.p_over != null
+                ? `${Math.round(res.p_over * 100)}%` : '—', T.white,
+               res.p_over != null ? res.p_over * 100 : null],
+              ['Minutes', typeof res.minutes === 'number'
+                ? res.minutes.toFixed(0) : '—', T.white, null],
+              ['Rotation', res.rotation ? String(res.rotation) : '—',
+               res.rotation === 'volatile' ? T.amber : T.white, null],
+              ['Games', res.games_in_window != null
+                ? String(res.games_in_window) : '—', T.muted, null],
+            ]} />
+          </Verdict>
+
+          <NbaDrivers res={res} />
+
+          {opponent ? (
+            <Reveal i={2}>
+              <VsOpponentBlock sport="nba" player={player.name} opponent={opponent}
+                               prop={prop} line={!isNaN(ln) ? ln : null} lean={lean} />
+              {teamAbbr ? <H2HBlock sport="nba" team={teamAbbr} opponent={opponent} /> : null}
+            </Reveal>
+          ) : null}
+        </>
+      )}
+    </>
+  )
+}
+
+// The inputs behind the NBA number: per-stat drivers (minutes, the rate, the
+// opponent, pace), each a number. The `drivers` payload nests one dict per
+// stat; a combo prop carries several.
+function NbaDrivers({ res }) {
+  const d = res.drivers || {}
+  const rows = []
+  for (const [k, v] of Object.entries(d)) {
+    if (typeof v === 'number') rows.push([k, v])
+    else if (v && typeof v === 'object') {
+      for (const [k2, v2] of Object.entries(v)) {
+        if (typeof v2 === 'number') rows.push([`${k} ${k2}`, v2])
+      }
+    }
+  }
+  const extra = []
+  if (typeof res.pace_factor === 'number') extra.push(['pace factor', res.pace_factor])
+  if (typeof res.usage_vacuum === 'number') extra.push(['usage vacuum', res.usage_vacuum])
+  const all = rows.concat(extra).slice(0, 12)
+  if (!all.length) return null
+  const label = (k) => k.replace(/_/g, ' ')
+  return (
+    <Reveal i={1}>
+      <Card style={{ padding: 14, marginBottom: T.s2 }}>
+        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11,
+                      letterSpacing: 1.6, textTransform: 'uppercase',
+                      color: T.muted2, marginBottom: 10 }}>
+          What the number is built from
+        </div>
+        <div style={{ display: 'grid', gap: T.s2,
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))' }}>
+          {all.map(([k, x]) => (
+            <div key={k}>
+              <div style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 9.5,
+                            letterSpacing: 1, textTransform: 'uppercase',
+                            color: T.muted2 }}>{label(k)}</div>
+              <div style={{ fontSize: 17, fontWeight: 800, color: T.white,
+                            fontVariantNumeric: 'tabular-nums' }}>
+                {x < 1 && x > 0 ? `${Math.round(x * 100)}%` : x.toFixed(2)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </Reveal>
+  )
+}
+
+function NbaSearchPanel({ onPick, onCancel }) {
+  const [q, setQ] = useState('')
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setRows([]); return }
+    let alive = true
+    setLoading(true)
+    const t = setTimeout(() => {
+      searchNbaPlayers(q.trim())
+        .then(d => { if (alive) setRows(Array.isArray(d) ? d : []) })
+        .catch(() => { if (alive) setRows([]) })
+        .finally(() => { if (alive) setLoading(false) })
+    }, 220)
+    return () => { alive = false; clearTimeout(t) }
+  }, [q])
+
+  return (
+    <div style={{ marginTop: T.s2 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8,
+                    marginBottom: 6 }}>
+        <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 9.5,
+                       letterSpacing: 1.2, textTransform: 'uppercase',
+                       color: T.green, flex: 1 }}>Choose player</span>
+        <button onClick={onCancel} style={{ background: 'transparent',
+          border: 'none', color: T.muted2, fontSize: 11.5, cursor: 'pointer',
+          fontFamily: T.font }}>Cancel</button>
+      </div>
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)}
+        placeholder="Search any NBA player…"
+        style={{
+          width: '100%', boxSizing: 'border-box', minHeight: 46,
+          padding: '0 14px', background: 'rgba(255,255,255,0.04)',
+          border: `1px solid ${T.green}55`, borderRadius: T.r1,
+          color: T.white, fontSize: 16, outline: 'none',
+        }} />
+      {loading && <div style={{ padding: 10 }}><Spinner size={16} /></div>}
+      {rows.slice(0, 6).map(p => (
+        <button key={`${p.name}-${p.team}`} onClick={() => onPick(p)} style={{
+          display: 'flex', alignItems: 'center', gap: 10, width: '100%',
+          padding: 9, marginTop: 6, borderRadius: T.r1, cursor: 'pointer',
+          background: 'rgba(255,255,255,0.03)',
+          border: `1px solid ${T.glassLine}`, fontFamily: T.font,
+          textAlign: 'left',
+        }}>
+          <PlayerPhoto name={p.name} size={32} ring={false} />
+          <span style={{ flex: 1, fontSize: 14, color: T.white }}>{p.name}</span>
+          <span style={{ fontSize: 11, color: T.muted2 }}>
+            {[p.team, p.games != null ? `${p.games} games` : ''].filter(Boolean).join(' · ')}
+          </span>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -1204,8 +1614,14 @@ function NflSearchPanel({ onPick, onCancel }) {
   )
 }
 
-export default function ProjectionsTab({ prefill }) {
+export default function ProjectionsTab({ prefill, sport: sportProp, setSport: setSportProp }) {
   const [tour, setTour] = useState('ATP')
+  // THE SPORT IS SHARED with the other tabs when the shell passes it, so
+  // switching to NFL on the board keeps the projection tool on NFL. Falls
+  // back to its own state when mounted alone.
+  const [sportLocal, setSportLocal] = useState('tennis')
+  const sport = sportProp ?? sportLocal
+  const setSport = setSportProp ?? setSportLocal
   const [player, setPlayer] = useState(null)
   const [opponent, setOpponent] = useState(null)
   // PROP_TYPES holds {key, short, history} objects — state is the KEY string.
@@ -1242,7 +1658,6 @@ export default function ProjectionsTab({ prefill }) {
   const [line, setLine] = useState('')
   // Which tile the one shared search panel is filling.
   const [picking, setPicking] = useState(null)
-  const [sport, setSport] = useState('tennis')
   const [mode, setMode] = useState('prop')   // prop | spread | match
   const [spread, setSpread] = useState('')
   // set when a board tap has populated the form; cleared once it runs
@@ -1289,7 +1704,7 @@ export default function ProjectionsTab({ prefill }) {
   // that is the step people abandon, so it is filled in and run for them.
   // Keyed on prefill._at so tapping the SAME prop twice re-runs.
   useEffect(() => {
-    if (prefill?.sport === 'nfl') { setSport('nfl'); return }
+    if (prefill?.sport === 'nfl' || prefill?.sport === 'nba') { setSport(prefill.sport); return }
     if (!prefill || prefill.sport !== 'tennis') return
     setSport('tennis')
     setMode('prop')
@@ -1442,10 +1857,10 @@ export default function ProjectionsTab({ prefill }) {
       <PageTitle>Price any matchup</PageTitle>
 
       <GlassTabs value={sport} onChange={setSport} style={{ marginBottom: T.s2 }}
-                 options={[{ key: 'tennis', label: '🎾 Tennis' },
-                           { key: 'nfl', label: '🏈 NFL' }]} />
+                 options={SPORT_TABS} />
 
-      {sport === 'nfl' ? <NflProjections prefill={prefill} /> : (
+      {sport === 'nfl' ? <NflProjections prefill={prefill} />
+       : sport === 'nba' ? <NbaProjections prefill={prefill} /> : (
       <>
       <GlassTabs value={mode} onChange={setMode} style={{ marginBottom: T.s3 }}
                  options={[{ key: 'prop', label: 'Prop' },

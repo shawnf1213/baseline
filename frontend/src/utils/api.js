@@ -116,6 +116,21 @@ export const projectNfl = (body) =>
 export const fetchNflRecord = (signal) =>
   api.get('/api/nfl/results/record', { signal }).then(r => r.data)
 
+// ── HEAD TO HEAD AND HISTORY VS AN OPPONENT ──────────────────────────────────
+// The tennis player page has had both since the start; the NFL and NBA cards
+// filtered one season of form for the opponent client-side and found a game
+// about a third of the time. These read three NFL seasons / two NBA seasons.
+export const fetchNflH2h = (team, opponent, signal) =>
+  api.get('/api/nfl/h2h', { params: { team, opponent }, signal }).then(r => r.data)
+
+// `opponent` optional: without it the player's recent game log comes back,
+// which is the log for a searched player who has no published profile.
+export const fetchNflHistory = (player, opponent, prop, line, signal) =>
+  api.get('/api/nfl/history', { params: { player, opponent: opponent || undefined,
+                                           prop: prop || undefined,
+                                           line: line ?? undefined }, signal })
+     .then(r => r.data)
+
 // ── NBA ──────────────────────────────────────────────────────────────────────
 // Same shape as the NFL set, and for the same reason: the model deploys with
 // the BOT, which scans on a schedule and publishes the whole board, while the
@@ -136,6 +151,15 @@ export const fetchNbaPropTypes = (signal) =>
 
 export const fetchNbaPlayer  = (player, signal) =>
   api.get('/api/nba/player', { params: { player }, signal }).then(r => r.data)
+
+export const fetchNbaH2h = (team, opponent, signal) =>
+  api.get('/api/nba/h2h', { params: { team, opponent }, signal }).then(r => r.data)
+
+export const fetchNbaHistory = (player, opponent, prop, line, signal) =>
+  api.get('/api/nba/history', { params: { player, opponent: opponent || undefined,
+                                           prop: prop || undefined,
+                                           line: line ?? undefined }, signal })
+     .then(r => r.data)
 
 // Generous timeout for the same reason calcProp has one: a player the container
 // has not touched today pulls a season of game logs through the proxy.

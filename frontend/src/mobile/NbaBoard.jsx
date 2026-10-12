@@ -95,7 +95,22 @@ function footNoteFor(p) {
     : ''
 }
 
-export default function NbaBoard({ book = 'prizepicks', onMeta, onProject }) {
+export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpenPlayer }) {
+  // A tapped row opens the PLAYER SHEET when the shell offers one — his other
+  // props, game log, history against tonight's opponent and the two clubs'
+  // meetings, as the NFL board and the tennis board do — and goes straight to
+  // the projection only when mounted without it.
+  const openRow = (row) => {
+    const p = row?._pick || {}
+    if (onOpenPlayer) {
+      onOpenPlayer({ sport: 'nba', name: row.player, team: p.team,
+                     opponent: p.opponent, slate_date: p.slate_date,
+                     prop: p.prop_type })
+      return
+    }
+    onProject?.({ sport: 'nba', player: row.player, team: p.team,
+                  prop: p.prop_type, line: p.line })
+  }
   const [picks, setPicks] = useState(null)
   const [err, setErr] = useState(null)
   const [posted, setPosted] = useState([])
@@ -196,9 +211,7 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject }) {
       <BoardSummary rows={viewRows} />
 
       <TopPlays rows={viewRows}
-                onOpen={r => onProject?.({ sport: 'nba', player: r.player,
-                                           prop: r._pick?.prop_type,
-                                           line: r._pick?.line })}
+                onOpen={openRow}
                 saved={r => has(r.key)}
                 onSave={(r, e) => { e?.stopPropagation?.()
                                     toggle(boardBookmark(r, 'nba')) }} />
@@ -219,26 +232,13 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject }) {
                        onToggle={() => setOpenKey(k => (k === g.key ? null : g.key))}
                        saved={has(g.rows[0].key)}
                        onSave={() => toggle(boardBookmark(g.rows[0], 'nba'))}
-                       onOpen={(r) => { const row = r || g.rows[0]
-                                        onProject?.({ sport: 'nba',
-                                                      player: row.player,
-                                                      prop: row._pick?.prop_type,
-                                                      line: row._pick?.line }) }}
+                       onOpen={(r) => openRow(r || g.rows[0])}
                        footNoteFor={r => footNoteFor(r._pick)} />
         ))}
       </div>
 
       <Pager page={page} pages={pages} onPage={setPage}
              total={groups.length} label="players" />
-
-      <div style={{ color: T.muted2, fontSize: 11.5, textAlign: 'center',
-                    padding: '16px 12px 4px', lineHeight: 1.5 }}>
-        Every {book === 'underdog' ? 'Underdog' : 'PrizePicks'} NBA line the
-        model can price, with Baseline's projection. Edge = projection − line.
-        ⭐ marks the board's starred play. Combo props (PRA and the pairs) are compounded
-        from several projections and are held to a stricter bar.
-        Model projections, not betting advice.
-      </div>
     </div>
   )
 }

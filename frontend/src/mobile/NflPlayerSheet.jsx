@@ -4,8 +4,9 @@ import { Card, SectionLabel, Empty, Spinner, sideTone, tier, TierBadge,
          SideRail, ConfBar, BigStat, tierCardStyle } from './bits'
 import { team, TeamMark, PlayerHead, DefenseMeter } from './nflviz'
 import { GameLogChart, HitRing, FormStrip, StatPill, ShareBars } from './viz'
-import { fetchNflPlayer } from '../utils/api'
+import { fetchNflPlayer, fetchNflHistory } from '../utils/api'
 import { MATCHUP_LABEL, toughness } from './data'
+import { H2HBlock, VsOpponentBlock } from './H2H'
 
 // ── NFL PLAYER SHEET ─────────────────────────────────────────────────────────
 // What opens when an NFL card is tapped, and the NFL counterpart of
@@ -603,11 +604,14 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
                                          onClose, onProject }) {
   const [prof, setProf] = useState(null)
   const [loadingProf, setLoadingProf] = useState(true)
+  // A player with no published profile (opened from Search rather than from
+  // the board) still gets his game log, read live from the weekly frame.
+  const [liveLog, setLiveLog] = useState(null)
 
   useEffect(() => {
     let alive = true
-    if (!player || !player.player) return
-    setLoadingProf(true)
+    if (!player || !player.player) return undefined
+    setLoadingProf(true); setLiveLog(null)
     fetchNflPlayer(player.player)
       .then(d => {
         if (!alive) return
@@ -621,12 +625,27 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
           && ps.find(p => p.slate_date === player.slate_date)
         const newest = [...ps].sort(
           (a, b) => String(b.slate_date).localeCompare(String(a.slate_date)))[0]
-        setProf(exact || newest || null)
+        const got = exact || newest || null
+        setProf(got)
+        if (!got) {
+          fetchNflHistory(player.player, '', '', undefined)
+            .then(h => { if (alive && h && Array.isArray(h.games) && h.games.length) setLiveLog(h) })
+            .catch(() => {})
+        }
       })
       .catch(() => { if (alive) setProf(null) })
       .finally(() => { if (alive) setLoadingProf(false) })
     return () => { alive = false }
   }, [player])
+
+  // The slate this sheet is about: the one tapped, else the player's next
+  // game on the board (Players and Search open him without one).
+  const slate = useMemo(() => {
+    if (player?.slate_date) return player.slate_date
+    const own = (rows || []).filter(r => r.player === player?.player)
+      .map(r => r.slate_date).filter(Boolean).sort()
+    return own[0] || null
+  }, [rows, player])
 
   // Everything priced on this player for the slate that was tapped — the
   // question "what else is on him" is the first one a reader has, and the
@@ -638,7 +657,7 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
   // confidence order behind it.
   const mine = useMemo(
     () => (rows || []).filter(r => r.player === player?.player
-                                && r.slate_date === player?.slate_date)
+                                && r.slate_date === slate)
       .sort((a, b) => {
         if (focusProp) {
           const fa = a.prop_type === focusProp ? 1 : 0
@@ -647,7 +666,7 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
         }
         return (b.confidence || 0) - (a.confidence || 0)
       }),
-    [rows, player, focusProp])
+    [rows, player, slate, focusProp])
 
   // Which prop families are actually priced on this card. The stat block keys
   // off this rather than off the position, so a back with only a rushing prop
@@ -679,8 +698,11 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
 
   if (!player) return null
   const head = mine[0] || {}
-  const myTeam = team(head.team || player.team)
-  const oppTeam = team(head.opponent)
+  const myAbbr = head.team || player.team || (prof && prof.team) || ''
+  const oppAbbr = head.opponent || player.opponent
+    || (prof && prof.profile && prof.profile.matchup && prof.profile.matchup.opponent) || ''
+  const myTeam = team(myAbbr)
+  const oppTeam = team(oppAbbr)
   // Kickoff is published as a UTC instant; show it in the reader's own zone
   // rather than as a Z-suffixed string only the scan cares about.
   let kickoff = ''
@@ -724,7 +746,7 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
             <PlayerHead espnId={prof && prof.profile && prof.profile.espn_id}
-                        abbr={head.team || player.team} size={54} />
+                        abbr={myAbbr} size={54} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 31,
                             color: T.white, letterSpacing: 0.3, lineHeight: 1.02,
@@ -735,14 +757,14 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
                             marginTop: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 13,
                                letterSpacing: 0.8, color: myTeam.c1 }}>
-                  {head.team || player.team}
+                  {myAbbr}
                 </span>
-                {head.opponent ? (
+                {oppAbbr ? (
                   <>
                     <span style={{ color: T.muted2, fontSize: 11 }}>vs</span>
                     <span style={{ fontFamily: T.cond, fontWeight: 800,
                                    fontSize: 13, letterSpacing: 0.8,
-                                   color: oppTeam.c1 }}>{head.opponent}</span>
+                                   color: oppTeam.c1 }}>{oppAbbr}</span>
                   </>
                 ) : null}
                 {kickoff ? (
@@ -751,7 +773,7 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
                 ) : null}
               </div>
             </div>
-            {head.opponent ? <TeamMark abbr={head.opponent} size={40} /> : null}
+            {oppAbbr ? <TeamMark abbr={oppAbbr} size={40} /> : null}
           </div>
 
           {rec.w + rec.l > 0 && (
@@ -791,7 +813,22 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
                           onProject={onProject} />
             ))
           : <Empty icon="🏈" title="No priced props"
-                   hint="Nothing on this player for that slate." />}
+                   hint="Nothing on this player for the current board." />}
+
+        {/* AGAINST THIS OPPONENT, AND THE TWO CLUBS — three seasons of his
+            games against them and the clubs' meetings, the tennis page's H2H
+            panel for football. The lead prop decides which stat is charted. */}
+        {oppAbbr ? (
+          <>
+            <SectionLabel>Against {oppAbbr}</SectionLabel>
+            <VsOpponentBlock sport="nfl" player={player.player} opponent={oppAbbr}
+                             prop={head.prop_type || (prof && prof.position === 'QB' ? 'pass_yards'
+                                   : prof && prof.position === 'RB' ? 'rush_yards' : 'receiving_yards')}
+                             line={typeof head.line === 'number' ? head.line : null}
+                             lean={head.lean || ''} />
+            {myAbbr ? <H2HBlock sport="nfl" team={myAbbr} opponent={oppAbbr} /> : null}
+          </>
+        ) : null}
 
         {/* AFTER the props, not before them. The picks are why the card was
             tapped; role and usage are the supporting case for them, and putting
@@ -803,9 +840,53 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
               Player profile
             </SectionLabel>
             <ProfileBlock prof={prof} props={pricedProps}
-                          teamAbbr={head.team || player.team} />
+                          teamAbbr={myAbbr} />
           </>
         )}
+
+        {/* No published profile (opened from Search): the live game log. */}
+        {!loadingProf && !prof && liveLog && liveLog.games && liveLog.games.length ? (
+          <>
+            <SectionLabel right={liveLog.seasons && liveLog.seasons.length
+              ? `${liveLog.seasons[0]}–${liveLog.seasons[liveLog.seasons.length - 1]}` : ''}>
+              Game log
+            </SectionLabel>
+            <Card style={{ padding: '6px 0', marginBottom: 9, overflow: 'hidden' }}>
+              {[...liveLog.games].reverse().slice(0, 17).map((gm, i) => {
+                const tc = team(gm.opponent)
+                return (
+                  <div key={i} style={{
+                    display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '7px 13px',
+                    background: i % 2 ? 'rgba(255,255,255,0.018)' : 'transparent',
+                  }}>
+                    <span style={{ color: T.muted2, fontSize: 10.5, minWidth: 58,
+                                   fontFamily: T.cond, fontWeight: 700 }}>
+                      {gm.season} W{gm.week}
+                    </span>
+                    <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 12,
+                                   color: tc.c1, minWidth: 32, letterSpacing: 0.4 }}>
+                      {gm.opponent || '—'}
+                    </span>
+                    <span style={{ color: T.white, fontSize: 12.5, flex: 1,
+                                   textAlign: 'right',
+                                   fontVariantNumeric: 'tabular-nums' }}>
+                      {gm.attempts
+                        ? `${gm.completions || 0}/${gm.attempts} · ${gm.passing_yards || 0} yds`
+                        : ''}
+                      {gm.carries
+                        ? `${gm.attempts ? '   ' : ''}${gm.carries} car · ${gm.rushing_yards || 0} yds`
+                        : ''}
+                      {gm.targets != null && !gm.attempts
+                        ? `${gm.carries ? '   ' : ''}${gm.receptions || 0}/${gm.targets} · ${gm.receiving_yards || 0} yds`
+                        : ''}
+                    </span>
+                  </div>
+                )
+              })}
+            </Card>
+          </>
+        ) : null}
 
         {history.length > 0 && (
           <>
@@ -854,11 +935,6 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
             </Card>
           </>
         )}
-
-        <div style={{ color: T.muted2, fontSize: 11, textAlign: 'center',
-                      padding: '18px 8px 4px', lineHeight: 1.5 }}>
-          Edge = projection − line. Model projections, not betting advice.
-        </div>
       </div>
     </div>
   )

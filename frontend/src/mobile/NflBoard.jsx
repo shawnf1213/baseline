@@ -282,14 +282,6 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
                         focusProp={focusProp} onProject={onProject}
                         onClose={() => { setOpen(null); setFocusProp(null) }} />
       )}
-
-      <div style={{ color: T.muted2, fontSize: 11.5, textAlign: 'center',
-                    padding: '16px 12px 4px', lineHeight: 1.5 }}>
-        Every PrizePicks NFL line the model can price, with Baseline's
-        projection. Edge = projection − line. ⭐ marks the Pick of the Day.
-        Early-season numbers run on last season's usage until enough games are
-        played. Model projections, not betting advice.
-      </div>
     </div>
   )
 }

@@ -559,6 +559,59 @@ async def nfl_search(query: str = "", limit: int = 15):
         return {"players": []}
 
 
+@app.get("/api/nfl/h2h")
+async def nfl_h2h(team: str = "", opponent: str = "", limit: int = 8):
+    """Past meetings between two clubs — the NFL answer to the tennis H2H
+    panel, and the same function /nflh2h reads in Discord. Read-only.
+
+    The games file is a 2 MB download the first time a container is asked,
+    so this runs off the event loop with a generous budget; an empty answer
+    is returned rather than an error when it cannot be read.
+    """
+    if not team or not opponent:
+        raise HTTPException(status_code=400, detail="team and opponent required")
+    if _nfl_mod() is None:
+        return {"ready": False, "meetings": []}
+    from nfl import queries as _q
+    loop = asyncio.get_event_loop()
+    try:
+        d = await asyncio.wait_for(
+            loop.run_in_executor(None, _q.head_to_head, team, opponent, int(limit)),
+            timeout=120.0)
+        return {"ready": True, **(d or {"meetings": []})}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nfl h2h failed: %s", exc)
+        return {"ready": False, "meetings": []}
+
+
+@app.get("/api/nfl/history")
+async def nfl_history(player: str = "", opponent: str = "", prop: str = None,
+                      line: float = None, limit: int = 40):
+    """A player's games against one opponent across the last three seasons,
+    with the prop's value per game and a tally against the line — "how has he
+    done against this one before", the question the tennis player page
+    answers from its H2H panel. With no opponent, his recent game log.
+    Read-only; {} when the player is unknown, {"ambiguous": [...]} when the
+    name matches several people.
+    """
+    if not player:
+        raise HTTPException(status_code=400, detail="player required")
+    if _nfl_mod() is None:
+        return {"ready": False, "games": []}
+    from nfl import queries as _q
+    loop = asyncio.get_event_loop()
+    try:
+        d = await asyncio.wait_for(
+            loop.run_in_executor(
+                None, lambda: _q.player_vs_opponent(player, opponent or None,
+                                                    prop, line, 3, int(limit))),
+            timeout=120.0)
+        return {"ready": True, **(d or {"games": []})}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nfl history failed: %s", exc)
+        return {"ready": False, "games": []}
+
+
 @app.post("/api/nfl/project")
 async def nfl_project(payload: dict = Body(...)):
     """Price ONE NFL prop for a named player — the NFL answer to
@@ -856,6 +909,50 @@ async def nba_player(player: str = "", games: int = 20):
     except Exception as exc:  # noqa: BLE001
         logger.warning("nba player failed: %s", exc)
         return {"player": player, "games": []}
+
+
+@app.get("/api/nba/h2h")
+async def nba_h2h(team: str = "", opponent: str = "", limit: int = 8):
+    """Past meetings between two clubs, from the team game log of this season
+    and last — the NBA answer to the tennis H2H panel. Read-only."""
+    if not team or not opponent:
+        raise HTTPException(status_code=400, detail="team and opponent required")
+    if _nba_mod() is None:
+        return {"ready": False, "meetings": []}
+    from nba import queries as _q
+    loop = asyncio.get_event_loop()
+    try:
+        d = await asyncio.wait_for(
+            loop.run_in_executor(None, _q.head_to_head, team, opponent, int(limit)),
+            timeout=120.0)
+        return {"ready": True, **(d or {"meetings": []})}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba h2h failed: %s", exc)
+        return {"ready": False, "meetings": []}
+
+
+@app.get("/api/nba/history")
+async def nba_history(player: str = "", opponent: str = "", prop: str = None,
+                      line: float = None, n: int = 12):
+    """A player's games against one opponent, this season and last, with the
+    prop's value per game (combos summed as the resolver sums them) and a
+    tally against the line. With no opponent, his recent games. Read-only."""
+    if not player:
+        raise HTTPException(status_code=400, detail="player required")
+    if _nba_mod() is None:
+        return {"ready": False, "games": []}
+    from nba import queries as _q
+    loop = asyncio.get_event_loop()
+    try:
+        d = await asyncio.wait_for(
+            loop.run_in_executor(
+                None, lambda: _q.player_vs_opponent(player, opponent or None,
+                                                    prop, line, int(n))),
+            timeout=120.0)
+        return {"ready": True, **(d or {"games": []})}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba history failed: %s", exc)
+        return {"ready": False, "games": []}
 
 
 @app.get("/api/nba/diag")

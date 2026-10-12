@@ -12,6 +12,7 @@ import NbaBoard from './NbaBoard'
 import { Num, Reveal, Tap, EdgeScale } from './motion'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
+import { SPORT_TABS } from './teamdata'
 
 const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start' }
 
@@ -80,12 +81,17 @@ const BOOKS = [
   { key: 'underdog', label: 'Underdog' },
 ]
 
-export default function BoardTab({ boards, book, setBook, loading, error, onOpenPlayer, onProject }) {
-  // SPORT LIVES HERE, NOT IN THE NAV. Seven bottom-tabs is already a crowded
-  // rail, and "which sport" is a filter on the board rather than a different
-  // place in the app — the same shape as the PrizePicks/Underdog switch that
-  // is already on this screen.
-  const [sport, setSport] = useState('tennis')
+export default function BoardTab({ boards, book, setBook, loading, error, onOpenPlayer, onProject,
+                                   sport: sportProp, setSport: setSportProp }) {
+  // SPORT LIVES IN THE SHELL, NOT IN THE NAV. Seven bottom-tabs is already a
+  // crowded rail, and "which sport" is a filter on the board rather than a
+  // different place in the app — the same shape as the PrizePicks/Underdog
+  // switch that is already on this screen. It is SHARED with Project, Picks,
+  // Players and Search (operator, 2026-10-12), so switching here switches
+  // everywhere; the local state is only the fallback when mounted alone.
+  const [sportLocal, setSportLocal] = useState('tennis')
+  const sport = sportProp ?? sportLocal
+  const setSport = setSportProp ?? setSportLocal
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [sheet, setSheet] = useState(false)
   // Counts for the NFL header, reported up by NflBoard so the two sports
@@ -191,9 +197,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
 
   const SportSwitch = (
     <GlassTabs value={sport} onChange={setSport} style={{ marginBottom: 0 }}
-               options={[{ key: 'tennis', label: '🎾 Tennis' },
-                         { key: 'nfl', label: '🏈 NFL' },
-                         { key: 'nba', label: '🏀 NBA' }]} />
+               options={SPORT_TABS} />
   )
 
   // BOTH SPORTS GET THE BOOK SWITCH. It used to live inline in the tennis
@@ -272,7 +276,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
         </>}>Board</PageTitle>
         {SportSwitch}
         {BookSwitch}
-        <NbaBoard book={book} onMeta={setNbaMeta} onProject={onProject} />
+        <NbaBoard book={book} onMeta={setNbaMeta} onProject={onProject}
+                  onOpenPlayer={onOpenPlayer} />
       </div>
     )
   }
