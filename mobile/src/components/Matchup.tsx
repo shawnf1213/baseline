@@ -6,7 +6,7 @@
 // NUMBERS, NOT SENTENCES. Every explanatory line was removed from the app on
 // 2026-10-12; these say what happened and nothing about what to make of it.
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Card, Muted } from './ui'
 import { Skeleton } from './Skeleton'
 import { TeamLogo } from './Avatar'
@@ -30,9 +30,12 @@ function K({ children, right }: { children: string; right?: string }) {
 // ── THE TWO CLUBS ───────────────────────────────────────────────────────────
 export function H2HCard({ sport, team, opponent }: { sport: SportKey; team?: string | null; opponent?: string | null }) {
   const [d, setD] = useState<Loaded<any>>(undefined)
+  // Ten most recent meetings by default; divisional rivals have fifty-odd
+  // since 1999 and the whole list is one tap away rather than a wall.
+  const [all, setAll] = useState(false)
   useEffect(() => {
     let alive = true
-    setD(undefined)
+    setD(undefined); setAll(false)
     if (!team || !opponent) { setD(null); return undefined }
     ;(sport === 'nba' ? fetchNbaH2h(team, opponent) : fetchNflH2h(team, opponent))
       .then(r => { if (alive) setD(r && r.ready !== false ? r : null) })
@@ -55,7 +58,7 @@ export function H2HCard({ sport, team, opponent }: { sport: SportKey; team?: str
         </View>
         <View style={{ alignItems: 'center' }}>
           <Text style={[s.record, { color: tone }]}>{total ? `${aw}–${bw}${ties ? `–${ties}` : ''}` : '—'}</Text>
-          <Text style={s.k}>{sport === 'nba' ? 'last two seasons' : 'since 2006'}</Text>
+          <Text style={s.k}>{sport === 'nba' ? 'last two seasons' : `since ${d?.since || 1999}`}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' }}>
           <Text style={s.abbr}>{opponent}</Text>
@@ -64,7 +67,7 @@ export function H2HCard({ sport, team, opponent }: { sport: SportKey; team?: str
       </View>
       {meetings.length ? (
         <View style={{ marginTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine, paddingTop: 6 }}>
-          {[...meetings].reverse().map((m, i) => {
+          {[...meetings].reverse().slice(0, all ? meetings.length : 10).map((m, i) => {
             let mine: number | null, theirs: number | null, won: boolean, when: string
             if (sport === 'nba') {
               mine = m.a_pts ?? null; theirs = m.b_pts ?? null; won = m.winner === team
@@ -74,7 +77,8 @@ export function H2HCard({ sport, team, opponent }: { sport: SportKey; team?: str
               mine = home ? m.home_score : m.away_score
               theirs = home ? m.away_score : m.home_score
               won = m.winner === team
-              when = `${m.season} wk ${m.week} · ${home ? 'home' : 'away'}`
+              const gt = m.game_type && m.game_type !== 'REG' ? ` ${m.game_type}` : ''
+              when = `${m.season} wk ${m.week}${gt} · ${home ? 'home' : 'away'}`
             }
             const tn = m.winner == null ? T.muted2 : won ? T.green : T.red
             return (
@@ -87,6 +91,11 @@ export function H2HCard({ sport, team, opponent }: { sport: SportKey; team?: str
               </View>
             )
           })}
+          {meetings.length > 10 ? (
+            <Pressable onPress={() => setAll(v => !v)} hitSlop={6} style={{ paddingVertical: 8, alignItems: 'center' }}>
+              <Text style={s.more}>{all ? 'Show less' : `All ${meetings.length} meetings`}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : <Muted size={12} style={{ marginTop: 8 }}>No meetings on record.</Muted>}
     </Card>
@@ -201,4 +210,5 @@ const s = StyleSheet.create({
   wl: { width: 20, height: 20, borderRadius: 5, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   wlText: { fontFamily: F.condBlack, fontSize: 10 },
   score: { fontFamily: F.bodySemi, fontSize: 13, color: T.white, fontVariant: ['tabular-nums'] },
+  more: { fontFamily: F.condBold, fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', color: T.muted },
 })

@@ -560,9 +560,11 @@ async def nfl_search(query: str = "", limit: int = 15):
 
 
 @app.get("/api/nfl/h2h")
-async def nfl_h2h(team: str = "", opponent: str = "", limit: int = 8):
+async def nfl_h2h(team: str = "", opponent: str = "", limit: int = 0):
     """Past meetings between two clubs — the NFL answer to the tennis H2H
     panel, and the same function /nflh2h reads in Discord. Read-only.
+    Every meeting since 1999 by default (limit=0); relocated clubs are
+    counted as one franchise (STL→LA, SD→LAC, OAK→LV).
 
     The games file is a 2 MB download the first time a container is asked,
     so this runs off the event loop with a generous budget; an empty answer

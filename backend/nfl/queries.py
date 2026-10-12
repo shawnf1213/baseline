@@ -391,19 +391,36 @@ def spread_cover(team: str, handicap: float, season: int = None) -> dict:
 
 # ── /nflh2h ──────────────────────────────────────────────────────────────────
 def head_to_head(team_a: str, team_b: str, limit: int = 8) -> dict:
-    """Past meetings — the NFL answer to tennis's /h2h."""
+    """Past meetings — the NFL answer to tennis's /h2h.
+
+    FRANCHISES, NOT CODES. games.csv files the Rams as STL through 2015, the
+    Chargers as SD through 2016 and the Raiders as OAK through 2019 — 879 of
+    the 7,354 completed games since 1999 sit under a retired code. Matching on
+    the current code alone lost every one of them, so LA–BUF read 1-3 when the
+    series since 1999 is 2-5 (operator, 2026-10-12, checked against
+    footballdb). Both sides of every game are folded through normalize_team
+    before the match, and the rows come back under the current codes.
+
+    Every meeting is returned when `limit` is 0; the Discord embed asks for
+    the last eight. `since` is the first season the file covers, so a card
+    can say what window its record describes instead of guessing.
+    """
     from .client import normalize_team
     try:
         df = _games()
         if not len(df):
             return {}
         a, b = normalize_team(team_a), normalize_team(team_b)
-        d = df[df.home_score.notna()]
-        m = d[((d.home_team == a) & (d.away_team == b))
-              | ((d.home_team == b) & (d.away_team == a))]
+        since = int(df["season"].min()) if "season" in df.columns else None
+        d = df[df.home_score.notna()].copy()
+        d["_h"] = d["home_team"].astype(str).map(normalize_team)
+        d["_a"] = d["away_team"].astype(str).map(normalize_team)
+        m = d[((d._h == a) & (d._a == b)) | ((d._h == b) & (d._a == a))]
         if not len(m):
             return {"team_a": a, "team_b": b, "meetings": [], "a_wins": 0,
-                    "b_wins": 0, "ties": 0}
+                    "b_wins": 0, "ties": 0, "total": 0, "since": since}
+        # Playoff weeks number past the regular season (19+), so season then
+        # week is chronological for every kind of game.
         m = m.sort_values(["season", "week"])
         out, aw, bw, ties = [], 0, 0, 0
         for _, r in m.iterrows():
@@ -412,17 +429,19 @@ def head_to_head(team_a: str, team_b: str, limit: int = 8) -> dict:
                 ties += 1
                 win = None
             else:
-                win = r.home_team if hs > as_ else r.away_team
+                win = r._h if hs > as_ else r._a
                 if win == a:
                     aw += 1
                 else:
                     bw += 1
             out.append({"season": int(r.season), "week": int(r.week),
-                        "home": r.home_team, "away": r.away_team,
+                        "game_type": str(r.get("game_type") or "REG"),
+                        "home": r._h, "away": r._a,
                         "home_score": int(hs), "away_score": int(as_),
                         "winner": win})
         return {"team_a": a, "team_b": b, "a_wins": aw, "b_wins": bw,
-                "ties": ties, "total": len(out), "meetings": out[-limit:]}
+                "ties": ties, "total": len(out), "since": since,
+                "meetings": out[-int(limit):] if limit and int(limit) > 0 else out}
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nfl head_to_head(%r,%r) failed: %s", team_a, team_b, exc)
         return {}

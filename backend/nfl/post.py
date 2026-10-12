@@ -627,14 +627,23 @@ def build_h2h_embed(h: dict):
     if not h.get("meetings"):
         e.description = "No meetings on record."
         return e
-    e.add_field(name="Record",
+    # The window is stated, because the record is a count over the games file
+    # (1999 on) and not an all-time series — and relocated clubs are folded in
+    # (the Rams' St. Louis games count for LA), see queries.head_to_head.
+    since = h.get("since")
+    e.add_field(name=f"Record{f' since {since}' if since else ''}",
                 value=f"**{a} {h.get('a_wins')} — {h.get('b_wins')} {b}**"
-                      + (f" ({h['ties']} tie)" if h.get("ties") else ""),
+                      + (f" ({h['ties']} tie)" if h.get("ties") else "")
+                      + f" · {h.get('total')} meetings",
                 inline=False)
+    # The embed shows the last eight; the function may have returned all.
+    meetings = list(h["meetings"])[-8:]
     rows = []
-    for m in h["meetings"]:
+    for m in meetings:
         mark = "" if not m.get("winner") else ("**" + m["winner"] + "**")
-        rows.append(f"`{m['season']} wk{m['week']:>2}`  {m['away']} {m['away_score']} "
+        gt = m.get("game_type") or "REG"
+        tag = "" if gt == "REG" else f" {gt}"
+        rows.append(f"`{m['season']} wk{m['week']:>2}{tag}`  {m['away']} {m['away_score']} "
                     f"@ {m['home']} {m['home_score']}  → {mark or 'tie'}")
     e.add_field(name=f"Last {len(rows)} of {h.get('total')}",
                 value="\n".join(rows), inline=False)

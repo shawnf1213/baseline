@@ -33,9 +33,12 @@ const Label = ({ children, right }) => (
 // Record between them and the last few scores, from the player's team's side.
 export function H2HBlock({ sport, team, opponent, style }) {
   const [d, setD] = useState(undefined)   // undefined = loading
+  // Ten most recent meetings by default; divisional rivals have fifty-odd
+  // since 1999 and the whole list is one tap away rather than a wall.
+  const [all, setAll] = useState(false)
   useEffect(() => {
     let alive = true
-    setD(undefined)
+    setD(undefined); setAll(false)
     if (!team || !opponent) { setD(null); return undefined }
     ;(sport === 'nba' ? fetchNbaH2h(team, opponent) : fetchNflH2h(team, opponent))
       .then(r => { if (alive) setD(r && r.ready !== false ? r : null) })
@@ -78,7 +81,7 @@ export function H2HBlock({ sport, team, opponent, style }) {
           </div>
           <div style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 9,
                         letterSpacing: 1.2, color: T.muted2, marginTop: 3 }}>
-            {sport === 'nba' ? 'LAST TWO SEASONS' : 'SINCE 2006'}
+            {sport === 'nba' ? 'LAST TWO SEASONS' : `SINCE ${(d && d.since) || 1999}`}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1,
@@ -92,7 +95,7 @@ export function H2HBlock({ sport, team, opponent, style }) {
       {meetings.length ? (
         <div style={{ marginTop: 10, paddingTop: 8,
                       borderTop: `1px solid ${T.border}` }}>
-          {[...meetings].reverse().map((m, i) => {
+          {[...meetings].reverse().slice(0, all ? meetings.length : 10).map((m, i) => {
             // Scores from the player's team's side, whoever was home.
             let mine, theirs, won, when
             if (sport === 'nba') {
@@ -103,7 +106,8 @@ export function H2HBlock({ sport, team, opponent, style }) {
               mine = home ? m.home_score : m.away_score
               theirs = home ? m.away_score : m.home_score
               won = m.winner === team
-              when = `${m.season} wk ${m.week}${home ? ' · home' : ' · away'}`
+              const gt = m.game_type && m.game_type !== 'REG' ? ` ${m.game_type}` : ''
+              when = `${m.season} wk ${m.week}${gt}${home ? ' · home' : ' · away'}`
             }
             const tn = m.winner == null ? T.muted2 : won ? T.green : T.red
             return (
@@ -129,6 +133,14 @@ export function H2HBlock({ sport, team, opponent, style }) {
               </div>
             )
           })}
+          {meetings.length > 10 ? (
+            <button onClick={() => setAll(v => !v)} style={{
+              width: '100%', minHeight: 36, marginTop: 4, background: 'transparent',
+              border: 'none', borderTop: `1px solid ${T.border}`,
+              color: T.muted, fontFamily: T.cond, fontWeight: 700, fontSize: 11,
+              letterSpacing: 1, textTransform: 'uppercase', cursor: 'pointer',
+            }}>{all ? 'Show less' : `All ${meetings.length} meetings`}</button>
+          ) : null}
         </div>
       ) : (
         <div style={{ color: T.muted2, fontSize: 11.5, marginTop: 8 }}>
