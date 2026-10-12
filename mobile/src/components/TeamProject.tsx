@@ -97,7 +97,15 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
 
   const proj: number | null = typeof res?.projection === 'number' ? res.projection : null
   const ln = Number(line)
-  const edge = proj != null && isNum(line) ? Math.round((proj - ln) * 10) / 10 : null
+  // THE EDGE IS MEASURED FROM THE FAIR LINE, the same reference the lean
+  // uses, as the board has since 2026-09-24. The projection is a MEAN and the
+  // lean comes from P(over) of a right-skewed distribution, so measuring the
+  // edge from the mean printed "25.1 UNDER 21.5, edge +3.6" on a receiving
+  // prop — a subscriber read it as backwards (2026-10-12). Falls back to the
+  // mean only when no fair line came back.
+  const fair = typeof res?.fair_line === 'number' ? res.fair_line : null
+  const ref = fair != null ? fair : proj
+  const edge = ref != null && isNum(line) ? Math.round((ref - ln) * 10) / 10 : null
   const lean: string = res?.lean || (edge == null ? '' : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : '')
   const side = sideTone(lean)
   const game = res?.game || {}

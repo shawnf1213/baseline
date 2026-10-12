@@ -888,12 +888,25 @@ function NflProjections({ prefill }) {
                         player pages still work." />
   }
 
-  const proj = typeof res?.projection === 'number' ? res.projection : null
+  const mean = typeof res?.projection === 'number' ? res.projection : null
   const ln = Number(line)
+  // THE FAIR LINE IS THE NUMBER, as it is on the Discord board since
+  // 2026-09-24. `projection` is a MEAN; the lean comes from P(over) of a
+  // right-skewed distribution whose coin-flip point (fair_line) sits below
+  // it. Printing the mean beside the lean and measuring the edge from it
+  // produced "25.1 UNDER 21.5, edge +3.6" on a receiving prop, which a
+  // subscriber read as backwards (2026-10-12). The headline, the edge and
+  // the scale now all read from the fair line; the mean stays visible as
+  // the average. Falls back to the mean only when no fair line came back.
+  const fair = typeof res?.fair_line === 'number' ? res.fair_line : null
+  const proj = fair != null ? fair : mean
   const edge = proj != null && !isNaN(ln)
     ? Math.round((proj - ln) * 10) / 10 : null
   const lean = res?.lean || (edge == null ? null
     : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : null)
+  // The average lands on the other side of the line from the lean: say why.
+  const skewed = fair != null && mean != null && !isNaN(ln)
+    && Math.abs(mean - fair) >= 0.5 && ((mean > ln) !== (fair > ln))
   const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
   const rgb = lean === 'OVER' ? '0,230,118'
             : lean === 'UNDER' ? '255,68,68' : '107,107,107'
@@ -1067,7 +1080,16 @@ function NflProjections({ prefill }) {
                     <> · edge <b style={{ color: tone }}>
                       {edge > 0 ? '+' : ''}{fmt(edge)}</b></>
                   ) : null}
+                  {fair != null && mean != null && Math.abs(mean - fair) >= 0.05 ? (
+                    <> · avg <b style={{ color: T.white }}>{fmt(mean)}</b></>
+                  ) : null}
                 </div>
+                {skewed ? (
+                  <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 6, lineHeight: 1.45 }}>
+                    The average is {fmt(mean)} because a few big games lift it;
+                    the typical game is {fmt(fair)}, and the lean reads from there.
+                  </div>
+                ) : null}
               </div>
               {res.confidence != null && (
                 <Ring pct={res.confidence} size={92} stroke={8} tone={tone}
