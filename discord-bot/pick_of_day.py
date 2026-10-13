@@ -250,8 +250,49 @@ def _prop_rate_ok(prop_type: str) -> bool:
     return PROP_BASE_RATE.get(prop_type, PROP_RATE_UNKNOWN) >= PROP_MIN_RATE
 BOARD_PROP_CAP_EXEMPT = {"Break Points Won"}
 
+# ── PER-PROP OVERRIDES OF THE UNIFORM CAP (2026-10-13, user) ─────────────────
+# "Lists limited to one DF prop." Double Faults gets at most ONE play per
+# posted list — the PrizePicks and Underdog boards, their top-ups and the
+# evening rescan all pass through _apply_prop_caps, so one number covers every
+# list. Any prop not named here keeps BOARD_MAX_PER_PROP. Env-overridable the
+# way the shadow set is, so the operator can move it without a deploy.
+BOARD_MAX_BY_PROP = {
+    "Double Faults": int(os.getenv("BOARD_MAX_DOUBLE_FAULTS", "1") or 1),
+}
+
+
+def _prop_cap(prop_type: str) -> int:
+    """How many plays of this prop a single list may carry."""
+    return BOARD_MAX_BY_PROP.get(prop_type, BOARD_MAX_PER_PROP)
+
+
+def _apply_prop_caps(ordered: list) -> list:
+    """At most _prop_cap(prop) plays of each prop type; exempt props unlimited.
+
+    `ordered` is already ranked, so walking it in order keeps the best of each
+    prop and drops the tail. Pure, so it is testable without a scan.
+    """
+    counts, drop = {}, set()
+    for pk in ordered:
+        pt = pk.get("prop_type")
+        if pt in BOARD_PROP_CAP_EXEMPT:
+            continue
+        counts[pt] = counts.get(pt, 0) + 1
+        if counts[pt] > _prop_cap(pt):
+            drop.add(id(pk))
+    if drop:
+        over = {k: v for k, v in counts.items() if v > _prop_cap(k)}
+        log.info("POD_PROP_CAP | cap %d/prop (%s; exempt: %s) — dropping %d play(s); over cap: %s",
+                 BOARD_MAX_PER_PROP,
+                 ", ".join(f"{k} {v}" for k, v in sorted(BOARD_MAX_BY_PROP.items())),
+                 ", ".join(sorted(BOARD_PROP_CAP_EXEMPT)), len(drop),
+                 ", ".join(f"{k} x{v}" for k, v in sorted(over.items())))
+        ordered = [pk for pk in ordered if id(pk) not in drop]
+    return ordered
+
 # (PTGW_MAX_PER_BOARD / TOTAL_GAMES_MAX_PER_BOARD / FS_MAX_PER_BOARD /
-#  DF_MAX_PER_BOARD were retired here — BOARD_MAX_PER_PROP replaces all four.
+#  DF_MAX_PER_BOARD were retired here — BOARD_MAX_PER_PROP replaces all four,
+#  and BOARD_MAX_BY_PROP carries the one per-prop exception that came back.
 #  The PTGW block below still runs, but only to FLAG a correlated cluster.)
 
 
@@ -1806,25 +1847,11 @@ async def _rank_board(props: list = None, book: str = "prizepicks"):
                 log.info("POD_PTGW_CORR | %d PTGW picks ALL %s — correlated cluster flagged",
                          len(_ptgw), next(iter(_dirs)))
 
-    # ── UNIFORM PER-PROP CAP ─────────────────────────────────────────────────
-    # At most BOARD_MAX_PER_PROP of any one prop type, Break Points Won exempt.
-    # `ordered` is already ranked, so walking it in order keeps the best of each
-    # and drops the tail. One pass replaces the four per-prop blocks that used to
-    # live here (PTGW 3 / Total Games 4 / Fantasy Score 4 / Double Faults 2).
-    _counts, _drop = {}, set()
-    for pk in ordered:
-        _pt = pk.get("prop_type")
-        if _pt in BOARD_PROP_CAP_EXEMPT:
-            continue
-        _counts[_pt] = _counts.get(_pt, 0) + 1
-        if _counts[_pt] > BOARD_MAX_PER_PROP:
-            _drop.add(id(pk))
-    if _drop:
-        _over = {k: v for k, v in _counts.items() if v > BOARD_MAX_PER_PROP}
-        log.info("POD_PROP_CAP | cap %d/prop (exempt: %s) — dropping %d play(s); over cap: %s",
-                 BOARD_MAX_PER_PROP, ", ".join(sorted(BOARD_PROP_CAP_EXEMPT)),
-                 len(_drop), ", ".join(f"{k} x{v}" for k, v in sorted(_over.items())))
-        ordered = [pk for pk in ordered if id(pk) not in _drop]
+    # ── PER-PROP CAP ─────────────────────────────────────────────────────────
+    # At most BOARD_MAX_PER_PROP of any one prop type (Double Faults: one, see
+    # BOARD_MAX_BY_PROP), Break Points Won exempt. One pass replaces the four
+    # per-prop blocks that used to live here.
+    ordered = _apply_prop_caps(ordered)
     return ordered, thin_slate
 
 
