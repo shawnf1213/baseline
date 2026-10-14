@@ -1026,3 +1026,53 @@ Sabalenka/Pegula/returner/weak (WTA); frontend builds clean.
 FS face-value aces (Entry 15) + this volume factor compose correctly: the ace
 PROJECTION now reflects real serve volume (match length × games-per-set), and FS scores
 that honest number at 0.5 each with no further scaling.
+
+## Entry 17 — Seven shadow signals, PLANNED (2026-10-14)
+
+**Status: planned, not shipped. No projection, confidence, qualification or
+ranking logic changes under this entry until the operator approves a signal
+individually.** Phase 0 (data-source report) is at
+`docs/signals/phase0-data-sources.md`.
+
+Scope, as directed by the operator on 2026-10-14: seven tennis signals built in
+SHADOW. Each computes its effect and logs it with every pick — raw inputs, the
+adjustment, and the projection with only that signal applied — while the posted
+projection, confidence, rankings and qualification stay exactly as they are.
+
+1. Market prices — margin-free win probability (median across books), expected
+   sets from market win probability and set-betting prices; shadow blend 75%
+   market / 25% model. A market line is never used to project the same prop;
+   Total Games and Player Total Games Won take only the moneyline and set
+   betting. Prices captured at board generation with the capture time logged.
+2. Surface Elo (Tennis Abstract, weekly) — Elo win probability, surface blended
+   with overall where the surface sample is small; Elo as the opponent-strength
+   measure where the rankings lookup falls back to tournament level.
+3. Fatigue and schedule — minutes on court (previous match, last 3 days), days
+   since last match, consecutive weeks and last week's depth, qualifying matches
+   this week, time zones crossed, doubles this week where available.
+4. Weather and conditions — wind, temperature, humidity at the venue at match
+   time for outdoor matches; indoor flag per tournament; altitude stays separate.
+5. Serve and rally patterns (Match Charting Project) — matchup adjustment only
+   when both players clear a minimum charted-match count.
+6. Pressure and momentum (Sofascore point-by-point) — tiebreak rates, comeback
+   rate after losing the first set, serving-to-stay-in/win-a-set results, with
+   minimum samples; feeds expected sets.
+7. Motivation and situation — defending champion, home country, first match
+   back after 30+ days, recent retirements, qualifier in the main draw;
+   confidence only.
+
+**Standing rules for every signal:**
+- Own backend on/off setting, OFF by default, read at pick time (no deploy to
+  turn one on).
+- Caps, enforced in code and logged when they bind: win probability ±8 points,
+  projection ±8%, confidence ±6 points.
+- Missing data = no adjustment, logged as missing. Never guessed.
+- New fetches only through the existing throttled proxy path and durable cache.
+- Each source's terms checked before collection (Phase 0); no paid service
+  without operator approval.
+- Weekly evaluation in the Monday calibration log, post-guard picks only, one
+  section per signal, plus the approved-signals combination.
+
+**Calibration note:** because every signal is shadow-only, this entry is NOT a
+baseline break. The first baseline break will be the first individual signal
+approval, which gets its own entry with the date.
