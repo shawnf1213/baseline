@@ -1444,6 +1444,45 @@ def tennis_elo_get(player_id) -> dict | None:
         return None
 
 
+def tennis_elo_get_many(player_ids) -> dict:
+    """{player_id: state} for a batch of ids in one query (opponent lists)."""
+    ids = []
+    for p in player_ids or []:
+        try:
+            ids.append(int(p))
+        except (TypeError, ValueError):
+            continue
+    if not _READY or not ids:
+        return {}
+    out = {}
+    try:
+        with _session() as s:
+            for r in s.query(TennisElo).filter(TennisElo.player_id.in_(ids)).all():
+                out[r.player_id] = {"name": r.name, "tour": r.tour, "overall": r.overall, "n": r.n,
+                                    "Hard": r.hard, "n_Hard": r.n_hard, "Clay": r.clay, "n_Clay": r.n_clay,
+                                    "Grass": r.grass, "n_Grass": r.n_grass, "peak": r.peak,
+                                    "last_ts": r.last_ts or 0}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_get_many failed: %s", str(exc)[:120])
+    return out
+
+
+def tennis_elo_ratings_list(tour: str, active_days: int = 365, min_n: int = 10) -> list:
+    """Every active player's overall rating for one tour, sorted descending —
+    the ladder an Elo rank is read off (src/elo.rank_of). ~thousands of floats."""
+    if not _READY:
+        return []
+    try:
+        cutoff = int(datetime.now(timezone.utc).timestamp()) - active_days * 86400
+        with _session() as s:
+            rows = (s.query(TennisElo.overall).filter(TennisElo.tour == tour)
+                     .filter(TennisElo.last_ts >= cutoff).filter(TennisElo.n >= min_n).all())
+        return sorted((float(r[0]) for r in rows if r[0] is not None), reverse=True)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_ratings_list failed: %s", str(exc)[:120])
+        return []
+
+
 def tennis_elo_top(tour: str, surface: str = None, limit: int = 20, active_days: int = 365) -> list:
     """Top players by overall (or surface) rating among those with a match in
     the last `active_days` — the sanity-check list."""

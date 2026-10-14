@@ -166,6 +166,34 @@ def win_prob(r_a: dict | None, r_b: dict | None) -> float | None:
     return expected(float(r_a["used"]), float(r_b["used"]))
 
 
+_LADDER: dict = {}          # tour -> (read_at, sorted ratings desc)
+_LADDER_TTL = 3600.0
+
+
+def rank_of(tour: str, overall: float) -> int | None:
+    """Position of `overall` on the tour's active ladder (1 = highest), read
+    from the stored ratings and memoised an hour. The opponent-strength use
+    of Signal 2 turns this into the same rank tiers the posted weighting
+    uses, where the official-rankings lookup has nothing."""
+    import bisect
+    import time as _t
+    if not tour or not isinstance(overall, (int, float)):
+        return None
+    at, ladder = _LADDER.get(tour, (0.0, None))
+    if ladder is None or (_t.time() - at) > _LADDER_TTL:
+        try:
+            from .. import database
+            ladder = database.tennis_elo_ratings_list(tour)
+        except Exception:  # noqa: BLE001
+            ladder = []
+        _LADDER[tour] = (_t.time(), ladder)
+    if not ladder:
+        return None
+    asc = ladder[::-1]                      # ascending for bisect
+    above = len(asc) - bisect.bisect_right(asc, float(overall))
+    return above + 1
+
+
 def inactive(r: dict | None, now_ts: float | None = None, days: int = 365) -> bool:
     """A rating nobody has tested for a year is stale, and the shadow log says so."""
     if not r or not r.get("last_ts"):

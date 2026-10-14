@@ -6131,21 +6131,107 @@ async def prop_calculate(req: PropRequest):
                                            req.prop_type, req.tour, match_fmt, _sig_ml,
                                            float(_sig_model), float(_sig_cur), _decompress_wp)
                     _cap["applies"] = True
+                # Re-run THIS prop's own projector at a win probability (0-1),
+                # on fresh deep copies of the stat dicts (the projectors annotate
+                # what they are handed, and p1_s / p2_s are the response's
+                # player_stats / opponent_stats). Expected sets come from the
+                # length model at that win probability unless `es` is given.
+                # Shared by every signal that proposes a win probability or a
+                # match length, so each signal is measured through one path.
+                def _reproject(wp, es=None, tg=None):
+                    import copy as _copy
+                    c1, c2 = _copy.deepcopy(p1_s), _copy.deepcopy(p2_s)
+                    wpc = max(0.02, min(0.98, float(wp)))
+                    if tg is None:
+                        tg = project_total_games(
+                            c1, c2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                            tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                            player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                            p1_win_prob_override=wpc)
+                    rule_sets = tg.get("expected_sets")
+                    es_used = float(es) if isinstance(es, (int, float)) else rule_sets
+                    out = {"raw": None, "p_over": None, "tg": tg, "rule_sets": rule_sets,
+                           "es": es_used, "note": None, "projector_sets": None}
+                    if req.prop_type == "Fantasy Score":
+                        r = project_fantasy_score(
+                            p_sel=wpc, ace_proj=_L["_ace_r"].get("projection"),
+                            df_proj=_L["_df_r"].get("projection"),
+                            expected_sets=es_used, prop_line=req.prop_line,
+                            tour=req.tour, match_format=match_fmt,
+                            player_name=req.player_name or "player",
+                            player_games_margin=_L.get("_fs_games_margin"),
+                            mean_hold=_L.get("_fs_mean_hold"), hold_gap=_L.get("_fs_hold_gap"))
+                        out.update(raw=r.get("projection"), p_over=r.get("p_over"),
+                                   note="games margin held at the posted value")
+                    elif req.prop_type == "Player Total Games Won":
+                        r = project_player_games_won(
+                            c1, c2, req.surface, cpr,
+                            games_combined=tg.get("projection"),
+                            bp_won=_L["bp_result"].get("projection"),
+                            p1_win_prob=wpc * 100.0, p2_win_prob=tg.get("p2_win_prob"),
+                            expected_sets=es_used, tour=req.tour, match_format=match_fmt,
+                            prop_line=req.prop_line)
+                        out.update(raw=r.get("projection"), p_over=r.get("p_over", r.get("ptgw_p_over")))
+                    elif req.prop_type == "Break Points Won":
+                        out.update(
+                            raw=bp_fair_line(wpc, _L["_bp_base"], req.tour, match_fmt,
+                                             mean_hold=_L.get("_bp_mean_hold"), hold_gap=_L.get("_bp_hold_gap")),
+                            p_over=bp_scenario_mixture(wpc, req.prop_line, _L["_bp_base"], req.tour, match_fmt,
+                                                       mean_hold=_L.get("_bp_mean_hold"),
+                                                       hold_gap=_L.get("_bp_hold_gap"))["p_over"],
+                            note="set betting cannot enter the BP mixture; win probability only")
+                    elif req.prop_type == "Aces":
+                        # project_aces blends market_wp with ITS OWN internal win
+                        # probability and uses market_weight for nothing else, so
+                        # full weight lands its blend on wpc exactly. Its expected
+                        # sets are BUCKETED by win-prob gap (>25pp -> 2.3 sets,
+                        # 10-25pp -> 2.45) unless `es` overrides them (FREEZE_LOG
+                        # known issue, 2026-10-14).
+                        r = project_aces(
+                            c1, c2, court_for_calc, h2h_ace_avg, cpr_override=cpr,
+                            player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                            tour=req.tour, surface=req.surface, match_format=match_fmt,
+                            h2h_stat_n=h2h_stat_n, market_wp=wpc, market_weight=1.0,
+                            expected_sets_override=(float(es) if isinstance(es, (int, float)) else None))
+                        out.update(raw=r.get("projection"), projector_sets=r.get("expected_sets"),
+                                   note="win probability at full weight; sets from the projector's own buckets unless overridden")
+                    elif req.prop_type == "Total Games":
+                        tg2 = tg
+                        if isinstance(es, (int, float)):
+                            tg2 = project_total_games(
+                                c1, c2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                                tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                                p1_win_prob_override=wpc, expected_sets_override=float(es))
+                        raw = tg2.get("projection")
+                        # Production anchors Total Games to the book total AFTER
+                        # the projector (inside the branch, so not in _post_delta).
+                        # That anchor is the CURRENT model, not a signal: re-apply
+                        # it exactly so the signal-only number differs from the
+                        # posted one by the inputs the signal changed, alone.
+                        if (result.get("tg_anchored") and isinstance(result.get("tg_book_line"), (int, float))
+                                and isinstance(raw, (int, float)) and raw > 0):
+                            raw = round(TG_MARKET_WEIGHT * float(result["tg_book_line"])
+                                        + (1.0 - TG_MARKET_WEIGHT) * float(raw), 1)
+                            note = ("moneyline and set betting only; the posted book-total anchor "
+                                    "is re-applied unchanged, as production does")
+                        else:
+                            note = "moneyline and set betting only; unanchored, like the posted number"
+                        out.update(raw=raw, projector_sets=tg2.get("expected_sets"), note=note)
+                    return out
+
                 if _sig_applies and not _cap.get("missing"):
                     _wp = float(_cap["wp_shadow"])
-                    # COPIES of the stat dicts, under their OWN names. The
-                    # projectors annotate the dicts they are handed, and p1_s /
-                    # p2_s are what the response returns as player_stats /
-                    # opponent_stats — the shadow re-runs must never touch them.
-                    import copy as _copy
-                    _sh_p1, _sh_p2 = _copy.deepcopy(p1_s), _copy.deepcopy(p2_s)
-                    _tg_sh = project_total_games(
-                        _sh_p1, _sh_p2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                        tour=req.tour, court=court_for_calc, match_format=match_fmt,
-                        player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                        p1_win_prob_override=_wp)
-                    _es_sh = _sigmkt.expected_sets_shadow(_cap, _tg_sh.get("expected_sets"), _best_of)
-                    _raw_only, _p_over_only = None, None
+                    _rp0 = _reproject(_wp)
+                    _es_sh = _sigmkt.expected_sets_shadow(_cap, _rp0["rule_sets"], _best_of)
+                    # FS and PTGW take the market-informed expected sets (median of
+                    # the readings); Aces and TG keep their projector's own sets here
+                    # and get the set-betting sets as a separate projection below.
+                    _rp = (_reproject(_wp, es=_es_sh, tg=_rp0["tg"])
+                           if req.prop_type in ("Fantasy Score", "Player Total Games Won") else _rp0)
+                    _raw_only, _p_over_only = _rp["raw"], _rp["p_over"]
+                    if _rp.get("note"):
+                        _cap["note"] = _rp["note"]
                     # FanDuel set betting as expected sets (operator 2026-10-14):
                     # Aces and Total Games get this as its OWN shadow projection,
                     # two ways — shadow win probability + market sets (the whole
@@ -6154,124 +6240,18 @@ async def prop_calculate(req: PropRequest):
                     # buckets if it wins).
                     _es_sb = ((_cap.get("inputs") or {}).get("set_betting") or {}).get("expected_sets")
                     _es_sb = float(_es_sb) if isinstance(_es_sb, (int, float)) else None
-                    if req.prop_type == "Fantasy Score":
-                        _r = project_fantasy_score(
-                            p_sel=max(0.02, min(0.98, _wp)),
-                            ace_proj=_L["_ace_r"].get("projection"),
-                            df_proj=_L["_df_r"].get("projection"),
-                            expected_sets=_es_sh, prop_line=req.prop_line,
-                            tour=req.tour, match_format=match_fmt,
-                            player_name=req.player_name or "player",
-                            player_games_margin=_L.get("_fs_games_margin"),
-                            mean_hold=_L.get("_fs_mean_hold"), hold_gap=_L.get("_fs_hold_gap"))
-                        _raw_only, _p_over_only = _r.get("projection"), _r.get("p_over")
-                        _cap["note"] = "games margin held at the posted value"
-                    elif req.prop_type == "Player Total Games Won":
-                        _r = project_player_games_won(
-                            _sh_p1, _sh_p2, req.surface, cpr,
-                            games_combined=_tg_sh.get("projection"),
-                            bp_won=_L["bp_result"].get("projection"),
-                            p1_win_prob=max(2.0, min(98.0, _wp * 100.0)),
-                            p2_win_prob=_tg_sh.get("p2_win_prob"),
-                            expected_sets=_es_sh, tour=req.tour, match_format=match_fmt,
-                            prop_line=req.prop_line)
-                        _raw_only = _r.get("projection")
-                        _p_over_only = _r.get("p_over", _r.get("ptgw_p_over"))
-                    elif req.prop_type == "Break Points Won":
-                        _pw = max(0.02, min(0.98, _wp))
-                        _raw_only = bp_fair_line(_pw, _L["_bp_base"], req.tour, match_fmt,
-                                                 mean_hold=_L.get("_bp_mean_hold"),
-                                                 hold_gap=_L.get("_bp_hold_gap"))
-                        _p_over_only = bp_scenario_mixture(
-                            _pw, req.prop_line, _L["_bp_base"], req.tour, match_fmt,
-                            mean_hold=_L.get("_bp_mean_hold"),
-                            hold_gap=_L.get("_bp_hold_gap"))["p_over"]
-                        _cap["note"] = "set betting cannot enter the BP mixture; win probability only"
-                    elif req.prop_type == "Aces":
-                        # project_aces blends market_wp with ITS OWN internal win
-                        # probability (p_prob from _estimate_win_prob, returned
-                        # rounded), and market_weight is used for nothing else —
-                        # so hand it the capped shadow win probability at full
-                        # weight and its blend lands on _wp exactly. Expected sets
-                        # inside it are BUCKETED by win-prob gap (>25pp -> 2.3 sets,
-                        # 10-25pp -> 2.45), so a sub-point move can step the ace
-                        # projection ~6%; that is the production model's behaviour
-                        # and this re-run reproduces it faithfully.
-                        _r = project_aces(
-                            _sh_p1, _sh_p2, court_for_calc, h2h_ace_avg, cpr_override=cpr,
-                            player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                            tour=req.tour, surface=req.surface, match_format=match_fmt,
-                            h2h_stat_n=h2h_stat_n,
-                            market_wp=max(0.02, min(0.98, _wp)),
-                            market_weight=1.0)
-                        _raw_only = _r.get("projection")
+                    if req.prop_type in ("Aces", "Total Games"):
                         if _es_sb is not None:
-                            _r_sb = project_aces(
-                                _sh_p1, _sh_p2, court_for_calc, h2h_ace_avg, cpr_override=cpr,
-                                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                                tour=req.tour, surface=req.surface, match_format=match_fmt,
-                                h2h_stat_n=h2h_stat_n,
-                                market_wp=max(0.02, min(0.98, _wp)), market_weight=1.0,
-                                expected_sets_override=_es_sb)
-                            _r_sb_cur = project_aces(
-                                _sh_p1, _sh_p2, court_for_calc, h2h_ace_avg, cpr_override=cpr,
-                                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                                tour=req.tour, surface=req.surface, match_format=match_fmt,
-                                h2h_stat_n=h2h_stat_n,
-                                market_wp=_L.get("_ace_mkt_wp"), market_weight=WINPROB_MARKET_WEIGHT,
-                                expected_sets_override=_es_sb)
                             _cap["set_betting_sets"] = {
                                 "expected_sets": round(_es_sb, 3), "source": "fanduel set betting",
                                 "projector_sets_posted": result.get("expected_sets"),
-                                "projector_sets_shadow_wp": _r.get("expected_sets"),
-                                "shadow_wp": _fin(_r_sb.get("projection")),
-                                "current_wp": _fin(_r_sb_cur.get("projection"))}
+                                "projector_sets_shadow_wp": _rp.get("projector_sets"),
+                                "book_anchor_reapplied": (bool(result.get("tg_anchored"))
+                                                          if req.prop_type == "Total Games" else None),
+                                "shadow_wp": _fin(_reproject(_wp, es=_es_sb)["raw"]),
+                                "current_wp": _fin(_reproject(float(_sig_cur), es=_es_sb)["raw"])}
                         else:
                             _cap["set_betting_sets"] = {"missing": True, "reason": "no set-betting market"}
-                    elif req.prop_type == "Total Games":
-                        _raw_only = _tg_sh.get("projection")
-                        def _tg_anchor(x):
-                            if (result.get("tg_anchored")
-                                    and isinstance(result.get("tg_book_line"), (int, float))
-                                    and isinstance(x, (int, float)) and x > 0):
-                                return round(TG_MARKET_WEIGHT * float(result["tg_book_line"])
-                                             + (1.0 - TG_MARKET_WEIGHT) * float(x), 1)
-                            return x
-                        if _es_sb is not None:
-                            _tg_sb = project_total_games(
-                                _sh_p1, _sh_p2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                                tour=req.tour, court=court_for_calc, match_format=match_fmt,
-                                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                                p1_win_prob_override=_wp, expected_sets_override=_es_sb)
-                            _tg_sb_cur = project_total_games(
-                                _sh_p1, _sh_p2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                                tour=req.tour, court=court_for_calc, match_format=match_fmt,
-                                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
-                                expected_sets_override=_es_sb)
-                            _cap["set_betting_sets"] = {
-                                "expected_sets": round(_es_sb, 3), "source": "fanduel set betting",
-                                "projector_sets_posted": result.get("expected_sets"),
-                                "projector_sets_shadow_wp": _tg_sh.get("expected_sets"),
-                                "book_anchor_reapplied": bool(result.get("tg_anchored")),
-                                "shadow_wp": _fin(_tg_anchor(_tg_sb.get("projection"))),
-                                "current_wp": _fin(_tg_anchor(_tg_sb_cur.get("projection")))}
-                        else:
-                            _cap["set_betting_sets"] = {"missing": True, "reason": "no set-betting market"}
-                        # Production anchors Total Games to the book total AFTER
-                        # the projector (TG_MARKET_WEIGHT, inside the branch, so it
-                        # is not in _post_delta). That anchor is the CURRENT model,
-                        # not this signal: re-apply it exactly, so the signal-only
-                        # number differs from the posted one by the win probability
-                        # alone. The book total is never an input to the signal.
-                        if (result.get("tg_anchored")
-                                and isinstance(result.get("tg_book_line"), (int, float))
-                                and isinstance(_raw_only, (int, float)) and _raw_only > 0):
-                            _raw_only = round(TG_MARKET_WEIGHT * float(result["tg_book_line"])
-                                              + (1.0 - TG_MARKET_WEIGHT) * float(_raw_only), 1)
-                            _cap["note"] = ("moneyline and set betting only; the posted book-total "
-                                            "anchor is re-applied unchanged, as production does")
-                        else:
-                            _cap["note"] = "moneyline and set betting only; unanchored, like the posted number"
                     if isinstance(_raw_only, (int, float)):
                         _unc = float(_raw_only) + _post_delta
                         _po, _pcap = _sigmod.clamp_projection(float(proj_val), _unc)
@@ -6354,6 +6334,133 @@ async def prop_calculate(req: PropRequest):
                     except Exception as _a_exc:  # noqa: BLE001
                         _extra["bp_no_ta"] = {"applies": True, "missing": True,
                                               "reason": "ablation failed: %s" % str(_a_exc)[:120]}
+
+                # ── SIGNAL 2: OWN ELO (shadow) — FREEZE_LOG 17, Phase 2 ──────
+                # Two uses, both logged, neither applied: (a) the Elo win
+                # probability REPLACES THE MODEL'S SHARE of the production blend
+                # (the market read and its weight stay exactly as posted), capped
+                # against the posted win probability and re-projected through
+                # _reproject; (b) opponent strength — an Elo rank fills the
+                # official-rankings gaps in each player's surface log and the
+                # quality-weighted stats are recomputed beside the posted ones.
+                _elo = {"applies": bool(_sig_applies)}
+                try:
+                    from src import elo as _elomod
+                    from src import database as _edb
+                    _emeta = _edb.cache_get("elo_meta") or {}
+                    if _sig_applies and isinstance(_sig_cur, (int, float)) and isinstance(_sig_model, (int, float)):
+                        _ea, _eb = _edb.tennis_elo_get(req.player_id), _edb.tennis_elo_get(req.opponent_id)
+                        if not _ea or not _eb:
+                            _elo = _sigmod.missing(
+                                "no Elo for " + ("either player" if not _ea and not _eb
+                                                 else "the player" if not _ea else "the opponent"),
+                                player_id=req.player_id, opponent_id=req.opponent_id,
+                                corpus_at=_emeta.get("at"), corpus_players=_emeta.get("players"))
+                            _elo["applies"] = True
+                        else:
+                            _R = _elomod.Ratings()
+                            _R.players = {"a": _ea, "b": _eb}
+                            _ra, _rb = _R.rating("a", req.surface), _R.rating("b", req.surface)
+                            _elo_wp = _elomod.win_prob(_ra, _rb)
+                            # The market read the posted blend used (None when the
+                            # posted number was model-only) and the weight it used.
+                            _mkt_p = None
+                            if req.prop_type == "Aces":
+                                _mkt_p = _L.get("_ace_mkt_wp")
+                            elif (req.prop_type != "Total Games" and isinstance(_sig_ml, dict)
+                                    and _sig_ml.get("opponent_matches") is not False):
+                                _mkt_p = _sig_ml.get("market_p1")
+                            _anch = isinstance(_mkt_p, (int, float))
+                            _prop_wp = ((WINPROB_MARKET_WEIGHT * float(_mkt_p)
+                                         + (1.0 - WINPROB_MARKET_WEIGHT) * _elo_wp) if _anch else _elo_wp)
+                            _wp2, _cap2 = _sigmod.clamp_win_prob(float(_sig_cur), _prop_wp)
+                            _rp2 = _reproject(_wp2)
+                            _f2 = _fin(_rp2["raw"]) or {}
+                            _elo = {
+                                "applies": True, "missing": False, "reason": None,
+                                "inputs": {"player": _ra, "opponent": _rb, "surface": req.surface,
+                                           "player_inactive": _elomod.inactive(_ra),
+                                           "opponent_inactive": _elomod.inactive(_rb),
+                                           "corpus_at": _emeta.get("at"), "corpus_players": _emeta.get("players"),
+                                           "market_p": (round(float(_mkt_p), 4) if _anch else None),
+                                           "market_weight": (WINPROB_MARKET_WEIGHT if _anch else 0.0),
+                                           "model_wp": round(float(_sig_model), 4),
+                                           "current_wp": round(float(_sig_cur), 4)},
+                                "elo_wp": round(_elo_wp, 4), "wp_proposed": round(_prop_wp, 4),
+                                "wp_shadow": round(_wp2, 4),
+                                "adjustment": {"win_prob_pts": round(100.0 * (_wp2 - float(_sig_cur)), 2),
+                                               "projection": _f2.get("adjustment")},
+                                "capped": bool(_cap2 or _f2.get("capped")),
+                                "projection_only": _f2.get("projection"),
+                                "projection_only_uncapped": _f2.get("uncapped"),
+                                "expected_sets_shadow": (round(_rp2["es"], 3)
+                                                         if isinstance(_rp2.get("es"), (int, float)) else None),
+                                "note": _rp2.get("note"),
+                                "current": {"projection": proj_val, "lean": lean,
+                                            "win_prob": round(float(_sig_cur), 4)},
+                            }
+                            if req.prop_type in _mix_props and isinstance(_rp2.get("p_over"), (int, float)):
+                                _elo["p_over_only"] = round(float(_rp2["p_over"]), 4)
+                                _elo["lean_only"] = "OVER" if _rp2["p_over"] > 0.5 else "UNDER"
+                            else:
+                                _elo["lean_only"] = _f2.get("lean")
+                    elif not _sig_applies:
+                        _elo = {"applies": False, "missing": True,
+                                "reason": f"signal does not apply to {req.prop_type}"}
+
+                    # (b) Opponent strength, for the player whose stats are
+                    # projected and for the opponent, from the same surface logs
+                    # the posted quality weighting read. Logged only.
+                    def _elo_strength(surf_log, tour):
+                        import copy as _copy
+                        ms = [m for m in (surf_log or []) if isinstance(m, dict)]
+                        if len(ms) < 5:
+                            return {"matches": len(ms), "note": "fewer than 5 matches; the posted weighting is off too"}
+                        _rk = _L.get("_rankings") or {}
+                        oids = []
+                        for m in ms:
+                            try:
+                                oids.append(int(m.get("opponent_id")))
+                            except (TypeError, ValueError):
+                                pass
+                        unranked = [o for o in oids if _rk.get(o) is None]
+                        states = _edb.tennis_elo_get_many(unranked) if unranked else {}
+                        aug = dict(_rk)
+                        filled = 0
+                        for o in unranked:
+                            st = states.get(o)
+                            if st and (st.get("n") or 0) >= 10:
+                                r = _elomod.rank_of(tour, st.get("overall"))
+                                if r:
+                                    aug[o] = r
+                                    filled += 1
+                        base_stats, base_rate = _opp_quality_weighted(_copy.deepcopy(ms), _rk)
+                        elo_stats, elo_rate = _opp_quality_weighted(_copy.deepcopy(ms), aug)
+                        diffs = {}
+                        for k, v in (elo_stats or {}).items():
+                            b = (base_stats or {}).get(k) or {}
+                            if (isinstance(v, dict) and isinstance(v.get("weighted"), (int, float))
+                                    and isinstance(b.get("weighted"), (int, float))):
+                                diffs[k] = {"posted": round(b["weighted"], 3), "with_elo": round(v["weighted"], 3),
+                                            "delta": round(v["weighted"] - b["weighted"], 3)}
+                        return {"matches": len(ms), "official_ranked": len(oids) - len(unranked),
+                                "elo_filled": filled, "unresolved": len(unranked) - filled,
+                                "match_rate_posted_pct": base_rate, "match_rate_with_elo_pct": elo_rate,
+                                "weighted_stats": diffs}
+                    _elo["opponent_strength"] = {
+                        "player": _elo_strength(_L.get("_p1_surf_log"), req.tour),
+                        "opponent": _elo_strength(_L.get("_p2_surf_log"), req.tour),
+                        "note": "logged only; the posted weighting still uses official rankings with the tournament-tier fallback"}
+                except Exception as _e_exc:  # noqa: BLE001
+                    _elo = {"applies": True, "missing": True,
+                            "reason": "elo block failed: %s" % str(_e_exc)[:120]}
+                _extra["elo"] = _elo
+                logger.info("SIGNAL elo | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_elo.get("reason"))) if _elo.get("missing")
+                            else "elo_wp %s wp %s -> %s proj %s -> %s lean %s -> %s" % (
+                                _elo.get("elo_wp"), (_elo.get("inputs") or {}).get("current_wp"),
+                                _elo.get("wp_shadow"), proj_val, _elo.get("projection_only"),
+                                lean, _elo.get("lean_only")))
                 _signals = {"version": 1, "caps": dict(_sigmod.CAPS), "market": _cap, **_extra}
                 logger.info("SIGNAL market | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_cap.get("reason"))) if _cap.get("missing")

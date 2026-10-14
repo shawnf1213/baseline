@@ -1232,3 +1232,38 @@ opponent-hold cache warmed, without moving the posted number. The ablation
 has not yet met a posted number that used the Tennis Abstract blend — today's
 board rows were WTA players with no TA surface sample — so its first real
 comparisons land in the weekly log.
+
+### Entry 17, Phase 2 — Signal 2 (our own Elo), shadow (started 2026-10-14)
+
+**Status: shadow, applied nowhere. Method, corpus and verification in
+`docs/signals/phase2-own-elo.md`.** Operator rulings: compute Elo ourselves
+from results we collect; standard method; surface blending for small
+samples; include Challenger and ITF; never read Tennis Abstract's Elo pages;
+compare our top-20 to theirs once, without storing their data.
+
+- **Corpus** `tennis_matches`: Sofascore's per-category day schedule (ATP 3,
+  WTA 6, Challenger 72, ITF Men 785, ITF Women 213), singles, finished with a
+  winner (status 100 ended, 92 retired, 93 defaulted; walkovers, cancellations
+  and postponements excluded), surface from the client's own groundType
+  resolver. Fetched INSIDE the backend through the throttled proxy client: a
+  paced backfill (≈2.5 s per request with jitter, 12 refusals in a row stops
+  it, resumable through per-day markers) and a 05:30 ET daily refresh of the
+  last two days with an incremental replay. 730 days back from 2026-10-13.
+- **Method** (`backend/src/elo`): `E = 1/(1+10^((Rb−Ra)/400))`,
+  `R += K·(S−E)`, `K = 250/(n+5)^0.4`, start 1500 for everyone, overall plus
+  Hard / Clay / Grass ratings with their own K schedules, ATP and WTA as two
+  pools, retirements count, no margin of victory. Surface blend at read time:
+  `w = n_surface/(n_surface+20)`. Inactive (no match in 365 days) is flagged.
+- **Signal, logged per pick as `signals.elo`:** (a) the Elo win probability
+  replaces the MODEL's 30 % share of the posted blend — the market read and
+  weight stay as posted; model-only picks take the Elo probability alone —
+  capped ±8 points against the posted win probability, then the prop's own
+  projector re-run through the shared `_reproject` path, capped ±8 %, with
+  ratings, counts, blend weights and inactivity logged; (b) opponent strength:
+  where the posted quality weighting fell back to the tournament tier because
+  the opponent had no official ranking, the opponent's Elo rank on the tour's
+  active ladder fills the gap and the quality-weighted stats are recomputed
+  and logged beside the posted values (match-rate lift and per-stat deltas).
+  Nothing a member sees changes.
+- **Verification and the Tennis Abstract top-20 comparison:** recorded below
+  when the backfill completes.
