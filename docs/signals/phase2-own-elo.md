@@ -60,6 +60,67 @@ A player with no match in the last 365 days is flagged inactive in the log.
    weighted-stat differences beside the posted values. Logged only; the posted
    weighting is unchanged.
 
-## Verification and sanity check
+## The corpus as built (2026-10-14, backfill 14:20–18:12 ET)
 
-Filled in below once the backfill completes and the ratings are replayed.
+| | |
+|---|---|
+| Fetches | 3,648 category-days, 2 refused, 3.9 hours at the 2.5-second pace |
+| Unique results | 146,455 singles results, 2024-10-13 to 2026-10-14 (730 days) |
+| By category | ATP 7,825 · WTA 7,795 · Challenger 22,035 · ITF Men 57,071 · ITF Women 51,729 |
+| Players rated | 12,961 (ATP pool: ATP + Challenger + ITF Men; WTA pool: WTA + ITF Women) |
+| Note on counts | A day page carries events from the neighbouring UTC days (the Challenger page for 10-12 held results dated 10-11, 10-12 and 10-13, and shared 72 event ids with the 10-13 page), so the per-fetch result count (309,951) double-counts; the upsert keys on event id and the 146,455 is the true corpus. |
+
+## Sanity check against Tennis Abstract's published lists (read once, nothing stored)
+
+| | ATP | WTA |
+|---|---|---|
+| TA top-20 also in our top-20 | 14 of 20 | 16 of 20 |
+| Spearman rank correlation over the shared players | 0.67 (14) | 0.67 (16) |
+| Our top three | Sinner 2420, Alcaraz 2293, Zverev 2243 (TA order: the same) | Gauff 2213, Rybakina 2208, Swiatek 2174 (TA: Sabalenka, Rybakina, Gauff) |
+| TA top-20 we do not place in ours | Auger-Aliassime, Fonseca, Ruud (our #21), Tien, Nakashima, Mensik | Bencic, Eala, Mertens, Shnaider |
+| Ours that TA does not have in its top-20 | Hurkacz #11, Gea #13, Droguet #15, Harris #18, Dietrich #19 (46 matches), Tsitsipas #20 | Oktiabreva #12, Liutova #15, Korneeva #17, Mboko #19 |
+
+**What the misses say.** The main-tour core agrees: the top six ATP names
+are the same six, the WTA top eleven are all within a few places. The
+disagreements are lower-tier players we rate too high — Gea, Droguet, Harris
+and Dietrich on the ATP side, Oktiabreva and Liutova on the WTA side — which
+is the known Elo-pool effect of starting every Challenger and ITF player at
+1500: a player who wins steadily against other 1500-starters climbs, and two
+years of history holds too few cross-level matches to pull them back to
+their level. Clay-only lists show it more strongly (the ATP clay top-20 has
+nine Challenger and ITF regulars). Two remedies exist, neither applied
+because the operator asked for the standard method: a longer history (the
+backfill extends with one more `--days` run), or level-aware starting values
+(for example 1500 / 1350 / 1200 for tour / Challenger / ITF), which is a
+modelling choice to rule on. For the signal as logged, the surface blend and
+the ±8-point cap bound what any single inflated rating can do.
+
+## Verification
+
+Local byte-identical check (production environment, OFF / OFF control / ON in
+one process, every key diffed except `signals`) on eight board rows across all
+five prop families: posted projection, lean and confidence identical in every
+row; the Elo signal logged `missing: no Elo for either player` because the
+ratings live only in the production database (its internal host is not
+reachable from a local process). The Elo-present branch runs after the posted
+numbers are final, on deep copies, and only builds the log; it was exercised
+live after the deploy (below).
+
+**Live rows after the deploy (2026-10-14, 18:20 ET, production, three live
+calculate calls; posted numbers unchanged from the local runs):**
+
+| Match | Prop, line | Posted | Elo (player / opponent, surface-blended) | Elo wp | Market read, weight | Shadow wp (Δ pts) | Signal-only projection | Lean |
+|---|---|---|---|---|---|---|---|---|
+| Muchova v Shnaider | Fantasy Score 13.0 | 12.5 UNDER 51 | 2093 (66 hard of 95) / 1967 (72 of 112) | 0.674 | 0.500, 0.7 | 0.5521 (+0.47) | 12.6 (+0.1) | UNDER |
+| Brancaccio v Lazaro Garcia | Break Points Won 4.5 | 4.0 UNDER 56 | 1728 (9 hard of 64, blend 0.31) / 1805 (42 of 91) | 0.391 | 0.392, 0.7 | 0.3903 (+8.0, **capped**; proposed 0.392) | 4.32 (+0.32; uncapped 5.0), p_over 0.511 | OVER |
+| Sakkari v Pohankova | Player Total Games Won 12.5 | 12.0 UNDER 25 | — | 0.529 | 0.682, 0.7 | 0.6361 (+1.6) | 11.4 (−0.6) | UNDER |
+
+Opponent-strength log on the same rows: Muchova's stat-rich surface log went
+from 91.4 % officially ranked to 100 % with Elo filling the rest, moving the
+quality-weighted aces from 3.61 to 3.58 and break-point conversion from 40.1
+to 39.9; Brancaccio's from 85.7 % to 100 % with every weighted stat within
+0.04 of the posted value. On main-tour and WTA boards the official rankings
+already cover almost every stat-rich opponent, so the Elo fill barely moves
+the weighted stats; the gap it closes is on Challenger and ITF logs, where it
+will show in the weekly evaluation. The signals block is about 3 KB per pick,
+well under the bot's 24 KB storage cap.

@@ -6417,8 +6417,13 @@ async def prop_calculate(req: PropRequest):
                         if len(ms) < 5:
                             return {"matches": len(ms), "note": "fewer than 5 matches; the posted weighting is off too"}
                         _rk = _L.get("_rankings") or {}
+                        # Count over the STAT-RICH matches, the ones the weighting
+                        # actually aggregates (same rule as _opp_quality_weighted's
+                        # coverage figure); a raw-match count overstates the gap.
+                        _rich = [m for m in ms
+                                 if any(isinstance(m.get(f), (int, float)) for f in _QW_COUNT_STATS.values())] or ms
                         oids = []
-                        for m in ms:
+                        for m in _rich:
                             try:
                                 oids.append(int(m.get("opponent_id")))
                             except (TypeError, ValueError):
@@ -6443,7 +6448,8 @@ async def prop_calculate(req: PropRequest):
                                     and isinstance(b.get("weighted"), (int, float))):
                                 diffs[k] = {"posted": round(b["weighted"], 3), "with_elo": round(v["weighted"], 3),
                                             "delta": round(v["weighted"] - b["weighted"], 3)}
-                        return {"matches": len(ms), "official_ranked": len(oids) - len(unranked),
+                        return {"matches": len(ms), "stat_rich_matches": len(_rich),
+                                "official_ranked": len(oids) - len(unranked),
                                 "elo_filled": filled, "unresolved": len(unranked) - filled,
                                 "match_rate_posted_pct": base_rate, "match_rate_with_elo_pct": elo_rate,
                                 "weighted_stats": diffs}

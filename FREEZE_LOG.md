@@ -1265,5 +1265,26 @@ compare our top-20 to theirs once, without storing their data.
   active ladder fills the gap and the quality-weighted stats are recomputed
   and logged beside the posted values (match-rate lift and per-stat deltas).
   Nothing a member sees changes.
-- **Verification and the Tennis Abstract top-20 comparison:** recorded below
-  when the backfill completes.
+- **Corpus as built (2026-10-14):** 146,455 unique singles results over 730
+  days (ATP 7,825 · WTA 7,795 · Challenger 22,035 · ITF Men 57,071 · ITF
+  Women 51,729), 12,961 players rated; 3,648 fetches, 2 refused, 3.9 h.
+- **Tennis Abstract top-20 comparison (read once, nothing stored):** ATP 14
+  of 20 overlap, Spearman 0.67, top three identical in order (Sinner,
+  Alcaraz, Zverev); WTA 16 of 20, Spearman 0.67. The misses are lower-tier
+  players we rate too high (Gea, Droguet, Harris, Dietrich; Oktiabreva,
+  Liutova) — the known pool effect of a 1500 start for every Challenger and
+  ITF player with two years of history. Not changed; remedies (longer history
+  or level-aware starting values) are a ruling for the operator.
+- **Verification:** local OFF / ON byte-identical check on eight board rows
+  across all five prop families (posted projection, lean, confidence
+  identical; the Elo branch logs missing locally because the ratings live
+  only in the production database); live post-deploy check in
+  `docs/signals/phase2-own-elo.md`. Deployed 2026-10-14 18:15 ET (commit
+  47c6780), with one follow-up at 18:35 ET that counts the opponent-strength
+  coverage over the stat-rich matches the weighting actually aggregates (the
+  same rule as the posted coverage figure) instead of the raw log. Live rows
+  after the deploy: Muchova v Shnaider FS (Elo wp 0.674 vs market 0.500,
+  shadow +0.47 points, projection +0.1), Brancaccio v Lazaro Garcia BP (Elo
+  0.391 vs posted 0.310, cap bound at +8 points, projection +0.32), Sakkari v
+  Pohankova PTGW (Elo 0.529 vs market 0.682, shadow +1.6 points, projection
+  −0.6). Posted numbers unchanged.
