@@ -1,0 +1,122 @@
+{
+ "tennis \u00b7 PrizePicks": {
+  "W": 457,
+  "L": 397,
+  "PUSH": 21,
+  "strict": 0.5351288056206089,
+  "by_prop": {
+   "Aces": {
+    "W": 52,
+    "L": 71,
+    "PUSH": 3,
+    "strict": 0.42276422764227645
+   },
+   "Break Points Won": {
+    "W": 150,
+    "L": 112,
+    "PUSH": 11,
+    "strict": 0.5725190839694656
+   },
+   "Double Faults": {
+    "W": 48,
+    "L": 46,
+    "PUSH": 0,
+    "strict": 0.5106382978723404
+   },
+   "Fantasy Score": {
+    "W": 98,
+    "L": 71,
+    "PUSH": 7,
+    "strict": 0.5798816568047337
+   },
+   "Player Total Games Won": {
+    "W": 47,
+    "L": 35,
+    "PUSH": 0,
+    "strict": 0.573170731707317
+   },
+   "Total Games": {
+    "W": 62,
+    "L": 62,
+    "PUSH": 0,
+    "strict": 0.5
+   }
+  }
+ },
+ "tennis \u00b7 Underdog": {
+  "W": 170,
+  "L": 155,
+  "PUSH": 0,
+  "strict": 0.5230769230769231,
+  "by_prop": {
+   "Aces": {
+    "W": 9,
+    "L": 15,
+    "PUSH": 0,
+    "strict": 0.375
+   },
+   "Break Points Saved": {
+    "W": 12,
+    "L": 8,
+    "PUSH": 0,
+    "strict": 0.6
+   },
+   "Break Points Won": {
+    "W": 15,
+    "L": 16,
+    "PUSH": 0,
+    "strict": 0.4838709677419355
+   },
+   "Double Faults": {
+    "W": 31,
+    "L": 23,
+    "PUSH": 0,
+    "strict": 0.5740740740740741
+   },
+   "Player Total Games Won": {
+    "W": 15,
+    "L": 24,
+    "PUSH": 0,
+    "strict": 0.38461538461538464
+   },
+   "Total Games": {
+    "W": 88,
+    "L": 69,
+    "PUSH": 0,
+    "strict": 0.5605095541401274
+   }
+  }
+ },
+ "NFL": {
+  "W": 62,
+  "L": 39,
+  "PUSH": 1,
+  "strict": 0.6138613861386139,
+  "by_prop": {
+   "pass_yards": {
+    "W": 5,
+    "L": 1,
+    "PUSH": 0,
+    "strict": 0.8333333333333334
+   },
+   "receiving_yards": {
+    "W": 38,
+    "L": 18,
+    "PUSH": 0,
+    "strict": 0.6785714285714286
+   },
+   "receptions": {
+    "W": 12,
+    "L": 10,
+    "PUSH": 1,
+    "strict": 0.5454545454545454
+   },
+   "rush_yards": {
+    "W": 7,
+    "L": 10,
+    "PUSH": 0,
+    "strict": 0.4117647058823529
+   }
+  }
+ }
+}
