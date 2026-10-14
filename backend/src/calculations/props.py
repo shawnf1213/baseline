@@ -463,6 +463,7 @@ def project_aces(
     h2h_stat_n: int = 0,          # stat-rich H2H meetings behind h2h_ace_avg
     market_wp: float = None,      # de-vigged market win prob (0-1) for THIS player
     market_weight: float = 0.7,   # weight on market when blending with the model
+    expected_sets_override: float = None,   # SHADOW ONLY (FREEZE_LOG 17): replaces the bucketed sets
 ) -> dict:
     """
     5-layer ace projection model with expected-sets scaling:
@@ -506,6 +507,15 @@ def project_aces(
                        + (1.0 - market_weight) * decompress_win_prob(_model_wp))
         win_prob_gap = abs(2.0 * _blended_wp - 1.0) * 100.0
     expected_sets, comp_label = _expected_sets_from_gap(win_prob_gap, is_bo5)
+    # ── ADDITIVE OVERRIDE, SHADOW ONLY (FREEZE_LOG 17, operator 2026-10-14) ──
+    # No production caller passes this. The shadow signal layer hands in the
+    # expected sets implied by FanDuel's set-betting prices so the operator can
+    # see whether a smooth market value beats the stepped buckets above. Kept
+    # inside the format's mathematical ceiling exactly as the buckets are.
+    if isinstance(expected_sets_override, (int, float)) and expected_sets_override > 0:
+        _lo, _hi = (3.0, 4.125) if is_bo5 else (2.0, 2.5)
+        expected_sets = max(_lo, min(_hi, float(expected_sets_override)))
+        comp_label = "override:%s" % comp_label
     # Sets-scaling denominator for aces. The per-match ace average is taken
     # over a player's whole season:
     #   BO3 matches  → ~2.35 sets/match (mostly best-of-3 events)
@@ -3534,9 +3544,12 @@ def project_total_games(
     opponent_ta: dict = None,
     match_format: str = "best_of_3",
     p1_win_prob_override: float = None,
+    expected_sets_override: float = None,   # SHADOW ONLY (FREEZE_LOG 17): replaces the bucketed sets
 ) -> dict:
     """`p1_win_prob_override` (0-1) replaces the model's own win-probability
-    estimate for the LENGTH calculation.
+    estimate for the LENGTH calculation. `expected_sets_override` (shadow signal
+    layer only, no production caller) replaces the bucketed expected sets with a
+    market-implied value, clamped to the format's mathematical ceiling.
 
     It exists because the caller may hold a better number than this function
     can compute — specifically the de-vigged market moneyline. Without it the
@@ -3610,6 +3623,11 @@ def project_total_games(
         o_prob = 100.0 - p_prob
         win_prob_gap = abs(p_prob - o_prob)
     exp_sets, comp_label = _expected_sets_from_gap(win_prob_gap, is_bo5)
+    if isinstance(expected_sets_override, (int, float)) and expected_sets_override > 0:
+        # Shadow-only override (see the docstring); clamped like the buckets.
+        _lo, _hi = (3.0, 4.125) if is_bo5 else (2.0, 2.5)
+        exp_sets = max(_lo, min(_hi, float(expected_sets_override)))
+        comp_label = "override:%s" % comp_label
     avg_hist_sets = _AVG_HISTORICAL_SETS.get(tour, 2.45)
 
     logger.info(
@@ -3954,6 +3972,7 @@ def project_break_points(
     bp_generated_raw: float = None,              # raw BP gen per match (display/conf)
     bp_forward_server_factor: float = 1.0,       # Part 2: current-opp serve-quality
     trace: list = None,                          # component trace (admin diagnostic)
+    ta_conversion_blend: bool = True,            # SHADOW ABLATION ONLY (FREEZE_LOG 17): False skips the 35% TA conversion blend
 ) -> dict:
     """
     8-component break points won projection:
@@ -4214,7 +4233,11 @@ def project_break_points(
         player_ta_surf = player_ta.get("surface_stats", {}).get(surface)
 
     ta_conv_pct = None
-    if (player_ta_surf
+    # ta_conversion_blend=False is the shadow ablation the operator asked for
+    # (2026-10-14): the Sofascore conversion rate stands alone, exactly as it
+    # does today for a player with no Tennis Abstract surface sample. No
+    # production caller passes it; every other TA touchpoint is untouched.
+    if (ta_conversion_blend and player_ta_surf
             and player_ta_surf.get("bp_conv_pct") is not None
             and player_ta_surf.get("matches", 0) >= 5):
         ta_conv_pct        = player_ta_surf["bp_conv_pct"]

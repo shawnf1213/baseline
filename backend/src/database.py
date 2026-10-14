@@ -434,6 +434,51 @@ try:
         written_at  = Column(DateTime(timezone=True), server_default=func.now())
         ttl_seconds = Column(Integer)                     # NULL = never expires
 
+    class TennisMatch(Base):
+        """One completed tennis SINGLES result, from Sofascore's per-category day
+        schedule (ATP, WTA, Challenger, ITF men, ITF women). The corpus our own
+        Elo (FREEZE_LOG 17, Signal 2) is replayed from. Immutable once written;
+        a day is re-read only by the recent-days refresh, which upserts."""
+        __tablename__ = "tennis_matches"
+        event_id        = Column(Integer, primary_key=True)
+        start_timestamp = Column(Integer, index=True)
+        day             = Column(String, index=True)        # YYYY-MM-DD (UTC)
+        category        = Column(String)                    # ATP / WTA / Challenger / ITF Men / ITF Women
+        tour            = Column(String, index=True)        # ATP / WTA (the pool the result belongs to)
+        tournament      = Column(String)
+        unique_tournament_id = Column(Integer)
+        round_name      = Column(String)
+        surface         = Column(String)                    # Hard / Clay / Grass / None
+        indoor          = Column(Integer)                   # 1 / 0 / NULL
+        home_id         = Column(Integer, index=True)
+        away_id         = Column(Integer, index=True)
+        home_name       = Column(String)
+        away_name       = Column(String)
+        winner          = Column(Integer)                   # 1 = home, 2 = away
+        status_code     = Column(Integer)                   # 100 ended, 92 retired, 93 defaulted
+        home_sets       = Column(Integer)
+        away_sets       = Column(Integer)
+        score           = Column(String)                    # "6-4 3-6 7-6"
+
+    class TennisElo(Base):
+        """Current Elo state per player, written by src/elo (incremental replay
+        of tennis_matches). Read at pick time by the shadow Signal 2 only."""
+        __tablename__ = "tennis_elo"
+        player_id   = Column(Integer, primary_key=True)
+        name        = Column(String)
+        tour        = Column(String, index=True)
+        overall     = Column(Float)
+        n           = Column(Integer)
+        hard        = Column(Float)
+        n_hard      = Column(Integer)
+        clay        = Column(Float)
+        n_clay      = Column(Integer)
+        grass       = Column(Float)
+        n_grass     = Column(Integer)
+        peak        = Column(Float)
+        last_ts     = Column(Integer)
+        computed_at = Column(DateTime(timezone=True))
+
     class Subscription(Base):
         """One row per PAYING CUSTOMER, keyed by their Stripe customer id.
 
@@ -1265,6 +1310,159 @@ def cache_stats() -> dict:
             return {"ready": True, "rows": n}
     except Exception:  # noqa: BLE001
         return {"ready": False, "rows": 0}
+
+
+# ── TENNIS RESULTS CORPUS + ELO STATE (FREEZE_LOG 17, Signal 2) ─────────────
+def tennis_matches_upsert(rows: list) -> int:
+    """Insert-or-update result rows keyed by event_id. Returns rows written."""
+    if not _READY or not rows:
+        return 0
+    try:
+        from sqlalchemy.dialects.postgresql import insert as _pg_insert
+        cols = {c.name for c in TennisMatch.__table__.columns}
+        clean = [{k: v for k, v in r.items() if k in cols} for r in rows if r.get("event_id")]
+        if not clean:
+            return 0
+        with _session() as s:
+            stmt = _pg_insert(TennisMatch.__table__).values(clean)
+            upd = {c: getattr(stmt.excluded, c) for c in cols if c != "event_id"}
+            s.execute(stmt.on_conflict_do_update(index_elements=["event_id"], set_=upd))
+        return len(clean)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_matches_upsert failed: %s", str(exc)[:160])
+        return 0
+
+
+def tennis_matches_iter(since_ts: int = 0, batch: int = 5000):
+    """Results in chronological order (start_timestamp, event_id), as dicts the
+    Elo replay consumes. Streams in batches so a two-year corpus never sits in
+    memory twice."""
+    if not _READY:
+        return
+    try:
+        with _session() as s:
+            q = (s.query(TennisMatch)
+                  .filter(TennisMatch.winner.in_([1, 2]))
+                  .filter(TennisMatch.start_timestamp > int(since_ts or 0))
+                  .order_by(TennisMatch.start_timestamp, TennisMatch.event_id)
+                  .yield_per(batch))
+            for m in q:
+                w_id, l_id = (m.home_id, m.away_id) if m.winner == 1 else (m.away_id, m.home_id)
+                w_nm, l_nm = (m.home_name, m.away_name) if m.winner == 1 else (m.away_name, m.home_name)
+                yield {"event_id": m.event_id, "winner_id": w_id, "loser_id": l_id,
+                       "winner_name": w_nm, "loser_name": l_nm, "surface": m.surface,
+                       "start_timestamp": m.start_timestamp, "tour": m.tour,
+                       "category": m.category, "day": m.day}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_matches_iter failed: %s", str(exc)[:160])
+
+
+def tennis_matches_stats() -> dict:
+    if not _READY:
+        return {"ready": False}
+    try:
+        with _session() as s:
+            n = s.query(func.count(TennisMatch.event_id)).scalar() or 0
+            lo = s.query(func.min(TennisMatch.day)).scalar()
+            hi = s.query(func.max(TennisMatch.day)).scalar()
+            by_cat = dict(s.query(TennisMatch.category, func.count(TennisMatch.event_id))
+                           .group_by(TennisMatch.category).all())
+            return {"ready": True, "rows": int(n), "first_day": lo, "last_day": hi, "by_category": by_cat}
+    except Exception as exc:  # noqa: BLE001
+        return {"ready": False, "error": str(exc)[:120]}
+
+
+def tennis_elo_load() -> dict:
+    """{player_id: state dict} for the incremental replay (src/elo.Ratings)."""
+    if not _READY:
+        return {}
+    out = {}
+    try:
+        with _session() as s:
+            for r in s.query(TennisElo).yield_per(5000):
+                out[r.player_id] = {"name": r.name, "tour": r.tour, "overall": r.overall, "n": r.n,
+                                    "Hard": r.hard, "n_Hard": r.n_hard, "Clay": r.clay, "n_Clay": r.n_clay,
+                                    "Grass": r.grass, "n_Grass": r.n_grass, "peak": r.peak,
+                                    "last_ts": r.last_ts or 0}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_load failed: %s", str(exc)[:160])
+    return out
+
+
+def tennis_elo_save(players: dict, only_ids=None) -> int:
+    """Upsert rating state. `only_ids` limits the write to players touched by
+    an incremental replay; None writes everyone."""
+    if not _READY or not players:
+        return 0
+    try:
+        from sqlalchemy.dialects.postgresql import insert as _pg_insert
+        now = datetime.now(timezone.utc)
+        ids = list(only_ids) if only_ids is not None else list(players.keys())
+        rows = []
+        for pid in ids:
+            p = players.get(pid)
+            if not p:
+                continue
+            rows.append({"player_id": int(pid), "name": p.get("name"), "tour": p.get("tour"),
+                         "overall": float(p["overall"]), "n": int(p["n"]),
+                         "hard": float(p["Hard"]), "n_hard": int(p["n_Hard"]),
+                         "clay": float(p["Clay"]), "n_clay": int(p["n_Clay"]),
+                         "grass": float(p["Grass"]), "n_grass": int(p["n_Grass"]),
+                         "peak": float(p["peak"]), "last_ts": int(p.get("last_ts") or 0),
+                         "computed_at": now})
+        written = 0
+        with _session() as s:
+            for i in range(0, len(rows), 2000):
+                chunk = rows[i:i + 2000]
+                stmt = _pg_insert(TennisElo.__table__).values(chunk)
+                cols = [c.name for c in TennisElo.__table__.columns if c.name != "player_id"]
+                s.execute(stmt.on_conflict_do_update(index_elements=["player_id"],
+                                                     set_={c: getattr(stmt.excluded, c) for c in cols}))
+                written += len(chunk)
+        return written
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_save failed: %s", str(exc)[:160])
+        return 0
+
+
+def tennis_elo_get(player_id) -> dict | None:
+    """One player's stored Elo state, or None. Read at pick time (two rows)."""
+    if not _READY or player_id in (None, ""):
+        return None
+    try:
+        with _session() as s:
+            r = s.get(TennisElo, int(player_id))
+            if r is None:
+                return None
+            return {"name": r.name, "tour": r.tour, "overall": r.overall, "n": r.n,
+                    "Hard": r.hard, "n_Hard": r.n_hard, "Clay": r.clay, "n_Clay": r.n_clay,
+                    "Grass": r.grass, "n_Grass": r.n_grass, "peak": r.peak,
+                    "last_ts": r.last_ts or 0,
+                    "computed_at": r.computed_at.isoformat() if r.computed_at else None}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_get(%s) failed: %s", player_id, str(exc)[:120])
+        return None
+
+
+def tennis_elo_top(tour: str, surface: str = None, limit: int = 20, active_days: int = 365) -> list:
+    """Top players by overall (or surface) rating among those with a match in
+    the last `active_days` — the sanity-check list."""
+    if not _READY:
+        return []
+    try:
+        col = {"hard": TennisElo.hard, "clay": TennisElo.clay, "grass": TennisElo.grass}.get(
+            (surface or "").lower(), TennisElo.overall)
+        cutoff = int(datetime.now(timezone.utc).timestamp()) - active_days * 86400
+        with _session() as s:
+            q = (s.query(TennisElo).filter(TennisElo.tour == tour)
+                  .filter(TennisElo.last_ts >= cutoff).filter(TennisElo.n >= 10)
+                  .order_by(col.desc()).limit(limit))
+            return [{"player_id": r.player_id, "name": r.name, "overall": round(r.overall or 0, 1),
+                     "hard": round(r.hard or 0, 1), "clay": round(r.clay or 0, 1),
+                     "grass": round(r.grass or 0, 1), "n": r.n} for r in q]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_elo_top failed: %s", str(exc)[:120])
+        return []
 
 
 def _avg(vals: list):
