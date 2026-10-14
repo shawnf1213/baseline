@@ -1143,3 +1143,92 @@ letting it in would need an additive override on the projector); "median" is
 over at most two books today; FanDuel listed no market for the WTA Wuhan
 matches. Phases 2–7 follow as their own addenda, each stopping for the
 operator's report.
+
+### KNOWN ISSUE — ace projector expected sets move in steps (logged 2026-10-14, operator)
+
+`project_aces` turns the win-probability gap into expected sets through
+`_expected_sets_from_gap`, which is a step function: best-of-three 2.5 sets up
+to a 10-point gap, 2.45 to 25 points, 2.3 to 40, 2.1 beyond; best-of-five 4.1 /
+4.0 / 3.7 / 3.3 at the same breaks. Aces scale one-for-one with expected sets,
+so a sub-point change in win probability across a break moves the ace
+projection about 6 % and can flip the lean. Seen live 2026-10-14: Zverev v
+de Minaur, Aces 9.5, posted 9.9 OVER at a 24.3-point gap; +0.46 points of win
+probability from the shadow market signal crossed 25, stepped the sets from
+2.45 to 2.3 and gave 9.4 UNDER. `project_total_games` uses the same function,
+so Total Games and everything built on it (Player Total Games Won, the Fantasy
+Score games margin) carry the same steps.
+
+**Operator ruling: do not change it yet.** The set-betting shadow projection
+(Phase 1b below) is the test: if the market-implied expected sets win the
+weekly evaluation, they replace the steps with a smooth value, under their own
+entry with the date.
+
+### Entry 17, Phase 1b — operator follow-ups (2026-10-14), shadow only
+
+1. **Set betting into expected sets, shadow only.** `project_aces` and
+   `project_total_games` take an additive `expected_sets_override` (default
+   None, no production caller; clamped to the format's mathematical ceiling
+   exactly as the buckets are). The shadow block logs, for Aces and Total
+   Games, its own `set_betting_sets` projection two ways: shadow win
+   probability + FanDuel set-betting expected sets (the whole signal), and the
+   current win probability + set-betting sets (the sets change alone, which is
+   what would replace the steps). Total Games re-applies the posted book-total
+   anchor to both. Missing set betting is logged as missing.
+2. **Match Charting Project removed** (licensing: CC BY-NC-SA, non-commercial).
+   The two diagnostic response fields are gone and `src/api/match_charting.py`
+   is deleted, so the CSVs are no longer loaded. They fed nothing; no
+   projection, confidence or lean changes.
+3. **Break Points Won ablation without the 35 % Tennis Abstract conversion
+   blend**, shadow only: `project_break_points` takes an additive
+   `ta_conversion_blend` flag (default True; False is the ablation and skips
+   only the conversion blend — the legacy handedness split and the sample-size
+   confidence nudge are untouched). The shadow block logs `bp_no_ta` per pick:
+   the projector with the blend off, then the same fair line and mixture at the
+   win probability the posted number used, the same post-model delta, capped
+   ±8 %, with both conversion rates and both bases recorded. The weekly
+   evaluation grades it against the posted number.
+4. **Recency-weight drift (operator question), measured 2026-10-14:** it
+   cannot change a posted projection, confidence or lean, on the same day or
+   any other. `recency_weighted_aces` and `_per_set` are weighted averages
+   with weights 0.5^(age/120 d) read off the wall clock; moving the clock
+   scales every weight by the same factor, and a ratio of weighted sums is
+   invariant to that, so the clock cancels out exactly (the only clock
+   dependence is the floor on a future-dated match, which never applies to a
+   played match). Measured on four board rows with main.py's clock moved
+   forward 24 hours: posted projection, lean and confidence identical, every
+   other response key identical, and the four weighted values changed by at
+   most 6e-15 aces (floating-point summation order). The "differences" the
+   byte-identical check reported were that noise rendered to full precision
+   in JSON text, nothing more.
+5. **Sofascore handedness (operator question), measured 2026-10-14:** the
+   player payload (`/team/{id}` → `playerTeamInfo.plays`, values
+   "right-handed" / "left-handed") covered 41 of the 46 distinct players on
+   today's PrizePicks board (89 %). The five without it were all WTA players
+   ranked 202, 207, 283, 406 and 640 (Pohankova, Mintegi Del Olmo, Steur,
+   Nguyen Tan, Lollia). Every ATP player and every WTA player inside the top
+   200 had it. Not wired in; this answers whether it could replace the Tennis
+   Abstract handedness read.
+
+**Phase 1b verification (2026-10-14, today's board, production environment,
+OFF / OFF control / ON in one process; deployed in commit af1c032 at 14:14 ET):**
+posted projection, lean and confidence identical in every row —
+
+| Match | Prop, line | Posted | Set-betting sets → projection (shadow wp / current wp) | bp_no_ta |
+|---|---|---|---|---|
+| Davidovich Fokina v Gea | Total Games 22.5 | 23.6 OVER 64 | projector 2.50 sets → set betting 2.413: 23.4 / 23.4 (−0.2, anchor re-applied) | — |
+| Zverev v de Minaur | Aces 9.5 | 9.9 OVER 57 | projector 2.45 → 2.3 at the shadow wp; set betting 2.41 sets: see weekly log | — |
+| Pohankova v Sakkari | Break Points Won 2.5 | 4.0 OVER 62 | — | posted used no TA (0 surface matches) → identical 4.0, p_over 0.657 |
+| Chwalinska v Jovic | Break Points Won 2.5 | 3.0 OVER 62 | — | identical (no TA in posted) |
+| Mintegi Del Olmo v Masarova | Break Points Won 4.5 | 4.0 UNDER 57 | — | identical (no TA in posted) |
+| Steur v Zidansek | Break Points Won 4.5 | 4.0 UNDER 39 | — | identical (no TA in posted) |
+
+Two observations for the record, both pre-existing and visible in the OFF-vs-OFF
+control, not caused by the shadow layer: (a) de Minaur v Zverev (Break Points
+Won) produced different intermediate and posted values between two consecutive
+runs when a source fetch failed in one of them (fetch time 138 s vs 17 s); (b)
+Mintegi Del Olmo v Masarova changed intermediate break-point keys
+(`bp_generated_quality_adj`, `bp_c1_opp_faced`) between runs as the
+opponent-hold cache warmed, without moving the posted number. The ablation
+has not yet met a posted number that used the Tennis Abstract blend — today's
+board rows were WTA players with no TA surface sample — so its first real
+comparisons land in the weekly log.

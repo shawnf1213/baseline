@@ -86,6 +86,27 @@ not changed:**
   exercised on a board row today.
 - Expected-sets readings use the fitted main-draw mapping for the total line.
 
+## Phase 1b — operator follow-ups (2026-10-14, commit af1c032)
+
+- **Set betting as expected sets, shadow only.** Both projectors take an
+  additive `expected_sets_override`; the shadow block logs `set_betting_sets`
+  for Aces and Total Games two ways (shadow win probability + market sets;
+  current win probability + market sets). First reading: Davidovich Fokina v
+  Gea Total Games, projector 2.50 sets, set betting 2.413 → 23.4 both ways
+  against 23.6 posted (book anchor re-applied).
+- **Known issue logged:** the ace and games projectors step expected sets at
+  10 / 25 / 40-point win-probability gaps (FREEZE_LOG known issue). Unchanged.
+- **Drift question answered:** the recency-weighted ace values cannot move a
+  posted number; the clock cancels out of the weighted average exactly, and a
+  24-hour shift changed them by at most 6e-15.
+- **Match Charting Project removed** (licensing). Nothing member-facing
+  changes.
+- **Sofascore handedness:** present for 41 of 46 board players; the five
+  without it are WTA players ranked 202 and below.
+- **Break Points Won without the Tennis Abstract blend** is logged per pick as
+  `bp_no_ta`; today's rows all had no TA sample, so the first real comparisons
+  land in the weekly evaluation.
+
 ## Rush-yards aside (not part of this phase)
 
 The NFL rush-yards variant sweep finished during this work (2025 season, weeks
