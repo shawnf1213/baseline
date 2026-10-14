@@ -1076,3 +1076,70 @@ projection, confidence, rankings and qualification stay exactly as they are.
 **Calibration note:** because every signal is shadow-only, this entry is NOT a
 baseline break. The first baseline break will be the first individual signal
 approval, which gets its own entry with the date.
+
+### Entry 17, Phase 1 — Signal 1 (market prices) SHIPPED IN SHADOW (2026-10-14)
+
+**Status: shadow. Deployed 2026-10-14 (commit 0794e79; backend then bot). The
+`market` apply switch is OFF and, in this build, nothing applies any signal
+whatever the switch says. Posted projections, confidence, qualification and
+rankings are unchanged — verified byte-identical below. NOT a baseline break.**
+
+Operator decisions recorded before this phase (2026-10-14): Signal 5 (Match
+Charting Project) dropped from the build; Signal 2 is our OWN Elo from collected
+results, never Tennis Abstract's pages; Signal 4 uses MET Norway with attribution
+and a venue table, never Open-Meteo; Signal 7 skips points defended; caps stay at
+8 / 8 / 6; The Odds API not approved, so free sources only.
+
+What ships:
+- `backend/src/signals/` — the registry: `NAMES`, `CAPS` fixed in code (win
+  probability ±8 points, projection ±8 %, confidence ±6 points), `enabled(name)`
+  (durable-cache override → env `SIGNAL_<NAME>_ENABLED` → off),
+  `SIGNALS_SHADOW_COMPUTE` master switch for the computation itself (default
+  on), `clamp_*` that report when they bind, `missing()`.
+- `backend/src/signals/market.py` — the capture: Sofascore moneyline (the
+  anchor's own read; raw decimals and start timestamp now returned alongside)
+  plus the FULL FanDuel menu (`book_odds.markets_full_for`, `tab=popular`, its
+  own cache key — `markets_for` untouched): match betting, set betting (match
+  set scores only), match total games. Median of the de-vigged moneylines across
+  the books that answered; proposed win probability = 0.75 market + 0.25
+  decompressed model, capped against the win probability the posted projection
+  actually used; refused once the scheduled start has passed; `captured_at`
+  logged. The total line is logged for every prop and used only where the prop
+  is not Total Games or Player Total Games Won (operator rule).
+- `main.py` — a shadow block that runs AFTER the posted projection, lean and
+  confidence are final, wrapped whole so no failure inside it can reach the
+  response. It re-runs the prop's own projector or mixture on deep copies of the
+  stat dicts at the shadow win probability: Fantasy Score mixture (games margin
+  held at the posted value), Player Total Games Won (combined total re-derived),
+  Break Points Won fair line + mixture (win probability only), Aces (the
+  projector's own bucketed expected sets), Total Games (the posted book-total
+  anchor re-applied unchanged). The posted post-model delta (indoor, altitude,
+  bias correction) is carried over; the result is capped to ±8 % of the posted
+  projection; `projection_only`, `lean_only`, `p_over_only`, `capped`, `current`
+  and every raw input are logged. Double Faults and Break Points Saved log
+  `applies: false`.
+- Plumbing: `signals` in the calculate response; `picks.signals` column (own
+  column, migration `ADD COLUMN IF NOT EXISTS`); bot `_signals_json` stores it;
+  stripped from the lean `/api/results/record` payload (`full=1` keeps it);
+  `GET/POST /api/admin/signals` (admin token) reads and flips the per-signal
+  override without a deploy.
+
+Verification (2026-10-14, today's PrizePicks board, production environment;
+each match run OFF, OFF again as a control, then ON in one process, every
+response key diffed except `signals`) — 10 rows over 6 matches, full table with
+raw inputs in `docs/signals/phase1-market-signal.md`. Posted projection, lean
+and confidence identical in all 10. The only other keys that differ are
+`player_stats.recency_weighted_aces` / `_per_set`, and they differ between the
+two OFF runs as well (time-based recency weights; pre-existing drift, not the
+shadow layer). Largest shadow moves: Sakkari Total Games win probability +8.0
+points (cap bound, logged) → projection −0.2; Zverev Aces +0.46 points → −0.5
+aces because the ace projector steps expected sets at a 25-point gap; Sakkari
+Player Total Games Won +1.03 points → −0.6 games.
+
+Known limits, unchanged: the Fantasy Score games margin stays at the posted
+value; Break Points Won takes the win probability only; Aces and Total Games
+take the projector's own expected sets (set betting logged, not applied —
+letting it in would need an additive override on the projector); "median" is
+over at most two books today; FanDuel listed no market for the WTA Wuhan
+matches. Phases 2–7 follow as their own addenda, each stopping for the
+operator's report.
