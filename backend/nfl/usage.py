@@ -72,6 +72,26 @@ RECENCY_HALFLIFE = 6.0
 PRIOR_SEASON_WEIGHT = float(
     os.getenv("NFL_PRIOR_SEASON_WEIGHT", "1.0") or 1.0)
 
+# ── VOLUME MOVES FASTER THAN EFFICIENCY (2026-10-14, under test) ─────────────
+# One half-life serves both the counting columns (targets, carries, attempts)
+# and the rates built from them. Rates are stable: a back's yards per carry
+# barely changes when his role does. Volume is not: when the starter goes down
+# the backup's carries double THAT WEEK, and a six-game half-life over a window
+# that still holds all of last season takes a month to notice. Braelon Allen
+# carried 14 and 24 times in weeks 4-5 and the model projected him on 7.0 for
+# week 6 against a 71.5 line; Hubbard 19 and 20 projected on 9.4.
+#
+# A separate, shorter half-life for the VOLUME sums lets carries and targets
+# track the role while every rate keeps the long memory. DEFAULT = the shared
+# half-life, so nothing changes until the backtest picks a value.
+VOLUME_HALFLIFE = float(os.getenv("NFL_VOLUME_HALFLIFE", "") or RECENCY_HALFLIFE)
+
+# Apply the snap-share ratio to carries the way it is applied to target share
+# (SNAP_DAMP below). A back whose snaps jumped is carrying more this week than
+# his average says; the adjustment already exists for receivers and was never
+# extended to the run game. DEFAULT OFF, pending the same backtest.
+SNAP_CARRIES = os.getenv("NFL_SNAP_CARRIES", "0").strip() in ("1", "true", "yes", "on")
+
 # ── SNAP-SHARE ROLE ADJUSTMENT ───────────────────────────────────────────────
 # A season target share lags a role change: when the man ahead of a receiver
 # goes down, his snaps jump this week and his target share only catches up in
@@ -535,20 +555,30 @@ def player_usage(player: str, season: int = None, position: str = None,
         w = [0.5 ** (i / RECENCY_HALFLIFE)
              * (1.0 if s == "current" else PRIOR_SEASON_WEIGHT)
              for i, s in zip(order, _src)]
+        # The VOLUME weights — identical to `w` unless NFL_VOLUME_HALFLIFE is
+        # set (see VOLUME_HALFLIFE). Rates keep `w`; per-game counts use these.
+        wv = (w if VOLUME_HALFLIFE == RECENCY_HALFLIFE else
+              [0.5 ** (i / VOLUME_HALFLIFE)
+               * (1.0 if s == "current" else PRIOR_SEASON_WEIGHT)
+               for i, s in zip(order, _src)])
 
-        def wsum(col):
+        def wsum(col, weights=None):
             if col not in hist:
                 return 0.0
             vals = hist[col].fillna(0).tolist()
-            return sum(v * ww for v, ww in zip(vals, w))
+            return sum(v * ww for v, ww in zip(vals, weights or w))
 
         wn = sum(w)
+        wvn = sum(wv)
         tgt, rec = wsum("targets"), wsum("receptions")
         rec_yds = wsum("receiving_yards")
         car, rush_yds = wsum("carries"), wsum("rushing_yards")
         att, pass_yds = wsum("attempts"), wsum("passing_yards")
         cmp_ = wsum("completions")
         pass_tds, ints = wsum("passing_tds"), wsum("passing_interceptions")
+        # Per-game VOLUME on the volume weights. Rates above stay on `w`, so a
+        # shorter volume half-life never touches yards per carry or catch rate.
+        tgt_v, car_v, att_v = wsum("targets", wv), wsum("carries", wv), wsum("attempts", wv)
 
         # target_share is precomputed per game by nflverse; average it the same
         # recency-weighted way rather than recomputing from team totals.
@@ -647,9 +677,15 @@ def player_usage(player: str, season: int = None, position: str = None,
         out["yards_per_carry"] = round(
             _shrink(rush_yds / car if car else None, car,
                     prior["yards_per_carry"], k=40.0), 3)   # k in CARRIES
-        out["carries_per_game"] = round(car / wn, 2) if wn else 0.0
-        out["targets_per_game"] = round(tgt / wn, 2) if wn else 0.0
-        out["pass_att_per_game"] = round(att / wn, 2) if wn else 0.0
+        out["carries_per_game"] = round(car_v / wvn, 2) if wvn else 0.0
+        out["targets_per_game"] = round(tgt_v / wvn, 2) if wvn else 0.0
+        out["pass_att_per_game"] = round(att_v / wvn, 2) if wvn else 0.0
+        # Snap-share ratio on carries, mirroring the target-share damping
+        # above. Off by default — see SNAP_CARRIES.
+        if SNAP_CARRIES and snap.get("ratio") and out["carries_per_game"]:
+            out["carries_per_game_pre_snap"] = out["carries_per_game"]
+            out["carries_per_game"] = round(
+                out["carries_per_game"] * (1.0 + SNAP_DAMP * (snap["ratio"] - 1.0)), 2)
         out["yards_per_attempt"] = round(
             _shrink(pass_yds / att if att else None, att, 7.05, k=120.0), 3)
         # QB accuracy, kept SEPARATE from yards per attempt on purpose.

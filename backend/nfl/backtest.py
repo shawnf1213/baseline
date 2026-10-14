@@ -38,10 +38,14 @@ ACTUAL = {
 
 
 def run(season: int = 2025, props: list = None, first_week: int = 6,
-        last_week: int = 18, min_prior: int = 4, max_players: int = None) -> dict:
+        last_week: int = 18, min_prior: int = 4, max_players: int = None,
+        return_rows: bool = False) -> dict:
     """Walk forward through a season and score the model against baselines.
 
-    Returns {prop: {n, model_mae, season_avg_mae, last4_mae, ...}}.
+    Returns {prop: {n, model_mae, season_avg_mae, last4_mae, ...}}. With
+    `return_rows`, each prop also carries "rows": the per-player-week frame
+    (player, week, actual, model, season_avg, last4), so a caller can score a
+    subset — the weeks where a role just changed, say — without re-running.
     Never raises.
     """
     from . import client, usage as _usage, props as _props, ratings as _rat
@@ -161,7 +165,10 @@ def run(season: int = 2025, props: list = None, first_week: int = 6,
                 "improvement_pct": round(
                     100.0 * (mae("season_avg") - mae("model")) / mae("season_avg"), 2),
             }
-            log.info("nfl backtest %s: %s", prop, out[prop])
+            if return_rows:
+                out[prop]["rows"] = f
+            log.info("nfl backtest %s: %s",
+                     prop, {k: v for k, v in out[prop].items() if k != "rows"})
         return out
     except Exception as exc:  # noqa: BLE001
         log.exception("nfl backtest failed: %s", exc)
