@@ -202,6 +202,40 @@ def markets_for(player: str, opponent: str) -> dict:
     return out
 
 
+def markets_full_for(player: str, opponent: str) -> dict:
+    """The FULL FanDuel menu for this matchup — set betting, match total games,
+    game handicaps — which `event-page` only returns with `tab=popular`
+    (measured 2026-08-30: 4-6 markets without it, 24-43 with). Separate cache
+    key and function so `markets_for`, which the moneyline fallback reads, is
+    byte-identical to before. Shadow-signal consumer only (FREEZE_LOG 17)."""
+    out = {"found": False, "source": "fanduel"}
+    if not ENABLED:
+        return out
+    ev = find_event(player, opponent)
+    if not ev:
+        return out
+    eid = ev.get("eventId")
+    key = f"evfull:{eid}"
+    cached = _cached(key, EVENT_TTL)
+    if cached is None:
+        d = _get(f"{_BASE}/event-page?eventId={eid}&tab=popular&{_PARAMS}", timeout=30)
+        cached = _store(key, ((d or {}).get("attachments") or {}).get("markets") or {})
+    markets = []
+    for m in (cached or {}).values():
+        runners = []
+        for r in (m.get("runners") or []):
+            price = ((r.get("winRunnerOdds") or {}).get("trueOdds") or {}) \
+                .get("decimalOdds", {}) or {}
+            runners.append({"name": r.get("runnerName"), "handicap": r.get("handicap"),
+                            "decimal": price.get("decimalOdds")})
+        markets.append({"marketName": m.get("marketName"),
+                        "marketType": m.get("marketType"), "runners": runners})
+    out.update({"found": True, "event_id": eid, "event_name": ev.get("name"),
+                "competition": ev.get("competitionName"),
+                "market_count": len(markets), "markets": markets})
+    return out
+
+
 def devig_two_way(a_dec, b_dec) -> Optional[float]:
     """Proportional de-vig of a two-way price -> P(a). Same method the Sofascore
     moneyline anchor already uses, so the two are directly comparable."""

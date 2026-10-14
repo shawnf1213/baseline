@@ -3571,7 +3571,13 @@ def _sofascore_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP") ->
             mp1, mp2 = pa, ph
         out = {"market_p1": round(mp1, 4), "market_p2": round(mp2, 4),
                "overround": round(tot - 1.0, 4), "event_id": eid,
-               "opponent_matches": opp_matches, "reason": None}
+               "opponent_matches": opp_matches, "reason": None,
+               # Additive, for the shadow market signal (FREEZE_LOG 17): the
+               # raw decimal prices the probability came from and the match's
+               # scheduled start, so a capture after the start can be refused.
+               "dec_p1": round(dh if home.get("id") == pid else da, 4),
+               "dec_p2": round(da if home.get("id") == pid else dh, 4),
+               "start_timestamp": ev.get("startTimestamp")}
         st.session_state[ck] = out
         return out
     except Exception as exc:  # noqa: BLE001

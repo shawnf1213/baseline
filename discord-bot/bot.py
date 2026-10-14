@@ -2220,6 +2220,10 @@ def _pick_to_record(p: dict, group: str = "potd", excluded: bool = False) -> dic
         "odds_type": (p.get("odds_type") or "standard"),
         # What the model actually used. See _model_inputs_json.
         "model_inputs": _model_inputs_json(p),
+        # The shadow-signal log the calculate response carried (FREEZE_LOG 17):
+        # per signal, inputs, proposed adjustment and signal-only projection.
+        # Stored in its own column so it never reaches the lean record payload.
+        "signals": _signals_json(p),
         # ── THE CONFIDENCE/EDGE SPLIT, IN SHADOW (2026-09-24) ────────────────
         # Recorded so the split can be GRADED on picks that were actually
         # posted, rather than reconstructed later against code that has moved.
@@ -2259,6 +2263,20 @@ def _pick_to_record(p: dict, group: str = "potd", excluded: bool = False) -> dic
 # the precise error this field exists to prevent. Mirrors FAIR_LINE_PROPS in
 # backend/src/database.py, which excludes both from bias correction.
 _FAIR_LINE_PROPS = {"Break Points Won", "Fantasy Score"}
+
+
+def _signals_json(p: dict) -> str:
+    """The `signals` block of the calculate response, as JSON, or "". Capped
+    so one pick cannot bloat the row; a block that does not fit is dropped
+    whole rather than truncated into invalid JSON."""
+    try:
+        sig = (p.get("data") or {}).get("signals")
+        if not isinstance(sig, dict) or not sig:
+            return ""
+        s = json.dumps(sig, default=str, separators=(",", ":"))
+        return s if len(s) <= 24000 else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _model_inputs_json(p: dict) -> str:

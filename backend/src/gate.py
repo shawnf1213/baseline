@@ -50,6 +50,7 @@ PUBLIC_EXACT = {
     "/api/player/image",              # a picture, same-origin for the website
     "/api/player/image/credit",       # where that picture came from (attribution)
     "/api/admin/enforce",             # admin-token checked in the handler
+    "/api/admin/signals",             # admin-token checked in the handler
 }
 PUBLIC_PREFIX = ("/api/auth/", "/docs", "/openapi", "/redoc")
 

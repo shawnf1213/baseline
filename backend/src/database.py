@@ -311,6 +311,13 @@ try:
         # must NOT count toward the public record or appear in recaps. Kept in the
         # DB for the reproducibility audit, never deleted. Default 0 = counts.
         excluded_from_record = Column(Integer, default=0)
+        # ── SHADOW SIGNALS (FREEZE_LOG entry 17, 2026-10-14) ─────────────────
+        # JSON: per signal, the raw inputs it read, its proposed adjustment,
+        # and the projection with ONLY that signal applied, captured at pick
+        # time. Nothing a member sees reads this; the weekly evaluation does.
+        # Its own column, not model_inputs: it is several KB per pick and must
+        # stay out of the record payload the app downloads on every cold start.
+        signals = Column(String)
         # Projection-model generation in force when this pick was made (Fix D).
         # Existing rows are backfilled to "pre-a2" (old BP C1–C8 chain); new picks
         # default to MODEL_VERSION. Lets calibration split BP hit-rates by the A2
@@ -394,6 +401,7 @@ try:
                 "model_version": (self.model_version or "pre-a2"),
                 "result_value": self.result_value,
                 "model_inputs": self.model_inputs,
+                "signals": self.signals,
                 # NULL on every row predating the split — never coerced to 0,
                 # because "not recorded" and "zero edge" are different facts.
                 "edge_sigma": self.edge_sigma,
@@ -553,6 +561,9 @@ def init_db() -> None:
                 # and inventing values would be worse than an honest gap.
                 conn.execute(text(
                     "ALTER TABLE picks ADD COLUMN IF NOT EXISTS model_inputs VARCHAR"))
+                # picks.signals — the shadow-signal log (FREEZE_LOG entry 17).
+                conn.execute(text(
+                    "ALTER TABLE picks ADD COLUMN IF NOT EXISTS signals VARCHAR"))
                 # nfl_picks.drivers — the model's INPUTS, not just its output.
                 # Measured 2026-09-27 on 142 graded NFL picks: rush_yards runs
                 # 38.5% and over-projects by 31% of the line, while receptions
@@ -766,6 +777,7 @@ def log_pick(rec: dict) -> dict:
                 odds_type=(rec.get("odds_type") or "standard"),
                 model_version=(rec.get("model_version") or MODEL_VERSION),
                 model_inputs=(rec.get("model_inputs") or None),
+                signals=(rec.get("signals") or None),
                 is_potd=(1 if rec.get("is_potd") else 0),
                 # Kept as None rather than 0 when absent: a pick with no recorded
                 # edge is not a pick with zero edge, and the calibration that
