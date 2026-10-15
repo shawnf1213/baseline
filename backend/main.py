@@ -6188,6 +6188,7 @@ async def prop_calculate(req: PropRequest):
         # failure inside it can reach the response — the posted projection,
         # lean and confidence above are already final when this runs.
         _signals = {}
+        _signals_full = None      # the whole block, kept for the match context even when a summary is sent
         try:
             from src import signals as _sigmod
             if _sigmod.compute_enabled() and isinstance(proj_val, (int, float)):
@@ -6696,6 +6697,7 @@ async def prop_calculate(req: PropRequest):
                                 _elo.get("wp_shadow"), proj_val, _elo.get("projection_only"),
                                 lean, _elo.get("lean_only")))
                 _signals = {"version": 1, "caps": dict(_sigmod.CAPS), "market": _cap, **_extra}
+                _signals_full = _signals
                 logger.info("SIGNAL market | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_cap.get("reason"))) if _cap.get("missing")
                             else "wp %.3f -> %.3f proj %s -> %s lean %s -> %s capped=%s" % (
@@ -6728,6 +6730,30 @@ async def prop_calculate(req: PropRequest):
             logger.exception("SIGNALS | shadow block failed for %s %s (ignored)",
                              req.player_name, req.prop_type)
             _signals = {"version": 1, "error": "shadow block failed"}
+
+        # ── MATCH CONTEXT FOR THE PROJECTIONS TAB (operator 2026-10-15) ──────
+        # Each player's Elo, the market price, each player's recent schedule
+        # and the conditions at the venue, published as member-facing stats.
+        # DISPLAY ONLY: read after the posted projection, lean and confidence
+        # are final, from readings this request already took, and fed back
+        # into nothing. Readings only — no signal adjustment or signal-only
+        # projection is published. The start time is the moneyline event's
+        # only when that event is THIS match.
+        _match_context = None
+        try:
+            from src import match_context as _mctx
+            _mctx_start = getattr(req, "start_timestamp", None)
+            if (isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
+                    and isinstance(_match_ml.get("start_timestamp"), (int, float))):
+                _mctx_start = _match_ml["start_timestamp"]
+            _match_context = _mctx.build(
+                _signals_full if isinstance(_signals_full, dict) else _signals,
+                req.player_id, req.opponent_id, req.surface, req.tour, _mwp_market,
+                p1_data.get("all_matches") or [], p2_data.get("all_matches") or [],
+                _mctx_start, req.court or "")
+        except Exception:  # noqa: BLE001 — display enrichment must never cost a projection
+            logger.exception("MATCH CONTEXT | failed for %s %s (ignored)",
+                             req.player_name, req.prop_type)
 
         _payload = {
             "model_projection":     proj_val,
@@ -6768,6 +6794,9 @@ async def prop_calculate(req: PropRequest):
             "confidence_cap_reason": confidence_cap_reason,
             # Shadow-signal log (FREEZE_LOG 17): computed above, applied nowhere.
             "signals":              _signals,
+            # Member-facing match context for the Projections tab: readings
+            # only (ratings, market, schedule, conditions), display only.
+            "match_context":        _match_context,
             # ── EDGE AS ITS OWN NUMBER (2026-09-24) ──────────────────────────
             # edge_sigma  — |projection − line| / σ. How far this projection sits
             #               from the book in units of the player's own spread.

@@ -213,6 +213,143 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
   )
 }
 
+// ── MATCH CONTEXT: RATINGS, SCHEDULE, CONDITIONS ─────────────────────────────
+// Operator, 2026-10-15: the in-depth numbers behind a match — each player's
+// Elo, the market's price, each player's recent schedule, and the conditions
+// at the venue — shown on this tab as stats, in the same cards and rows as
+// Serve & return. The backend publishes them as `match_context` (readings
+// only; src/match_context.py). Any section the request did not have is
+// simply absent, and a missing value reads as a dash like every other cell.
+const elo = (v) => (typeof v === 'number' ? String(Math.round(v)) : '—')
+const cnt = (v) => (typeof v === 'number' ? String(v) : '—')
+const otherSide = (v) => (typeof v === 'number' ? 100 - v : null)
+const days = (v) => (typeof v === 'number' ? v.toFixed(1) : '—')
+const mins = (m) => {
+  if (typeof m !== 'number') return '—'
+  const h = Math.floor(m / 60), r = Math.round(m % 60)
+  return h ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`
+}
+const lastMatch = (lm) => {
+  if (!lm) return '—'
+  const parts = []
+  if (typeof lm.minutes === 'number') parts.push(mins(lm.minutes))
+  if (typeof lm.sets === 'number') parts.push(`${lm.sets} sets`)
+  return parts.length ? parts.join(' · ') : '—'
+}
+
+function ContextCard({ title, children, footer }) {
+  return (
+    <Card style={{ padding: 14, marginBottom: 10 }}>
+      <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
+                    textTransform: 'uppercase', color: T.muted2, marginBottom: 10 }}>
+        {title}
+      </div>
+      {children}
+      {footer && (
+        <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 8 }}>{footer}</div>
+      )}
+    </Card>
+  )
+}
+
+function RatingsCard({ ratings, market, playerName, opponentName }) {
+  if (!ratings && !market) return null
+  const p = ratings?.player || {}, o = ratings?.opponent || {}
+  const sfc = ratings?.surface ? ` (${ratings.surface})` : ''
+  const wp = ratings?.elo_win_prob, mk = market?.win_prob
+  const rank = (r) => (r.inactive ? 'inactive' : r.rank ? `#${r.rank}` : '—')
+  const rows = (r, ewp, mwp) => [
+    ...(ratings ? [[`Elo${sfc}`, elo(r.elo)], ['Elo rank', rank(r)],
+                   ['Elo win prob', pct(ewp)]] : []),
+    ...(market ? [['Market win prob', pct(mwp)]] : []),
+    ...(ratings ? [['Matches rated', cnt(r.matches)]] : []),
+  ]
+  return (
+    <ContextCard title="Ratings & market">
+      <div style={{ display: 'flex', gap: 14 }}>
+        <StatColumn name={playerName} rows={rows(p, wp, mk)} />
+        <StatColumn name={opponentName} rows={rows(o, otherSide(wp), otherSide(mk))} />
+      </div>
+    </ContextCard>
+  )
+}
+
+function ScheduleCard({ schedule, playerName, opponentName }) {
+  if (!schedule) return null
+  const rows = (s) => {
+    if (!s) return [['Schedule', '—']]
+    const r = [['Days rest', days(s.rest_days)],
+               ['Matches · 3 days', cnt(s.matches_72h)],
+               ['Court time · 3 days', mins(s.minutes_72h)],
+               ['Matches · 7 days', cnt(s.matches_7d)],
+               ['Sets · 7 days', cnt(s.sets_7d)],
+               ['Weeks in a row', cnt(s.consecutive_weeks)],
+               ['Last match', lastMatch(s.last_match)]]
+    if (s.qualifying_this_week > 0) r.push(['Qualifying this week', cnt(s.qualifying_this_week)])
+    if (s.tz_hours_crossed >= 1) r.push(['Time zones crossed', `${Math.round(s.tz_hours_crossed)}h`])
+    return r
+  }
+  return (
+    <ContextCard title="Schedule & workload">
+      <div style={{ display: 'flex', gap: 14 }}>
+        <StatColumn name={playerName} rows={rows(schedule.player)} />
+        <StatColumn name={opponentName} rows={rows(schedule.opponent)} />
+      </div>
+    </ContextCard>
+  )
+}
+
+function ConditionsCard({ conditions }) {
+  if (!conditions?.setting) return null
+  const f = conditions.forecast
+  const court = conditions.setting === 'indoor' ? 'Indoor'
+    : conditions.roof ? 'Outdoor · retractable roof' : 'Outdoor'
+  const rows = [['Court', court]]
+  if (f) {
+    const t = (iso) => {
+      const d = iso ? new Date(iso) : null
+      return d && !isNaN(d) ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null
+    }
+    const start = f.window_start ? new Date(f.window_start) : null
+    const when = start && !isNaN(start)
+      ? `${start.toLocaleDateString([], { weekday: 'short' })} ${t(f.window_start)}`
+        + (t(f.window_end) ? `–${t(f.window_end)}` : '')
+      : '—'
+    const mph = (ms) => Math.round(ms * 2.23694)
+    rows.push(
+      ['Temperature', typeof f.temp_c === 'number'
+        ? `${Math.round(f.temp_c * 9 / 5 + 32)}°F · ${Math.round(f.temp_c)}°C` : '—'],
+      ['Wind', typeof f.wind_ms === 'number'
+        ? `${mph(f.wind_ms)} mph${typeof f.gust_ms === 'number' ? ` · gusts ${mph(f.gust_ms)} mph` : ''}`
+        : '—'],
+      ['Humidity', pct(f.humidity_pct)],
+      ['Rain', typeof f.precip_prob_pct === 'number' ? `${Math.round(f.precip_prob_pct)}% chance`
+        : typeof f.precip_mm_h === 'number' ? (f.precip_mm_h > 0 ? `${f.precip_mm_h.toFixed(1)} mm/h` : 'None')
+        : '—'],
+      ['Cloud cover', pct(f.cloud_pct)],
+      ['Forecast for', when],
+    )
+  }
+  return (
+    <ContextCard title="Conditions" footer={f ? conditions.credit : null}>
+      <StatColumn name={conditions.venue || 'Venue'} rows={rows} />
+    </ContextCard>
+  )
+}
+
+function MatchContext({ ctx, playerName, opponentName }) {
+  if (!ctx) return null
+  return (
+    <>
+      <RatingsCard ratings={ctx.ratings} market={ctx.market}
+                   playerName={playerName} opponentName={opponentName} />
+      <ScheduleCard schedule={ctx.schedule}
+                    playerName={playerName} opponentName={opponentName} />
+      <ConditionsCard conditions={ctx.conditions} />
+    </>
+  )
+}
+
 // ── PROJECTIONS ──────────────────────────────────────────────────────────────
 // The bot's /prop command, in the app. Same inputs (player, opponent, prop,
 // surface, line), same engine (/api/prop/calculate), same answer — so a number
@@ -2166,6 +2303,12 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
               <GameChart hist={hist} line={ln} lean={lean} />
             </>
           )}
+
+          {/* Ratings, market, schedule and conditions — in every mode, since
+              they describe the match rather than one prop. */}
+          <MatchContext ctx={res.match_context}
+                        playerName={player?.name || 'Player'}
+                        opponentName={opponent?.name || 'Opponent'} />
 
           {res.explanation && (
             <Card style={{ padding: 14 }}>

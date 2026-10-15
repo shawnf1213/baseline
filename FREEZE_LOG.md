@@ -1360,6 +1360,31 @@ logged by Signals 1–3 before this fix are on the old rule and carry no
 `p_over_only`; the weekly evaluation grades those rows by their signal-only
 projection and ignores their lean.
 
+### Entry 17 — signal readings shown on the website (operator, 2026-10-15)
+
+**Display only; every signal stays in shadow and no apply switch is on.**
+Asked whether the signals now move projections (they do not — only entry 18
+changed posted numbers), the operator ruled: keep every signal in shadow
+("None yet"), and show the in-depth numbers to every member on the website's
+Projections tab, uniform with the tab's other stats and without a note that
+they are not used in the pick.
+
+What is shown: the READINGS only — each player's Elo on the surface, overall
+Elo, Elo rank among active players and matches rated, the Elo win
+probability, the market (de-vigged moneyline) win probability, each player's
+schedule (days rest, matches and court time in the last 3 days, matches and
+sets in the last 7, consecutive weeks, last match length, qualifying matches,
+time zones crossed), and the venue's conditions (indoor or outdoor, roof,
+temperature, wind and gusts, humidity, rain, cloud, forecast window) with the
+MET Norway credit. No signal adjustment and no signal-only projection is
+shown; those stay in the shadow log. Built by `backend/src/match_context.py`
+into the calculate response as `match_context`, after the posted projection,
+lean and confidence are final and from readings the request already took;
+verified posted-identical (the only differing fields are the time-based
+recency weights, which also differ between two identical runs). Elo and
+schedule are shown for every prop, including Double Faults and Break Points
+Saved, where the shadow signals themselves do not run.
+
 ### Entry 17 — operator notes after the Phase 3 review (2026-10-15)
 
 The operator approved the shared win-probability fix (entry 18), the Elo
