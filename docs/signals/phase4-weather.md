@@ -17,9 +17,12 @@ outdoor flag, never Open-Meteo, altitude stays separate.
 | Sofascore (existing client, paced) | each tournament's board-format name, venue city and country, groundType | One event read per tournament, at the backfill pace, durably cached. |
 
 **Attribution.** `ATTRIBUTION = "Data from MET Norway (api.met.no), licensed
-under CC BY 4.0 and NLOD 2.0"` is logged with every weather reading. Nothing
-is shown to members in shadow. If the signal is ever approved and shown, the
-display must carry that credit.
+under CC BY 4.0 and NLOD 2.0"` is logged with every weather reading. Since
+2026-10-15 the website's Projections tab shows the conditions READINGS to
+members (operator ruling, FREEZE_LOG entry 17 "signal readings shown on the
+website"), and every card that carries a forecast prints "Weather data from
+MET Norway (CC BY 4.0)" under it (`match_context.conditions.credit`). The
+multipliers and the signal-only projection are not shown.
 
 ## The venue table (`tennis_venues`, built inside the backend)
 
