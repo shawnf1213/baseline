@@ -72,5 +72,10 @@ both pre-existing).
 
 Minutes on court were present for every match in the 72-hour windows here
 (WTA 1000 events carry per-set durations); Beijing → Wuhan is zero hours
-crossed; doubles logged as missing on every row. Deployed after the Elo
-calibration chain finished, so a backend restart could not interrupt it.
+crossed; doubles logged as missing on every row. Deployed 2026-10-15 06:14 ET
+(backend 46522082) after the Elo calibration chain finished, so a backend
+restart could not interrupt it. Live rows after the deploy: Swiatek v Krueger
+(Fantasy Score 22.0, posted 21.5 UNDER 55; differential −0.141 → shadow win
+probability 0.919 from 0.908, projection 21.5) and Zidansek v Steur (Break
+Points Won 5.0, posted 6.0 OVER 44; differential −0.182 → 0.691 from 0.676,
+projection 6.0), with the market and Elo signals on the same rows.

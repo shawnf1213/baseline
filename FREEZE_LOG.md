@@ -1316,7 +1316,12 @@ depth 0.10, qualifying 0.05, travel 0.10, renormalised over the known
 components), win probability moved by −8 × (player − opponent) points, capped
 ±8, re-projected through the shared path, capped ±8 %. Every component is
 logged so the weekly evaluation can re-weight without re-collecting. Deployed
-after the Elo calibration chain finished (a restart would have killed it).
+2026-10-15 06:14 ET (backend 46522082, commit afd35a5) after the Elo
+calibration chain finished (a restart would have killed it). Live after the
+deploy: Swiatek v Krueger FS 22.0 posted 21.5 UNDER 55, fatigue differential
+−0.141 (Krueger the more loaded) → shadow wp 0.919 from 0.908, projection
+21.5; Zidansek v Steur BP 5.0 posted 6.0 OVER 44, differential −0.182 → 0.691
+from 0.676, projection 6.0; the signals block is about 6 KB per pick.
 
 ### Entry 17, Phase 2 — Signal 2 (our own Elo), shadow (started 2026-10-14)
 
@@ -1373,3 +1378,15 @@ compare our top-20 to theirs once, without storing their data.
   0.391 vs posted 0.310, cap bound at +8 points, projection +0.32), Sakkari v
   Pohankova PTGW (Elo 0.529 vs market 0.682, shadow +1.6 points, projection
   −0.6). Posted numbers unchanged.
+- **Calibration (operator ruling after the Phase 2 review; chain ran
+  2026-10-14 21:07 ET to 2026-10-15 03:04 ET, shadow unchanged):** history
+  extended to five years (405,601 results, 2021-10-15 → 2026-10-15; 21,850
+  players) and level-aware starting ratings fitted from a flat replay (tour
+  ≈ 2000 / 1970, Challenger 1803, ITF ≈ 1555; official-rank curve 2449 at
+  ranks 1–5 down to 1870 at 301–500, used for debuts within 365 days).
+  Tennis Abstract top-20 overlap ATP 17/20 (Spearman 0.754, top six identical
+  in order), WTA 18/20 (0.849); no Challenger or ITF names remain in either
+  list. Elo vs the de-vigged market on the last two weeks of posted picks (63
+  matches): mean absolute gap 5.4 points, 62 % within 5, correlation 0.93,
+  Brier 0.152 vs 0.165 and log loss 0.472 vs 0.497 in Elo's favour on a small
+  sample. Full tables in `docs/signals/phase2-own-elo.md`.

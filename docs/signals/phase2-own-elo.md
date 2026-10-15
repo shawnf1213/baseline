@@ -125,7 +125,51 @@ target event's Elo expectation before its result is applied (no look-ahead
 through the match), and reports the mean signed and absolute gap, the share
 of matches within 5 and over 15 points, the correlation, the biggest
 disagreements, and the Brier score and log loss of Elo against the market on
-the known results. Results are recorded below when the chain completes.
+the known results.
+
+### Calibration results (chain ran 2026-10-14 21:07 ET to 2026-10-15 03:04 ET)
+
+| | |
+|---|---|
+| Fetches | 5,467 new category-days, 10 refused (never twelve in a row), 5.9 hours at the 2.5-second pace; 3,648 days already held were skipped |
+| Corpus | 405,601 unique singles results, 2021-10-15 to 2026-10-15: ATP 19,929 · WTA 19,376 · Challenger 50,198 · ITF Men 168,186 · ITF Women 147,912 |
+| Players rated | 21,850 after the seeded two-pass rebuild; the 05:30 ET daily refresh then replayed 53 new results with the same seeds |
+| Fitted level seeds | ATP tour 1999 (142 players in the cohort) · WTA tour 1970 (199) · Challenger 1803 (399) · ITF men 1553 (3,480) · ITF women 1557 (2,849) |
+| Fitted rank curve | ranks 1–5: 2449 · 6–10: 2350 · 11–20: 2297 · 21–35: 2215 · 36–50: 2169 · 51–75: 2112 · 76–100: 2094 · 101–150: 2054 · 151–200: 2015 · 201–300: 1967 · 301–500: 1870 |
+
+**Tennis Abstract top-20 comparison, rerun on the seeded five-year ratings
+(read once, nothing stored):**
+
+| | ATP | WTA |
+|---|---|---|
+| TA top-20 also in our top-20 | 17 of 20 (was 14) | 18 of 20 (was 16) |
+| Spearman over the shared players | 0.754 (was 0.67) | 0.849 (was 0.67) |
+| Our top six | Sinner, Alcaraz, Zverev, Djokovic, Fils, Shelton — TA's order exactly | Rybakina, Sabalenka, Gauff, Swiatek, Pegula, Muchova (TA: Sabalenka, Rybakina, Gauff, Pegula, Swiatek, Noskova) |
+| TA top-20 we do not place | Tien, Nakashima, Mensik | Eala, Mertens |
+| Ours that TA does not place | Hurkacz #17, Draper #19, Korda #20 | Mboko #13, Vondrousova #20 |
+
+Every Challenger and ITF name is gone from both top-20s; the misses on both
+sides are now main-tour players a few places apart.
+
+**Elo versus the de-vigged market on the last two weeks of posted picks:**
+
+| | |
+|---|---|
+| Picks with a market win probability | 106; 77 matched to a corpus event by name and date (29 unmatched: name forms or the match outside the window), 63 distinct matches |
+| Mean gap, Elo minus market, picked player | −1.4 points (Elo slightly less sure of the market favourite) |
+| Mean absolute gap | 5.4 points per pick; 5.7 per match; median 3.6 |
+| Within 5 points / over 15 points | 62 % / 4.8 % of matches |
+| Correlation of the two probabilities | 0.93 |
+| Brier score on the known results | Elo 0.152, market 0.165 (lower is better) |
+| Log loss on the known results | Elo 0.472, market 0.497 |
+
+Sixty-three matches is a small sample, so the scoring edge is suggestive, not
+settled; the weekly evaluation keeps accumulating it. Biggest disagreements
+(market vs Elo, picked player): Zverev v Djokovic 0.73 vs 0.54 (Zverev lost),
+Yastremska v Kraus 0.72 vs 0.54 (lost), Safiullin v Hijikata 0.70 vs 0.54
+(won), Bergs v Kopriva 0.72 vs 0.57 (won), Djokovic v Hurkacz 0.62 vs 0.77
+(lost), Andreeva v Snigur 0.84 vs 0.70 (won), Bouzkova v Zheng 0.45 vs 0.31
+(lost), Khachanov v Hurkacz 0.57 vs 0.43 (lost). Elo still sits in shadow.
 
 ## Verification
 
