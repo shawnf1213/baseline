@@ -945,6 +945,10 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
             # wrong, which is the status quo and visible in one place.
             if nm.get("indoor") is True:
                 payload["indoor"] = True
+            # Scheduled start, for the backend's shadow signals only (weather,
+            # fatigue — FREEZE_LOG 17) when its own moneyline read has none.
+            if isinstance(nm.get("start_timestamp"), (int, float)) and nm.get("start_timestamp"):
+                payload["start_timestamp"] = nm["start_timestamp"]
             data = None
             for attempt in range(CALC_RETRIES):
                 try:

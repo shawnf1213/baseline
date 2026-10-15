@@ -64,6 +64,7 @@ RESTRICTED_PREFIX = (
     "/api/billing/subscribers", "/api/billing/ip-history", "/api/billing/resync",
     "/api/search/debug", "/api/search/probe", "/api/proxy/", "/api/cache/clear",
     "/api/nba/diag", "/api/preview/", "/api/odds/", "/api/admin/", "/api/push/send",
+    "/api/signals/",                  # shadow-signal evaluation feed (bot only)
 )
 # Method-specific restricted routes: the bot's board/profile pushes share a
 # path with the member-facing GETs.

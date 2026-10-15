@@ -143,3 +143,26 @@ def missing(reason: str, **inputs) -> dict:
     """The record a signal returns when it has nothing to say."""
     return {"missing": True, "reason": reason, "inputs": inputs,
             "adjustment": None, "projection_only": None, "capped": False}
+
+
+# ── SIZE BUDGET (operator, 2026-10-15) ───────────────────────────────────────
+# The per-pick signals block stays under 15 KB as signals are added. Past
+# SUMMARY_AT_BYTES the full block is stored server-side and the calculate
+# response — the copy the bot carries back to /api/results/log — holds only
+# this summary plus a reference; the results log swaps the full block back in
+# when the pick is recorded, so picks.signals always keeps full detail.
+BLOCK_BUDGET_BYTES = 15000
+SUMMARY_AT_BYTES = 12000
+
+_SUMMARY_KEYS = ("applies", "missing", "reason", "wp_shadow", "adjustment", "projection_only",
+                 "p_over_only", "lean_only", "capped", "elo_wp", "fatigue_differential",
+                 "multipliers", "conditions_used")
+
+
+def summary(block: dict) -> dict:
+    """The compact form of a signals block: per signal, the outcome fields only."""
+    out = {"version": block.get("version"), "summary": True}
+    for k, v in (block or {}).items():
+        if isinstance(v, dict) and k != "caps":
+            out[k] = {kk: v.get(kk) for kk in _SUMMARY_KEYS if kk in v}
+    return out

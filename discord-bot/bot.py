@@ -2224,6 +2224,9 @@ def _pick_to_record(p: dict, group: str = "potd", excluded: bool = False) -> dic
         # per signal, inputs, proposed adjustment and signal-only projection.
         # Stored in its own column so it never reaches the lean record payload.
         "signals": _signals_json(p),
+        # Over the 12 KB summary mark the response carries a summary and this
+        # reference; the backend swaps the full block back in when logging.
+        "signals_ref": str(((p.get("data") or {}).get("signals") or {}).get("full_ref") or ""),
         # ── THE CONFIDENCE/EDGE SPLIT, IN SHADOW (2026-09-24) ────────────────
         # Recorded so the split can be GRADED on picks that were actually
         # posted, rather than reconstructed later against code that has moved.
@@ -2267,14 +2270,15 @@ _FAIR_LINE_PROPS = {"Break Points Won", "Fantasy Score"}
 
 def _signals_json(p: dict) -> str:
     """The `signals` block of the calculate response, as JSON, or "". Capped
-    so one pick cannot bloat the row; a block that does not fit is dropped
-    whole rather than truncated into invalid JSON."""
+    at the operator's 15 KB per-pick budget (2026-10-15); the backend sends a
+    summary + reference long before that, so the cap is a backstop. A block
+    that does not fit is dropped whole rather than truncated into invalid JSON."""
     try:
         sig = (p.get("data") or {}).get("signals")
         if not isinstance(sig, dict) or not sig:
             return ""
         s = json.dumps(sig, default=str, separators=(",", ":"))
-        return s if len(s) <= 24000 else ""
+        return s if len(s) <= 15000 else ""
     except Exception:  # noqa: BLE001
         return ""
 
@@ -7386,49 +7390,95 @@ async def weekly_calibration_log():
                  "fixes and the games_per_set per-tour fit — and a hit rate pooled "
                  "across them measures two models averaged together.",
                  len(dec), _excluded, CALIBRATION_BASELINE_UTC)
-        if len(dec) < CALIBRATION_MIN_SAMPLE:
-            log.info("CALIBRATION | SAMPLE TOO SMALL — %d/%d post-guard picks. "
-                     "Bands/monotonicity suppressed until the clean sample rebuilds; "
-                     "no conclusions should be drawn from the pre-guard history.",
-                     len(dec), CALIBRATION_MIN_SAMPLE)
-            return
 
-        # Confidence-band hit rates.
-        band_rates = []   # (label, hit%, n) for populated bands, low→high
-        for lo, hi in ((70, 75), (75, 80), (80, 85), (85, 90), (90, 101)):
-            b = [p for p in dec if lo <= p["confidence"] < hi]
-            w = sum(1 for p in b if p["result"] == "W")
-            hr = (w / len(b) * 100) if b else 0.0
-            log.info("CALIBRATION |   %2d-%-3d | n=%2d | %d-%d | hit=%.0f%%",
-                     lo, (hi if hi < 101 else 100), len(b), w, len(b) - w, hr)
-            if b:
-                band_rates.append(("%d-%d" % (lo, hi if hi < 101 else 100), hr, len(b)))
-
-        # Monotonicity — each higher populated band should hit >= the band below.
-        inversions = [(band_rates[i - 1], band_rates[i])
-                      for i in range(1, len(band_rates))
-                      if band_rates[i][1] < band_rates[i - 1][1]]
-        if not band_rates:
-            log.info("CALIBRATION | monotonicity: n/a (no populated bands)")
-        elif not inversions:
-            log.info("CALIBRATION | monotonicity: OK — bands are non-decreasing")
-        else:
-            for lower, higher in inversions:
-                log.warning("CALIBRATION | ⚠ INVERSION | %s hits %.0f%% (n=%d) but higher band "
-                            "%s hits only %.0f%% (n=%d)",
-                            lower[0], lower[1], lower[2], higher[0], higher[1], higher[2])
-
-        # Per-prop-type hit rate (spot a new failure pattern within a week).
-        by_type = {}
+        # ── SPLIT BY MODEL VERSION (operator, 2026-10-15) ────────────────────
+        # Nothing below is pooled across model versions. 2026.10.14-shared-wp
+        # changed which win probability sizes Total Games, Double Faults and
+        # Break Points Saved (FREEZE_LOG 18); a hit rate pooled across it is
+        # two models averaged together. Newest version first; each version is
+        # gated on its own sample.
+        by_ver = {}
         for p in dec:
-            by_type.setdefault(p.get("prop_type") or "?", []).append(p)
-        log.info("CALIBRATION | per prop type (30d):")
-        for pt, ps in sorted(by_type.items(), key=lambda kv: -len(kv[1])):
-            w = sum(1 for p in ps if p["result"] == "W")
-            log.info("CALIBRATION |   %-22s | n=%2d | %d-%d | hit=%.0f%%",
-                     pt[:22], len(ps), w, len(ps) - w, (w / len(ps) * 100) if ps else 0.0)
+            by_ver.setdefault(p.get("model_version") or "pre-a2", []).append(p)
+        order = sorted(by_ver, key=lambda v: max((p.get("generated_at") or "") for p in by_ver[v]),
+                       reverse=True)
+        log.info("CALIBRATION | model versions in the 30d window: %s",
+                 ", ".join("%s n=%d" % (v, len(by_ver[v])) for v in order) or "none")
+
+        for ver in order:
+            vdec = by_ver[ver]
+            log.info("CALIBRATION | ── model %s | %d decided post-guard picks", ver, len(vdec))
+            if len(vdec) < CALIBRATION_MIN_SAMPLE:
+                log.info("CALIBRATION |   SAMPLE TOO SMALL for bands — %d/%d picks on %s. "
+                         "Per-prop lines below are counts only.", len(vdec), CALIBRATION_MIN_SAMPLE, ver)
+            else:
+                # Confidence-band hit rates.
+                band_rates = []   # (label, hit%, n) for populated bands, low→high
+                for lo, hi in ((70, 75), (75, 80), (80, 85), (85, 90), (90, 101)):
+                    b = [p for p in vdec if lo <= p["confidence"] < hi]
+                    w = sum(1 for p in b if p["result"] == "W")
+                    hr = (w / len(b) * 100) if b else 0.0
+                    log.info("CALIBRATION |   %2d-%-3d | n=%2d | %d-%d | hit=%.0f%%",
+                             lo, (hi if hi < 101 else 100), len(b), w, len(b) - w, hr)
+                    if b:
+                        band_rates.append(("%d-%d" % (lo, hi if hi < 101 else 100), hr, len(b)))
+                # Monotonicity — each higher populated band should hit >= the band below.
+                inversions = [(band_rates[i - 1], band_rates[i])
+                              for i in range(1, len(band_rates))
+                              if band_rates[i][1] < band_rates[i - 1][1]]
+                if not band_rates:
+                    log.info("CALIBRATION |   monotonicity: n/a (no populated bands)")
+                elif not inversions:
+                    log.info("CALIBRATION |   monotonicity: OK — bands are non-decreasing")
+                else:
+                    for lower, higher in inversions:
+                        log.warning("CALIBRATION |   ⚠ INVERSION | %s hits %.0f%% (n=%d) but higher band "
+                                    "%s hits only %.0f%% (n=%d)",
+                                    lower[0], lower[1], lower[2], higher[0], higher[1], higher[2])
+            # Per-prop-type hit rate (spot a new failure pattern within a week).
+            by_type = {}
+            for p in vdec:
+                by_type.setdefault(p.get("prop_type") or "?", []).append(p)
+            log.info("CALIBRATION |   per prop type (30d, %s):", ver)
+            for pt, ps in sorted(by_type.items(), key=lambda kv: -len(kv[1])):
+                w = sum(1 for p in ps if p["result"] == "W")
+                log.info("CALIBRATION |     %-22s | n=%2d | %d-%d | hit=%.0f%%",
+                         pt[:22], len(ps), w, len(ps) - w, (w / len(ps) * 100) if ps else 0.0)
     except Exception:  # noqa: BLE001
         log.exception("weekly calibration log failed")
+
+    # ── SHADOW SIGNALS: Elo vs market running line (operator, 2026-10-15) ────
+    # Elo stays in shadow; this line shows whether its edge over the market
+    # holds as the sample grows. Per match, cumulative since the first
+    # report's window; split by source (pick-time logged vs replayed) and by
+    # model version. Isolated from the table above.
+    try:
+        ev = await asyncio.to_thread(results_tracker.get_signals_evaluation)
+        run = (ev or {}).get("elo_market_running") or {}
+        pm = run.get("per_match") or {}
+        if run.get("error") or not pm.get("n"):
+            log.info("SIGNALS | elo vs market | no running line (%s)",
+                     run.get("error") or "no matched picks yet")
+        else:
+            log.info("SIGNALS | elo vs market | since %s | %d matches | Brier elo %.4f vs market %.4f "
+                     "(%+.4f) | log loss %.4f vs %.4f | mean |gap| %.1f pts | %d%% within 5 | r %s",
+                     run.get("since"), pm["n"], pm["brier_elo"], pm["brier_market"], pm["brier_diff"],
+                     pm["logloss_elo"], pm["logloss_market"], pm["mean_abs_gap_pts"],
+                     round(100 * (pm.get("share_within_5_pts") or 0)), pm.get("correlation"))
+            wk = run.get("last_7_days_per_match") or {}
+            if wk.get("n"):
+                log.info("SIGNALS | elo vs market | last 7 days | %d matches | Brier elo %.4f vs market %.4f "
+                         "(%+.4f)", wk["n"], wk["brier_elo"], wk["brier_market"], wk["brier_diff"])
+            for src_, s in (run.get("per_match_by_source") or {}).items():
+                if s.get("n"):
+                    log.info("SIGNALS | elo vs market |   %-9s | %d matches | Brier elo %.4f vs market %.4f",
+                             src_, s["n"], s["brier_elo"], s["brier_market"])
+            for ver, s in (run.get("per_match_by_model_version") or {}).items():
+                if s.get("n"):
+                    log.info("SIGNALS | elo vs market |   model %s | %d matches | Brier elo %.4f vs "
+                             "market %.4f", ver, s["n"], s["brier_elo"], s["brier_market"])
+    except Exception:  # noqa: BLE001
+        log.exception("weekly signals line failed (ignored)")
 
 
 @weekly_calibration_log.before_loop

@@ -1298,6 +1298,68 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17, Phase 4 — Signal 4 (weather and conditions), shadow (built 2026-10-15)
+
+**Status: shadow, applied nowhere; `SIGNAL_WEATHER_ENABLED` off. Sources,
+venue table, method and verification in `docs/signals/phase4-weather.md`.**
+Forecast from MET Norway Locationforecast 2.0 (identifying User-Agent, direct
+and unproxied so the identity MET asks for is not hidden, cached until
+`Expires` with `If-Modified-Since`, four-decimal coordinates, far under 20
+requests a second; NLOD 2.0 / CC BY 4.0, "Data from MET Norway" logged with
+every reading). Venue table `tennis_venues` for every tournament with a match
+in the last 400 days: board-format key, coordinates from Wikidata (CC0),
+indoor flag from Sofascore groundType + INDOOR_TOURNAMENTS + "(indoor)" in
+the name, groundType-only outdoor flags for Oct–Mar events above 45°N marked
+for review, team events multi-venue. Indoor is a known zero; mixed or
+unknown is missing. Air density from sea-level pressure so altitude stays in
+ALTITUDE_TOURNAMENTS. Provisional multipliers (version 1): aces +0.5 %/°C
+above 20 °C and −1.5 % per m/s of wind above 4 m/s; double faults +2 % per
+m/s above 4 m/s and +0.5 %/°C below 12 °C; breaks −0.25 %/°C above 20 °C and
++1 % per m/s above 4 m/s. Applied in shadow to Aces and Double Faults (posted
+× multiplier) and to Break Points Won and Fantasy Score (mixture re-run with
+and without the multipliers, the difference added to the posted number),
+capped ±8 %; Total Games, Player Total Games Won and Break Points Saved log
+conditions only. The bot now passes the board row's scheduled start
+(`start_timestamp`, read only by the shadow layer). Board rows can arrive
+with an empty tournament string; the signal then reads the venue from the
+Sofascore event the moneyline read identified (when it is this match).
+
+**Shadow-lean correction found while building Phase 4 (all signals):** the
+shared re-projection read Fantasy Score's over probability under `p_over`,
+but the projector returns it as `fs_p_over`, so Fantasy Score's signal-only
+lean came from projection-versus-line instead of the mixture probability the
+posted lean uses; and every shadow mixture lean used "above 0.5" where the
+posted leans use "0.5 or above". Both fixed 2026-10-15, so a signal-only
+lean now follows exactly the posted rule. Fantasy Score `lean_only` values
+logged by Signals 1–3 before this fix are on the old rule and carry no
+`p_over_only`; the weekly evaluation grades those rows by their signal-only
+projection and ignores their lean.
+
+### Entry 17 — operator notes after the Phase 3 review (2026-10-15)
+
+The operator approved the shared win-probability fix (entry 18), the Elo
+recalibration and Phase 3 as built. All signals stay in shadow; no apply
+switch was turned on. Three standing rules added:
+
+1. **Never pool across model versions.** The Monday calibration log now
+   computes every figure per `model_version` (bands, monotonicity, per-prop
+   table, each version gated on its own sample), so Total Games picks before
+   and after `2026.10.14-shared-wp` are never averaged together. The Elo
+   comparison and every signal section of the weekly evaluation split by
+   model version as well.
+2. **Elo vs market running line** in the Monday log: per match, cumulative
+   since 2026-10-01 (the first report's window, so the series starts from
+   that result and grows), Brier and log loss for both, mean and share of
+   gaps, correlation, the last seven days, split by source — pick-time
+   logged values (fully prospective) vs replayed (earlier picks; seeds fitted
+   on the whole corpus) — and by model version. Computed Mondays after the
+   05:30 ET refresh; read by the bot from `/api/signals/evaluation`.
+3. **Per-pick signals block under 15 KB.** Past 12 KB the backend stores the
+   full block server-side (durable cache, 4 days) and the calculate response
+   carries a summary and a reference; `/api/results/log` swaps the full block
+   back in, so `picks.signals` always keeps full detail. The bot's backstop cap
+   is 15 KB (was 24 KB). Blocks run about 6 KB with Signals 1–3.
+
 ### Entry 17, Phase 3 — Signal 3 (fatigue and schedule), shadow (built 2026-10-14)
 
 **Status: shadow, applied nowhere; `SIGNAL_FATIGUE_ENABLED` off. Method and

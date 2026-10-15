@@ -1,0 +1,88 @@
+# Phase 4 — Signal 4, weather and conditions, in shadow
+
+FREEZE_LOG entry 17. Shadow only: computed and logged with every tennis pick
+as `signals.weather`, applied nowhere. Apply switch `SIGNAL_WEATHER_ENABLED`
+(off) and the durable override through `/api/admin/signals`.
+
+Operator rulings: weather from MET Norway with the required attribution, a
+venue location table for every tournament on our calendar with an indoor or
+outdoor flag, never Open-Meteo, altitude stays separate.
+
+## Sources and terms (checked 2026-10-15)
+
+| Source | Used for | Terms that shape the code |
+|---|---|---|
+| MET Norway Locationforecast 2.0 (`complete`) | the forecast at the venue | Identifying User-Agent with product name and website (`BaselineEV/1.0 (+https://baselineev.com)`); no browser imitation, which MET treats as abuse, so the client uses plain `requests` and goes direct rather than through the residential proxy, which would hide the identity MET asks for. Cache until `Expires`, revalidate with `If-Modified-Since`. Coordinates truncated to four decimals. Well under 20 requests a second (one at a time, ≥ 0.5 s apart; a 429 backs off 15 minutes). Licence NLOD 2.0 and CC BY 4.0; credit "Data from MET Norway". |
+| Wikidata (search and entity APIs, query service once for country codes) | venue coordinates | Structured data is CC0: no attribution or share-alike obligation travels into our projections. Wikimedia User-Agent policy followed (`BaselineEV-venues/1.0 (+https://baselineev.com) python-requests`). One request a second, every answer durably cached. Nominatim, named in Phase 0, was not used: OpenStreetMap's ODbL would require an attribution notice on any member-facing number built from the coordinates. |
+| Sofascore (existing client, paced) | each tournament's board-format name, venue city and country, groundType | One event read per tournament, at the backfill pace, durably cached. |
+
+**Attribution.** `ATTRIBUTION = "Data from MET Norway (api.met.no), licensed
+under CC BY 4.0 and NLOD 2.0"` is logged with every weather reading. Nothing
+is shown to members in shadow. If the signal is ever approved and shown, the
+display must carry that credit.
+
+## The venue table (`tennis_venues`, built inside the backend)
+
+- **Calendar:** every tournament in the results corpus with a match in the
+  last 400 days (ATP, WTA, Challenger, ITF men and women), plus tournament
+  strings the record used that the corpus did not name.
+- **Key:** the board's own tournament string, normalised, with qualifying
+  folded into the main draw. Not the city: Paris hosts an outdoor clay Slam
+  and an indoor hard Masters, and the indoor flag belongs to the tournament.
+- **Coordinates:** Wikidata. A candidate needs coordinates, the right country
+  where the country is known, and a description that reads as a settlement —
+  the first kind-word in the description decides ("city in the state of São
+  Paulo" is a city, "state of the United States" is a state). Ties go to the
+  exact name, then population. ITF events carry no venue in Sofascore, so
+  their city comes from the tournament name and must resolve to one
+  settlement or stays unresolved. Never a guess.
+- **Indoor flag:** Sofascore groundType across the tournament's matches, the
+  hand-verified INDOOR_TOURNAMENTS list, and "(indoor)" in the name. TRUE from
+  Sofascore is evidence; its "outdoor" is sometimes a default (Singapore WTA,
+  2026-09-21), so an outdoor flag that rests on groundType alone for an event
+  played October–March above 45°N is marked for review. Values: indoor,
+  outdoor, mixed (both kinds of court used), unknown.
+- **Roof:** informational, for events whose main court has a retractable roof.
+- **Time zone:** the board's own venue clock (`venue_tz`).
+- **Elevation:** Wikidata, reference only.
+- **Team events** (Davis Cup, Billie Jean King Cup, United Cup, Laver Cup,
+  Hopman Cup): multi-venue, weather logged as missing.
+- **Maintenance:** the 05:30 ET daily job adds tournaments seen in the last
+  21 days that the table does not have.
+
+## What the signal logs per pick
+
+1. Venue row (or missing: not in the table, unresolved, ambiguous,
+   multi-venue).
+2. Indoor decision: the board's per-match TRUE, then the table, then the
+   INDOOR list. Indoor is a known zero ("indoor — no weather adjustment"),
+   not missing. Mixed or unknown is missing — weather on a possibly-indoor
+   court is never guessed.
+3. Scheduled start (Sofascore next-event read, or the board row's start time
+   the bot now passes); missing when absent or already started.
+4. The MET forecast averaged over [start, start + 2 h]: temperature,
+   humidity, wind and gusts, sea-level pressure, dew point, cloud,
+   precipitation and its probability, with the forecast's issue time and the
+   lead time. Air density from temperature, humidity and SEA-LEVEL pressure,
+   so the venue's height never enters (altitude stays in
+   ALTITUDE_TOURNAMENTS).
+5. Provisional, declared multipliers (version 1), every term logged:
+
+| | per °C (vs 20 °C) | per m/s of wind above 4 m/s | other |
+|---|---|---|---|
+| aces | +0.5 % | −1.5 % | |
+| double faults | | +2 % | +0.5 % per °C below 12 °C |
+| breaks | −0.25 % | +1 % | |
+
+6. Signal-only projection: Aces and Double Faults are the posted projection
+   times the multiplier; Break Points Won re-runs the prop's own fair line
+   and mixture with the break base scaled; Fantasy Score re-runs its mixture
+   with the ace and double-fault inputs scaled. For the two mixture props the
+   re-run is done with and without the multipliers and the difference is
+   added to the posted number, so a multiplier of 1 reproduces the posted
+   projection exactly. Capped ±8 %. Total Games, Player Total Games Won and
+   Break Points Saved log the conditions with no adjustment.
+
+## Verification
+
+Recorded below after the deploy and the venue build.

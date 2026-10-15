@@ -321,6 +321,9 @@ class ResultLogRequest(BaseModel):
     # JSON block from the calculate response: per signal, inputs, proposed
     # adjustment, signal-only projection. Declared, or pydantic drops it.
     signals: str = ""
+    # When the block was over the 12 KB summary mark, the response carried a
+    # summary and this reference to the full block stored server-side.
+    signals_ref: str = ""
 
 
 class ResultUpdateRequest(BaseModel):
@@ -336,6 +339,12 @@ async def results_log(req: ResultLogRequest):
     rec = req.dict()
     if rec.get("original_line") is None:
         rec["original_line"] = rec.get("line")
+    # The full shadow-signal block, when the response only carried a summary.
+    _ref = (rec.pop("signals_ref", "") or "").strip()
+    if _ref:
+        _full = database.cache_get("sigfull:" + _ref)
+        if isinstance(_full, dict):
+            rec["signals"] = json.dumps(_full, default=str, separators=(",", ":"))
     stored = database.log_pick(rec)
     if not stored:
         return {"ok": False, "error": "results DB unavailable"}
@@ -812,6 +821,79 @@ async def elo_job(req: Request, payload: dict = Body(default=None)):
         raise HTTPException(status_code=400,
                             detail='action must be backfill | rebuild | refresh | market_compare | calibration')
     return {"started": ok, **_jobs.status()}
+
+
+# ── WEEKLY SIGNAL EVALUATION FEED (FREEZE_LOG 17) ────────────────────────────
+# Read by the bot's Monday 09:30 ET calibration log (service token). Today it
+# carries the Elo-vs-market running line (operator 2026-10-15); the per-signal
+# sections of the final phase land here too. Every figure is split by
+# model_version. Computed Mondays after the 05:30 ET refresh; recomputed here
+# when the cached value is missing or more than eight days old.
+_SIGNALS_EVAL_LOCK = asyncio.Lock()
+
+
+@app.get("/api/signals/evaluation")
+async def signals_evaluation(req: Request):
+    # Service or admin token, checked here whatever the gate's enforcement
+    # setting — the stale path starts a corpus replay, so it must not be open.
+    from src import gate as _gate
+    if not (_gate.is_service(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import database as _db
+    run = _db.cache_get("elo_market_running")
+    stale = True
+    if isinstance(run, dict) and run.get("at"):
+        try:
+            age = (datetime.datetime.now(datetime.timezone.utc)
+                   - datetime.datetime.fromisoformat(run["at"])).total_seconds()
+            stale = age > 8 * 86400
+        except Exception:  # noqa: BLE001
+            stale = True
+    if stale:
+        async with _SIGNALS_EVAL_LOCK:           # one replay at a time
+            run = _db.cache_get("elo_market_running") or run
+            fresh = isinstance(run, dict) and run.get("at") and not run.get("error")
+            try:
+                if fresh:
+                    age = (datetime.datetime.now(datetime.timezone.utc)
+                           - datetime.datetime.fromisoformat(run["at"])).total_seconds()
+                    fresh = age <= 8 * 86400
+            except Exception:  # noqa: BLE001
+                fresh = False
+            if not fresh:
+                try:
+                    from src.elo import compare as _cmp
+                    run = await asyncio.to_thread(_cmp.running)
+                except Exception as exc:  # noqa: BLE001
+                    logger.exception("signals evaluation: running comparison failed")
+                    run = {"error": str(exc)[:160]}
+    if isinstance(run, dict):
+        run = dict({k: v for k, v in run.items() if k != "biggest_disagreements"},
+                   biggest_disagreements=(run.get("biggest_disagreements") or [])[:5])
+    return {"elo_market_running": run}
+
+
+# ── VENUE TABLE (FREEZE_LOG 17, Signal 4) ────────────────────────────────────
+@app.get("/api/admin/venues")
+async def venues_status(req: Request, export: bool = False):
+    _require_admin(req)
+    from src import venues as _ven
+    return _ven.status(export=export)
+
+
+@app.post("/api/admin/venues")
+async def venues_job(req: Request, payload: dict = Body(default=None)):
+    _require_admin(req)
+    from src import venues as _ven
+    p = payload or {}
+    action = str(p.get("action") or "").strip().lower()
+    if action == "build":
+        ok = _ven.start_build(int(p.get("days") or 400))
+    elif action == "refresh_new":
+        ok = _ven.start_refresh_new()
+    else:
+        raise HTTPException(status_code=400, detail="action must be build | refresh_new")
+    return {"started": ok, **_ven.status()}
 
 
 @app.post("/api/nba/results/log")
@@ -1539,6 +1621,10 @@ class PropRequest(BaseModel):
     # spread_p_cover / spread_margin_proj / spread_scenarios, computed off the same
     # scenario mixture as the set + match outcomes. Ignored when None.
     spread: Optional[float] = None
+    # Optional scheduled start (unix seconds) from the board row. Read ONLY by
+    # the shadow signal layer (FREEZE_LOG 17: weather, fatigue) when the
+    # moneyline read has no start time; nothing a member sees uses it.
+    start_timestamp: Optional[float] = None
     # ADMIN DIAGNOSTIC ONLY — when true the response carries `component_trace`,
     # every step of the calculation chain in order with its inputs, its own value
     # and the running result. Opt-in and off by default: no bot or frontend caller
@@ -6156,7 +6242,10 @@ async def prop_calculate(req: PropRequest):
                 # length model at that win probability unless `es` is given.
                 # Shared by every signal that proposes a win probability or a
                 # match length, so each signal is measured through one path.
-                def _reproject(wp, es=None, tg=None):
+                def _reproject(wp, es=None, tg=None, ace_mult=1.0, df_mult=1.0, bp_mult=1.0):
+                    # ace_mult / df_mult / bp_mult (Signal 4, weather): scale the
+                    # Fantasy Score ace and double-fault inputs and the Break
+                    # Points Won base before the mixture is re-run.
                     import copy as _copy
                     c1, c2 = _copy.deepcopy(p1_s), _copy.deepcopy(p2_s)
                     wpc = max(0.02, min(0.98, float(wp)))
@@ -6172,14 +6261,19 @@ async def prop_calculate(req: PropRequest):
                            "es": es_used, "note": None, "projector_sets": None}
                     if req.prop_type == "Fantasy Score":
                         r = project_fantasy_score(
-                            p_sel=wpc, ace_proj=_L["_ace_r"].get("projection"),
-                            df_proj=_L["_df_r"].get("projection"),
+                            p_sel=wpc,
+                            ace_proj=((_L["_ace_r"].get("projection") or 0.0) * float(ace_mult)
+                                      if isinstance(_L["_ace_r"].get("projection"), (int, float))
+                                      else _L["_ace_r"].get("projection")),
+                            df_proj=((_L["_df_r"].get("projection") or 0.0) * float(df_mult)
+                                     if isinstance(_L["_df_r"].get("projection"), (int, float))
+                                     else _L["_df_r"].get("projection")),
                             expected_sets=es_used, prop_line=req.prop_line,
                             tour=req.tour, match_format=match_fmt,
                             player_name=req.player_name or "player",
                             player_games_margin=_L.get("_fs_games_margin"),
                             mean_hold=_L.get("_fs_mean_hold"), hold_gap=_L.get("_fs_hold_gap"))
-                        out.update(raw=r.get("projection"), p_over=r.get("p_over"),
+                        out.update(raw=r.get("projection"), p_over=r.get("fs_p_over", r.get("p_over")),
                                    note="games margin held at the posted value")
                     elif req.prop_type == "Player Total Games Won":
                         r = project_player_games_won(
@@ -6191,10 +6285,12 @@ async def prop_calculate(req: PropRequest):
                             prop_line=req.prop_line)
                         out.update(raw=r.get("projection"), p_over=r.get("p_over", r.get("ptgw_p_over")))
                     elif req.prop_type == "Break Points Won":
+                        _bpb = (_L["_bp_base"] * float(bp_mult)
+                                if isinstance(_L.get("_bp_base"), (int, float)) else _L.get("_bp_base"))
                         out.update(
-                            raw=bp_fair_line(wpc, _L["_bp_base"], req.tour, match_fmt,
+                            raw=bp_fair_line(wpc, _bpb, req.tour, match_fmt,
                                              mean_hold=_L.get("_bp_mean_hold"), hold_gap=_L.get("_bp_hold_gap")),
-                            p_over=bp_scenario_mixture(wpc, req.prop_line, _L["_bp_base"], req.tour, match_fmt,
+                            p_over=bp_scenario_mixture(wpc, req.prop_line, _bpb, req.tour, match_fmt,
                                                        mean_hold=_L.get("_bp_mean_hold"),
                                                        hold_gap=_L.get("_bp_hold_gap"))["p_over"],
                             note="set betting cannot enter the BP mixture; win probability only")
@@ -6278,7 +6374,7 @@ async def prop_calculate(req: PropRequest):
                         _cap["capped"] = bool(_cap.get("capped")) or _pcap
                         if req.prop_type in _mix_props and isinstance(_p_over_only, (int, float)):
                             _cap["p_over_only"] = round(float(_p_over_only), 4)
-                            _cap["lean_only"] = "OVER" if _p_over_only > 0.5 else "UNDER"
+                            _cap["lean_only"] = "OVER" if _p_over_only >= 0.5 else "UNDER"
                         elif isinstance(req.prop_line, (int, float)) and req.prop_line:
                             _cap["lean_only"] = ("OVER" if _po > req.prop_line
                                                  else "UNDER" if _po < req.prop_line else None)
@@ -6333,7 +6429,7 @@ async def prop_calculate(req: PropRequest):
                         _a_fin = _fin(_a_raw)
                         if _a_fin is not None and isinstance(_a_pover, (int, float)):
                             _a_fin["p_over"] = round(float(_a_pover), 4)
-                            _a_fin["lean"] = "OVER" if _a_pover > 0.5 else "UNDER"
+                            _a_fin["lean"] = "OVER" if _a_pover >= 0.5 else "UNDER"
                         _extra["bp_no_ta"] = {
                             "applies": True,
                             "ta_blend_in_posted": bool(result.get("ta_used")),
@@ -6419,7 +6515,7 @@ async def prop_calculate(req: PropRequest):
                             }
                             if req.prop_type in _mix_props and isinstance(_rp2.get("p_over"), (int, float)):
                                 _elo["p_over_only"] = round(float(_rp2["p_over"]), 4)
-                                _elo["lean_only"] = "OVER" if _rp2["p_over"] > 0.5 else "UNDER"
+                                _elo["lean_only"] = "OVER" if _rp2["p_over"] >= 0.5 else "UNDER"
                             else:
                                 _elo["lean_only"] = _f2.get("lean")
                     elif not _sig_applies:
@@ -6488,7 +6584,8 @@ async def prop_calculate(req: PropRequest):
                 try:
                     from src.signals import fatigue as _sigfat
                     if _sig_applies and isinstance(_sig_cur, (int, float)):
-                        _fat_start = (_match_ml.get("start_timestamp") if isinstance(_match_ml, dict) else None)
+                        _fat_start = ((_match_ml.get("start_timestamp") if isinstance(_match_ml, dict) else None)
+                                      or getattr(req, "start_timestamp", None))
                         _fat = _sigfat.capture(p1_data.get("all_matches") or [], p2_data.get("all_matches") or [],
                                                _fat_start, req.court or "", float(_sig_cur))
                         _fat["applies"] = True
@@ -6503,7 +6600,7 @@ async def prop_calculate(req: PropRequest):
                             _fat["note"] = _rp3.get("note")
                             if req.prop_type in _mix_props and isinstance(_rp3.get("p_over"), (int, float)):
                                 _fat["p_over_only"] = round(float(_rp3["p_over"]), 4)
-                                _fat["lean_only"] = "OVER" if _rp3["p_over"] > 0.5 else "UNDER"
+                                _fat["lean_only"] = "OVER" if _rp3["p_over"] >= 0.5 else "UNDER"
                             else:
                                 _fat["lean_only"] = _f3.get("lean")
                         _fat["current"] = {"projection": proj_val, "lean": lean, "win_prob": round(float(_sig_cur), 4)}
@@ -6512,6 +6609,77 @@ async def prop_calculate(req: PropRequest):
                 except Exception as _f_exc:  # noqa: BLE001
                     _fat = {"applies": True, "missing": True, "reason": "fatigue block failed: %s" % str(_f_exc)[:120]}
                 _extra["fatigue"] = _fat
+
+                # ── SIGNAL 4: WEATHER AND CONDITIONS (shadow) — FREEZE_LOG 17, Phase 4 ──
+                # Venue from the venue table, forecast from MET Norway at the
+                # scheduled start, provisional multipliers on aces, double
+                # faults and breaks. Every prop logs the conditions; Aces,
+                # Double Faults, Break Points Won and Fantasy Score get a
+                # signal-only projection. The mixture props are re-run with
+                # and without the multipliers through _reproject and the
+                # DIFFERENCE is added to the posted number, so a multiplier of
+                # 1 reproduces the posted projection exactly.
+                _wx = {"applies": True}
+                try:
+                    from src.signals import weather as _sigwx
+                    from src import venues as _ven
+                    _wx_start = ((_match_ml.get("start_timestamp") if isinstance(_match_ml, dict) else None)
+                                 or getattr(req, "start_timestamp", None))
+                    _wx_court = (req.court or "").strip()
+                    _wx_venue = _ven.lookup(_wx_court) if _wx_court else None
+                    # Board rows can arrive with no tournament string. The
+                    # moneyline read already identified the Sofascore event;
+                    # when it is THIS match, read its venue (one cached read
+                    # per match) and look the tournament up by that name.
+                    if (_wx_venue is None and isinstance(_match_ml, dict) and _match_ml.get("event_id")
+                            and _match_ml.get("opponent_matches") is not False):
+                        _ev_info = await asyncio.to_thread(_ven._event_venue, _match_ml["event_id"])
+                        if (_ev_info or {}).get("tournament_name"):
+                            _wx_court = _ev_info["tournament_name"]
+                            _wx_venue = _ven.lookup(_wx_court)
+                    _wx = _sigwx.capture(_wx_court, _wx_venue,
+                                         (req.indoor if isinstance(req.indoor, bool) else None),
+                                         bool(_indoor_known), _wx_start, req.prop_type)
+                    if _wx.get("applies") and not _wx.get("missing") and isinstance(_wx.get("multipliers"), dict):
+                        _m = _wx["multipliers"]
+                        _po_wx, _pov_wx, _pov_base = None, None, None
+                        if req.prop_type == "Aces":
+                            _po_wx = float(proj_val) * float(_m["aces"])
+                        elif req.prop_type == "Double Faults":
+                            _po_wx = float(proj_val) * float(_m["df"])
+                        elif req.prop_type in ("Break Points Won", "Fantasy Score"):
+                            _kw = ({"bp_mult": _m["breaks"]} if req.prop_type == "Break Points Won"
+                                   else {"ace_mult": _m["aces"], "df_mult": _m["df"]})
+                            _rb, _rw = _reproject(_mwp), _reproject(_mwp, **_kw)
+                            if isinstance(_rb.get("raw"), (int, float)) and isinstance(_rw.get("raw"), (int, float)):
+                                _po_wx = float(proj_val) + (float(_rw["raw"]) - float(_rb["raw"]))
+                            _pov_wx, _pov_base = _rw.get("p_over"), _rb.get("p_over")
+                        if isinstance(_po_wx, (int, float)):
+                            _v4, _c4 = _sigmod.clamp_projection(float(proj_val), _po_wx)
+                            _wx["projection_only_uncapped"] = round(_po_wx, 2)
+                            _wx["projection_only"] = round(_v4, 2)
+                            _wx["capped"] = bool(_c4)
+                            _wx["adjustment"] = {"projection": round(_v4 - float(proj_val), 2),
+                                                 "projection_pct": round(100.0 * (_v4 / float(proj_val) - 1.0), 2)
+                                                 if float(proj_val) else None}
+                            if isinstance(_pov_wx, (int, float)):
+                                _wx["p_over_only"] = round(float(_pov_wx), 4)
+                                _wx["p_over_rerun_without_signal"] = (round(float(_pov_base), 4)
+                                                                      if isinstance(_pov_base, (int, float)) else None)
+                                _wx["lean_only"] = "OVER" if _pov_wx >= 0.5 else "UNDER"
+                            elif isinstance(req.prop_line, (int, float)) and req.prop_line:
+                                _wx["lean_only"] = ("OVER" if _v4 > req.prop_line
+                                                    else "UNDER" if _v4 < req.prop_line else None)
+                    _wx["current"] = {"projection": proj_val, "lean": lean}
+                except Exception as _w_exc:  # noqa: BLE001
+                    _wx = {"applies": True, "missing": True, "reason": "weather block failed: %s" % str(_w_exc)[:120]}
+                _extra["weather"] = _wx
+                logger.info("SIGNAL weather | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_wx.get("reason"))) if _wx.get("missing")
+                            else ("no adjustment: " + str(_wx.get("reason"))) if not _wx.get("applies")
+                            else "cond %s mult %s proj %s -> %s lean %s -> %s" % (
+                                _wx.get("conditions_used"), (_wx.get("multipliers") or {}).get("terms"),
+                                proj_val, _wx.get("projection_only"), lean, _wx.get("lean_only")))
                 logger.info("SIGNAL fatigue | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_fat.get("reason"))) if _fat.get("missing")
                             else "diff %s wp %s -> %s proj %s -> %s lean %s -> %s" % (
@@ -6530,6 +6698,28 @@ async def prop_calculate(req: PropRequest):
                                 float(_sig_cur), float(_cap["wp_shadow"]), proj_val,
                                 _cap.get("projection_only"), lean, _cap.get("lean_only"),
                                 _cap.get("capped")))
+                # ── SIZE BUDGET (operator 2026-10-15): under 15 KB per pick.
+                # Past 12 KB the full block goes to the durable cache (4 days)
+                # and the response carries a summary + reference; the results
+                # log swaps the full block back in when the pick is recorded.
+                _sig_s = json.dumps(_signals, default=str, separators=(",", ":"))
+                _signals["size_bytes"] = len(_sig_s)
+                if len(_sig_s) > _sigmod.SUMMARY_AT_BYTES:
+                    import hashlib as _hl
+                    from src import database as _sdb
+                    _ref = _hl.sha1(("%s|%s|%s|%s|%s" % (req.player_id, req.opponent_id, req.prop_type,
+                                                         req.prop_line, time.time())).encode()).hexdigest()[:20]
+                    if _sdb.cache_set("sigfull:" + _ref, _signals, ttl_seconds=4 * 86400):
+                        _full_n = len(_sig_s)
+                        _signals = _sigmod.summary(_signals)
+                        _signals.update({"full_ref": _ref, "size_bytes_full": _full_n})
+                        logger.warning("SIGNALS | block %d bytes > %d for %s %s — full detail stored "
+                                       "server-side as %s, summary sent", _full_n, _sigmod.SUMMARY_AT_BYTES,
+                                       req.player_name, req.prop_type, _ref)
+                    else:
+                        logger.warning("SIGNALS | block %d bytes over the %d summary mark and the durable "
+                                       "cache is unavailable — sending the full block", len(_sig_s),
+                                       _sigmod.SUMMARY_AT_BYTES)
         except Exception:  # noqa: BLE001 — the shadow layer must never cost a projection
             logger.exception("SIGNALS | shadow block failed for %s %s (ignored)",
                              req.player_name, req.prop_type)

@@ -97,6 +97,11 @@ def start_market_compare(days: int = 14) -> bool:
     return _run("market_compare", compare.run, int(days))
 
 
+def start_running_compare() -> bool:
+    from . import compare
+    return _run("market_running", compare.running)
+
+
 def start_backfill_then_compare(days: int = 1825, pace_s: float = 2.5, compare_days: int = 14) -> bool:
     """The calibration chain (operator 2026-10-14): extend the corpus, seeded
     full rebuild, then the market comparison — one job, so nothing overlaps."""
@@ -148,6 +153,21 @@ def start_daily(enabled: bool = True) -> None:
             except Exception as exc:  # noqa: BLE001
                 logger.exception("ELO daily refresh failed")
                 _state["daily"]["last_result"] = {"error": str(exc)[:200]}
+            # MONDAYS: the Elo-vs-market running line for the 09:30 ET weekly
+            # log (operator 2026-10-15), and the venue table's new-tournament
+            # pass (Signal 4). Both after the refresh, both isolated.
+            try:
+                from zoneinfo import ZoneInfo
+                if datetime.now(ZoneInfo("America/New_York")).weekday() == 0:
+                    from . import compare
+                    compare.running()
+            except Exception:  # noqa: BLE001
+                logger.exception("ELO running comparison failed (ignored)")
+            try:
+                from .. import venues
+                venues.refresh_new()
+            except Exception:  # noqa: BLE001
+                logger.exception("venue table refresh failed (ignored)")
             _state["daily"]["last_run"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             time.sleep(120)
 

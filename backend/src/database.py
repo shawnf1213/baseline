@@ -465,6 +465,39 @@ try:
         away_sets       = Column(Integer)
         score           = Column(String)                    # "6-4 3-6 7-6"
 
+    class TennisVenue(Base):
+        """Where each tournament on the calendar is played (FREEZE_LOG 17,
+        Signal 4). Keyed by the normalised TOURNAMENT string in the board's
+        own format ("wuhan, china"; qualifying folded into the main draw), not
+        by city: Paris hosts an outdoor clay Slam and an indoor hard Masters,
+        and the indoor flag belongs to the tournament. Coordinates from
+        Wikidata (CC0), shared by every tournament in the same city through
+        the geocode cache; indoor flag from Sofascore's groundType across the
+        tournament's matches, cross-checked against INDOOR_TOURNAMENTS;
+        elevation for reference only (altitude stays in ALTITUDE_TOURNAMENTS)."""
+        __tablename__ = "tennis_venues"
+        venue_key    = Column(String, primary_key=True)   # normalised tournament string
+        unique_ids   = Column(String)                     # JSON list of Sofascore unique-tournament ids
+        indoor_source = Column(String)                    # what decided the indoor flag
+        notes        = Column(String)
+        city         = Column(String)
+        country      = Column(String)
+        country_code = Column(String)                     # ISO alpha-2 where known
+        lat          = Column(Float)
+        lon          = Column(Float)
+        elevation_m  = Column(Float)
+        tz           = Column(String)
+        indoor       = Column(String)                     # indoor / outdoor / mixed / unknown
+        indoor_share = Column(Float)                      # indoor matches / matches with a known flag
+        roof         = Column(String)                     # retractable (main courts) or NULL
+        status       = Column(String)                     # resolved / unresolved / ambiguous
+        source       = Column(String)                     # wikidata:Q… plus label
+        tournaments  = Column(String)                     # JSON list of tournament strings seen
+        categories   = Column(String)                     # JSON list
+        matches_window = Column(Integer)                  # corpus matches in the build window
+        last_day     = Column(String)
+        updated_at   = Column(DateTime(timezone=True))
+
     class TennisElo(Base):
         """Current Elo state per player, written by src/elo (incremental replay
         of tennis_matches). Read at pick time by the shadow Signal 2 only."""
@@ -569,6 +602,9 @@ except Exception as exc:  # pragma: no cover — missing dep shouldn't crash the
     CacheEntry = None  # type: ignore
     Subscription = None  # type: ignore
     PreviewSession = None  # type: ignore
+    TennisMatch = None  # type: ignore
+    TennisElo = None  # type: ignore
+    TennisVenue = None  # type: ignore
 
 
 def init_db() -> None:
@@ -1395,22 +1431,110 @@ def tennis_matches_between(day_lo: str, day_hi: str) -> list:
         return []
 
 
-def picks_recent(days: int = 14) -> list:
-    """Posted tennis picks from the last `days` (generated_at), as dicts with
-    the fields the Elo comparison needs. Excluded/superseded rows stay in."""
+def picks_recent(days: int = 14, since: datetime = None) -> list:
+    """Posted tennis picks from the last `days` (or since `since`, by
+    generated_at), as dicts with the fields the signal comparisons need —
+    including model_version, so no comparison ever pools picks across model
+    versions (operator, 2026-10-15), and the shadow-signal log, so a signal's
+    pick-time values can be graded. Excluded/superseded rows stay in."""
     if not _READY:
         return []
     try:
-        cutoff = datetime.now(timezone.utc) - __import__("datetime").timedelta(days=int(days))
+        cutoff = since or (datetime.now(timezone.utc) - __import__("datetime").timedelta(days=int(days)))
         with _session() as s:
             q = s.query(Pick).filter(Pick.generated_at >= cutoff).order_by(Pick.generated_at.desc())
             return [{"id": p.id, "player": p.player, "opponent": p.opponent, "prop_type": p.prop_type,
                      "line": p.line, "model_projection": p.model_projection, "lean": p.lean,
                      "confidence": p.confidence, "result": p.result, "generated_at": p.generated_at,
                      "tournament": p.tournament, "surface": p.surface,
+                     "model_version": (p.model_version or "pre-a2"),
+                     "signals": p.signals,
                      "model_inputs": p.model_inputs} for p in q.all()]
     except Exception as exc:  # noqa: BLE001
         logger.warning("picks_recent failed: %s", str(exc)[:120])
+        return []
+
+
+# ── VENUE TABLE (FREEZE_LOG 17, Signal 4 — weather) ──────────────────────────
+def venues_upsert(rows: list) -> int:
+    if not _READY or not rows:
+        return 0
+    try:
+        from sqlalchemy.dialects.postgresql import insert as _pg_insert
+        cols = {c.name for c in TennisVenue.__table__.columns}
+        clean = [{k: v for k, v in r.items() if k in cols} for r in rows if r.get("venue_key")]
+        if not clean:
+            return 0
+        with _session() as s:
+            for i in range(0, len(clean), 500):
+                chunk = clean[i:i + 500]
+                stmt = _pg_insert(TennisVenue.__table__).values(chunk)
+                upd = {c: getattr(stmt.excluded, c) for c in cols if c != "venue_key"}
+                s.execute(stmt.on_conflict_do_update(index_elements=["venue_key"], set_=upd))
+        return len(clean)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("venues_upsert failed: %s", str(exc)[:160])
+        return 0
+
+
+def venues_all() -> list:
+    if not _READY:
+        return []
+    try:
+        with _session() as s:
+            out = []
+            for v in s.query(TennisVenue).all():
+                out.append({c.name: getattr(v, c.name) for c in TennisVenue.__table__.columns})
+            for r in out:
+                if r.get("updated_at") is not None:
+                    r["updated_at"] = r["updated_at"].isoformat()
+            return out
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("venues_all failed: %s", str(exc)[:120])
+        return []
+
+
+def tennis_calendar(days: int = 400) -> list:
+    """Every tournament in the results corpus with a match in the last `days`:
+    one row per unique tournament with its category, match count, the indoor
+    flag counts from Sofascore's groundType, surfaces, last day and the most
+    recent event id (to read the venue's city and country from)."""
+    if not _READY:
+        return []
+    try:
+        from datetime import timedelta as _td
+        lo = (datetime.now(timezone.utc) - _td(days=int(days))).strftime("%Y-%m-%d")
+        with _session() as s:
+            q = s.query(TennisMatch).filter(TennisMatch.day >= lo)
+            agg = {}
+            for m in q.yield_per(5000):
+                k = m.unique_tournament_id or ("name:" + (m.tournament or "?"))
+                a = agg.setdefault(k, {"unique_tournament_id": m.unique_tournament_id, "tournament": m.tournament,
+                                       "category": m.category, "tour": m.tour, "n": 0, "indoor_1": 0,
+                                       "indoor_0": 0, "indoor_none": 0, "surfaces": {}, "last_day": "",
+                                       "latest_event_id": None, "latest_ts": 0, "months": []})
+                a["n"] += 1
+                try:
+                    mo = int((m.day or "0000-00")[5:7])
+                    if mo and mo not in a["months"]:
+                        a["months"].append(mo)
+                except (TypeError, ValueError):
+                    pass
+                if m.indoor == 1:
+                    a["indoor_1"] += 1
+                elif m.indoor == 0:
+                    a["indoor_0"] += 1
+                else:
+                    a["indoor_none"] += 1
+                if m.surface:
+                    a["surfaces"][m.surface] = a["surfaces"].get(m.surface, 0) + 1
+                if (m.start_timestamp or 0) > a["latest_ts"]:
+                    a["latest_ts"] = m.start_timestamp or 0
+                    a["latest_event_id"] = m.event_id
+                    a["last_day"] = m.day
+            return list(agg.values())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_calendar failed: %s", str(exc)[:160])
         return []
 
 

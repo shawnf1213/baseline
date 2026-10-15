@@ -59,6 +59,19 @@ def get_record() -> dict:
         return {}
 
 
+def get_signals_evaluation() -> dict:
+    """The weekly shadow-signal evaluation feed (Elo vs market running line,
+    split by model version). The backend recomputes it when stale, which
+    replays the results corpus, hence the long timeout. {} on failure."""
+    try:
+        r = requests.get(f"{API_BASE}/api/signals/evaluation", timeout=300, headers=_svc())
+        r.raise_for_status()
+        return r.json() or {}
+    except Exception as exc:  # noqa: BLE001
+        log.warning("signals evaluation fetch failed: %s", exc)
+        return {}
+
+
 def get_pending() -> list:
     try:
         r = requests.get(f"{API_BASE}/api/results/pending", timeout=RECORD_TIMEOUT,
