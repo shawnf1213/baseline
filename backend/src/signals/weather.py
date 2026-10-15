@@ -117,23 +117,31 @@ def capture(court: str, venue: dict, req_indoor, list_indoor: bool, start_ts, pr
     from ..api import met_weather as met
     vin = None
     if venue:
-        vin = {k: venue.get(k) for k in ("venue_key", "city", "country", "lat", "lon", "indoor", "indoor_source",
-                                          "roof", "tz", "status", "source", "matched_by", "notes")}
+        vin = {k: venue.get(k) for k in ("venue_key", "city", "country", "lat", "lon", "indoor", "indoor_for_surface",
+                                          "indoor_source", "surface_note", "roof", "tz", "status", "source",
+                                          "matched_by", "notes")}
     if not venue:
         return dict(missing("venue not in the venue table: %r" % (court or "")), applies=prop_type in APPLIES)
     if venue.get("status") != "resolved" or not isinstance(venue.get("lat"), (int, float)):
         return dict(missing("venue %s: %s" % (venue.get("status"), venue.get("source") or venue.get("notes")),
                             venue=vin), applies=prop_type in APPLIES)
-    # indoor: the board's TRUE, then the table, then the hand-verified list
-    if req_indoor is True or venue.get("indoor") == "indoor" or list_indoor:
+    # indoor: the board's TRUE, then the table (for THIS surface), then the
+    # hand-verified list (which the caller has already gated on hard courts)
+    flag = venue.get("indoor_for_surface") or venue.get("indoor")
+    if req_indoor is True or flag == "indoor" or list_indoor:
         why = ("board flagged the match indoor" if req_indoor is True else
-               "venue table: indoor (%s)" % venue.get("indoor_source") if venue.get("indoor") == "indoor" else
+               "venue table: indoor (%s)" % venue.get("indoor_source") if flag == "indoor" else
                "INDOOR_TOURNAMENTS list")
         return {"applies": False, "missing": False, "reason": "indoor — no weather adjustment (%s)" % why,
                 "inputs": {"venue": vin}, "adjustment": None, "projection_only": None, "capped": False}
-    if venue.get("indoor") != "outdoor":
-        return dict(missing("indoor/outdoor not established for this venue (%s)" % venue.get("indoor"),
+    if flag != "outdoor":
+        return dict(missing("indoor/outdoor not established for this venue and surface (%s)" % flag,
                             venue=vin), applies=prop_type in APPLIES)
+    if "verify" in (venue.get("surface_note") or ""):
+        # Sofascore's "outdoor" is sometimes a default; for a northern winter
+        # event that is the one reading we do not trust without a check.
+        return dict(missing("outdoor flag needs review (%s)" % venue.get("surface_note"), venue=vin),
+                    applies=prop_type in APPLIES)
     if not isinstance(start_ts, (int, float)) or start_ts <= 0:
         return dict(missing("no scheduled start time", venue=vin), applies=prop_type in APPLIES)
     now = time.time()

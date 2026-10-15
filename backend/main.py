@@ -6626,7 +6626,7 @@ async def prop_calculate(req: PropRequest):
                     _wx_start = ((_match_ml.get("start_timestamp") if isinstance(_match_ml, dict) else None)
                                  or getattr(req, "start_timestamp", None))
                     _wx_court = (req.court or "").strip()
-                    _wx_venue = _ven.lookup(_wx_court) if _wx_court else None
+                    _wx_venue = _ven.lookup(_wx_court, req.surface) if _wx_court else None
                     # Board rows can arrive with no tournament string. The
                     # moneyline read already identified the Sofascore event;
                     # when it is THIS match, read its venue (one cached read
@@ -6636,10 +6636,10 @@ async def prop_calculate(req: PropRequest):
                         _ev_info = await asyncio.to_thread(_ven._event_venue, _match_ml["event_id"])
                         if (_ev_info or {}).get("tournament_name"):
                             _wx_court = _ev_info["tournament_name"]
-                            _wx_venue = _ven.lookup(_wx_court)
+                            _wx_venue = _ven.lookup(_wx_court, req.surface)
                     _wx = _sigwx.capture(_wx_court, _wx_venue,
                                          (req.indoor if isinstance(req.indoor, bool) else None),
-                                         bool(_indoor_known), _wx_start, req.prop_type)
+                                         bool(_indoor_known and req.surface == "Hard"), _wx_start, req.prop_type)
                     if _wx.get("applies") and not _wx.get("missing") and isinstance(_wx.get("multipliers"), dict):
                         _m = _wx["multipliers"]
                         _po_wx, _pov_wx, _pov_base = None, None, None

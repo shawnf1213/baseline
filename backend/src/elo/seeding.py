@@ -44,7 +44,7 @@ logger = logging.getLogger("baseline.elo.seeding")
 RECENT_DAYS = 365
 RANK_BANDS = [(1, 5), (6, 10), (11, 20), (21, 35), (36, 50), (51, 75), (76, 100),
               (101, 150), (151, 200), (201, 300), (301, 500)]
-LEVELS = {"ATP": "tour", "WTA": "tour", "Challenger": "challenger",
+LEVELS = {"ATP": "tour", "WTA": "tour", "Challenger": "challenger", "WTA 125": "challenger",
           "ITF Men": "itf", "ITF Women": "itf"}
 
 

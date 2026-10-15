@@ -477,6 +477,7 @@ try:
         elevation for reference only (altitude stays in ALTITUDE_TOURNAMENTS)."""
         __tablename__ = "tennis_venues"
         venue_key    = Column(String, primary_key=True)   # normalised tournament string
+        indoor_by_surface = Column(String)                # JSON {surface: {flag, source, note, n, i1, i0}}
         unique_ids   = Column(String)                     # JSON list of Sofascore unique-tournament ids
         indoor_source = Column(String)                    # what decided the indoor flag
         notes        = Column(String)
@@ -650,6 +651,10 @@ def init_db() -> None:
                 # picks.signals — the shadow-signal log (FREEZE_LOG entry 17).
                 conn.execute(text(
                     "ALTER TABLE picks ADD COLUMN IF NOT EXISTS signals VARCHAR"))
+                # tennis_venues.indoor_by_surface (Signal 4): the table was
+                # created 2026-10-15 before this column existed.
+                conn.execute(text(
+                    "ALTER TABLE tennis_venues ADD COLUMN IF NOT EXISTS indoor_by_surface VARCHAR"))
                 # nfl_picks.drivers — the model's INPUTS, not just its output.
                 # Measured 2026-09-27 on 142 graded NFL picks: rush_yards runs
                 # 38.5% and over-projects by 31% of the line, while receptions
@@ -1512,14 +1517,27 @@ def tennis_calendar(days: int = 400) -> list:
                 a = agg.setdefault(k, {"unique_tournament_id": m.unique_tournament_id, "tournament": m.tournament,
                                        "category": m.category, "tour": m.tour, "n": 0, "indoor_1": 0,
                                        "indoor_0": 0, "indoor_none": 0, "surfaces": {}, "last_day": "",
-                                       "latest_event_id": None, "latest_ts": 0, "months": []})
+                                       "latest_event_id": None, "latest_ts": 0, "months": [],
+                                       "by_surface": {}})
                 a["n"] += 1
+                mo = None
                 try:
                     mo = int((m.day or "0000-00")[5:7])
                     if mo and mo not in a["months"]:
                         a["months"].append(mo)
                 except (TypeError, ValueError):
-                    pass
+                    mo = None
+                # Indoor counts PER SURFACE: one board string can be two
+                # tournaments ("Stuttgart, Germany" is the ATP grass event and
+                # the WTA indoor clay event), and the flag belongs to each.
+                bs = a["by_surface"].setdefault(m.surface or "?", {"n": 0, "i1": 0, "i0": 0, "months": []})
+                bs["n"] += 1
+                if m.indoor == 1:
+                    bs["i1"] += 1
+                elif m.indoor == 0:
+                    bs["i0"] += 1
+                if mo and mo not in bs["months"]:
+                    bs["months"].append(mo)
                 if m.indoor == 1:
                     a["indoor_1"] += 1
                 elif m.indoor == 0:

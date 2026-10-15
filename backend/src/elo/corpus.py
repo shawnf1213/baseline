@@ -35,7 +35,14 @@ from datetime import datetime, timedelta, timezone
 logger = logging.getLogger("baseline.elo.corpus")
 
 CATEGORIES = {3: ("ATP", "ATP"), 6: ("WTA", "WTA"), 72: ("Challenger", "ATP"),
-              785: ("ITF Men", "ATP"), 213: ("ITF Women", "WTA")}
+              785: ("ITF Men", "ATP"), 213: ("ITF Women", "WTA"),
+              # WTA 125 is its OWN Sofascore category (871) and was missing from
+              # the corpus until 2026-10-15 — the women's Challenger tier, and the
+              # home of tournaments we post (Montreux, Ljubljana, Contrexéville).
+              871: ("WTA 125", "WTA")}
+# NOT FETCHED (stated gap): Davis Cup (76), Billie Jean King Cup (74) and
+# United Cup (1705) — real singles results, but ties are a few weeks a year and
+# the per-day schedule would cost a request for every day of five years.
 RESULT_CODES = {100, 92, 93}
 _MARK = "elo_day:%s:%s"
 

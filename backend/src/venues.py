@@ -72,6 +72,15 @@ MULTI_VENUE = ("davis cup", "billie jean king cup", "fed cup", "united cup", "la
                "hopman cup", "atp cup")
 # Sofascore's non-ISO home-nation codes.
 _CC_FIX = {"EN": "GB", "SX": "GB", "WA": "GB", "NI": "GB", "UK": "GB"}
+# Wikidata files some cities under a constituent country rather than the ISO
+# entity (Rotterdam is in Q55 "Netherlands", the code belongs to the Kingdom),
+# and territories' cities under the parent state (Nouméa is in France, Hong
+# Kong's own item sits in China). Both are accepted for that code.
+_CC_EXTRA_QIDS = {"NL": {"Q55", "Q29999"}, "DK": {"Q35", "Q756617"}, "NZ": {"Q664"}}
+_CC_PARENT = {"HK": "CN", "MO": "CN", "NC": "FR", "PF": "FR", "RE": "FR", "GP": "FR", "MQ": "FR",
+              "GF": "FR", "YT": "FR", "PR": "US", "GU": "US", "VI": "US", "AW": "NL", "CW": "NL",
+              "GI": "GB", "JE": "GB", "GG": "GB", "IM": "GB", "BM": "GB", "KY": "GB"}
+_NAME_CC: dict = {}                 # folded country name -> alpha-2, learned from event venues
 
 _ITF_STRIP = re.compile(r"\b(itf|men|women|mens|womens|qualifying|qualification|[mw]\s?\d{2,3}k?|"
                         r"futures|challenger|singles|doubles)\b", re.I)
@@ -217,31 +226,47 @@ def geocode(city: str, cc: str = None, country: str = None) -> dict:
     try:
         from . import database
         hit = database.cache_get(ckey)
-        if isinstance(hit, dict) and hit.get("status"):
+        # Resolved and ambiguous answers are deterministic and kept; anything
+        # else (unresolved, a fetch error) is asked again.
+        if isinstance(hit, dict) and hit.get("status") in ("resolved", "ambiguous"):
             return hit
     except Exception:  # noqa: BLE001
         database = None  # noqa: F841
-    qids = _load_country_qids().get(cc, set()) if cc else set()
+    qids = set()
+    if cc:
+        cq = _load_country_qids()
+        qids = set(cq.get(cc, set())) | set(_CC_EXTRA_QIDS.get(cc, set()))
+        if cc in _CC_PARENT:
+            qids |= set(cq.get(_CC_PARENT[cc], set()))
+        if not qids:
+            return {"status": "error", "why": "country codes for %s unavailable" % cc}
     variants = [city]
     if "-" in city:
         variants.append(city.replace("-", " "))
     if " " in city:
         variants.append(city.replace(" ", "-"))
     ids = []
+    answered = False
     for v in variants:
-        s = _wd_get(WD_API, {"action": "wbsearchentities", "search": v, "language": "en", "uselang": "en",
-                             "type": "item", "limit": 25, "format": "json"})
-        for x in (s or {}).get("search") or []:
+        sr = _wd_get(WD_API, {"action": "wbsearchentities", "search": v, "language": "en", "uselang": "en",
+                              "type": "item", "limit": 25, "format": "json"})
+        if sr is not None:
+            answered = True
+        for x in (sr or {}).get("search") or []:
             if x.get("id") and x["id"] not in ids:
                 ids.append(x["id"])
         if len(ids) >= 20:
             break
+    if not answered:
+        return {"status": "error", "why": "Wikidata search failed (not cached)"}
     if not ids:
         res = {"status": "unresolved", "why": "no Wikidata search result for %r" % city}
         _gcache(ckey, res)
         return res
     e = _wd_get(WD_API, {"action": "wbgetentities", "ids": "|".join(ids[:40]), "props": "claims|labels|descriptions|aliases",
                          "languages": "en", "format": "json"})
+    if e is None:
+        return {"status": "error", "why": "Wikidata entity fetch failed (not cached)"}
     ents = (e or {}).get("entities") or {}
     target = _fold(city).replace("-", " ")
     cands = []
@@ -251,10 +276,8 @@ def geocode(city: str, cc: str = None, country: str = None) -> dict:
         if not coords or not isinstance(coords[0], dict):
             continue
         countries = {c.get("id") for c in _claim_values(ent, "P17") if isinstance(c, dict)}
-        if qids and not (countries & qids):
+        if qids and not (countries & qids) and qid not in qids:
             continue
-        if not qids and country and not cc:
-            pass  # no ISO code: the description check below carries the country
         pops = []
         for p in _claim_values(ent, "P1082"):
             try:
@@ -356,38 +379,71 @@ def _event_venue(event_id) -> dict:
 
 
 # ── the build ────────────────────────────────────────────────────────────────
-def _indoor_flag(r: dict) -> tuple:
-    """(flag, source, note)."""
+_REVIEW_MONTHS = (10, 11, 12, 1, 2, 3)
+
+
+def _flag_for_surface(surface: str, st: dict, names_indoor: bool, listed: bool, lat) -> dict:
+    """Indoor flag for ONE surface of a tournament key.
+
+    The INDOOR_TOURNAMENTS list is applied to hard courts only — its own rule
+    ("clay/grass are always outdoor"); without that, its "paris" fragment made
+    the clay Slam an indoor event."""
+    i1, i0 = st.get("i1", 0), st.get("i0", 0)
+    known = i1 + i0
+    share = (i1 / known) if known else None
+    base = {"n": st.get("n", 0), "i1": i1, "i0": i0}
+    if names_indoor:
+        return dict(base, flag="indoor", source="indoor in the tournament name")
+    if surface == "Hard" and listed:
+        return dict(base, flag="indoor", source="INDOOR_TOURNAMENTS list (hard courts)")
+    if share is not None and share >= 0.5:
+        return dict(base, flag="indoor", source="groundType indoor on %d of %d matches" % (i1, known))
+    if share is not None and known >= 5 and share <= 0.1:
+        note = None
+        if isinstance(lat, (int, float)) and lat > 45 and any(m in _REVIEW_MONTHS for m in st.get("months", [])):
+            note = "outdoor only from Sofascore groundType, played Oct–Mar above 45°N — verify"
+        return dict(base, flag="outdoor", source="groundType outdoor on %d of %d matches" % (i0, known), note=note)
+    if share is not None and 0.1 < share < 0.5:
+        return dict(base, flag="mixed", source="groundType indoor on %d of %d matches" % (i1, known),
+                    note="indoor and outdoor courts both used; per-match flag needed")
+    return dict(base, flag="unknown", source="no groundType on these matches")
+
+
+def _merge_surface(dst: dict, src: dict) -> None:
+    for surf, st in (src or {}).items():
+        d = dst.setdefault(surf, {"n": 0, "i1": 0, "i0": 0, "months": []})
+        d["n"] += st.get("n", 0)
+        d["i1"] += st.get("i1", 0)
+        d["i0"] += st.get("i0", 0)
+        for m in st.get("months", []):
+            if m not in d["months"]:
+                d["months"].append(m)
+
+
+def _geocode_first(cities: list, cc, country) -> dict:
+    """Try each city spelling in turn (Sofascore's venue city first — it can be
+    a transliteration like "Kitzbuehel" — then the board string's city)."""
+    last = {"status": "unresolved", "why": "no city"}
+    seen = set()
+    for c in cities:
+        c = (c or "").strip()
+        if not c or _fold(c) in seen:
+            continue
+        seen.add(_fold(c))
+        g = geocode(c, cc, country)
+        if g.get("status") in ("resolved", "ambiguous"):
+            return dict(g, city_used=c)
+        last = dict(g, city_used=c)
+    return last
+
+
+def build(days: int = 400, only_new: bool = False) -> dict:
+    """Assemble the table from the corpus calendar (+ record strings)."""
+    from . import database
     try:
         from .constants import is_indoor_court
     except Exception:  # noqa: BLE001
         is_indoor_court = lambda _n: False  # noqa: E731
-    names = list(r["tournaments"]) + list(r["unique_names"])
-    listed = any(is_indoor_court(n) for n in names)
-    named = any("indoor" in (n or "").lower() for n in names) or ("indoor" in (r.get("ground") or "").lower())
-    known = r["indoor_1"] + r["indoor_0"]
-    share = (r["indoor_1"] / known) if known else None
-    if listed:
-        return "indoor", "INDOOR_TOURNAMENTS list", None
-    if named:
-        return "indoor", "indoor in the tournament name or groundType", None
-    if share is not None and share >= 0.5:
-        return "indoor", "groundType indoor on %d of %d matches" % (r["indoor_1"], known), None
-    if share is not None and known >= 5 and share <= 0.1:
-        note = None
-        lat = r.get("lat")
-        if isinstance(lat, (int, float)) and lat > 45 and any(m in (10, 11, 12, 1, 2, 3) for m in r["months"]):
-            note = "outdoor only from Sofascore groundType, played Oct–Mar above 45°N — verify"
-        return "outdoor", "groundType outdoor on %d of %d matches" % (r["indoor_0"], known), note
-    if share is not None and 0.1 < share < 0.5:
-        return "mixed", "groundType indoor on %d of %d matches" % (r["indoor_1"], known), \
-            "indoor and outdoor courts both used; per-match flag needed"
-    return "unknown", "no groundType on its matches", None
-
-
-def build(days: int = 400, only_new: bool = False) -> dict:
-    """Assemble the table from the corpus calendar (+ record and board strings)."""
-    from . import database
     cal = database.tennis_calendar(days)
     existing = {v["venue_key"]: v for v in database.venues_all()} if only_new else {}
     known_ids = set()
@@ -403,23 +459,29 @@ def build(days: int = 400, only_new: bool = False) -> dict:
         cat = t.get("category") or ""
         uname = t.get("tournament") or ""
         if cat.startswith("ITF"):
-            full, city, country, cc, ground = uname, itf_city(uname), "", None, ""
+            full, vcity, country, cc = uname, itf_city(uname), "", None
         else:
             info = _event_venue(t.get("latest_event_id"))
+            if not info.get("ok"):
+                time.sleep(max(0.5, SS_PACE_S + random.uniform(-0.4, 0.6)))
+                info = _event_venue(t.get("latest_event_id"))        # one retry
             time.sleep(max(0.5, SS_PACE_S + random.uniform(-0.4, 0.6)))
             full = info.get("tournament_name") or uname
-            c2, k2 = city_country(full)
-            city = info.get("city") or c2
-            country = info.get("country") or k2
+            vcity = info.get("city")
+            country = info.get("country") or city_country(full)[1]
             cc = info.get("cc")
-            ground = info.get("ground") or ""
+            if country and cc:
+                _NAME_CC[_fold(country)] = _CC_FIX.get(cc.upper(), cc.upper())
         key = tournament_key(full) or tournament_key(uname)
         if not key:
             continue
-        r = rows.setdefault(key, {"venue_key": key, "city": city, "country": country, "country_code": cc,
+        r = rows.setdefault(key, {"venue_key": key, "cities": [], "country": country, "country_code": cc,
                                   "tournaments": set(), "unique_names": set(), "unique_ids": set(),
                                   "categories": set(), "indoor_1": 0, "indoor_0": 0, "n": 0,
-                                  "last_day": "", "months": set(), "ground": ground})
+                                  "last_day": "", "by_surface": {}})
+        for c in (vcity, city_country(full)[0], (itf_city(uname) if cat.startswith("ITF") else None)):
+            if c and c not in r["cities"]:
+                r["cities"].append(c)
         r["tournaments"].add(full)
         r["unique_names"].add(uname)
         if t.get("unique_tournament_id"):
@@ -429,35 +491,50 @@ def build(days: int = 400, only_new: bool = False) -> dict:
         r["indoor_0"] += t.get("indoor_0") or 0
         r["n"] += t.get("n") or 0
         r["last_day"] = max(r["last_day"], t.get("last_day") or "")
-        r["months"].update(t.get("months") or [])
-        if not r.get("city") and city:
-            r["city"] = city
+        _merge_surface(r["by_surface"], t.get("by_surface"))
         if not r.get("country_code") and cc:
             r["country_code"] = cc
+        if not r.get("country") and country:
+            r["country"] = country
         _state["progress"]["done"] = i
-    # strings the record / board used that the calendar did not
+    # tournament strings the record used that the calendar did not name
     try:
-        for p in database.picks_recent(180):
+        for p in database.picks_recent(400):
             full = p.get("tournament") or ""
             key = tournament_key(full)
             if key and key not in rows and key not in existing:
                 c2, k2 = city_country(full)
-                rows[key] = {"venue_key": key, "city": c2, "country": k2, "country_code": None,
-                             "tournaments": {full}, "unique_names": set(), "unique_ids": set(),
-                             "categories": {"record"}, "indoor_1": 0, "indoor_0": 0, "n": 0,
-                             "last_day": "", "months": set(), "ground": ""}
+                rows[key] = {"venue_key": key, "cities": [c2], "country": k2,
+                             "country_code": _NAME_CC.get(_fold(k2)), "tournaments": {full},
+                             "unique_names": set(), "unique_ids": set(), "categories": {"record"},
+                             "indoor_1": 0, "indoor_0": 0, "n": 0, "last_day": "", "by_surface": {}}
     except Exception:  # noqa: BLE001
         pass
+    for r in rows.values():
+        if not r.get("country_code") and r.get("country"):
+            r["country_code"] = _NAME_CC.get(_fold(r["country"]))
     _state["progress"].update({"stage": "geocode", "venues": len(rows), "geocoded": 0})
     out_rows = []
     for j, (key, r) in enumerate(rows.items(), 1):
-        note = None
         if _multi(key):
             g = {"status": "multi-venue", "why": "a different venue every tie"}
         else:
-            g = geocode(r.get("city") or "", r.get("country_code"), r.get("country"))
-        r["lat"], r["lon"] = g.get("lat"), g.get("lon")
-        flag, src, note = _indoor_flag(r)
+            g = _geocode_first(r["cities"], r.get("country_code"), r.get("country"))
+        names = list(r["tournaments"]) + list(r["unique_names"])
+        names_indoor = any("indoor" in (n or "").lower() for n in names)
+        listed = any(is_indoor_court(n) for n in names)
+        per = {s: _flag_for_surface(s, st, names_indoor, listed, g.get("lat"))
+               for s, st in r["by_surface"].items() if s and s != "?"}
+        if not per:
+            per = {"?": _flag_for_surface("?", {"n": 0, "i1": 0, "i0": 0}, names_indoor, listed, g.get("lat"))}
+        top_s = max(per, key=lambda s: per[s]["n"])
+        flags = {v["flag"] for v in per.values()}
+        top = per[top_s]
+        notes = [v.get("note") for v in per.values() if v.get("note")]
+        if g.get("status") not in ("resolved",):
+            notes.append(g.get("why"))
+        if len(flags) > 1:
+            notes.append("indoor flag differs by surface: " + ", ".join("%s %s" % (s, v["flag"]) for s, v in sorted(per.items())))
         try:
             from .venue_tz import zone_for
             z = zone_for(next(iter(r["tournaments"])))
@@ -466,30 +543,32 @@ def build(days: int = 400, only_new: bool = False) -> dict:
             tz = None
         known = r["indoor_1"] + r["indoor_0"]
         out_rows.append({
-            "venue_key": key, "city": r.get("city"), "country": r.get("country"),
-            "country_code": r.get("country_code"), "lat": g.get("lat"), "lon": g.get("lon"),
-            "elevation_m": g.get("elevation_m"), "tz": tz, "indoor": flag,
-            "indoor_share": (round(r["indoor_1"] / known, 3) if known else None), "indoor_source": src,
+            "venue_key": key, "city": g.get("city_used") or (r["cities"][0] if r["cities"] else None),
+            "country": r.get("country"), "country_code": r.get("country_code"),
+            "lat": g.get("lat"), "lon": g.get("lon"), "elevation_m": g.get("elevation_m"), "tz": tz,
+            "indoor": (top["flag"] if len(flags) == 1 else "by-surface"),
+            "indoor_by_surface": json.dumps({s: {k: v[k] for k in ("flag", "source", "n", "i1", "i0") if k in v}
+                                             | ({"note": v["note"]} if v.get("note") else {})
+                                             for s, v in per.items()}),
+            "indoor_share": (round(r["indoor_1"] / known, 3) if known else None),
+            "indoor_source": top.get("source"),
             "roof": ("retractable" if any(x in key for x in ROOF_RETRACTABLE) else None),
             "status": g.get("status"),
             "source": (("wikidata:%s %s" % (g.get("qid"), g.get("label"))) if g.get("qid") else g.get("why")),
-            "notes": "; ".join(x for x in (note, (g.get("why") if g.get("status") != "resolved" else None)) if x) or None,
+            "notes": "; ".join(n for n in notes if n) or None,
             "tournaments": json.dumps(sorted(r["tournaments"])), "categories": json.dumps(sorted(r["categories"])),
             "unique_ids": json.dumps(sorted(r["unique_ids"])), "matches_window": r["n"],
             "last_day": r["last_day"] or None, "updated_at": datetime.now(timezone.utc),
         })
         _state["progress"]["geocoded"] = j
     written = database.venues_upsert(out_rows)
-    stats = {}
+    stats, flags_ct = {}, {}
     for r in out_rows:
-        stats.setdefault(r["status"], 0)
-        stats[r["status"]] += 1
-    flags = {}
-    for r in out_rows:
-        flags[r["indoor"]] = flags.get(r["indoor"], 0) + 1
+        stats[r["status"]] = stats.get(r["status"], 0) + 1
+        flags_ct[r["indoor"]] = flags_ct.get(r["indoor"], 0) + 1
     _LOOKUP["at"] = 0.0
     res = {"calendar": len(cal), "processed": len(todo), "venues": len(out_rows), "written": written,
-           "status": stats, "indoor": flags, "only_new": only_new}
+           "status": stats, "indoor": flags_ct, "only_new": only_new}
     logger.info("VENUES | build %s", res)
     return res
 
@@ -497,7 +576,6 @@ def build(days: int = 400, only_new: bool = False) -> dict:
 def refresh_new() -> dict:
     """Daily: add tournaments from the last 21 days that the table has not seen."""
     return build(days=21, only_new=True)
-
 
 # ── jobs ─────────────────────────────────────────────────────────────────────
 def _run(name: str, fn, *args) -> bool:
@@ -572,17 +650,51 @@ def _load():
     _LOOKUP.update({"at": now, "by_key": by_key, "by_city": by_city})
 
 
-def lookup(court: str) -> dict | None:
-    """The venue row for a tournament string, or None. Exact key first; then a
-    city match only when every tournament in that city agrees on the indoor
-    flag (Paris hosts an outdoor Slam and an indoor Masters — never guessed)."""
+def _surface_view(row: dict, surface: str) -> dict:
+    """The row with `indoor_for_surface` / `surface_note` for the request's
+    surface. A row whose surfaces disagree and whose request surface is not
+    on record gets "unknown" — never a guess."""
+    out = dict(row)
+    try:
+        per = json.loads(row.get("indoor_by_surface") or "{}") or {}
+    except Exception:  # noqa: BLE001
+        per = {}
+    v = per.get(surface or "")
+    if v:
+        out["indoor_for_surface"] = v.get("flag")
+        out["surface_note"] = v.get("note")
+        out["indoor_source"] = v.get("source")
+    elif per and len({x.get("flag") for x in per.values()}) == 1:
+        one = next(iter(per.values()))
+        out["indoor_for_surface"] = one.get("flag")
+        out["surface_note"] = one.get("note")
+    elif row.get("indoor") not in (None, "by-surface"):
+        out["indoor_for_surface"] = row.get("indoor")
+    else:
+        out["indoor_for_surface"] = "unknown"
+        out["surface_note"] = "indoor flag differs by surface and %r is not on record" % (surface,)
+    return out
+
+
+def lookup(court: str, surface: str = None) -> dict | None:
+    """The venue row for a tournament string (and the request's surface), or
+    None. Exact key first; then a city match only when every tournament in
+    that city agrees on the indoor flag (Paris hosts an outdoor Slam and an
+    indoor Masters — never guessed)."""
     _load()
     key = tournament_key(court)
     row = _LOOKUP["by_key"].get(key)
     if row:
-        return dict(row, matched_by="tournament")
+        return dict(_surface_view(row, surface), matched_by="tournament")
     city, country = city_country(court)
     rows = _LOOKUP["by_city"].get((_fold(city), _fold(country))) or []
     if rows and len({r.get("indoor") for r in rows}) == 1:
-        return dict(rows[0], matched_by="city (all its tournaments share the indoor flag)")
+        return dict(_surface_view(rows[0], surface), matched_by="city (all its tournaments share the indoor flag)")
+    # ITF board strings ("ITF M15 Bol Men") and corpus names ("M15 Bol") differ;
+    # both reduce to the city, and ITF rows carry no country.
+    ic = itf_city(court)
+    if ic and _fold(ic) != _fold(court):
+        rows = [r for r in (_LOOKUP["by_city"].get((_fold(ic), "")) or [])]
+        if rows and len({r.get("indoor") for r in rows}) == 1:
+            return dict(_surface_view(rows[0], surface), matched_by="ITF city")
     return None
