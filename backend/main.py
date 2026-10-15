@@ -814,12 +814,16 @@ async def elo_job(req: Request, payload: dict = Body(default=None)):
         ok = _jobs.start_refresh()
     elif action == "market_compare":
         ok = _jobs.start_market_compare(int(p.get("days") or 14))
+    elif action == "market_running":
+        # The weekly log's Elo-vs-market running line, recomputed now (after a
+        # corpus change) instead of waiting for Monday's 05:30 ET job.
+        ok = _jobs.start_running_compare()
     elif action == "calibration":
         ok = _jobs.start_backfill_then_compare(int(p.get("days") or 1825), float(p.get("pace") or 2.5),
                                                int(p.get("compare_days") or 14))
     else:
         raise HTTPException(status_code=400,
-                            detail='action must be backfill | rebuild | refresh | market_compare | calibration')
+                            detail='action must be backfill | rebuild | refresh | market_compare | market_running | calibration')
     return {"started": ok, **_jobs.status()}
 
 
