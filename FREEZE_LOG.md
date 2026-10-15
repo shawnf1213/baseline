@@ -1298,6 +1298,26 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17, Phase 3 — Signal 3 (fatigue and schedule), shadow (built 2026-10-14)
+
+**Status: shadow, applied nowhere; `SIGNAL_FATIGUE_ENABLED` off. Method and
+verification in `docs/signals/phase3-fatigue.md`.** Reads only the match
+history already held for both players — plus two additive fields kept at
+normalisation from the event payload we already fetch (minutes on court from
+the per-set durations, round name) and the venue zone table copied from the
+bot (`src/venue_tz.py`). No new fetches. Per player: previous match minutes
+and hours since, rest days, minutes in the last 72 h (a known zero when no
+match), matches and sets in the last 7 days, consecutive weeks, last week's
+depth, qualifying matches this week, time zones crossed within 10 days (and
+how long ago), doubles logged as missing (not available from the singles id).
+Proposal: a fatigue score in [0, 1] per player from declared provisional
+weights (72-hour minutes 0.35, rest 0.25, consecutive weeks 0.15, last week's
+depth 0.10, qualifying 0.05, travel 0.10, renormalised over the known
+components), win probability moved by −8 × (player − opponent) points, capped
+±8, re-projected through the shared path, capped ±8 %. Every component is
+logged so the weekly evaluation can re-weight without re-collecting. Deployed
+after the Elo calibration chain finished (a restart would have killed it).
+
 ### Entry 17, Phase 2 — Signal 2 (our own Elo), shadow (started 2026-10-14)
 
 **Status: shadow, applied nowhere. Method, corpus and verification in

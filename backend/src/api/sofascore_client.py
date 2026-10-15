@@ -1910,6 +1910,18 @@ def _fetch_event_page(player_id: int, page: int):
     return None                        # transient failure — NOT an empty page
 
 
+def _event_minutes(event: dict):
+    """Minutes on court from `event.time.period1..5` (seconds per set), or
+    None when the payload carries no durations (older events, some ITF)."""
+    try:
+        t = event.get("time") or {}
+        secs = [t.get(k) for k in ("period1", "period2", "period3", "period4", "period5")]
+        secs = [float(x) for x in secs if isinstance(x, (int, float)) and x > 0]
+        return round(sum(secs) / 60.0, 1) if secs else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 MAX_PAGES_DEFAULT = 50    # fetch up to 50 pages (~500 events) — covers full career history
 
 # How many of a player's most recent matches get their STATISTICS fetched.
@@ -3084,6 +3096,11 @@ def get_player_stats_by_surface(player_id, tour: str = "ATP", force_fresh: bool 
             "score":             score_str,
             "total_match_games": tmg,
             "comp_tier":         _competition_tier(event),   # strength-of-field
+            # Additive (FREEZE_LOG 17, Signal 3 — fatigue): minutes on court
+            # from the event's per-set durations, and the round name. Both are
+            # on the payload we already hold; nothing is fetched for them.
+            "minutes":           _event_minutes(event),
+            "round":             ((event.get("roundInfo") or {}).get("name") or None),
         }
 
         # Diagnostic: log first match's raw score/side fields to confirm win detection

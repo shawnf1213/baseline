@@ -6479,6 +6479,44 @@ async def prop_calculate(req: PropRequest):
                     _elo = {"applies": True, "missing": True,
                             "reason": "elo block failed: %s" % str(_e_exc)[:120]}
                 _extra["elo"] = _elo
+
+                # ── SIGNAL 3: FATIGUE AND SCHEDULE (shadow) — FREEZE_LOG 17, Phase 3 ──
+                # Read from the match history already in hand (plus the venue
+                # table); a differential fatigue score proposes a capped win
+                # probability and the prop is re-projected through _reproject.
+                _fat = {"applies": bool(_sig_applies)}
+                try:
+                    from src.signals import fatigue as _sigfat
+                    if _sig_applies and isinstance(_sig_cur, (int, float)):
+                        _fat_start = (_match_ml.get("start_timestamp") if isinstance(_match_ml, dict) else None)
+                        _fat = _sigfat.capture(p1_data.get("all_matches") or [], p2_data.get("all_matches") or [],
+                                               _fat_start, req.court or "", float(_sig_cur))
+                        _fat["applies"] = True
+                        if not _fat.get("missing"):
+                            _rp3 = _reproject(float(_fat["wp_shadow"]))
+                            _f3 = _fin(_rp3["raw"]) or {}
+                            _fat["projection_only"] = _f3.get("projection")
+                            _fat["projection_only_uncapped"] = _f3.get("uncapped")
+                            _fat["capped"] = bool(_fat.get("capped") or _f3.get("capped"))
+                            _fat["adjustment"] = dict(_fat.get("adjustment") or {}, projection=_f3.get("adjustment"))
+                            _fat["expected_sets_shadow"] = (round(_rp3["es"], 3) if isinstance(_rp3.get("es"), (int, float)) else None)
+                            _fat["note"] = _rp3.get("note")
+                            if req.prop_type in _mix_props and isinstance(_rp3.get("p_over"), (int, float)):
+                                _fat["p_over_only"] = round(float(_rp3["p_over"]), 4)
+                                _fat["lean_only"] = "OVER" if _rp3["p_over"] > 0.5 else "UNDER"
+                            else:
+                                _fat["lean_only"] = _f3.get("lean")
+                        _fat["current"] = {"projection": proj_val, "lean": lean, "win_prob": round(float(_sig_cur), 4)}
+                    elif not _sig_applies:
+                        _fat = {"applies": False, "missing": True, "reason": f"signal does not apply to {req.prop_type}"}
+                except Exception as _f_exc:  # noqa: BLE001
+                    _fat = {"applies": True, "missing": True, "reason": "fatigue block failed: %s" % str(_f_exc)[:120]}
+                _extra["fatigue"] = _fat
+                logger.info("SIGNAL fatigue | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_fat.get("reason"))) if _fat.get("missing")
+                            else "diff %s wp %s -> %s proj %s -> %s lean %s -> %s" % (
+                                _fat.get("fatigue_differential"), (_fat.get("current") or {}).get("win_prob"),
+                                _fat.get("wp_shadow"), proj_val, _fat.get("projection_only"), lean, _fat.get("lean_only")))
                 logger.info("SIGNAL elo | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_elo.get("reason"))) if _elo.get("missing")
                             else "elo_wp %s wp %s -> %s proj %s -> %s lean %s -> %s" % (
