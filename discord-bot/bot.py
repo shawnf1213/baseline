@@ -6286,9 +6286,13 @@ def daily_recap_embed(rec: dict, target_date: str = None,
     # The 3x legs live in their OWN record block (threex_legs), not in `picks`,
     # so the pick list above never showed them and the slip result was invisible
     # in the recap. Scope them by the SAME 6 AM→6 AM resolution window as the
-    # main list, then grade the slip by the house rule: both legs must hit; a
-    # PUSH/VOID leg drops out and the slip is graded on what remains; any miss
-    # loses. Omitted entirely on days with no resolved slip.
+    # main list, then grade the slip by the house rule: both legs must hit; any
+    # miss loses; a PUSH leg drops out and the slip is graded on what remains.
+    # A VOID leg REFUNDS THE SLIP (operator, 2026-10-15: "if 1 play voids the
+    # slip is refunded") — a two-pick entry with a DNP leg is returned, so it is
+    # neither cashed nor missed, whatever the other leg did. It previously
+    # dropped out like a push and the 10/15 slip (Koevermans DNP + Paolini W)
+    # was shown CASHED. Omitted entirely on days with no resolved slip.
     try:
         _legs_all = [p for p in (((rec.get("threex_legs") or {}).get("picks") or []) if rec else [])
                      if not p.get("excluded_from_record")]
@@ -6307,7 +6311,9 @@ def daily_recap_embed(rec: dict, target_date: str = None,
             _legs = []                        # slip still has a live leg — hold it
         if _legs:
             _decided = [p["result"] for p in _legs if p["result"] in ("W", "L")]
-            if not _decided:
+            if any(p["result"] == "VOID" for p in _legs):
+                _slip_txt, _slip_icon = "REFUNDED", "↩️"   # a DNP leg returns the entry
+            elif not _decided:
                 _slip_txt, _slip_icon = "PUSH", "⚪"
             elif "L" in _decided:
                 _slip_txt, _slip_icon = "MISSED", "❌"
@@ -6467,8 +6473,10 @@ def results_embed(rec: dict) -> discord.Embed:
         _leg_push = legs.get("pushes", 0) or 0
         sw, sl = slips.get("wins", 0) + _slip_push, slips.get("losses", 0)
         lw, ll = legs.get("wins", 0) + _leg_push, legs.get("losses", 0)
-        val = (f"**Slip record:** {sw}-{sl}   ·   **Win rate:** {slips.get('win_rate', 0):g}%\n"
-               f"_(both legs must hit — a slip wins only when neither leg misses)_\n"
+        _refunded = slips.get("refunded", 0) or 0
+        val = (f"**Slip record:** {sw}-{sl}   ·   **Win rate:** {slips.get('win_rate', 0):g}%"
+               + (f"   ·   Refunded: {_refunded}" if _refunded else "") + "\n"
+               f"_(both legs must hit — a slip wins only when neither leg misses; a DNP leg refunds it)_\n"
                f"**Individual legs:** {lw}-{ll}"
                + (f"  ·  Pending: {legs.get('pending', 0)}" if legs.get("pending") else "")
                + (f"  ·  incl. {_leg_push} push{'es' if _leg_push != 1 else ''}" if _leg_push else ""))

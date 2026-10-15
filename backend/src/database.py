@@ -1744,6 +1744,9 @@ def _slip_record(threex_picks: list) -> dict:
       • a leg PUSHes       -> it drops out; the slip reduces to the remaining
                               leg(s) and is graded on those alone
       • all legs PUSH      -> slip PUSH
+      • any leg VOID       -> slip REFUNDED (operator, 2026-10-15: "if 1 play
+                              voids the slip is refunded") — neither a win nor
+                              a loss, out of the win rate on both sides
       • any leg unresolved -> slip still pending (not counted)
     """
     from collections import defaultdict
@@ -1752,13 +1755,16 @@ def _slip_record(threex_picks: list) -> dict:
         day = (p.get("generated_at") or "")[:10]
         groups[day].append(p)
 
-    w = l = push = pending = 0
+    w = l = push = pending = refunded = 0
     for _day, legs in groups.items():
         results = [p["result"] for p in legs]
         if any(r in ("PENDING", "NEEDS REVIEW") for r in results):
             pending += 1
             continue
-        graded = [r for r in results if r in ("W", "L")]  # PUSH / VOID legs drop out
+        if any(r == "VOID" for r in results):
+            refunded += 1                 # a DNP leg returns the entry
+            continue
+        graded = [r for r in results if r in ("W", "L")]  # PUSH legs drop out
         if not graded:
             push += 1                     # every leg pushed
         elif any(r == "L" for r in graded):
@@ -1774,6 +1780,7 @@ def _slip_record(threex_picks: list) -> dict:
         "wins": w,
         "losses": l,
         "pushes": push,
+        "refunded": refunded,
         "pending": pending,
         "win_rate": round((w + push) / decided * 100, 1) if decided else 0.0,
     }
