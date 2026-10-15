@@ -213,6 +213,10 @@ def conditions(fc: dict, start_ts: float, hours: float = 2.0) -> dict | None:
             "wind_from_deg": avg("wind_from_direction"), "pressure_hpa": avg("air_pressure_at_sea_level"),
             "dew_point_c": avg("dew_point_temperature"), "cloud_pct": avg("cloud_area_fraction"),
             "precip_mm_h": (round(sum(precip) / len(precip), 2) if precip else None),
+            # The wettest hour in the window — the roof rule (operator,
+            # 2026-10-15) asks whether ANY part of the match is forecast wet,
+            # which an average over the window can hide.
+            "precip_max_mm_h": (round(max(precip), 2) if precip else None),
             "precip_prob_pct": (round(max(pprob), 1) if pprob else None),
             "steps": len(win), "step_hours": step_h,
             "window_start": win[0]["time"], "window_end": win[-1]["time"]}

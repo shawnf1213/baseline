@@ -874,7 +874,16 @@ async def signals_evaluation(req: Request):
     if isinstance(run, dict):
         run = dict({k: v for k, v in run.items() if k != "biggest_disagreements"},
                    biggest_disagreements=(run.get("biggest_disagreements") or [])[:5])
-    return {"elo_market_running": run}
+    # One section per signal (FREEZE_LOG 17 standing rule), split by model
+    # version, with the weather signal's outdoor sample size (operator,
+    # 2026-10-15). Read from the record on request; nothing is stored.
+    try:
+        from src.signals import evaluation as _sev
+        weekly = await asyncio.to_thread(_sev.weekly)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("signals evaluation: weekly sections failed")
+        weekly = {"error": str(exc)[:160]}
+    return {"elo_market_running": run, "signals_weekly": weekly}
 
 
 # ── VENUE TABLE (FREEZE_LOG 17, Signal 4) ────────────────────────────────────
@@ -6681,6 +6690,7 @@ async def prop_calculate(req: PropRequest):
                 _extra["weather"] = _wx
                 logger.info("SIGNAL weather | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_wx.get("reason"))) if _wx.get("missing")
+                            else ("uncertain: " + str(_wx.get("reason"))) if _wx.get("uncertain")
                             else ("no adjustment: " + str(_wx.get("reason"))) if not _wx.get("applies")
                             else "cond %s mult %s proj %s -> %s lean %s -> %s" % (
                                 _wx.get("conditions_used"), (_wx.get("multipliers") or {}).get("terms"),

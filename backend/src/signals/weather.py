@@ -19,7 +19,9 @@ WHAT IT READS, per pick:
 
 INDOOR MATCHES get no adjustment — a KNOWN zero, logged as such, not
 missing. A venue whose indoor status is mixed or unknown logs MISSING:
-weather on a possibly-indoor court is never guessed.
+weather on a possibly-indoor court is never guessed. A RETRACTABLE-ROOF
+venue with meaningful rain forecast in the match window logs UNCERTAIN with
+no adjustment (operator, 2026-10-15): the roof may be closed.
 
 ALTITUDE STAYS SEPARATE. Air density is computed from temperature, humidity
 and SEA-LEVEL pressure, so the venue's height never enters this signal;
@@ -64,6 +66,17 @@ COEF = {
 COEF_VERSION = 1
 
 APPLIES = {"Aces", "Double Faults", "Break Points Won", "Fantasy Score"}
+
+# ── RETRACTABLE ROOFS (operator, 2026-10-15, Phase 4 approval) ───────────────
+# At a venue whose main court has a retractable roof, meaningful rain in the
+# match window means the roof may be closed and the match played indoors. The
+# signal then logs UNCERTAIN with no adjustment instead of applying outdoor
+# conditions. "Meaningful", declared: any hour of the window forecast at
+# 0.5 mm or more (light rain; trace amounts under that are routine under
+# heavy cloud), or a published rain probability of 50 % or more (MET
+# publishes one only for some locations).
+ROOF_RAIN_MM_H = 0.5
+ROOF_RAIN_PROB_PCT = 50.0
 
 
 def air_density(temp_c, pressure_hpa, rh_pct):
@@ -155,7 +168,6 @@ def capture(court: str, venue: dict, req_indoor, list_indoor: bool, start_ts, pr
         return dict(missing("start time outside the forecast's range", venue=vin,
                             forecast_updated_at=fc.get("updated_at")), applies=prop_type in APPLIES)
     rho = air_density(cond.get("temp_c"), cond.get("pressure_hpa"), cond.get("humidity_pct"))
-    mult = multipliers(cond)
     inputs = {"venue": vin, "conditions": cond, "air_density_kg_m3": rho,
               "air_density_ratio": (round(rho / 1.225, 4) if rho else None),
               "forecast": {"updated_at": fc.get("updated_at"), "fetched_at": fc.get("fetched_at"),
@@ -163,11 +175,28 @@ def capture(court: str, venue: dict, req_indoor, list_indoor: bool, start_ts, pr
               "lead_hours": round((float(start_ts) - now) / 3600.0, 1),
               "start_timestamp": int(start_ts),
               "source": met.SOURCE, "attribution": met.ATTRIBUTION}
-    out = {"applies": prop_type in APPLIES, "missing": False, "reason": None, "inputs": inputs,
-           "multipliers": mult,
-           "conditions_used": {"temp_c": cond.get("temp_c"), "wind_ms": cond.get("wind_ms"),
-                               "humidity_pct": cond.get("humidity_pct"),
-                               "precip_prob_pct": cond.get("precip_prob_pct")},
+    conditions_used = {"temp_c": cond.get("temp_c"), "wind_ms": cond.get("wind_ms"),
+                       "humidity_pct": cond.get("humidity_pct"),
+                       "precip_prob_pct": cond.get("precip_prob_pct"),
+                       "precip_max_mm_h": cond.get("precip_max_mm_h")}
+    if venue.get("roof"):
+        pmax, pprob = cond.get("precip_max_mm_h"), cond.get("precip_prob_pct")
+        wet_mm = isinstance(pmax, (int, float)) and pmax >= ROOF_RAIN_MM_H
+        wet_p = isinstance(pprob, (int, float)) and pprob >= ROOF_RAIN_PROB_PCT
+        if wet_mm or wet_p:
+            # The conditions stay logged (they are facts about the forecast);
+            # no multipliers are produced, so nothing is re-projected.
+            return {"applies": prop_type in APPLIES, "missing": False, "uncertain": True,
+                    "reason": ("retractable roof and rain forecast in the match window (wettest hour %s mm%s): "
+                               "the roof may be closed, so outdoor conditions are not applied"
+                               % (pmax, ", rain chance %s %%" % pprob if isinstance(pprob, (int, float)) else "")),
+                    "inputs": inputs, "multipliers": None, "conditions_used": conditions_used,
+                    "roof_rule": {"precip_max_mm_h": pmax, "precip_prob_pct": pprob,
+                                  "mm_h_threshold": ROOF_RAIN_MM_H, "prob_threshold_pct": ROOF_RAIN_PROB_PCT},
+                    "adjustment": None, "projection_only": None, "capped": False}
+    mult = multipliers(cond)
+    out = {"applies": prop_type in APPLIES, "missing": False, "uncertain": False, "reason": None,
+           "inputs": inputs, "multipliers": mult, "conditions_used": conditions_used,
            "adjustment": None, "projection_only": None, "capped": False}
     if prop_type not in APPLIES:
         out["reason"] = "no weather effect modelled for %s in this phase — conditions logged" % prop_type

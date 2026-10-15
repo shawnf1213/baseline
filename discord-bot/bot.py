@@ -7460,6 +7460,7 @@ async def weekly_calibration_log():
     # holds as the sample grows. Per match, cumulative since the first
     # report's window; split by source (pick-time logged vs replayed) and by
     # model version. Isolated from the table above.
+    ev = None
     try:
         ev = await asyncio.to_thread(results_tracker.get_signals_evaluation)
         run = (ev or {}).get("elo_market_running") or {}
@@ -7487,6 +7488,46 @@ async def weekly_calibration_log():
                              "market %.4f", ver, s["n"], s["brier_elo"], s["brier_market"])
     except Exception:  # noqa: BLE001
         log.exception("weekly signals line failed (ignored)")
+
+    # ── SHADOW SIGNALS: one section per signal (FREEZE_LOG 17) ────────────────
+    # Graded picks of the last 30 days, per signal and per model version (never
+    # pooled): coverage, hit rate posted vs signal-only, lean flips and who was
+    # right, mean distance to the recorded stat. The WEATHER line leads with
+    # its outdoor sample size (operator, 2026-10-15): most of the autumn is
+    # played indoors, so its results stand on few picks and must say so.
+    try:
+        if not ev:
+            ev = await asyncio.to_thread(results_tracker.get_signals_evaluation)
+        wk = (ev or {}).get("signals_weekly") or {}
+        if wk.get("error") or not wk.get("signals"):
+            log.info("SIGNALS | weekly sections unavailable (%s)", wk.get("error") or "no data")
+        else:
+            log.info("SIGNALS | weekly | last %s days | %s graded picks, %s carrying signals | "
+                     "sections need %s graded leans before a rate means anything",
+                     wk.get("window_days"), wk.get("graded_picks"), wk.get("graded_with_signals"),
+                     wk.get("min_sample"))
+            for name, by_ver in (wk.get("signals") or {}).items():
+                for ver, s in (by_ver or {}).items():
+                    if not s.get("picks"):
+                        continue
+                    lead = ""
+                    if name == "weather":
+                        st = s.get("status") or {}
+                        lead = ("outdoor n=%d | logged only %d, uncertain %d, indoor %d, missing %d | "
+                                % (s.get("outdoor_n") or 0, st.get("outdoor_logged_only", 0),
+                                   st.get("uncertain", 0), st.get("indoor", 0), st.get("missing", 0)))
+                    small = "" if s.get("sample_ok") else " | SAMPLE TOO SMALL"
+                    log.info("SIGNALS | %-8s | model %s | %s%d picks, %d applied, %d missing | "
+                             "graded leans %d: hit posted %s%% vs signal %s%% | flips %d "
+                             "(signal right %d, posted right %d, push %d) | mean distance posted %s "
+                             "vs signal %s (n=%d)%s",
+                             name, ver, lead, s.get("picks", 0), s.get("applied", 0), s.get("missing", 0),
+                             s.get("n_lean", 0), s.get("hit_posted_pct"), s.get("hit_signal_pct"),
+                             s.get("flips", 0), s.get("flips_signal_right", 0), s.get("flips_posted_right", 0),
+                             s.get("flips_push", 0), s.get("mean_dist_posted"), s.get("mean_dist_signal"),
+                             s.get("n_dist", 0), small)
+    except Exception:  # noqa: BLE001
+        log.exception("weekly signal sections failed (ignored)")
 
 
 @weekly_calibration_log.before_loop

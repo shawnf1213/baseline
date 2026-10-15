@@ -154,9 +154,9 @@ def missing(reason: str, **inputs) -> dict:
 BLOCK_BUDGET_BYTES = 15000
 SUMMARY_AT_BYTES = 12000
 
-_SUMMARY_KEYS = ("applies", "missing", "reason", "wp_shadow", "adjustment", "projection_only",
+_SUMMARY_KEYS = ("applies", "missing", "uncertain", "reason", "wp_shadow", "adjustment", "projection_only",
                  "p_over_only", "lean_only", "capped", "elo_wp", "fatigue_differential",
-                 "multipliers", "conditions_used")
+                 "multipliers", "conditions_used", "es_shadow", "es_delta")
 
 
 def summary(block: dict) -> dict:

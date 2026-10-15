@@ -1451,6 +1451,7 @@ def picks_recent(days: int = 14, since: datetime = None) -> list:
             return [{"id": p.id, "player": p.player, "opponent": p.opponent, "prop_type": p.prop_type,
                      "line": p.line, "model_projection": p.model_projection, "lean": p.lean,
                      "confidence": p.confidence, "result": p.result, "generated_at": p.generated_at,
+                     "result_value": p.result_value,
                      "tournament": p.tournament, "surface": p.surface,
                      "model_version": (p.model_version or "pre-a2"),
                      "signals": p.signals,
