@@ -83,6 +83,50 @@ display must carry that credit.
    projection exactly. Capped ±8 %. Total Games, Player Total Games Won and
    Break Points Saved log the conditions with no adjustment.
 
-## Verification
+## The venue table as built (2026-10-15)
 
-Recorded below after the deploy and the venue build.
+Built twice. The first build (11:30–12:33 ET) exposed three problems that
+were fixed before anything relied on the table:
+
+- **Roland Garros flagged indoor.** INDOOR_TOURNAMENTS' "paris" fragment
+  (for the Paris Masters) matched "French Open, Paris, France". The list now
+  applies to hard courts only, its own stated rule.
+- **One board string, two tournaments.** "Stuttgart, Germany" is the ATP
+  grass event and the WTA indoor clay event; Nottingham, Ostrava and Paris
+  behave the same way. Indoor flags are now kept per surface
+  (`indoor_by_surface`) and the lookup takes the request's surface.
+- **Fetch failures cached as "unresolved"**, territories and constituent
+  countries rejected (Hong Kong, Nouméa, Rotterdam), and Sofascore's
+  transliterated cities ("Kitzbuehel") not found. All fixed.
+
+It also showed that **WTA 125 (Sofascore category 871) was never in the
+results corpus** — tournaments we post (Montreux, Ljubljana, Philadelphia,
+Contrexéville) had no corpus rows. WTA 125 was added to the corpus, its last
+400 days backfilled before the rebuild, and the rest of its five years
+follows for the Elo pool. Davis Cup, Billie Jean King Cup and United Cup stay
+a stated gap.
+
+Second build (14:16–14:49 ET), 1,639 tournament keys from 1,717 calendar
+tournaments; the full table is committed at `docs/signals/venues.csv`:
+
+| Level | Venues | Resolved | Ambiguous | Unresolved | Indoor / outdoor / other |
+|---|---|---|---|---|---|
+| ATP and WTA tour | 95 | 95 (100 %) | 0 | 0 | 17 / 73 / 5 (4 differ by surface, Athens mixed) |
+| WTA 125 | 60 | 60 (100 %) | 0 | 0 | 3 / 57 / 0 |
+| Challenger | 212 | 211 | 0 | 1 (Soma Bay) | 31 / 181 / 0 |
+| ITF | 1,270 | 936 (74 %) | 265 | 69 | 108 / 1,126 / 36 unknown |
+| Record-only strings | 2 | 0 | 1 ("Washington") | 0 | Davis Cup is multi-venue |
+
+ITF names carry no country, so a city that exists in several countries stays
+unresolved by design. No ITF pick has been posted since mid-August.
+
+Spot checks: Paris Masters indoor (hard), Roland Garros outdoor (clay);
+Stuttgart clay indoor and grass outdoor; Basel, Vienna, Stockholm, Almaty,
+Rotterdam, Singapore and the Tour Finals indoor; the four Slams, Indian
+Wells, Miami, Madrid, Beijing, Shanghai, Wuhan and Tokyo outdoor with the
+retractable roofs noted. Eighteen venues are marked for review (outdoor only
+from groundType, played October–March above 45°N): sixteen ITF events such as
+Le Havre and Créteil, plus Hamburg and one WTA 125 event; the signal logs
+those as missing rather than applying weather.
+
+## Verification
