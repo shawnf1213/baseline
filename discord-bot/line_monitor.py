@@ -20,6 +20,7 @@ from pick_of_day import _norm   # accent-folding only; no discord dependency
 log = logging.getLogger("baseline-bot.linemonitor")
 
 INTERVAL_SECONDS = 30 * 60       # check every 30 minutes
+EMPTY_READ_RETRY_SECS = 120      # after a failed board read (429 / outage), wait before retrying
 MOVE_THRESHOLD   = 0.5           # only alert on moves of this size or larger
 MAX_RUNTIME_SECS = 20 * 3600     # safety cap if a start time is unknown
 COINFLIP_EDGE    = 0.5           # |proj - new line| below this = coin flip → avoid
@@ -169,6 +170,13 @@ async def monitor(picks: list, get_lines, post_alert, interval: int = INTERVAL_S
 
             lines = await asyncio.to_thread(get_lines) if not asyncio.iscoroutinefunction(get_lines) else await get_lines()
             if not lines:
+                # A FAILED READ MUST NOT SPIN. `first` is only cleared after a
+                # successful pass, and the sleep at the top is skipped while it
+                # is set — so an empty read on the first pass retried at once,
+                # forever. On 2026-10-15 the first read hit a PrizePicks 429 and
+                # the monitor fired 142 requests in one minute until one got
+                # through. Wait before trying again, first pass or not.
+                await asyncio.sleep(EMPTY_READ_RETRY_SECS)
                 continue
 
             _next_active = []
