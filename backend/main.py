@@ -246,6 +246,13 @@ async def startup():
         _elo_jobs.start_daily(enabled=(os.getenv("ELO_DAILY_REFRESH", "1").strip() not in ("0", "false", "off")))
     except Exception:  # noqa: BLE001
         logger.exception("Elo daily refresh thread failed to start (ignored)")
+    # Signal 6 (pressure, shadow): paced point-by-point prefetch for the board's
+    # players at 06:45 and 12:15 ET, plus the weekly population baseline.
+    try:
+        from src.signals import pressure as _pr_jobs
+        _pr_jobs.start_daily(enabled=(os.getenv("PRESSURE_PREFETCH", "1").strip() not in ("0", "false", "off")))
+    except Exception:  # noqa: BLE001
+        logger.exception("pressure prefetch thread failed to start (ignored)")
 
     # The live tennis board is priced here, on a schedule, one row at a time
     # (src/board_pricer) — never by the phones. Isolated: failure only leaves
@@ -907,6 +914,38 @@ async def venues_job(req: Request, payload: dict = Body(default=None)):
     else:
         raise HTTPException(status_code=400, detail="action must be build | refresh_new")
     return {"started": ok, **_ven.status()}
+
+
+# ── SIGNAL 6: PRESSURE (FREEZE_LOG 17, Phase 6) — admin only ─────────────────
+@app.get("/api/admin/pressure")
+async def pressure_status(req: Request, player_id: str = ""):
+    _require_admin(req)
+    from src.signals import pressure as _pr
+    from src import database as _db
+    out = _pr.status()
+    if player_id:
+        out["player"] = _db.cache_get(_pr.PBP_SUMMARY_KEY % player_id)
+    return out
+
+
+@app.post("/api/admin/pressure")
+async def pressure_job(req: Request, payload: dict = Body(default=None)):
+    """prefetch {player_ids?: [...], pace?} | baseline {days?} | pbp_baseline"""
+    _require_admin(req)
+    from src.signals import pressure as _pr
+    p = payload or {}
+    action = str(p.get("action") or "").strip().lower()
+    why = None
+    if action == "prefetch":
+        ids = [int(x) for x in (p.get("player_ids") or []) if str(x).isdigit()] or None
+        ok, why = _pr.start_prefetch(ids, float(p.get("pace") or 2.5))
+    elif action == "baseline":
+        ok, why = _pr.start_baseline(int(p.get("days") or 730))
+    elif action == "pbp_baseline":
+        ok = bool(await asyncio.to_thread(_pr.refresh_pbp_baseline))
+    else:
+        raise HTTPException(status_code=400, detail="action must be prefetch | baseline | pbp_baseline")
+    return {"started": ok, "refused": why, **_pr.status()}
 
 
 @app.post("/api/nba/results/log")
@@ -6688,6 +6727,68 @@ async def prop_calculate(req: PropRequest):
                 except Exception as _w_exc:  # noqa: BLE001
                     _wx = {"applies": True, "missing": True, "reason": "weather block failed: %s" % str(_w_exc)[:120]}
                 _extra["weather"] = _wx
+
+                # ── SIGNAL 6: PRESSURE AND MOMENTUM (shadow) — FREEZE_LOG 17, Phase 6 ──
+                # Bounce-back, closing, tiebreaks (set scores in hand) and serving
+                # to stay in / for a set (cached point-by-point), each against the
+                # population, propose a change in expected sets. The prop is
+                # re-run at its own expected sets and at expected sets + delta,
+                # and the DIFFERENCE is added to the posted number, so a zero
+                # delta reproduces the posted projection exactly.
+                _pr = {"applies": True}
+                try:
+                    from src.signals import pressure as _sigpr
+                    _pr_start = getattr(req, "start_timestamp", None)
+                    if (isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
+                            and isinstance(_match_ml.get("start_timestamp"), (int, float))):
+                        _pr_start = _match_ml["start_timestamp"]
+                    _pr = _sigpr.capture(p1_data.get("all_matches") or [], p2_data.get("all_matches") or [],
+                                         _pr_start, req.player_id, req.opponent_id,
+                                         (float(_sig_cur) if isinstance(_sig_cur, (int, float)) else
+                                          float(_mwp) if isinstance(_mwp, (int, float)) else None),
+                                         _best_of, req.prop_type)
+                    if (_pr.get("applies") and not _pr.get("missing") and isinstance(_sig_cur, (int, float))
+                            and isinstance(_pr.get("es_delta"), (int, float))):
+                        _rp6 = _reproject(float(_sig_cur))
+                        _es6 = (_rp6.get("projector_sets") if isinstance(_rp6.get("projector_sets"), (int, float))
+                                else _rp6.get("es"))
+                        if isinstance(_es6, (int, float)):
+                            _es6n = max(2.0, min(3.0, float(_es6) + float(_pr["es_delta"])))
+                            _rb6 = _reproject(float(_sig_cur), es=float(_es6), tg=_rp6["tg"])
+                            _rw6 = _reproject(float(_sig_cur), es=_es6n, tg=_rp6["tg"])
+                            _pr["es_base"] = round(float(_es6), 3)
+                            _pr["es_shadow"] = round(_es6n, 3)
+                            _pr["es_posted_response"] = result.get("expected_sets")
+                            if (isinstance(_rb6.get("raw"), (int, float)) and isinstance(_rw6.get("raw"), (int, float))):
+                                _u6 = float(proj_val) + (float(_rw6["raw"]) - float(_rb6["raw"]))
+                                _v6, _c6 = _sigmod.clamp_projection(float(proj_val), _u6)
+                                _pr["projection_only_uncapped"] = round(_u6, 2)
+                                _pr["projection_only"] = round(_v6, 2)
+                                _pr["capped"] = bool(_pr.get("capped") or _c6)
+                                _pr["adjustment"] = dict(_pr.get("adjustment") or {},
+                                                         projection=round(_v6 - float(proj_val), 2))
+                                if req.prop_type in _mix_props and isinstance(_rw6.get("p_over"), (int, float)):
+                                    _pr["p_over_only"] = round(float(_rw6["p_over"]), 4)
+                                    _pr["p_over_rerun_without_signal"] = (round(float(_rb6["p_over"]), 4)
+                                                                          if isinstance(_rb6.get("p_over"), (int, float))
+                                                                          else None)
+                                    _pr["lean_only"] = "OVER" if _rw6["p_over"] >= 0.5 else "UNDER"
+                                elif isinstance(req.prop_line, (int, float)) and req.prop_line:
+                                    _pr["lean_only"] = ("OVER" if _v6 > req.prop_line
+                                                        else "UNDER" if _v6 < req.prop_line else None)
+                            _pr["note"] = _rw6.get("note")
+                    _pr["current"] = {"projection": proj_val, "lean": lean,
+                                      "win_prob": (round(float(_sig_cur), 4) if isinstance(_sig_cur, (int, float))
+                                                   else None)}
+                except Exception as _p_exc:  # noqa: BLE001
+                    _pr = {"applies": True, "missing": True, "reason": "pressure block failed: %s" % str(_p_exc)[:120]}
+                _extra["pressure"] = _pr
+                logger.info("SIGNAL pressure | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_pr.get("reason"))) if _pr.get("missing")
+                            else "es %s -> %s (delta %s, uncapped %s) proj %s -> %s lean %s -> %s" % (
+                                _pr.get("es_base"), _pr.get("es_shadow"), _pr.get("es_delta"),
+                                _pr.get("es_delta_uncapped"), proj_val, _pr.get("projection_only"),
+                                lean, _pr.get("lean_only")))
                 logger.info("SIGNAL weather | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_wx.get("reason"))) if _wx.get("missing")
                             else ("uncertain: " + str(_wx.get("reason"))) if _wx.get("uncertain")

@@ -252,6 +252,10 @@ def _report(picks: list, now: datetime, lo_day: str, label: dict, rows_out: list
         "per_match_by_source": _split(matches, "source"),
         "per_match_by_model_version": _split(matches, "model_version"),
         "per_pick_by_model_version": _split(rows, "model_version"),
+        # By the event's corpus category (ATP, WTA, Challenger, WTA 125, ITF),
+        # so a corpus change — WTA 125 added 2026-10-15 — can be read on the
+        # matches it touched apart from the ones it did not.
+        "per_match_by_category": _split(matches, "category"),
         "biggest_disagreements": sorted(matches, key=lambda r_: -abs(r_["gap_pts"]))[:12],
         "at": now.isoformat(timespec="seconds"),
         "caveat": ("replayed rows use seeds fitted on the whole corpus (mild look-ahead in the rating scale, "

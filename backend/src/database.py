@@ -1316,6 +1316,31 @@ def cache_get(key: str):
         return None
 
 
+def cache_values_with_prefix(prefix: str, limit: int = 50000) -> list:
+    """Values of every unexpired cache row whose key starts with `prefix`
+    (Signal 6 pools its point-by-point counts this way). Read-only."""
+    if not _READY or not prefix:
+        return []
+    try:
+        import json as _json
+        now = datetime.now(timezone.utc)
+        out = []
+        with _session() as s:
+            q = (s.query(CacheEntry).filter(CacheEntry.cache_key.like(prefix.replace("%", r"\%") + "%"))
+                  .limit(int(limit)))
+            for row in q:
+                if row.ttl_seconds and (now - row.written_at).total_seconds() > row.ttl_seconds:
+                    continue
+                try:
+                    out.append(_json.loads(row.value))
+                except Exception:  # noqa: BLE001
+                    continue
+        return out
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("cache_values_with_prefix(%s) failed: %s", prefix, str(exc)[:120])
+        return []
+
+
 def cache_set(key: str, value, ttl_seconds: int = None) -> bool:
     """Write-through upsert. ttl_seconds=None means NEVER expires — correct for
     immutable data (a completed match's statistics cannot change).
@@ -1379,10 +1404,11 @@ def tennis_matches_upsert(rows: list) -> int:
         return 0
 
 
-def tennis_matches_iter(since_ts: int = 0, batch: int = 5000):
+def tennis_matches_iter(since_ts: int = 0, batch: int = 5000, with_score: bool = False):
     """Results in chronological order (start_timestamp, event_id), as dicts the
     Elo replay consumes. Streams in batches so a two-year corpus never sits in
-    memory twice."""
+    memory twice. `with_score` adds the home-side score string, both ids and
+    the status code (Signal 6's population baseline); off for the Elo replay."""
     if not _READY:
         return
     try:
@@ -1395,12 +1421,38 @@ def tennis_matches_iter(since_ts: int = 0, batch: int = 5000):
             for m in q:
                 w_id, l_id = (m.home_id, m.away_id) if m.winner == 1 else (m.away_id, m.home_id)
                 w_nm, l_nm = (m.home_name, m.away_name) if m.winner == 1 else (m.away_name, m.home_name)
-                yield {"event_id": m.event_id, "winner_id": w_id, "loser_id": l_id,
+                row = {"event_id": m.event_id, "winner_id": w_id, "loser_id": l_id,
                        "winner_name": w_nm, "loser_name": l_nm, "surface": m.surface,
                        "start_timestamp": m.start_timestamp, "tour": m.tour,
                        "category": m.category, "day": m.day}
+                if with_score:
+                    row.update({"score": m.score, "home_id": m.home_id, "away_id": m.away_id,
+                                "winner": m.winner, "status_code": m.status_code})
+                yield row
     except Exception as exc:  # noqa: BLE001
         logger.warning("tennis_matches_iter failed: %s", str(exc)[:160])
+
+
+def tennis_matches_for_player(player_id, limit: int = 20, since_ts: int = 0) -> list:
+    """A player's most recent results in the corpus, newest first, with the
+    side they played on — the event ids Signal 6 reads point-by-point for."""
+    if not _READY:
+        return []
+    try:
+        pid = int(player_id)
+        with _session() as s:
+            q = (s.query(TennisMatch)
+                  .filter((TennisMatch.home_id == pid) | (TennisMatch.away_id == pid))
+                  .filter(TennisMatch.start_timestamp > int(since_ts or 0))
+                  .order_by(TennisMatch.start_timestamp.desc(), TennisMatch.event_id.desc())
+                  .limit(int(limit)))
+            return [{"event_id": m.event_id, "start_timestamp": m.start_timestamp, "day": m.day,
+                     "side": "home" if m.home_id == pid else "away", "score": m.score,
+                     "winner": m.winner, "status_code": m.status_code, "category": m.category,
+                     "tournament": m.tournament} for m in q.all()]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_matches_for_player failed: %s", str(exc)[:160])
+        return []
 
 
 def tennis_matches_stats() -> dict:
