@@ -464,6 +464,7 @@ def project_aces(
     market_wp: float = None,      # de-vigged market win prob (0-1) for THIS player
     market_weight: float = 0.7,   # weight on market when blending with the model
     expected_sets_override: float = None,   # SHADOW ONLY (FREEZE_LOG 17): replaces the bucketed sets
+    p1_win_prob_override: float = None,     # the match's ONE shared win probability (FREEZE_LOG 18)
 ) -> dict:
     """
     5-layer ace projection model with expected-sets scaling:
@@ -505,6 +506,16 @@ def project_aces(
         _model_wp = _safe(p_prob, 50.0) / 100.0
         _blended_wp = (market_weight * float(market_wp)
                        + (1.0 - market_weight) * decompress_win_prob(_model_wp))
+        win_prob_gap = abs(2.0 * _blended_wp - 1.0) * 100.0
+    # ── ONE SHARED MATCH WIN PROBABILITY (FREEZE_LOG 18, 2026-10-14) ─────────
+    # The caller computes the match's win probability once (model blended with
+    # the de-vigged moneyline) and hands the same number to every prop, so the
+    # length this projection is sized on agrees with every other prop on the
+    # match. When supplied it replaces the internal blend above entirely.
+    if isinstance(p1_win_prob_override, (int, float)) and 0.0 < p1_win_prob_override < 1.0:
+        _blended_wp = float(p1_win_prob_override)
+        market_wp = _blended_wp           # the shared number IS the anchored value (trace reads it)
+        _gap_anchored = True
         win_prob_gap = abs(2.0 * _blended_wp - 1.0) * 100.0
     expected_sets, comp_label = _expected_sets_from_gap(win_prob_gap, is_bo5)
     # ── ADDITIVE OVERRIDE, SHADOW ONLY (FREEZE_LOG 17, operator 2026-10-14) ──
@@ -555,8 +566,8 @@ def project_aces(
             "is_bo5": is_bo5, "tour": tour,
             "gap_market_anchored": _gap_anchored,
             "model_only_gap": round(_model_gap, 2),
-            "market_wp": (round(float(market_wp), 4) if _gap_anchored else None),
-            "blended_wp": (round(_blended_wp, 4) if _gap_anchored else None)},
+            "market_wp": (round(float(market_wp), 4) if isinstance(market_wp, (int, float)) else None),
+            "blended_wp": (round(_blended_wp, 4) if isinstance(_blended_wp, (int, float)) else None)},
            per_set_scale, per_set_scale,
            "per_set_scale = expected_sets/avg_historical_sets; applied to the "
            "per-match ace average BEFORE the base blend, so it is already inside "
@@ -1081,6 +1092,7 @@ def project_double_faults(
     surface: str = "Hard",
     match_format: str = "best_of_3",
     court: str = "",
+    p1_win_prob_override: float = None,     # the match's ONE shared win probability (FREEZE_LOG 18)
 ) -> dict:
     """
     Double-fault projection with per-set scaling driven by expected sets.
@@ -1097,6 +1109,11 @@ def project_double_faults(
         p_form=player_stats.get("form") or player_stats.get("recent_form"),
         o_form=opponent_stats.get("form") or opponent_stats.get("recent_form"),
     )
+    # The match's one shared win probability wins when supplied (FREEZE_LOG 18).
+    if isinstance(p1_win_prob_override, (int, float)) and 0.0 < p1_win_prob_override < 1.0:
+        p_prob = p1_win_prob_override * 100.0
+        o_prob = 100.0 - p_prob
+        win_prob_gap = abs(p_prob - o_prob)
     expected_sets, comp_label = _expected_sets_from_gap(win_prob_gap, is_bo5)
     # DFs are a per-serve volume stat like aces — use the same BO5-aware
     # denominator: ~2.35 for BO3, ~3.4 for BO5 (the per-match average already
@@ -3805,6 +3822,7 @@ def project_break_points_saved(
     match_format: str = "best_of_3",
     trace: list = None,
     breaks_anchor: float = None,   # opponent's projected Break Points Won
+    p1_win_prob_override: float = None,   # the match's ONE shared win probability (FREEZE_LOG 18)
 ) -> dict:
     """Break Points Saved = (break points FACED) x (save rate).
 
@@ -3844,6 +3862,11 @@ def project_break_points_saved(
         p_rank=player_stats.get("rank") or player_stats.get("currentRank"),
         o_rank=opponent_stats.get("rank") or opponent_stats.get("currentRank"),
     )
+    # The match's one shared win probability wins when supplied (FREEZE_LOG 18).
+    if isinstance(p1_win_prob_override, (int, float)) and 0.0 < p1_win_prob_override < 1.0:
+        p_prob = p1_win_prob_override * 100.0
+        o_prob = 100.0 - p_prob
+        gap = abs(p_prob - o_prob)
     expected_sets, comp_label = _expected_sets_from_gap(gap, is_bo5)
     avg_hist = _ACE_BO5_SETS.get(tour, 2.8) if is_bo5 else _ACE_AVG_HISTORICAL_SETS.get(tour, 2.35)
     sets_scale = expected_sets / max(avg_hist, 0.01)
@@ -3973,6 +3996,7 @@ def project_break_points(
     bp_forward_server_factor: float = 1.0,       # Part 2: current-opp serve-quality
     trace: list = None,                          # component trace (admin diagnostic)
     ta_conversion_blend: bool = True,            # SHADOW ABLATION ONLY (FREEZE_LOG 17): False skips the 35% TA conversion blend
+    p1_win_prob_override: float = None,          # the match's ONE shared win probability (FREEZE_LOG 18)
 ) -> dict:
     """
     8-component break points won projection:
@@ -4677,6 +4701,12 @@ def project_break_points(
         o_rank=opponent_stats.get("rank") or opponent_stats.get("currentRank"),
         p_form=_p_form_bp, o_form=_o_form_bp,
     )
+    # The match's one shared win probability wins when supplied (FREEZE_LOG 18):
+    # the C8 length and the returned p1_win_prob then agree with every other prop.
+    if isinstance(p1_win_prob_override, (int, float)) and 0.0 < p1_win_prob_override < 1.0:
+        p_prob = p1_win_prob_override * 100.0
+        o_prob = 100.0 - p_prob
+        win_prob_gap = abs(p_prob - o_prob)
     expected_sets, comp_label = _expected_sets_from_gap(win_prob_gap, is_bo5)
     avg_hist_sets             = _AVG_HISTORICAL_SETS.get(tour, 2.45)
     c8_format_mult            = expected_sets / max(avg_hist_sets, 0.01)

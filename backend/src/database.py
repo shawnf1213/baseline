@@ -30,7 +30,12 @@ DATABASE_URL = _RAW_URL
 # the BP four-scenario outcome-conditioning rebuild (A2): BP picks BEFORE this
 # (old C1–C8 chain) carry the backfilled "pre-a2" and must not be pooled with
 # post-fix BP results. Same pattern as board_policy_version.
-MODEL_VERSION = "2026.07.23-bp-a2"
+# 2026-10-14 (FREEZE_LOG 18): every prop on a match is sized on ONE shared
+# win probability (model blended with the de-vigged moneyline). Before this,
+# Total Games, Double Faults and Break Points Saved used the model's read
+# alone while the mixture props and Aces used the blend — two win
+# probabilities for one match. Picks before this carry the earlier marker.
+MODEL_VERSION = "2026.10.14-shared-wp"
 
 _engine = None
 _Session = None
@@ -1370,6 +1375,43 @@ def tennis_matches_stats() -> dict:
             return {"ready": True, "rows": int(n), "first_day": lo, "last_day": hi, "by_category": by_cat}
     except Exception as exc:  # noqa: BLE001
         return {"ready": False, "error": str(exc)[:120]}
+
+
+def tennis_matches_between(day_lo: str, day_hi: str) -> list:
+    """Result rows (dicts) with day in [day_lo, day_hi] — the comparison job's
+    candidate events for matching posted picks by name."""
+    if not _READY:
+        return []
+    try:
+        with _session() as s:
+            q = (s.query(TennisMatch).filter(TennisMatch.day >= day_lo).filter(TennisMatch.day <= day_hi)
+                  .filter(TennisMatch.winner.in_([1, 2])))
+            return [{"event_id": m.event_id, "day": m.day, "home_id": m.home_id, "away_id": m.away_id,
+                     "home_name": m.home_name, "away_name": m.away_name, "winner": m.winner,
+                     "surface": m.surface, "tournament": m.tournament, "category": m.category,
+                     "start_timestamp": m.start_timestamp} for m in q.all()]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_matches_between failed: %s", str(exc)[:120])
+        return []
+
+
+def picks_recent(days: int = 14) -> list:
+    """Posted tennis picks from the last `days` (generated_at), as dicts with
+    the fields the Elo comparison needs. Excluded/superseded rows stay in."""
+    if not _READY:
+        return []
+    try:
+        cutoff = datetime.now(timezone.utc) - __import__("datetime").timedelta(days=int(days))
+        with _session() as s:
+            q = s.query(Pick).filter(Pick.generated_at >= cutoff).order_by(Pick.generated_at.desc())
+            return [{"id": p.id, "player": p.player, "opponent": p.opponent, "prop_type": p.prop_type,
+                     "line": p.line, "model_projection": p.model_projection, "lean": p.lean,
+                     "confidence": p.confidence, "result": p.result, "generated_at": p.generated_at,
+                     "tournament": p.tournament, "surface": p.surface,
+                     "model_inputs": p.model_inputs} for p in q.all()]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("picks_recent failed: %s", str(exc)[:120])
+        return []
 
 
 def tennis_elo_load() -> dict:

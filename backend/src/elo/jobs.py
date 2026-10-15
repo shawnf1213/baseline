@@ -35,6 +35,7 @@ def status() -> dict:
     try:
         out["corpus"] = database.tennis_matches_stats()
         out["elo_meta"] = database.cache_get(_META_KEY)
+        out["market_compare"] = database.cache_get("elo_market_compare")
     except Exception as exc:  # noqa: BLE001
         out["corpus"] = {"error": str(exc)[:120]}
     return out
@@ -89,6 +90,29 @@ def start_refresh() -> bool:
         b = corpus.rebuild(full=False)
         return {"refresh": a, "rebuild": b}
     return _run("refresh", _refresh)
+
+
+def start_market_compare(days: int = 14) -> bool:
+    from . import compare
+    return _run("market_compare", compare.run, int(days))
+
+
+def start_backfill_then_compare(days: int = 1825, pace_s: float = 2.5, compare_days: int = 14) -> bool:
+    """The calibration chain (operator 2026-10-14): extend the corpus, seeded
+    full rebuild, then the market comparison — one job, so nothing overlaps."""
+    from . import corpus, compare
+
+    def _chain():
+        day_list = corpus.days_back(int(days))
+        _state["progress"] = {"days": len(day_list), "pace_s": pace_s, "stage": "backfill"}
+        bf = corpus.backfill(day_list, pace_s=float(pace_s))
+        _state["progress"]["backfill"] = bf
+        _state["progress"]["stage"] = "rebuild"
+        rb = corpus.rebuild(full=True, seeded=True)
+        _state["progress"]["stage"] = "compare"
+        cp = compare.run(int(compare_days))
+        return {"backfill": bf, "rebuild": rb, "compare": {k: v for k, v in cp.items() if k != "biggest_disagreements"}}
+    return _run("calibration", _chain)
 
 
 # ── daily scheduler ──────────────────────────────────────────────────────────

@@ -95,6 +95,38 @@ backfill extends with one more `--days` run), or level-aware starting values
 modelling choice to rule on. For the signal as logged, the surface blend and
 the ±8-point cap bound what any single inflated rating can do.
 
+## Calibration (operator ruling after the Phase 2 review, 2026-10-14)
+
+Two fixes, both applied in `src/elo/seeding.py` and the rebuild:
+
+1. **Level-aware starting ratings, fitted from our own data.** A flat-1500
+   replay of the whole corpus is run first and read two ways: the median
+   rating by official-rank band (1–5, 6–10, 11–20, 21–35, 36–50, 51–75,
+   76–100, 101–150, 151–200, 201–300, 301–500) among currently ranked players
+   with ten or more results, interpolated on log10(rank); and the median
+   rating of each debut cohort — players whose first corpus event was at tour,
+   Challenger or ITF level, per pool, with twenty or more results. The seeded
+   replay then starts a first-seen player from the rank curve at their
+   current official ranking when their debut is within the last 365 days (we
+   hold no historical rankings, and a 2026 ranking must not seed a 2021
+   debut), otherwise from the level seed of their first event, otherwise
+   1500. The fitted table is stored with the ratings and reused by the daily
+   incremental replay for newcomers.
+2. **Five years of history.** The backfill extends to 1,825 days through the
+   same paced, throttled path, run as one background job outside the
+   2:30–3:30 PM ET window (started the evening of 2026-10-14, long after the
+   3:00 PM board post and the 4:30 PM Underdog post), followed by the seeded
+   full rebuild and the market comparison.
+
+The market comparison (`src/elo/compare.py`) matches every posted pick of the
+last two weeks that carries a de-vigged market win probability to its corpus
+event by name and date, replays the corpus with the seeds and records each
+target event's Elo expectation before its result is applied (no look-ahead
+through the match), and reports the mean signed and absolute gap, the share
+of matches within 5 and over 15 points, the correlation, the biggest
+disagreements, and the Brier score and log loss of Elo against the market on
+the known results. Results are recorded below when the chain completes.
+
 ## Verification
 
 Local byte-identical check (production environment, OFF / OFF control / ON in

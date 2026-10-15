@@ -1233,6 +1233,71 @@ has not yet met a posted number that used the Tennis Abstract blend — today's
 board rows were WTA players with no TA surface sample — so its first real
 comparisons land in the weekly log.
 
+## Entry 18 — ONE shared match win probability for every prop (DATA BUG FIX, 2026-10-14)
+
+**Status: posted-number change, operator-ordered ("this affects posted
+numbers, so it comes first"). MODEL_VERSION → `2026.10.14-shared-wp`.**
+
+**The bug.** Two props on one match used two win probabilities. Sakkari v
+Pohankova, 2026-10-14: Player Total Games Won sized its scenarios on 0.62 for
+Sakkari while Total Games sized its length on 0.48. Cause: each projector
+estimated the match itself, and only some of them blended that estimate with
+the market —
+
+| Prop | Model read | Market blend (0.7 market / 0.3 decompressed model) | Length sized on |
+|---|---|---|---|
+| Fantasy Score | estimator with form + affinity | yes | blend |
+| Player Total Games Won | same | yes | blend |
+| Break Points Won | same | yes | blend (mixture); C8 length on the model read |
+| Aces | same | yes, inside the projector | blend |
+| Total Games | same | **no** | model read alone (then anchored to the book total) |
+| Double Faults | same | **no** | model read alone |
+| Break Points Saved | estimator **without recent form** | **no** | model read alone, and the opponent's Break Points Won it anchors to was model-only too |
+| Game spread | PTGW blend, or its own blend | partly | blend |
+
+Every prop also read the moneyline separately (up to five reads per match),
+and the card showed the blend for the mixture props but the model read for
+the rest.
+
+**The fix.** `prop_calculate` now estimates the match once — the estimator
+every projector already calls, with form and the surface-affinity shift —
+reads the moneyline once (ignored when the next event is against somebody
+else), blends exactly as the mixture props did (0.7 market + 0.3 decompressed
+model; model alone when unanchored), and hands that ONE number to every
+projector through an additive `p1_win_prob_override` (Total Games already had
+it; Aces, Double Faults, Break Points Won and Break Points Saved gain it, the
+opponent's Break Points Won inside Break Points Saved takes 1 − p). The
+mixture props, the spread and the shadow layer read the same number. The
+response carries `match_win_prob`, `match_win_prob_model`,
+`match_win_prob_market`, `match_win_prob_anchored`, and `p1_win_prob` /
+`p2_win_prob` now show it for every prop. No weights, caps, tiers or
+qualification rules changed; what changed is which probability sizes Total
+Games, Double Faults and Break Points Saved (the blend instead of the model
+read) and that Break Points Saved now sees recent form through it.
+
+**Before / after on the 2026-10-14 board** (51 PrizePicks rows run through
+the last committed code and the fixed code in two processes about twenty
+minutes apart, 20:05–20:28 ET; rows that differed were then re-run on both
+trees back to back to separate the code effect from live-data drift):
+
+| | Before | After |
+|---|---|---|
+| Matches showing two different win probabilities across their props | 12 of 35 | **0 of 35** |
+| Total Games (19 rows) | — | 13 projections moved, mean 0.27 games, largest +1.3 (Masarova v Mintegi Del Olmo 21.8 → 23.1: the model had her at 69 %, the blend says 58 %); 1 lean flip exactly at the line (Galfi v M. Jorge 19.1 OVER → 19.0 UNDER on 19.0); confidence moved on 12 rows, mean 2.4 points |
+| Fantasy Score (12 rows) | — | Medvedev v Paul 19.0 OVER → 18.5 OVER (the ace and double-fault components inside it now sized on the blend); Jovic v Chwalinska 17.0 → 20.0 UNDER — the known 40-point sets step, tripped by a one-point move in the model read between the two runs, not a new mechanism |
+| Break Points Won (14 rows) | — | no projection changes once drift is removed (Jodar v Ruud and F. Jorge v Jones both reproduce identically on old and new code back to back); confidence ±5 on a few rows |
+| Player Total Games Won (6 rows) | — | unchanged (it already used the blend) |
+| Sakkari v Pohankova | PTGW 62.0, Total Games 48.0 | 62.0 on every prop |
+
+Two things seen along the way, both pre-existing: a moneyline read can fail
+transiently for one request (F. Jorge's break-point row ran unanchored once
+at 21.9 while Jones's rows on the same match ran anchored at 86.1; minutes
+later it was anchored at 13.9), so props priced in different requests can
+still differ when one request's read fails; and live matches move the stats
+and prices between runs, which is why the board comparison needed the
+back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
+first shows on the 2026-10-15 board.
+
 ### Entry 17, Phase 2 — Signal 2 (our own Elo), shadow (started 2026-10-14)
 
 **Status: shadow, applied nowhere. Method, corpus and verification in

@@ -13,10 +13,12 @@ THE METHOD (standard tennis Elo, the FiveThirtyEight / Tennis Abstract family):
     K         K = 250 / (n + 5) ** 0.4   where n = that player's matches so far
               (a new player moves fast — K ≈ 131 on debut — and settles toward
               K ≈ 25 by 200 matches; no margin-of-victory term)
-    start     1500 for everyone, whatever the tour or level. Challenger and ITF
-              players start at the same 1500 and are pulled down by results
-              against stronger fields through the normal mechanics; there is
-              no level offset to tune.
+    start     LEVEL-AWARE since the operator's 2026-10-14 calibration ruling
+              (src/elo/seeding.py): a new player is seeded from their official
+              ranking where one exists and their debut is recent, otherwise
+              from the level of their first event (tour / Challenger / ITF),
+              with the seed values fitted from our own flat-start replay. A
+              flat 1500 start remains the fallback when nothing is known.
     surfaces  one overall rating from every match, and one rating per surface
               (Hard — indoor and outdoor together, Clay, Grass) from that
               surface's matches only, each with its own K schedule.
@@ -33,8 +35,7 @@ so a player with 20 surface matches sits halfway between the two and one with
 inside the update, so the stored ratings stay clean.
 
 ATP and WTA are computed in one pass but can never meet, so they are two
-independent pools sharing one code path. Mixed events (exhibitions where the
-category is unclear) are not in the corpus.
+independent pools sharing one code path.
 
 Nothing here is applied to a member-facing number; the shadow block logs it.
 """
@@ -76,17 +77,32 @@ def _surface_key(surface) -> str | None:
 class Ratings:
     """Mutable rating store for one pass. players[pid] = {
         "name", "tour", "overall", "n", "Hard", "n_Hard", "Clay", "n_Clay",
-        "Grass", "n_Grass", "last_ts", "peak" }"""
+        "Grass", "n_Grass", "last_ts", "first_ts", "first_category", "start",
+        "peak" }
 
-    def __init__(self):
+    `seed_fn(pid, tour, first_category, first_ts) -> float | None` supplies a
+    level-aware starting rating for a player seen for the first time; None or
+    no seed_fn means START (1500)."""
+
+    def __init__(self, seed_fn=None):
         self.players: dict = {}
+        self.seed_fn = seed_fn
 
-    def _p(self, pid, name=None, tour=None) -> dict:
+    def _p(self, pid, name=None, tour=None, category=None, ts=0) -> dict:
         p = self.players.get(pid)
         if p is None:
-            p = {"name": name, "tour": tour, "overall": START, "n": 0, "last_ts": 0, "peak": START}
+            start = START
+            if self.seed_fn is not None:
+                try:
+                    s = self.seed_fn(pid, tour, category, ts)
+                    if isinstance(s, (int, float)) and 800.0 <= float(s) <= 2600.0:
+                        start = float(s)
+                except Exception:  # noqa: BLE001
+                    start = START
+            p = {"name": name, "tour": tour, "overall": start, "n": 0, "last_ts": 0,
+                 "first_ts": int(ts or 0), "first_category": category, "start": start, "peak": start}
             for s in SURFACES:
-                p[s] = START
+                p[s] = start
                 p["n_" + s] = 0
             self.players[pid] = p
         else:
@@ -97,8 +113,9 @@ class Ratings:
         return p
 
     def update(self, winner_id, loser_id, surface, ts: int = 0,
-               winner_name=None, loser_name=None, tour=None) -> None:
-        w, l = self._p(winner_id, winner_name, tour), self._p(loser_id, loser_name, tour)
+               winner_name=None, loser_name=None, tour=None, category=None) -> None:
+        w = self._p(winner_id, winner_name, tour, category, ts)
+        l = self._p(loser_id, loser_name, tour, category, ts)
         # overall
         e_w = expected(w["overall"], l["overall"])
         kw, kl = k_factor(w["n"]), k_factor(l["n"])
@@ -121,6 +138,13 @@ class Ratings:
             if p["overall"] > p["peak"]:
                 p["peak"] = p["overall"]
 
+    def pre_match(self, a_id, b_id, surface=None) -> float | None:
+        """P(a beats b) from the CURRENT state, i.e. before an update — used by
+        the replay to record the pre-match expectation of a target event."""
+        if a_id not in self.players or b_id not in self.players:
+            return None
+        return win_prob(self.rating(a_id, surface), self.rating(b_id, surface))
+
     # ── reads ────────────────────────────────────────────────────────────────
     def rating(self, pid, surface=None) -> dict | None:
         """Blended rating for prediction, with the parts it came from."""
@@ -129,7 +153,8 @@ class Ratings:
             return None
         s = _surface_key(surface)
         out = {"overall": round(p["overall"], 1), "n": p["n"], "peak": round(p["peak"], 1),
-               "last_ts": p["last_ts"], "name": p.get("name"), "tour": p.get("tour")}
+               "last_ts": p["last_ts"], "name": p.get("name"), "tour": p.get("tour"),
+               "start": round(p.get("start", START), 1)}
         if s:
             n_s = p["n_" + s]
             w = n_s / (n_s + BLEND_N) if n_s else 0.0
@@ -142,16 +167,16 @@ class Ratings:
         return out
 
 
-def run(matches) -> Ratings:
+def run(matches, seed_fn=None) -> Ratings:
     """Replay a chronologically ordered iterable of result dicts:
-        {winner_id, loser_id, surface, start_timestamp, winner_name, loser_name, tour}
+        {winner_id, loser_id, surface, start_timestamp, winner_name, loser_name, tour, category}
     """
-    r = Ratings()
+    r = Ratings(seed_fn=seed_fn)
     n = 0
     for m in matches:
         try:
             r.update(m["winner_id"], m["loser_id"], m.get("surface"), int(m.get("start_timestamp") or 0),
-                     m.get("winner_name"), m.get("loser_name"), m.get("tour"))
+                     m.get("winner_name"), m.get("loser_name"), m.get("tour"), m.get("category"))
             n += 1
         except Exception:  # noqa: BLE001
             continue

@@ -75,6 +75,9 @@ WINPROB_MARKET_WEIGHT = 0.7
 # Model win-probability de-compression lives in props.py so the ace chain,
 # which blends internally, shares one definition with the mixture props.
 from src.calculations.props import decompress_win_prob as _decompress_wp
+# FREEZE_LOG 18: the match's one shared win probability is estimated once per
+# request with the same estimator every projector calls.
+from src.calculations.props import _estimate_win_prob
 # Total Games market anchor: weight on the sportsbook's "Total games won" O/U line
 # when blending with the model's total-games projection.
 # blended = w·book_line + (1−w)·model_proj. |model − book| > this many games flags
@@ -800,8 +803,14 @@ async def elo_job(req: Request, payload: dict = Body(default=None)):
         ok = _jobs.start_rebuild(bool(p.get("full")))
     elif action == "refresh":
         ok = _jobs.start_refresh()
+    elif action == "market_compare":
+        ok = _jobs.start_market_compare(int(p.get("days") or 14))
+    elif action == "calibration":
+        ok = _jobs.start_backfill_then_compare(int(p.get("days") or 1825), float(p.get("pace") or 2.5),
+                                               int(p.get("compare_days") or 14))
     else:
-        raise HTTPException(status_code=400, detail='action must be backfill | rebuild | refresh')
+        raise HTTPException(status_code=400,
+                            detail='action must be backfill | rebuild | refresh | market_compare | calibration')
     return {"started": ok, **_jobs.status()}
 
 
@@ -4397,6 +4406,51 @@ async def prop_calculate(req: PropRequest):
         # inside the projectors a no-op, so this costs nothing in production.
         _ctrace = [] if req.debug else None
 
+        # ── ONE MATCH WIN PROBABILITY FOR EVERY PROP (FREEZE_LOG 18, 2026-10-14) ──
+        # Before this, each prop derived its own: Fantasy Score, Player Total
+        # Games Won, Break Points Won and Aces blended the model's read with the
+        # de-vigged moneyline (0.7 market / 0.3 decompressed model), while Total
+        # Games, Double Faults and Break Points Saved sized their match length
+        # on the model's read alone, and Break Points Saved estimated it without
+        # recent form. Sakkari v Pohankova, 2026-10-14: Player Total Games Won
+        # at 0.62, Total Games at 0.48, one match. The operator ruled this a
+        # data bug: the match has ONE win probability and every prop uses it.
+        #
+        # model   the estimator every projector already calls, with form and
+        #         the surface-affinity shift (the Total Games variant)
+        # market  the de-vigged moneyline, read once; ignored when the next
+        #         event is against somebody else
+        # shared  0.7 market + 0.3 decompressed model when a moneyline exists,
+        #         else the model alone — exactly the blend the mixture props
+        #         used before, now handed to every projector as an override
+        _mwp_detail = {}
+        _mwp_p, _mwp_o, _mwp_gap = _estimate_win_prob(
+            p1_s, p2_s,
+            p_rank=p1_s.get("rank") or p1_s.get("currentRank"),
+            o_rank=p2_s.get("rank") or p2_s.get("currentRank"),
+            p_form=p1_s.get("form") or p1_s.get("recent_form"),
+            o_form=p2_s.get("form") or p2_s.get("recent_form"),
+            detail=_mwp_detail,
+        )
+        _mwp_model = max(0.02, min(0.98, float(_mwp_p) / 100.0))
+        _match_ml = await asyncio.to_thread(
+            get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
+            req.player_name or "", req.opponent_name or "")
+        _mwp_market = None
+        if (isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
+                and isinstance(_match_ml.get("market_p1"), (int, float))):
+            _mwp_market = float(_match_ml["market_p1"])
+        _mwp_anchored = _mwp_market is not None
+        _mwp = ((WINPROB_MARKET_WEIGHT * _mwp_market
+                 + (1.0 - WINPROB_MARKET_WEIGHT) * _decompress_wp(_mwp_model))
+                if _mwp_anchored else _mwp_model)
+        _mwp = max(0.02, min(0.98, float(_mwp)))
+        logger.info("MATCH_WINPROB | %s v %s | %s | model=%.3f market=%s shared=%.3f anchored=%s (%s)",
+                    req.player_name or "player", req.opponent_name or "opp", req.prop_type,
+                    _mwp_model, ("%.3f" % _mwp_market) if _mwp_anchored else "None", _mwp,
+                    _mwp_anchored,
+                    (_match_ml.get("reason") if isinstance(_match_ml, dict) else "no data") or "ok")
+
         # Run projection
         if req.prop_type == "Aces":
             # MARKET-ANCHORED MATCH LENGTH (2026-07-30). Aces scale one-for-one
@@ -4405,23 +4459,10 @@ async def prop_calculate(req: PropRequest):
             # moneyline. Same 0.7 market / 0.3 model blend as those props; no
             # moneyline -> blended_wp stays None and project_aces falls back to its
             # own estimate exactly as before.
-            _ace_ml = await asyncio.to_thread(
-                get_match_moneyline_prob,
-                req.player_id, req.opponent_id, req.tour,
-                req.player_name or "", req.opponent_name or "")
-            _ace_mkt_wp = _ace_ml.get("market_p1") if isinstance(_ace_ml, dict) else None
-            # The moneyline is read off the player's NEXT scheduled event. If that
-            # event is against somebody else, the price describes a different match
-            # and must not anchor this one — fall back to model-only.
-            if isinstance(_ace_ml, dict) and _ace_ml.get("opponent_matches") is False:
-                logger.info("ACE_WINPROB | %s | moneyline is for a DIFFERENT opponent "
-                            "— ignoring, model-only sets", req.player_name or "player")
-                _ace_mkt_wp = None
-            if not isinstance(_ace_mkt_wp, (int, float)):
-                _ace_mkt_wp = None
-                logger.info("ACE_WINPROB | %s | UNANCHORED (%s) — model-only sets",
-                            req.player_name or "player",
-                            (_ace_ml.get("reason") if isinstance(_ace_ml, dict) else "no data"))
+            # FREEZE_LOG 18: the match's one shared win probability sizes the
+            # length; the names below are kept for the shadow signal layer.
+            _ace_ml = _match_ml
+            _ace_mkt_wp = _mwp_market
             result = project_aces(
                 p1_s, p2_s, court_for_calc, h2h_ace_avg, cpr_override=cpr,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
@@ -4431,6 +4472,7 @@ async def prop_calculate(req: PropRequest):
                 h2h_stat_n=h2h_stat_n,
                 market_wp=_ace_mkt_wp,
                 market_weight=WINPROB_MARKET_WEIGHT,
+                p1_win_prob_override=_mwp,
             )
         elif req.prop_type == "Break Points Saved":
             # A break point the OPPONENT wins is, by definition, one this player
@@ -4447,6 +4489,7 @@ async def prop_calculate(req: PropRequest):
                 player_ta=opponent_ta_props, opponent_ta=player_ta_props,
                 surface=req.surface, tour=req.tour,
                 match_format=match_fmt, court=court_for_calc,
+                p1_win_prob_override=(1.0 - _mwp),          # FREEZE_LOG 18: the opponent's side of the same number
             )
             _breaks = _bpw_opp.get("projection") if isinstance(_bpw_opp, dict) else None
             logger.info("BPS_ANCHOR | %s | opponent %s projected BP won = %s "
@@ -4455,6 +4498,7 @@ async def prop_calculate(req: PropRequest):
             result = project_break_points_saved(
                 p1_s, p2_s, tour=req.tour, match_format=match_fmt, trace=_ctrace,
                 breaks_anchor=_breaks,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
         elif req.prop_type == "Double Faults":
             result = project_double_faults(
@@ -4464,6 +4508,7 @@ async def prop_calculate(req: PropRequest):
                 tour=req.tour, surface=req.surface,
                 match_format=match_fmt,
                 court=court_for_calc,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
         elif req.prop_type == "Total Games":
             result = project_total_games(
@@ -4472,6 +4517,7 @@ async def prop_calculate(req: PropRequest):
                 tour=req.tour, court=court_for_calc,
                 match_format=match_fmt,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
             # ── SPORTSBOOK TOTAL-GAMES ANCHOR ────────────────────────────────
             # Sofascore's "Total games won" O/U is the sharp market's expected
@@ -4520,17 +4566,20 @@ async def prop_calculate(req: PropRequest):
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                 tour=req.tour, surface=req.surface, match_format=match_fmt,
                 h2h_stat_n=h2h_stat_n,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
             _df_r = project_double_faults(
                 p1_s, p2_s, h2h_df_avg, h2h_stat_n=h2h_stat_n,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                 tour=req.tour, surface=req.surface, match_format=match_fmt,
                 court=court_for_calc,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
             _tg_r = project_total_games(
                 p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
                 tour=req.tour, court=court_for_calc, match_format=match_fmt,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
             # ── MARKET WIN-PROB ANCHOR (1A) ──────────────────────────────────
             # The model systematically underrates favourites. De-vig the two-way
@@ -4548,19 +4597,13 @@ async def prop_calculate(req: PropRequest):
             # had, where match length and scenarios disagreed about who was
             # favoured. Anchoring first, then re-deriving the total, keeps one
             # match behind both halves of the projection.
-            _model_wp = (_tg_r.get("p1_win_prob") or 50.0) / 100.0
-            _ml = await asyncio.to_thread(
-                get_match_moneyline_prob,
-                req.player_id, req.opponent_id, req.tour,
-                req.player_name or "", req.opponent_name or "")
-            _mkt_wp = _ml.get("market_p1") if isinstance(_ml, dict) else None
-            _anchored = isinstance(_mkt_wp, (int, float))
-            if _anchored:
-                _blended_wp = (WINPROB_MARKET_WEIGHT * _mkt_wp
-                               + (1.0 - WINPROB_MARKET_WEIGHT)
-                               * _decompress_wp(_model_wp))
-            else:
-                _blended_wp = _model_wp
+            # FREEZE_LOG 18: the match's one shared win probability. The names
+            # are kept — the response fields and the shadow layer read them.
+            _model_wp = _mwp_model
+            _ml = _match_ml
+            _mkt_wp = _mwp_market
+            _anchored = _mwp_anchored
+            _blended_wp = _mwp
             logger.info("FS_WINPROB | %s | model=%.3f market=%s blended=%.3f anchored=%s (%s)",
                         req.player_name or "player", _model_wp,
                         ("%.3f" % _mkt_wp) if _anchored else "None",
@@ -4815,6 +4858,7 @@ async def prop_calculate(req: PropRequest):
                 bp_generated_raw=bp_raw_gen,
                 bp_forward_server_factor=bp_forward_factor,
                 trace=_ctrace,
+                p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
 
             if req.prop_type == "Player Total Games Won":
@@ -4826,23 +4870,16 @@ async def prop_calculate(req: PropRequest):
                     tour=req.tour, court=court_for_calc,
                     match_format=match_fmt,
                     player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                    p1_win_prob_override=_mwp,               # FREEZE_LOG 18
                 )
                 # ── MARKET WIN-PROB ANCHOR (same as FS) ───────────────────────
-                # De-vig the upcoming match moneyline and blend it into the model
-                # win prob so the scenario mixture keys off the market, not the
-                # model's underdog-skewed read. No moneyline -> model-only.
-                _ptgw_model_wp = (tg_result.get("p1_win_prob") or 50.0) / 100.0
-                _ptgw_ml = await asyncio.to_thread(
-                    get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
-                req.player_name or "", req.opponent_name or "")
-                _ptgw_mkt_wp = _ptgw_ml.get("market_p1") if isinstance(_ptgw_ml, dict) else None
-                _ptgw_anchored = isinstance(_ptgw_mkt_wp, (int, float))
-                if _ptgw_anchored:
-                    _ptgw_blended = (WINPROB_MARKET_WEIGHT * _ptgw_mkt_wp
-                                     + (1.0 - WINPROB_MARKET_WEIGHT)
-                                     * _decompress_wp(_ptgw_model_wp))
-                else:
-                    _ptgw_blended = _ptgw_model_wp
+                # FREEZE_LOG 18: the match's one shared win probability. The
+                # names are kept — response fields and the shadow layer read them.
+                _ptgw_model_wp = _mwp_model
+                _ptgw_ml = _match_ml
+                _ptgw_mkt_wp = _mwp_market
+                _ptgw_anchored = _mwp_anchored
+                _ptgw_blended = _mwp
                 logger.info("PTGW_WINPROB | %s | model=%.3f market=%s blended=%.3f anchored=%s",
                             req.player_name or "player", _ptgw_model_wp,
                             ("%.3f" % _ptgw_mkt_wp) if _ptgw_anchored else "None",
@@ -4918,18 +4955,13 @@ async def prop_calculate(req: PropRequest):
                     else _bp_base_c6
                 )
                 if isinstance(_bp_base, (int, float)) and _bp_base > 0 and req.prop_line is not None:
-                    _bp_model_wp = (bp_result.get("p1_win_prob") or 50.0) / 100.0
-                    _bp_ml = await asyncio.to_thread(
-                        get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
-                req.player_name or "", req.opponent_name or "")
-                    _bp_mkt_wp = _bp_ml.get("market_p1") if isinstance(_bp_ml, dict) else None
-                    _bp_anchored = isinstance(_bp_mkt_wp, (int, float))
-                    if _bp_anchored:
-                        _bp_blended = (WINPROB_MARKET_WEIGHT * _bp_mkt_wp
-                                       + (1.0 - WINPROB_MARKET_WEIGHT)
-                                       * _decompress_wp(_bp_model_wp))
-                    else:
-                        _bp_blended = _bp_model_wp
+                    # FREEZE_LOG 18: the match's one shared win probability. The
+                    # names are kept — response fields and the shadow layer read them.
+                    _bp_model_wp = _mwp_model
+                    _bp_ml = _match_ml
+                    _bp_mkt_wp = _mwp_market
+                    _bp_anchored = _mwp_anchored
+                    _bp_blended = _mwp
                     _bp_pw = max(0.02, min(0.98, _bp_blended))
                     # Breakability (shared 3-set overlay): mean service-hold fraction.
                     _bp_hp = bp_result.get("player_service_games_won_pct")
@@ -6020,19 +6052,16 @@ async def prop_calculate(req: PropRequest):
                 # 67% through Player Total Games Won (2026-10-09); one match,
                 # one number.
                 from src.calculations.props import match_scenario_probs as _msp
-                _sp_model = (result.get("p1_win_prob") or 50.0) / 100.0
-                _sp_ml = await asyncio.to_thread(
-                    get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
-                    req.player_name or "", req.opponent_name or "")
-                _sp_mkt = _sp_ml.get("market_p1") if isinstance(_sp_ml, dict) else None
+                # FREEZE_LOG 18: the match's one shared win probability.
+                _sp_model = _mwp_model
+                _sp_mkt = _mwp_market
                 _gc = (result.get("games_combined")
                        if isinstance(result.get("games_combined"), (int, float))
                        else result.get("projection") if req.prop_type == "Total Games"
                        else None)
                 if isinstance(_sp_mkt, (int, float)):
                     _spread_anchored = True
-                    _spread_wp = (WINPROB_MARKET_WEIGHT * _sp_mkt
-                                  + (1.0 - WINPROB_MARKET_WEIGHT) * _decompress_wp(_sp_model))
+                    _spread_wp = _mwp
                     try:
                         _gc = project_total_games(
                             p1_s, p2_s, req.surface, h2h_games_avg,
@@ -6102,21 +6131,10 @@ async def prop_calculate(req: PropRequest):
                 elif req.prop_type == "Break Points Won":
                     _sig_ml, _sig_model, _sig_cur = (_L.get("_bp_ml"), _L.get("_bp_model_wp"),
                                                      _L.get("_bp_blended"))
-                elif req.prop_type == "Aces":
-                    _sig_ml = _L.get("_ace_ml")
-                    _sig_model = ((result.get("p1_win_prob") or 50.0) / 100.0)
-                    _amw = _L.get("_ace_mkt_wp")
-                    _sig_cur = ((WINPROB_MARKET_WEIGHT * _amw
-                                 + (1.0 - WINPROB_MARKET_WEIGHT) * _decompress_wp(_sig_model))
-                                if isinstance(_amw, (int, float)) else _sig_model)
-                elif req.prop_type == "Total Games":
-                    # The Total Games branch anchors to the book TOTAL, not the
-                    # moneyline; the signal needs the moneyline (cached 1h).
-                    _sig_ml = await asyncio.to_thread(
-                        get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
-                        req.player_name or "", req.opponent_name or "")
-                    _sig_model = ((result.get("p1_win_prob") or 50.0) / 100.0)
-                    _sig_cur = _sig_model
+                elif req.prop_type in ("Aces", "Total Games"):
+                    # FREEZE_LOG 18: both are sized on the match's one shared
+                    # win probability now, like the mixture props.
+                    _sig_ml, _sig_model, _sig_cur = _match_ml, _mwp_model, _mwp
                 else:
                     _sig_applies = False
                 if not _sig_applies:
@@ -6795,11 +6813,15 @@ async def prop_calculate(req: PropRequest):
             # projection used the 50.5% blend — so it showed the pick's own
             # player as a heavy underdog when nothing in the model believed that.
             #
-            # The guards below still read result["p1_win_prob"] unchanged; this
-            # only fixes what is SHOWN.
-            "p1_win_prob":           _display_wp(result),
-            "p2_win_prob":           (None if _display_wp(result) is None
-                                      else round(100.0 - _display_wp(result), 1)),
+            # FREEZE_LOG 18: every prop on a match now shows the match's ONE
+            # shared win probability (the number every projector was sized on).
+            "p1_win_prob":           round(_mwp * 100.0, 1),
+            "p2_win_prob":           round(100.0 - _mwp * 100.0, 1),
+            "match_win_prob":        round(_mwp * 100.0, 1),
+            "match_win_prob_model":  round(_mwp_model * 100.0, 1),
+            "match_win_prob_market": (round(_mwp_market * 100.0, 1) if _mwp_anchored else None),
+            "match_win_prob_anchored": bool(_mwp_anchored),
+            "match_affinity_shift":  _mwp_detail.get("affinity_shift"),
             "avg_historical_sets":   result.get("avg_historical_sets"),
             "per_set_scale":         result.get("per_set_scale"),
             "is_bo5":                result.get("is_bo5", _is_atp_gs),

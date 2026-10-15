@@ -202,15 +202,47 @@ def refresh_recent(days: int = 2, pace_s: float = 2.0) -> dict:
 _META_KEY = "elo_meta"
 
 
-def rebuild(full: bool = False) -> dict:
-    """Replay results into tennis_elo. Incremental by default: load the stored
-    state, apply every result newer than the last processed timestamp, write
-    back the touched players. `full=True` starts from 1500 for everyone."""
+def _rankings() -> dict:
+    try:
+        from ..api.sofascore_client import get_current_rankings
+        return get_current_rankings() or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def rebuild(full: bool = False, seeded: bool = True) -> dict:
+    """Replay results into tennis_elo.
+
+    full=True, seeded=True (the calibration ruling, 2026-10-14): pass 1 is a
+    flat-1500 replay of the whole corpus, from which the seed table is fitted
+    (src/elo/seeding.fit); pass 2 replays again with level-aware starts and is
+    what gets stored, together with the seed table in elo_meta.seeding.
+    full=False: incremental — load the stored state, apply every result newer
+    than the last processed timestamp with the stored seeds for any newcomer,
+    write back the touched players."""
     from .. import database
     from . import Ratings
+    from . import seeding as _seed
     meta = database.cache_get(_META_KEY) or {}
     since = 0 if full else int(meta.get("last_ts") or 0)
-    r = Ratings()
+    rankings = _rankings()
+    corpus_end = int(datetime.now(timezone.utc).timestamp())
+    seeds = meta.get("seeding") or {}
+    passes = 0
+
+    if full and seeded:
+        flat = Ratings()
+        last_ts = 0
+        for m in database.tennis_matches_iter(since_ts=0):
+            flat.update(m["winner_id"], m["loser_id"], m.get("surface"), int(m.get("start_timestamp") or 0),
+                        m.get("winner_name"), m.get("loser_name"), m.get("tour"), m.get("category"))
+            last_ts = max(last_ts, int(m.get("start_timestamp") or 0))
+        corpus_end = last_ts or corpus_end
+        seeds = _seed.fit(flat.players, rankings)
+        passes += 1
+
+    seed_fn = _seed.make_seed_fn(seeds, rankings, corpus_end) if (seeded and seeds) else None
+    r = Ratings(seed_fn=seed_fn)
     if not full:
         r.players = database.tennis_elo_load()
     touched = set()
@@ -218,15 +250,19 @@ def rebuild(full: bool = False) -> dict:
     last_ts = since
     for m in database.tennis_matches_iter(since_ts=since):
         r.update(m["winner_id"], m["loser_id"], m.get("surface"), int(m.get("start_timestamp") or 0),
-                 m.get("winner_name"), m.get("loser_name"), m.get("tour"))
+                 m.get("winner_name"), m.get("loser_name"), m.get("tour"), m.get("category"))
         touched.add(m["winner_id"]); touched.add(m["loser_id"])
         last_ts = max(last_ts, int(m.get("start_timestamp") or 0))
         n += 1
+    passes += 1
     written = database.tennis_elo_save(r.players, only_ids=(None if full else touched))
-    database.cache_set(_META_KEY, {"last_ts": last_ts, "players": len(r.players),
-                                   "replayed": n, "full": full,
-                                   "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
-    logger.info("ELO | %s replay: %d results, %d players touched, %d rows written, last_ts %s",
-                "full" if full else "incremental", n, len(touched), written, last_ts)
+    new_meta = {"last_ts": last_ts, "players": len(r.players), "replayed": n, "full": full,
+                "seeded": bool(seed_fn), "seeding": seeds, "passes": passes,
+                "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    database.cache_set(_META_KEY, new_meta)
+    logger.info("ELO | %s replay (%s): %d results, %d players touched, %d rows written, last_ts %s",
+                "full" if full else "incremental", "seeded" if seed_fn else "flat", n, len(touched),
+                written, last_ts)
     return {"replayed": n, "players": len(r.players), "touched": len(touched), "written": written,
-            "last_ts": last_ts, "full": full}
+            "last_ts": last_ts, "full": full, "seeded": bool(seed_fn),
+            "seeding": {"levels": seeds.get("levels"), "rank_curve": seeds.get("rank_curve")} if seeds else None}
