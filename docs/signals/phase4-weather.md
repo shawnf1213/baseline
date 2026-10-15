@@ -129,4 +129,33 @@ from groundType, played October–March above 45°N): sixteen ITF events such as
 Le Havre and Créteil, plus Hamburg and one WTA 125 event; the signal logs
 those as missing rather than applying weather.
 
-## Verification
+## Verification (2026-10-15, production environment)
+
+**Off / on, real venue rows.** The exported production table loaded into the
+local lookup; each row run OFF, OFF again as a control, then ON, every key
+diffed except `signals`. Posted projection, lean and confidence identical on
+all three; the only other differences are the recency-weight float noise
+present in the control.
+
+| Match | Prop, line | Posted | Venue (how matched) | Conditions at the match window | Multipliers | Signal-only |
+|---|---|---|---|---|---|---|
+| Shnaider v Ostapenko | Break Points Won 4.5 | 6.0 OVER 67 | Wuhan, outdoor, roof noted (tournament key) | 23.4 °C, wind 2.4 m/s, humidity 78 %, 7.5 h ahead | breaks ×0.991 | 6.0 OVER, p_over 0.696 → 0.692 |
+| Svitolina v Kartal | Double Faults 3.5 | 3.8 OVER 62 | Wuhan (board string empty — read from the event's own venue) | 24.2 °C, wind 2.3 m/s, 9 h ahead | double faults ×1.000 | 3.8 OVER |
+| Shnaider v Ostapenko | Fantasy Score 18.5 | 20.5 OVER 56 | Wuhan | as above | aces ×1.017 | 20.5 OVER, p_over 0.563 → 0.564 |
+
+**Live, posted picks.** The 3:00 PM board of 2026-10-15 — the first posted
+under `2026.10.14-shared-wp` — logged four picks, each with market, Elo,
+fatigue and weather in `picks.signals` (and the Tennis Abstract ablation on
+the three Break Points Won picks), 3.4–7.7 KB per block:
+
+| Pick | Venue | Conditions | Weather signal-only |
+|---|---|---|---|
+| ⭐ Bouzas Maneiro Break Points Won 5.5 (6.0 OVER 73) | Lisbon | 27.2 °C, wind 2.5 m/s | 6.0 OVER |
+| Shnaider Break Points Won 4.5 (6.0 OVER 67) | Wuhan | 22.9 °C, wind 2.2 m/s | 6.0 OVER |
+| Jodar Break Points Won 2.5 (2.0 UNDER 72) | Shanghai | 25.8 °C, wind 4.7 m/s | 2.0 UNDER |
+| Chwalinska Double Faults 1.5 (2.1 OVER 73) | Wuhan | 24.0 °C, wind 2.2 m/s | 2.1 OVER |
+
+Mild autumn conditions moved nothing at the posted precision today; the
+multipliers are logged per pick for the weekly evaluation. MET's
+precipitation probability is not published for these locations (logged as
+missing); precipitation amount is.

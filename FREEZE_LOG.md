@@ -1324,6 +1324,31 @@ conditions only. The bot now passes the board row's scheduled start
 with an empty tournament string; the signal then reads the venue from the
 Sofascore event the moneyline read identified (when it is this match).
 
+**Venue table built 2026-10-15** (two builds; the first exposed fixes made
+before anything relied on it — INDOOR_TOURNAMENTS applied to hard courts only
+after its "paris" fragment flagged Roland Garros indoor; indoor flags kept per
+surface because one board string can be two tournaments, e.g. Stuttgart ATP
+grass and WTA indoor clay; Wikidata fetch failures retried rather than cached;
+territories and constituent countries accepted). Final table: 1,639
+tournament keys — tour 95/95 resolved, WTA 125 60/60, Challenger 211/212 (Soma
+Bay unresolved), ITF 936/1,270 (city names in several countries left
+unresolved by design); 18 outdoor flags marked for review and logged missing.
+Snapshot `docs/signals/venues.csv`.
+
+**Corpus correction (Phase 2), found building the calendar:** WTA 125
+(Sofascore category 871) was never in the results corpus. Added to the corpus
+and to the seeding levels ("WTA 125" → challenger level); its last 400 days
+were backfilled 2026-10-15 13:26–13:47 ET with a seeded rebuild, and the rest
+of its five years follows. Davis Cup, Billie Jean King Cup and United Cup
+remain a stated gap.
+
+**First posted picks with every signal (2026-10-15 15:00 ET board, all on
+`2026.10.14-shared-wp`):** Bouzas Maneiro ⭐ Break Points Won (Lisbon),
+Shnaider Break Points Won (Wuhan), Jodar Break Points Won (Shanghai),
+Chwalinska Double Faults (Wuhan) — each stored market, Elo, fatigue and
+weather (plus the Tennis Abstract ablation on the three Break Points Won
+picks), 3.4–7.7 KB per block, no summary mode needed.
+
 **Shadow-lean correction found while building Phase 4 (all signals):** the
 shared re-projection read Fantasy Score's over probability under `p_over`,
 but the projector returns it as `fs_p_over`, so Fantasy Score's signal-only
