@@ -1298,6 +1298,57 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17, Phase 6 — Signal 6 (pressure and momentum), shadow (built 2026-10-15/16)
+
+**Status: shadow, applied nowhere; `SIGNAL_PRESSURE_ENABLED` off. Method,
+baseline and verification in `docs/signals/phase6-pressure.md`.** Per player,
+over 52 weeks: bounce-back after losing the first set, closing after winning
+it and tiebreaks, from the set scores each projection already holds; serving
+to stay in a set and serving for a set, from Sofascore point-by-point for the
+player's last 20 results. Each is compared with the POPULATION at the same
+strength, not with the player's own set rate, because within-match momentum
+is strong: the first fit (150,167 results, 3,806 players) has a player who
+wins half their sets taking the second set 30 % of the time after losing the
+first and 72 % after winning it. Deviations are shrunk (K = 8) and need 8
+opportunities. They propose a change in expected sets — ½ [s (opponent
+trailing − player leading) + (1 − s)(player trailing − opponent leading)],
+best of three only, capped ±0.15 sets — and Fantasy Score, Games Won, Aces
+and Total Games are re-run at their own expected sets and at expected sets +
+delta, the difference added to the posted number (capped ±8 %); Break Points
+Won, Double Faults and Break Points Saved log inputs only. The win
+probability is untouched. Point-by-point is fetched only by a paced job
+(06:45 and 12:15 ET, board players from the pricer's saved store, ~3 s
+apart, each finished match fetched once and cached permanently, absent
+recorded on 404) and read from the durable cache at pick time; nothing is
+fetched while a projection runs. First prefetch started 2026-10-15 23:50 ET
+for 76 board players.
+
+### Entry 17 — operator notes on the Phase 4 approval (2026-10-15)
+
+The operator approved Phase 4 as built; weather stays in shadow. Three notes:
+
+1. **Retractable roofs.** At a roof venue, meaningful rain in the match
+   window now logs the weather signal UNCERTAIN with no adjustment instead
+   of applying outdoor conditions. Declared threshold: any hour of the window
+   forecast at 0.5 mm or more, or a published rain chance of 50 % or more.
+   The forecast reading gains the window's wettest hour.
+2. **WTA 125 and the Elo comparisons.** The five-year WTA 125 backfill
+   finished 2026-10-15 18:20 ET (1,431 day fetches, 4 refused, 10,913
+   results; corpus 413,307 results, WTA 125 7,706; seeded rebuild, 21,912
+   players). Tennis Abstract top-20: unchanged, ATP 17 of 20 (ρ 0.75), WTA
+   18 of 20 (ρ 0.85). Elo against the market since 2026-10-01: the sample
+   grew from 65 to 84 matches because 19 matches with WTA 125 players can
+   now be rated. On the 65 ATP and WTA matches Elo barely moved (Brier 0.170
+   → 0.171 against the market's 0.180; log loss 0.520 → 0.523 against
+   0.535). On the 19 WTA 125 matches Elo trails the market (Brier 0.230 vs
+   0.210, log loss 0.655 vs 0.605). Overall: Brier 0.184 vs 0.187, log loss
+   0.553 vs 0.551. The comparison now carries a per-category split.
+3. **Outdoor sample size.** The Monday log now has one section per signal
+   and model version (coverage, hit rate posted vs signal-only, lean flips
+   and who was right, mean distance to the recorded stat), served by
+   `/api/signals/evaluation`; the weather line leads with its outdoor sample
+   size and its indoor, uncertain and missing counts.
+
 ### Entry 17, Phase 4 — Signal 4 (weather and conditions), shadow (built 2026-10-15)
 
 **Status: shadow, applied nowhere; `SIGNAL_WEATHER_ENABLED` off. Sources,
