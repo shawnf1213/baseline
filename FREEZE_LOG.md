@@ -2051,8 +2051,21 @@ applied. Local checks (13) pass: the preseason fit is never eligible, a
 200-pick synthetic regular-season record with a real edge signal fits
 eligible with a positive edge coefficient and a negative combo one, a
 2-sigma single scores 77 against 33 for a knife-edge combo under that fit,
-and the off switch holds. Deployed after the 2:30–3:30 window; deploy
-times recorded below.
+and the off switch holds. A research scan on the build (14:00 ET) priced
+the same 54 qualified rows with every confidence unchanged (gate closed)
+and no error on the missing fit (one logged 404 until the backend carried
+the endpoint).
+
+**Deployed:** backend 14:02 ET (deployment c5bb5514, startup clean); bot
+14:05 ET, live 14:08 ET with the banner "NBA model version
+2026.10.16-confidence-fit (previous 2026.10.16-teammate-history)". The fit
+itself is first stored by the Monday 09:30 ET job on 2026-10-19 (or on
+demand); nothing is applied until 150 regular-season picks have graded.
+
+**All nine items shipped on 2026-10-16 by 14:08 ET**, every one before the
+2:30–3:30 window; the 3:00 PM ET rescan is the first NBA post under the
+rebuild. The Monday weekly task (scheduled 09:50 ET, 2026-10-19) was
+extended to read and report the NBA section and the calibration lines.
 
 ### Entry 20, item 9 — combos (2026-10-16)
 
