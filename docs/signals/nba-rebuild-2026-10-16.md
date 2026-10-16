@@ -125,6 +125,21 @@ coefficients evr −0.08, component total +0.55, combo −0.77, minutes cv
 observed 66.3 % (n=92). The applied fit will be the regular-season one,
 once 150 picks of the rebuilt engine have graded.
 
+## Deploy timeline (ET)
+
+| Time | Service | Build |
+|---|---|---|
+| 12:16 | backend | items 1–2 (columns migrated, 176 rows tagged) |
+| 12:23 | bot live | items 1–2 (`2026.10.16-fixes`) |
+| 13:03 / 13:09 | backend / bot live | items 3, 5, 6 (`2026.10.16-defence-per-poss`) |
+| 13:28 / 13:35 | backend / bot live | item 4 (`2026.10.16-teammate-history`) |
+| 13:41 / 13:51 | backend / bot live | item 7 tracker + Monday NBA section |
+| 14:02 / 14:08 | backend / bot live | item 8 (`2026.10.16-confidence-fit`, gate closed) |
+| 14:16 | Vercel | website footnote; apex and vercel.app aliases repointed |
+
+The 3:00 PM rescan is the first NBA post under the rebuild; tonight's
+twelve exhibitions are the tracker's first watched slate.
+
 ## Admin alerts
 
 Channel `1560670930026627093` (`#admin-alert`), verified with one post at
