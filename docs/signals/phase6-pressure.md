@@ -148,7 +148,19 @@ other differences are the time-based recency weights, which also differ
 between the two off runs. The production baseline is not reachable locally,
 so a stand-in baseline exercised the re-projection path end to end.
 
-**Live:** see the section added after the first prefetch.
+**Live (2026-10-16, after the first prefetch: 76 board players, 1,464
+point-by-point reads in 78 minutes, 4 absent; pooled baseline hold 70.5 %,
+serving to stay in 0.94 × hold, serving for the set 1.06 × hold over 32,450
+service games).** Three matches through the live calculate:
+
+| Match | Prop, line | Posted | Pressure inputs (player / opponent) | ΔP(third set) | Signal-only |
+|---|---|---|---|---|---|
+| Jodar v Ruud | Total Games 22.5 | 23.0 OVER 60, 2.30 sets | Jodar: bounce 10/22, close 28/38, TB 10/22, stay-in 17/19, for-set 18/20 (20 matches); Ruud: 6/20, 27/31, 12/26, 18/21, 15/19 | −0.012 (Ruud closes well; Jodar's serve under pressure is strong) | 22.9 OVER |
+| Sakkari v Chwalinska | Fantasy Score 15.0 | 11.5 UNDER 59, 2.50 sets | Sakkari: 6/21, 20/28, 4/11, stay-in 7/10, for-set 17/23; Chwalinska: 5/15, 32/44, 7/11, 5/10, 12/21 | −0.009 | 11.5 UNDER, P(over) 0.413 → 0.413 |
+| Zverev v Davidovich Fokina | Aces 11.5 | 8.4 UNDER 72, 2.30 sets | Zverev: 3/7, 35/53, TB 32/44; Davidovich Fokina: 9/19, 27/35, 19/29 (set scores only, before the prefetch) | +0.045 | 8.6 UNDER |
+
+Posted numbers unchanged on every row; blocks 8.7–10.7 KB with the new
+signal and the combined entry, under the 12 KB summary mark.
 
 ## Limits
 
