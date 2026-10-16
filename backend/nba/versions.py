@@ -41,6 +41,11 @@ CHANGES = [
     ("2026.10.16-defence-per-poss", "defence_per_poss",
      "opponent defence ranked per 100 possessions, so pace is not counted "
      "twice (pace factor + per-game allowed)"),
+    ("2026.10.16-teammate-history", "teammate_history",
+     "a listed-out teammate redistributes minutes and per-minute rates from "
+     "the player's own games without him (min 5 absent / 10 present, shrunk, "
+     "clamped ±15% minutes / ±20% rates); below sample no adjustment; the "
+     "flat usage-vacuum boost is retired"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

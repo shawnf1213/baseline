@@ -142,6 +142,7 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "market_factor": r.get("market_factor"),
                 "market_basis": r.get("market_basis"),
                 "spread_home": r.get("spread_home"), "total": r.get("total"),
+                "absences": r.get("absences"),
             }, default=str)[:4000],
         } for r in rows if r.get("player")]
         d = _post("/api/nba/results/log", {"picks": payload})

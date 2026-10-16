@@ -176,6 +176,33 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             mins = float(u.get("minutes") or 0)
             rest_f = B2B_FACTOR if rest.get("back_to_back") else 1.0
 
+        # ── TEAMMATE ABSENCES (operator, 2026-10-16, item 4) ─────────────────
+        # Who is out tonight (from the same fresh injury read, through the
+        # availability rules) and what THIS player did in the games they
+        # missed — minutes and per-minute rates, from nba/absences.py. When
+        # the change applies the flat usage-vacuum boost is retired: with a
+        # sample it is replaced, below the sample there is no adjustment and
+        # the basis says so. Earlier versions keep the old term.
+        from . import absences as _absences
+        _slate = _c.et_date((game or {}).get("tipoff"))
+        ab = _absences.adjust(team, player, inj,
+                              _slate.isoformat() if _slate else None,
+                              season=season, version=version)
+        if _v.applies("teammate_history", version):
+            def _vac_for(st):
+                return (ab.get("rate_factors") or {}).get(st, 1.0)
+            if ab.get("applied"):
+                mins *= float(ab.get("minutes_factor") or 1.0)
+            vac_conf = {"factor": (max((ab.get("rate_factors") or {}).values())
+                                   if ab.get("applied") else 1.0),
+                        "basis": ab.get("basis")}
+            vac_out = {"factor": (ab.get("minutes_factor") if ab.get("applied") else 1.0),
+                       "basis": ab.get("basis"), "out": ab.get("absent") or []}
+        else:
+            def _vac_for(st):
+                return vac.get("factor", 1.0)
+            vac_conf, vac_out = vac, vac
+
         # ── THE MINUTES FLOOR ────────────────────────────────────────────────
         # Below this the SHAPE of every distribution is different, not merely
         # noisier — a 7-minute player's rebound total is a coin flip between 0
@@ -222,13 +249,14 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                  * pace.get("factor", 1.0)
                  * opp.get("factor", 1.0)
                  * hf.get("factor", 1.0)
-                 * vac.get("factor", 1.0)
+                 * _vac_for(st)
                  * rest_f
                  * mk.get("factor", 1.0))
             components[st] = round(v, 2)
             drivers[st] = {
                 "baseline": round(float(base), 2),
                 "per_minute": round(float(rate), 5),
+                "absence_factor": round(float(_vac_for(st)), 4),
                 "opponent_factor": opp.get("factor", 1.0),
                 "opponent_basis": opp.get("basis"),
                 "opponent_rank": opp.get("rank"),
@@ -285,9 +313,15 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "drivers": drivers,
             "pace_factor": pace.get("factor", 1.0),
             "pace_basis": pace.get("basis"),
-            "usage_vacuum": vac.get("factor", 1.0),
-            "usage_vacuum_basis": vac.get("basis"),
-            "usage_out": vac.get("out") or [],
+            "usage_vacuum": vac_out.get("factor", 1.0),
+            "usage_vacuum_basis": vac_out.get("basis"),
+            "usage_out": vac_out.get("out") or [],
+            # The teammate-absence term in full (item 4): who is out, the
+            # sample behind each pairing, the minutes and per-stat factors.
+            "absences": {"applied": ab.get("applied"), "absent": ab.get("absent"),
+                         "minutes_factor": ab.get("minutes_factor"),
+                         "rate_factors": ab.get("rate_factors"),
+                         "samples": ab.get("samples"), "basis": ab.get("basis")},
             "opponent": opponent,
             "rest": rest,
             "back_to_back": bool(rest.get("back_to_back")),
@@ -381,7 +415,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             c = _conf.calculate_confidence(
                 usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
                 prop=prop, projection=mu, line=float(line), sigma=sd,
-                opponent_known=bool(opponent), vacuum=vac, rest=rest)
+                opponent_known=bool(opponent), vacuum=vac_conf, rest=rest)
             out.update({
                 "confidence": c["confidence"],
                 "confidence_breakdown": c["breakdown"],

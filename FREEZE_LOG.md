@@ -1879,3 +1879,53 @@ a rank-6 guard defence per possession, was rank 3 per game), Norman Powell
 PRA 16.27 → 15.79 (rank 2 vs guards), Andrew Wiggins PRA 10.79 → 10.41
 (rank 3 vs forwards). Three players, every input, in
 `docs/signals/nba-rebuild-2026-10-16.md` once the deploy is confirmed.
+
+**Deployed:** backend 13:03 ET (deployment 6abd2e3d, startup clean); bot
+13:06 ET, live 13:09 ET with the banner "NBA model version
+2026.10.16-defence-per-poss (previous 2026.10.16-market-context)".
+
+### Entry 20, item 4 — teammate absences from history, `2026.10.16-teammate-history` (built 2026-10-16, 13:10–13:40 ET)
+
+**What it replaces.** `usage.usage_vacuum` gave every teammate the same
+damped share of a listed-OUT player's minutes (cap +18 %) with no idea who
+actually inherits what. Under the new tag that term is retired: with a
+sample it is replaced, below the sample there is NO adjustment and the
+basis says so in the log (operator: "fall back to no adjustment and log
+it"). Earlier versions keep the old term, so the ladder shows the swap.
+
+**What is measured (`backend/nba/absences.py`).** The absent teammates are
+the players the same fresh injury read rules out for the slate, through the
+availability rules (a rest day last week is not an absence tonight). For
+each one, over the games THIS player appeared in: his minutes with the
+teammate absent (no row or zero minutes) against present, and his
+per-minute rate of each stat absent against present. Current regular
+season first; when it is too short (every October) the prior regular
+season for the same pairing on the same team. Sample rule: at least 5
+games without him and 10 with him. Each ratio is shrunk toward 1 by
+n/(n+5); several absent teammates multiply; the total is clamped at ±15 %
+on minutes and ±20 % on any rate. The confidence usage bonus (+4) now
+fires only when a measured rate factor exceeds 1.02. Every pairing's
+sample and ratios are stored on the pick (`drivers.absences`).
+
+**Known limitation, stated:** "games without him" in the prior season
+includes games before a mid-season arrival, because the log cannot tell an
+early-season injury from a later trade; the 10-games-together floor and
+the shrink bound it, and roster tenure (commonteamroster) is the fix if the
+Monday log shows the term hurting.
+
+**Verification before deploy:** 12 synthetic-log checks pass (absent set
+through the availability rules, shrunk minutes and rate ratios, rebounds
+unchanged, sample recorded, below-sample → 1.000 with the stated basis, the
+earlier-version switch-off, both clamps). Live PrizePicks scan 13:30 ET: 36
+qualified rows had a listed-out teammate; the history applied on 14 and 22
+were held below sample and logged (Anfernee Simons, Henri Veesaar, Nic
+Claxton — 0 games together); the ladder filled on 40 rows, 39 differ
+somewhere along it; one lean flip against the previous version (Ryan
+Kalkbrenner Rebounds UNDER → OVER). The largest moves: Deni Avdija Points
+14.78 → 12.16 (Shaedon Sharpe out; in 24 games without him last season
+Avdija played ×0.907 the minutes at ×0.933 the scoring rate), Draymond
+Green Rebounds 2.98 → 2.56 (Moody, Butler, Porzingis out: rebound rate
+×0.90 / ×0.86 / ×1.14 over 19 / 34 / 55 games), Pascal Siakam Rebs+Asts
+6.69 → 6.06 (Nesmith, Furphy out), Brandon Miller Rebs+Asts 5.47 → 4.64.
+The Underdog scan dropped two Kon Knueppel lines (out, hamstring) — the
+first live Out/Doubtful drop on a priced player.
