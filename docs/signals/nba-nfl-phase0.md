@@ -235,7 +235,88 @@ only, so Friday, Saturday and holiday games are never boarded.
 
 ## Part 2 — Candidate data sources
 
-(Filled from the source survey; see below.)
+Survey of 2026-10-16: research only, no sign-ups, no purchases. "Verified"
+means the page or endpoint was fetched read-only that day; terms are quoted
+as the pages read then and are not legal advice.
+
+### Cross-cutting
+
+- **nflverse data is CC BY 4.0** (attribute "nflverse"); the `participation`
+  and `ftn_charting` sets are CC BY-SA 4.0 with attribution to FTN Data.
+- **Official routes** are enterprise-priced and sales-quoted: Sportradar
+  (official NBA data; the trial is non-commercial and betting use needs
+  written approval), Genius Sports (exclusive NFL official data and Next Gen
+  Stats), Stats Perform. A practical mid-tier is SportsDataIO's commercial
+  Leagues API (price by use case with minimum fees; its licence names
+  betting analytics and modelling) and the RotoWire API (price unpublished).
+- **Sources whose terms forbid automated access and/or commercial use** (the
+  clauses are quoted in the survey): NBA.com, stats.nba.com and cdn.nba.com;
+  NFL.com; ESPN (Disney terms: no robots, scraping or commercial use);
+  PrizePicks; Underdog; FanDuel; DraftKings; Sleeper without a commercial
+  licence; RotoWire's site and RSS; Action Network; Covers; SBR; Ourlads; PFF
+  subscriptions (no commercial rights); Sports Reference (no automated access
+  without permission). **Flag for the operator:** the product's existing
+  PrizePicks, Underdog and FanDuel reads already sit under those clauses.
+
+### NBA
+
+| Item | Candidate sources (cost · terms · speed · ids · history) |
+|---|---|
+| Official injury report | **NBA injury-report PDF** (verified): free; NBA.com terms limit statistics to news or private non-commercial use and bar gambling and commercial products. Teams file by 5 p.m. local the day before and 11 a.m.–1 p.m. game day, "updated on a continual basis"; a PDF snapshot is published **every 15 minutes, 24 hours a day** at a predictable URL whether or not anything changed, so snapshots must be diffed. No ids: "Last, First" + team, mapped to NBA.com personId through the `playerindex` list. Retention about 9–10 months of files; no preseason PDFs found for 2026-10-15 (unverified whether preseason is published). Statuses: Out, Doubtful, Questionable, Probable, Available. |
+| Real-time status changes and news | **ESPN injuries endpoint** (verified, 131 entries today): free, undocumented, Disney terms forbid; per-entry timestamps, `fantasyStatus` GTD/OUT/OFS, long comments that read as RotoWire wire copy; the athlete id must be parsed from the link. **RotoWire API**: price unpublished; its own guidance polls injuries every 10–15 minutes pre-game and lineups every minute before lock; site and RSS terms forbid scraping and commercial use (RotoWire is suing a prop-odds firm over exactly this). **Underdog feed** carries no NBA status today (opaque `lineup_status_id` UUIDs, no dictionary). **PrizePicks** returned a bot-detection block today and has no injury flag. **Paid wires:** Sportradar daily injuries (hourly pulls), SportsDataIO injuries at 1-minute intervals with NBA.com, Sportradar and RotoWire ids, balldontlie injuries at $9.99/month (no external ids), Fantasy Nerds $499/year. X API is pay-per-use with unverified prices. |
+| Confirmed starting lineups | Rule: starters are due 30 minutes before tip. **cdn.nba.com live boxscore** (verified): carries `starter`, `status`, `notPlayingReason` per player with personId, but returned 403 eight hours before tip and 200 after the final; whether it appears inside the last 30 minutes is unverified; needs browser TLS impersonation and non-datacenter egress; NBA.com terms. **ESPN game summary**: `starter`, `didNotPlay`, reason, per-team injuries; pre-tip population unverified; Disney terms. **RotoWire lineups**: expected lineups and projected minutes, confirmed "when an official NBA source provides that information"; terms forbid scraping. **Paid:** SportsDataIO lineups every 3 minutes with a `Confirmed` flag. |
+| Minutes, usage, on/off, game logs | **stats.nba.com** (what the engine uses now): free; terms bar commercial and gambling use and any regularly updated database; endpoints for usage, on/off, lineups and rotations exist; NBA.com ids. **ESPN** gamelogs and boxscores (Disney terms; ESPN ids; the core athlete record carries a Sportradar id). **balldontlie**: $0–$39.99/month tiers, terms allow commercial use, own ids only, no pre-tip lineups. Basketball-Reference forbids automated access. **Id crosswalk:** no authoritative public file; Wikidata (CC0) holds NBA.com, ESPN and Basketball-Reference ids as properties; hoopR has an ESPN↔NBA crosswalk; SportsDataIO sells `NbaDotComPlayerID`. |
+| Game spreads, totals, team totals | **ESPN scoreboard odds** (verified): one provider (DraftKings), spread, total, open and current, **no team totals**, gone once final; Disney terms. **Pinnacle guest API** (verified today): NBA league 487 returns spreads, totals, **team totals** and moneylines with cutoff times and limits, free and unofficial; its terms page could not be fetched. **FanDuel / DraftKings / BetMGM direct JSON**: third-party-documented only; each book's terms forbid robots. **Kalshi and Polymarket** public series for spreads, totals and team totals (redistribution terms unverified). **The Odds API** (not approved): $0 to $249/month tiers, team totals only per event, history from 2020. No free NBA closing-line archive located. |
+
+### NFL
+
+| Item | Candidate sources |
+|---|---|
+| Injury reports and practice status | **nflverse `injuries`** (CC BY 4.0, gsis ids): daily at about 06–07 UTC, so Wednesday's practice report lands Thursday morning; fields report and practice status with the source change time; 2009–2026. **NFL.com injuries page**: no ids or timestamps; terms forbid systematic retrieval. **ESPN injuries endpoint** (800 entries today, statuses incl. Injured Reserve and game-day INACTIVE): Disney terms. **Paid:** Sportradar weekly injuries with practice status; SportsDataIO 5-minute injuries; RotoWire. |
+| Game-day inactives | **ESPN game summary** (verified on 10/15 SEA@DEN): `fantasyStatus` INACTIVE entries timestamped 67–86 minutes before kickoff; Disney terms; retention untested. **nflverse** has no inactives set (`snap_counts` confirms 6–8 hours after the game). **Sleeper players file** carries injury and practice fields and a rich id set (gsis, ESPN, Sportradar, RotoWire, Yahoo, PFF) but is non-commercial without a licence and meant to be read once a day. **Paid:** SportsDataIO `DeclaredInactive` (QB/RB/WR/TE), Sportradar inactives entered 90 minutes before kickoff. |
+| Snaps, routes, targets, carries, red zone | **nflverse `snap_counts`** (PFR-sourced, every 6 hours in season, `pfr_player_id`), **`pbp` + `stats_player`** (raw about 15 minutes after a game, parsed nightly, gsis ids; red zone from `yardline_100`), **`participation`** (FTN, delivered after the season; CC BY-SA), **`ftn_charting`** (motion, play action, RPO, box, blitzers; charted within 48 hours; CC BY-SA). **Per-player routes run: no free source**; PFF subscriptions confer no commercial rights; Fantasy Points Data Suite about $200/year with unverified commercial terms; FTN Data enterprise. |
+| Team and player game logs | nflverse `stats_player` / `stats_team` (1999–2026, gsis); ESPN gamelogs (Disney terms, ESPN ids ↔ `players.espn_id`). |
+| Depth charts | **nflverse `depth_charts`** (ESPN-sourced since 2025, daily, gsis + ESPN ids); Ourlads forbids scraping; SportsDataIO 5-minute depth charts. |
+| Spreads, totals, team totals | Same book sources as NBA (Pinnacle guest API returned NFL spreads, totals, 78 team-total markets and moneylines today). **nflverse `schedules`** carries spread, total and moneylines (closing lines PFR-sourced; in-week values appear to come from DraftKings), **no team totals**, with every game id (gsis, ESPN, PFR, PFF, FTN). ESPN odds: DraftKings open and current, no team totals. |
+| Stadium table | **nflverse `schedules`** gives per-game `roof` (outdoors, open, closed, dome), surface, temperature and wind, but **no coordinates**; **Wikidata** (CC0) returns the 32 home venues' coordinates (filter ended home-venue statements; take the roof flag from nflverse). ESPN's `venue.indoor` falls under Disney terms. |
+
+### Recommended free path and what needs approval
+
+**NBA, free path:** the official injury-report PDFs every 15 minutes
+(parsed, diffed, archived from day one) with `playerindex` for names → ids;
+ESPN's injuries, summary and gamelog endpoints as the status, lineup and
+boxscore wire; Pinnacle's guest API for spreads, totals and team totals with
+Kalshi and Polymarket as public checks; Wikidata to seed a personId ↔ ESPN ↔
+Basketball-Reference table we keep ourselves. **Every one of those official
+and ESPN sources sits under terms that forbid automated or commercial use,
+so this is an operator decision, not a technical one.** balldontlie is the
+only cheap source with permissive terms, and it lacks ids and pre-tip
+lineups.
+
+**NBA, paid (needs approval):** SportsDataIO commercial (injuries every
+minute, lineups every 3 minutes with a confirmed flag, news, NBA.com ids;
+price by quote); RotoWire API (quote); balldontlie $9.99 or $39.99 a month;
+Fantasy Nerds $499 a year; Sportradar official (enterprise, betting use
+needs written approval); X API pay-per-use for beat writers.
+
+**NFL, free path:** the nflverse backbone (injuries daily, weekly rosters,
+depth charts, snap counts every 6 hours, play-by-play and weekly stats,
+schedules with lines and roof flags, `ff_playerids` and `players` for the id
+crosswalk, FTN charting with attribution) plus Wikidata for coordinates.
+Gaps: live news and the 90-minute inactives exist only at ESPN (Disney
+terms) or Sleeper (non-commercial, once a day); routes run have no free
+source.
+
+**NFL, paid (needs approval):** a Sleeper commercial licence (richest id
+crosswalk plus injury and practice fields; price unpublished); SportsDataIO
+commercial (injuries, declared inactives, depth charts, news); RotoWire API;
+FTN Data enterprise or Fantasy Points for in-season routes; Genius Sports or
+Sportradar only if official Next Gen Stats are required.
+
+**Unresolved:** whether the NBA publishes preseason injury PDFs; the pre-tip
+window in which cdn.nba.com and ESPN expose starters; what Underdog's
+lineup-status ids mean; Pinnacle's terms text; the exact NFL endpoint
+behind nflverse injuries; Fantasy Points' commercial terms; X API prices.
 
 ## Decisions needed before Phase 1
 
