@@ -7856,6 +7856,15 @@ async def weekly_calibration_log():
             log.info(line)
     except Exception:  # noqa: BLE001
         log.exception("weekly NBA section failed (ignored)")
+    # The confidence fit (item 8): refit on the record, store it, and print
+    # the proposal — applied by the projector only once the gate is open.
+    try:
+        ncal = _nba_import("nba.calibration")
+        res = await asyncio.to_thread(ncal.refit_and_store, 120)
+        for line in ncal.lines(res):
+            log.info(line)
+    except Exception:  # noqa: BLE001
+        log.exception("weekly NBA calibration failed (ignored)")
 
 
 @weekly_calibration_log.before_loop

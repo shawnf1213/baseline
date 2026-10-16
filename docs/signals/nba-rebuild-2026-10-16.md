@@ -88,6 +88,43 @@ Joel Embiid, Anthony Davis, Cooper Flagg…). The rest rule removed every one
 of those; nothing on tonight's board is listed with an injury and a return
 date of today.
 
+## Item 4 — teammate history (scan 1:30 PM ET)
+
+| | |
+|---|---|
+| Qualified rows with a listed-out teammate | 36 |
+| History applied | 14 |
+| Below sample, no adjustment (logged) | 22 |
+| Rows differing somewhere along the ladder | 39 of 40 |
+| Lean flips vs the previous version | 1 (Ryan Kalkbrenner Rebounds UNDER → OVER) |
+
+| Player | Prop | Absent teammate(s) | Sample (games without / with, season) | Minutes × | Rate × | Projection |
+|---|---|---|---|---|---|---|
+| Deni Avdija | Points 17.5 | Shaedon Sharpe | 24 / 42, prior | 0.907 | pts 0.933 | 14.78 → 12.16 |
+| Draymond Green | Rebounds 4.5 | Moody, Butler, Porzingis | 19/49, 34/34, 55/13, prior | 0.981 | reb 0.884 | 2.98 → 2.56 |
+| Pascal Siakam | Rebs+Asts 9.5 | Nesmith, Furphy | 23/39, 29/33, prior | 0.935 | reb 1.072, ast 0.827 | 6.69 → 6.06 |
+| Tyrese Maxey | PRA 20.5 | Simons (0 together), Bona (8/62), Hukporti (0 together) | Bona only | 1.015 | pts 1.015, reb 0.824 | 15.80 → 15.82 |
+| Onyeka Okongwu | Rebs+Asts 8.5 | Veesaar (0 together), Gueye (4/70) | below sample | 1.000 | — | 5.83 → 5.82 |
+
+## Item 7 — tracker rehearsal (1:45 PM ET, nothing posted or stored)
+
+Seeded 131 listed players in the "far" phase (30-minute reads; first tip
+7:00 PM ET). A second read with one synthetic change (Andrew Wiggins, a
+posted PrizePicks play, set to Out) produced one change, one affected play
+and the alert "Andrew Wiggins — Pts+Rebs+Asts 19.5 UNDER: his own status
+AVAILABLE → OUT (illness)". The re-run refuses a number for a player the
+report rules out. The lineup read on Heat at Magic five hours before tip
+found no published lineup. Live from 1:51 PM ET.
+
+## Item 8 — confidence (proposal; applied at 150 graded regular-season picks)
+
+137 graded preseason picks: 60-64 hits 59 % (n=58), 70-74 hits 58 %
+(n=79); PRA 18-24. Illustrative preseason fit: AUC 0.646, Brier 0.230;
+coefficients evr −0.08, component total +0.55, combo −0.77, minutes cv
+−1.03. Predicted 40-49 % → observed 42.9 % (n=42); predicted 60-69 % →
+observed 66.3 % (n=92). The applied fit will be the regular-season one,
+once 150 picks of the rebuilt engine have graded.
+
 ## Admin alerts
 
 Channel `1560670930026627093` (`#admin-alert`), verified with one post at

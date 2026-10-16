@@ -46,6 +46,11 @@ CHANGES = [
      "the player's own games without him (min 5 absent / 10 present, shrunk, "
      "clamped ±15% minutes / ±20% rates); below sample no adjustment; the "
      "flat usage-vacuum boost is retired"),
+    ("2026.10.16-confidence-fit", "confidence_fit",
+     "confidence is the fitted probability of cashing (logistic on edge/sigma, "
+     "component total, combo, minutes cv) once 150 regular-season picks of the "
+     "rebuilt engine have graded; until the gate opens the old number posts "
+     "and the fit is reported as a proposal"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

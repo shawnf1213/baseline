@@ -1014,6 +1014,24 @@ async def nba_tracker_summary(days: int = 30):
     return database.nba_tracker_summary(days)
 
 
+@app.get("/api/nba/calibration")
+async def nba_calibration_get():
+    """The stored confidence fit (item 8). {} until the Monday job stores one."""
+    from src import database
+    return {"fit": database.cache_get("nba_calibration:v1") or {},
+            "preseason_fit": database.cache_get("nba_calibration:preseason") or {}}
+
+
+@app.post("/api/nba/calibration")
+async def nba_calibration_set(payload: dict = Body(...)):
+    """Store a fit (bot only, service token). Body: {"fit": {...},
+    "preseason_fit": {...}}. The apply gate lives in nba/calibration.py."""
+    from src import database
+    ok = database.cache_set("nba_calibration:v1", payload.get("fit") or {})
+    database.cache_set("nba_calibration:preseason", payload.get("preseason_fit") or {})
+    return {"ok": bool(ok)}
+
+
 @app.post("/api/nba/board")
 async def nba_board_push(req: Request, payload: dict = Body(...)):
     """Replace the stored board for one (book, slate). Bot only.

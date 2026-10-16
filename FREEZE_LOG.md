@@ -2003,3 +2003,62 @@ recalibration — proposal and the 150-pick gate follow after the 2:30–3:30
 window) and the website card footnote (frontend source changed, Vercel
 deploy pending). Item 9's reporting is in the Monday section; no change to
 the combo bar is proposed until regular-season combos have graded.
+
+### Entry 20, item 8 — confidence recalibration: the PROPOSAL and the gate, `2026.10.16-confidence-fit` (built 2026-10-16, 14:00–14:20 ET)
+
+**What the record says (137 graded preseason picks on 2026-10-16):**
+confidence occupies two bands and neither separates — 60-64 hits 59 %
+(n=58), 70-74 hits 58 % (n=79). Points 45-29 (61 %), PRA 18-24 (43 %),
+Rebounds 8-1, Assists 6-1, Threes 3-2. The additive formula's maximum is
+77 (sample 55 + minutes 8 + recency 5 + opponent 7 + usage 4, bonuses
+capped at +15) and the preseason ceiling pins the rest at 70; the number
+measures how much data stood behind a pick, not how often such picks cash.
+
+**The proposal (`backend/nba/calibration.py`):** confidence becomes the
+fitted probability that the play cashes, on the 0-100 scale the cards
+print — a ridge-regularised logistic regression of the graded result on
+four inputs the pick already stores: the edge-to-variance ratio
+(`evr_scaled`), the additive component total (`confidence_raw_total`, the
+old number's data-quality content), whether the prop is a combo, and the
+player's minutes coefficient of variation. The ceiling goes away in both
+directions: a 2-sigma edge on a stable starter scores what such plays have
+cashed, a knife-edge PRA scores what those have. Reported beside the
+coefficients every Monday: the calibration table (predicted vs observed by
+decile), Brier, log loss, AUC and the base rate.
+
+**The gate (operator: "once there are 150 graded picks, apply it"):** the
+Monday job refits on the record and stores the fit on the backend
+(`/api/nba/calibration`, service token). The projector applies it only
+when the fit was made on at least 150 graded REGULAR-SEASON picks of the
+rebuilt engine (model versions from `2026.10.16-availability` on) — the
+preseason is a different population (exhibition minutes, no recency term)
+and is fitted only as an illustration, never applied. Until the gate
+opens the old number posts, `confidence_raw` and the fit's inputs ride on
+every pick, and the Monday log prints the proposal with its sample count
+against 150. `NBA_CALIBRATION=off` disables the apply path; `force` opens
+it below the gate for research. The tag `2026.10.16-confidence-fit` is in
+effect only while the fit is applied, so `confidence_prev` keeps the old
+number.
+
+**The illustrative preseason fit (137 picks), for the record:** intercept
+0.41; coefficients evr −0.08, component total +0.55, combo −0.77, minutes
+cv −1.03; AUC 0.646, Brier 0.230, log loss 0.652, base rate 58.4 %.
+Predicted 40-49 % band: 42 picks, observed 42.9 %; predicted 60-69 %: 92
+picks, observed 66.3 %. In preseason the edge carries no signal and the
+combo flag and minutes volatility carry it all — consistent with PRA
+18-24 — which is exactly why the preseason fit is not the one that gets
+applied. Local checks (13) pass: the preseason fit is never eligible, a
+200-pick synthetic regular-season record with a real edge signal fits
+eligible with a positive edge coefficient and a negative combo one, a
+2-sigma single scores 77 against 33 for a knife-edge combo under that fit,
+and the off switch holds. Deployed after the 2:30–3:30 window; deploy
+times recorded below.
+
+### Entry 20, item 9 — combos (2026-10-16)
+
+Reported by type in the Monday NBA section (combos against singles and by
+PRA / PR / PA / RA), per model version, preseason apart from regular
+season. PRA's preseason 18-24 is an exhibition result on exhibition
+minutes; the combo bar (p ≥ 0.56, edge ≥ 0.20 sd, confidence ≥ 68) is not
+changed until regular-season combos have graded, and the fitted confidence
+above already carries a combo term.

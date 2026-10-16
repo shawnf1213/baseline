@@ -416,8 +416,24 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
                 prop=prop, projection=mu, line=float(line), sigma=sd,
                 opponent_known=bool(opponent), vacuum=vac_conf, rest=rest)
+            # ── THE FITTED CONFIDENCE (operator, 2026-10-16, item 8) ─────────
+            # Applied only while the gate is open (150 graded regular-season
+            # picks of the rebuilt engine) and the version carries it; until
+            # then the additive number posts and the fit is a proposal in
+            # the Monday log. The raw number always rides along.
+            conf_final = c["confidence"]
+            cal = {"applied": False}
+            if _v.applies("confidence_fit", version):
+                from . import calibration as _cal
+                cal = _cal.calibrated(c.get("evr_scaled"), c.get("raw_total"), prop,
+                                      u.get("minutes_cv"))
+                if cal.get("applied") and isinstance(cal.get("confidence"), int):
+                    conf_final = cal["confidence"]
             out.update({
-                "confidence": c["confidence"],
+                "confidence": conf_final,
+                "confidence_raw": c["confidence"],
+                "confidence_raw_total": c.get("raw_total"),
+                "calibration": cal,
                 "confidence_breakdown": c["breakdown"],
                 "data_ceiling": c["data_ceiling"],
                 "cap_reason": c["cap_reason"],
