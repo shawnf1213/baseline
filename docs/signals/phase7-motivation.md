@@ -48,6 +48,29 @@ and counts how often each flag fired.
 The combined preview (`signals.combined`, provisional) adds the capped
 motivation points to its `confidence_only`.
 
-## Verification
+## Verification (2026-10-16)
 
-Filled in below after the local and live checks.
+**Local, off / on.** Board rows with the shadow layer off, off again as a
+control, then on, every key diffed except `signals` and `match_context`:
+posted projection, lean and confidence identical; the only other
+differences were the time-based recency weights that also differ between
+the two off runs.
+
+**Live, after the first nationality fill** (72 board players, every
+nationality found in the durable search cache, so zero `/team` reads):
+
+| Match | Prop, lean | Player flags | Opponent flags | Adjustment |
+|---|---|---|---|---|
+| Grabher v Geerlings Martinez, Mallorca | Fantasy Score UNDER (performance-negative) | AT at an ES venue: not home; not the 2025 champion (Solana Sierra, final 2025-10-12); 1.9 days since last match; no retirement in 8 corpus matches; no qualifying | **home: ES at ES**; otherwise the same | 0, confidence 65 → 65 |
+| Chwalinska v Sakkari, Wuhan | Double Faults OVER (performance-negative) | PL at CN; 2025 champion Coco Gauff; 1.0 day; no retirement in 8; no qualifying | GR at CN; same | 0, confidence 73 → 73 |
+| Medvedev v Paul, Shanghai | Total Games | flags logged, no side | | none by design |
+
+Every flag resolved for both players with the fact behind it (country codes
+from the search cache, the venue row's country, the corpus final, the match
+history). No flag fired on the player side of these rows, so the first
+adjusted picks arrive with the coming boards; the weekly evaluation counts
+each flag's firings and the hit rate of the picks it marked up or down.
+
+The combined preview carries `provisional: true`; the summary form of an
+oversize block keeps `signals_out`, so a reader can still see which signals
+were absent.
