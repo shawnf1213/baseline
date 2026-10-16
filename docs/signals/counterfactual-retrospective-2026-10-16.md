@@ -97,5 +97,20 @@ Elo — Jodar FS, Kartal BP, Knutson FS (10/16), Dellien TG, Gill TG, Giunta TG
 - **Rounding.** Posted confidence is stored rounded, so a recomputed
   confidence carries about half a point of uncertainty; the weather star
   change sits inside it.
-- **Today's boards.** The live tool runs at 3:03 PM and 4:38 PM ET on the
-  10/17 card and adds pressure, motivation and the exact combined preview.
+- **Today's boards.** The live tool runs after each post on the 10/17 card
+  and adds pressure, motivation and the exact combined preview. The
+  PrizePicks board moved from 3:00 PM to 5:00 PM ET today (operator,
+  FREEZE_LOG 21), so its run is at 5:03 PM.
+
+## Live runs on the 10/17 card (2026-10-16)
+
+**Underdog, posted 4:30 PM ET, tool run 4:38 PM:** one play posted of one
+qualifying — Kartal v Ostapenko Total Games OVER 21.5, projection 23.4,
+confidence 74, no ⭐, no 3x (two still-open plays excluded, as the bot
+does). With every signal wired in (market, Elo, fatigue, pressure on this
+row): the same one play, projection 23.5, confidence 74. No lean change, no
+membership change, no star or slip change. Eight candidates evaluated; the
+combined preview moved seven of them, none across the bar — the largest
+move Laura Samson Total Games 21.8 → 23.5 OVER (Elo −5.2 points on the
+favourite), still at 67. Player Total Games Won stays in shadow on Underdog
+(Davidovich Fokina UNDER 11.5, 10.0 → 9.2, confidence 57 either way).
