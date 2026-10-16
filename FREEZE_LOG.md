@@ -2067,6 +2067,41 @@ demand); nothing is applied until 150 regular-season picks have graded.
 rebuild. The Monday weekly task (scheduled 09:50 ET, 2026-10-19) was
 extended to read and report the NBA section and the calibration lines.
 
+## Entry 21 — Player Total Games Won back on the PrizePicks board; board moved to 5 PM, rescan to 8 PM (operator, 2026-10-16 14:31 ET)
+
+**Ruling (verbatim):** "can we unshadow player total games won only and
+keep everything else the same for todays board — also push the board scan
+to 5pm so we can backtest a little and the rescan to 8pm."
+
+**What changed (bot environment, set 14:35 ET with --skip-deploys, bot
+redeployed 14:36 ET):** `PTGW_ENABLED=true` (it had been unset, so the
+code default of false held it in shadow since 2026-09-26, with the 9/29
+re-enable never having reached the environment); `PICKS_GEN_HOUR=17`
+(PrizePicks board 15:00 → 17:00), `PREWARM_HOUR=16` / `PREWARM_MINUTE=45`
+(pre-warm 14:45 → 16:45), `EVENING_RESCAN_HOUR=20` (the daily evening
+rescan 17:00 → 20:00, still max 3 plays at 60+). Nothing else moved:
+Underdog posts 16:30 (pre-warm 15:45), Aces stay shadow on both books, the
+prop caps, the ⭐ rules and every model switch are as they were.
+
+**Stated assumption:** "today's board" is the PrizePicks board.
+`SHADOW_PROPS_UNDERDOG=Aces,Player Total Games Won` keeps PTGW off the
+Underdog list, where it graded 38.5 % (15-24) over 90 days; one env change
+lifts it there too.
+
+**Why the deploy ran inside the 14:30–15:30 window:** the window exists to
+protect the 14:45 pre-warm and the 15:00 board, and the instruction was to
+move exactly those. The container had to be replaced before 15:00 or the
+old schedule would have posted the 3 PM board; `--force` was used for that
+reason alone.
+
+**Evidence on the record at the time (PrizePicks, A2 model):** PTGW 44-30
+(59 %) over 90 days but 5-9 (36 %) over the last 30; Underdog 15-24
+(38 %). The projection's correlation with the outcome is the lowest of any
+prop (0.16, FREEZE_LOG 2026-09-29 note), and the book's line predicts the
+outcome better than ours (MAE 3.46 vs 4.71). The 5 PM board is the first
+PTGW post under the shared win probability model (`2026.10.14-shared-wp`);
+its PTGW picks start that model's PTGW record from zero.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by
