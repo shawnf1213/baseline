@@ -1298,6 +1298,39 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+## Entry 19 — NBA and NFL availability, playing-time and context signals + a shared live news tracker (PLANNED, shadow; Phase 0 2026-10-16)
+
+**Operator brief (2026-10-16):** build availability, playing-time and
+context signals for NBA and NFL, plus a live news and availability tracker
+shared by all sports (tennis uses it for withdrawals and walkovers), with
+the tennis discipline: shadow mode, one backend switch per signal (off by
+default), every signal logged per pick with its inputs and its signal-only
+projection, fixed caps, missing data means no adjustment, all fetching
+throttled and cached, no paid services without approval, every source's
+terms checked, deploy rules followed, no change to any posted projection,
+confidence, qualification or ranking. NBA first, then NFL; stop and report
+after each phase. Phase 0 = report before building (how the current NBA and
+NFL projections work and their graded records; candidate data sources with
+cost, terms, update speed and id matching); the shared tracker polls on game
+days on a tightening schedule, stores every status change with time and
+source, re-runs affected projections in shadow with an admin-only alert,
+logs whether each pick's player played and grades did-not-play by each
+book's rule. Report: `docs/signals/nba-nfl-phase0.md`.
+
+**Phase 0 findings that shape the build:** neither engine checks the
+player's own availability (NBA reads the ESPN injury report only to boost
+teammates of an OUT player, by about 1 %; NFL never loads injuries,
+inactives or practice status); neither has a news loop; both match players
+by normalised name and store no stable id on a pick; neither has a
+`model_version` column (needed before any switch-on, activation rule 4);
+NFL grading voids a player who played snaps without a touch, which the
+books grade as 0; NBA confidence cannot exceed 77, so the regular-season
+board starves until about 25 games; NFL confidence (the leaned side's win
+probability) does not order outcomes (AUC 0.435 on 2026-10-14). Graded
+records on 2026-10-16: NBA preseason 80-57 (58.4 %, Discord-only); NFL
+70-44 (61.4 %) excluding the 9/20 scanned dump (57-66 on its own) and the
+nine never-graded 9/17 rows.
+
 ### Entry 17 — RULES FOR TURNING ANY SIGNAL ON (operator, 2026-10-16)
 
 Signal 7 approved as built; all seven tennis signals are now in shadow and
