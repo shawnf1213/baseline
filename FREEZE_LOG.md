@@ -1450,6 +1450,15 @@ recomputed. A research scan (`counterfactual_board.py`, posts nothing, writes
 nothing) runs the bot's own selection on the posted numbers and on these, so
 the two boards can be set side by side. Applied to nothing.
 
+**Every board since the signals began, replayed (research,
+`docs/signals/counterfactual-retrospective-2026-10-16.md`, operator request
+2026-10-16).** Five board instances, 20 posted picks (market on all; Elo,
+fatigue and weather on the six 10/15 picks): no posted pick would have
+changed lean under any signal, nothing would have dropped off or newly
+qualified, no 3x would have changed; the only change is the 10/16 ⭐ moving
+to Jodar under Elo and under the additive sum, and that UNDER lost. Sample
+far too small to judge anything; nothing switched on.
+
 **The 10/16 card, replayed (research, `docs/signals/counterfactual-2026-10-16-board.md`).**
 From the scan's own log lines through the bot's own selection: the same four
 plays under every signal and under all four added; the order and the ⭐ move
