@@ -1991,4 +1991,15 @@ refuses a number for a player the report rules out ("listed OUT — off the
 board") instead of printing one. The lineup read on Heat at Magic five
 hours before tip found no published lineup, as expected; the real check
 runs 30 minutes before tip. Backend deployed 13:41 ET (deployment
-64da08dc, the events table created on startup).
+64da08dc, the events table created on startup); bot 13:47 ET, live 13:51 ET
+("NBA live tracker armed ... -> admin alerts to channel 1560670930026627093",
+then "seeded with 131 listed player(s) for 2026-10-16 (far phase, every
+1800s)"). Tonight's twelve exhibitions (first tip 7:00 PM ET) are the first
+watched slate.
+
+**Live before the 3:00 PM ET rescan on 2026-10-16:** items 1, 2, 3, 4, 5,
+6 and 7, and the Monday NBA log section. Not yet: item 8 (confidence
+recalibration — proposal and the 150-pick gate follow after the 2:30–3:30
+window) and the website card footnote (frontend source changed, Vercel
+deploy pending). Item 9's reporting is in the Monday section; no change to
+the combo bar is proposed until regular-season combos have graded.
