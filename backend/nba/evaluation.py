@@ -135,10 +135,8 @@ def section(picks: list) -> dict:
             fired = {}
             for a, b, d in mm:
                 comps = (d.get("minutes_components") or {})
-                for k in (comps.keys() or ["none"]):
+                for k in (list(comps.keys()) or ["none"]):
                     fired.setdefault(k, []).append(a - b)
-                if not comps:
-                    fired.setdefault("none", []).append(a - b)
             v["minutes"]["by_term"] = {k: {"n": len(es), "mae": round(_st.mean(abs(e) for e in es), 2),
                                            "bias": round(_st.mean(es), 2)}
                                        for k, es in fired.items()}

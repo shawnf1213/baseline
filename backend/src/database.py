@@ -222,6 +222,31 @@ try:
         minutes_proj       = Column(Float)
         minutes_actual     = Column(Float)
 
+    class NbaStatusEvent(Base):
+        """Every availability change the NBA live tracker saw (operator,
+        2026-10-16, item 7): who, from what to what, when it was seen, the
+        source, whether it touched a posted play, when the alert went out
+        and when the game tipped — the Monday log's alert-timing line reads
+        these. Append-only; nothing here is ever edited."""
+        __tablename__   = "nba_status_events"
+        id              = Column(Integer, primary_key=True, autoincrement=True)
+        sport           = Column(String, default="nba", index=True)
+        slate_date      = Column(String, index=True)
+        player          = Column(String)
+        team            = Column(String, default="")
+        old_status      = Column(String)
+        new_status      = Column(String)
+        old_raw         = Column(String, default="")
+        new_raw         = Column(String, default="")
+        detail          = Column(String, default="")
+        kind            = Column(String, default="changed")
+        source          = Column(String, default="espn")
+        seen_at         = Column(DateTime(timezone=True))
+        posted_affected = Column(Integer, default=0)
+        alerted_at      = Column(DateTime(timezone=True), nullable=True)
+        tip_at          = Column(DateTime(timezone=True), nullable=True)
+        created_at      = Column(DateTime(timezone=True), server_default=func.now())
+
     class PushToken(Base):
         """One row per DEVICE that asked for push notifications (the iOS app).
 
@@ -2737,6 +2762,77 @@ def nba_picks(slate_date: str = None, book: str = None,
     except Exception as exc:  # noqa: BLE001
         logger.warning("nba_picks failed: %s", exc)
         return []
+
+
+def _parse_dt(v):
+    import datetime as _d
+    if v is None or v == "":
+        return None
+    if isinstance(v, _d.datetime):
+        return v
+    try:
+        d = _d.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=_d.timezone.utc)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def nba_tracker_log(events: list) -> int:
+    """Append tracker status events. Returns rows written."""
+    if not is_ready() or not events:
+        return 0
+    try:
+        cols = NbaStatusEvent.__table__.columns.keys()
+        n = 0
+        with _session() as s:
+            for ev in events:
+                if not ev.get("player"):
+                    continue
+                rec = {k: v for k, v in ev.items() if k in cols}
+                for k in ("seen_at", "alerted_at", "tip_at"):
+                    rec[k] = _parse_dt(rec.get(k))
+                s.add(NbaStatusEvent(**rec))
+                n += 1
+            s.commit()
+            return n
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba_tracker_log failed: %s", exc)
+        return 0
+
+
+def nba_tracker_summary(days: int = 30) -> dict:
+    """Alert timing for the weekly log: how many changes, how many touched a
+    posted play, how fast the alert followed, how long before tip-off."""
+    if not is_ready():
+        return {"n": 0, "note": "store not ready"}
+    try:
+        import datetime as _d
+        import statistics as _st
+        cutoff = _d.datetime.now(_d.timezone.utc) - _d.timedelta(days=int(days or 30))
+        with _session() as s:
+            rows = s.query(NbaStatusEvent).filter(
+                NbaStatusEvent.created_at >= cutoff).order_by(NbaStatusEvent.id).all()
+        n = len(rows)
+        affected = [r for r in rows if int(r.posted_affected or 0)]
+        alert_secs = [(r.alerted_at - r.seen_at).total_seconds() for r in affected
+                      if r.alerted_at and r.seen_at]
+        to_tip = [(r.tip_at - r.seen_at).total_seconds() / 60.0 for r in affected
+                  if r.tip_at and r.seen_at]
+        by_kind, by_status, by_day = {}, {}, {}
+        for r in rows:
+            by_kind[r.kind or "?"] = by_kind.get(r.kind or "?", 0) + 1
+            k = r.new_status or "available"
+            by_status[k] = by_status.get(k, 0) + 1
+            d = (r.slate_date or "")[:10]
+            by_day[d] = by_day.get(d, 0) + 1
+        return {"n": n, "days": days, "posted_affected": len(affected),
+                "alerts": len(alert_secs),
+                "median_alert_secs": round(_st.median(alert_secs), 1) if alert_secs else None,
+                "median_to_tip_mins": round(_st.median(to_tip), 1) if to_tip else None,
+                "by_kind": by_kind, "by_new_status": by_status, "by_day": by_day}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba_tracker_summary failed: %s", exc)
+        return {"n": 0, "note": str(exc)[:120]}
 
 
 def nba_board_replace(rows: list, book: str, slate_date: str) -> int:

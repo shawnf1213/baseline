@@ -4515,7 +4515,9 @@ async def _nba_posted_before(nstore, book: str, slate: str) -> dict:
             prev.setdefault(k, p.get("line"))
             detail[k] = {"player": p.get("player"), "team": p.get("team"),
                          "prop": p.get("prop_type"), "line": p.get("line"),
-                         "lean": p.get("lean"), "book": book}
+                         "lean": p.get("lean"), "book": book,
+                         "projection": p.get("model_projection"),
+                         "minutes": p.get("minutes_proj")}
         if detail:
             _NBA_POSTED_ROWS.setdefault((book, slate), {}).update(detail)
     except Exception:  # noqa: BLE001 — a rescan without a diff is still a board
@@ -4692,7 +4694,8 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             _rows[npost._play_key(r)] = {
                 "player": r.get("player"), "team": r.get("team"),
                 "prop": r.get("prop"), "line": r.get("line"),
-                "lean": r.get("lean"), "book": book}
+                "lean": r.get("lean"), "book": book,
+                "projection": r.get("projection"), "minutes": r.get("minutes")}
         for k in [k for k in _NBA_POSTED if k[1] != slate]:
             _NBA_POSTED.pop(k, None)        # yesterday's slate is not news
             _NBA_POSTED_ROWS.pop(k, None)
@@ -4845,6 +4848,83 @@ async def nba_board_refresh():
 
 @nba_board_refresh.before_loop
 async def _before_nba_board_refresh():
+    await client.wait_until_ready()
+
+
+# ── THE LIVE AVAILABILITY TRACKER (operator, 2026-10-16, item 7) ─────────────
+# Ticks every five minutes; nba.tracker decides whether a read is due (every
+# 30 minutes on a game day, every 10 inside two hours of a tip-off, nothing
+# on a dark day), compares the report with the last read, stores every
+# change on the backend, re-prices the posted plays a change touches and
+# hands back the admin alerts. The schedule is cached for half an hour so
+# the tick itself costs no request.
+NBA_TRACKER_ENABLED = os.getenv("NBA_TRACKER_ENABLED", "true").strip().lower() in (
+    "1", "true", "yes", "on")
+_NBA_TRACKER = {"games": None, "games_at": 0.0, "slate": None}
+
+
+async def _nba_tracker_games(nb, nclient, slate: str) -> list:
+    import time as _t
+    if (_NBA_TRACKER.get("games") is not None and _NBA_TRACKER.get("slate") == slate
+            and _t.time() - _NBA_TRACKER.get("games_at", 0) < 1800):
+        return _NBA_TRACKER["games"]
+    games = await asyncio.to_thread(nclient.upcoming, 1)
+    games = nb.games_on(games, slate, 0)
+    _NBA_TRACKER.update({"games": games, "games_at": _t.time(), "slate": slate})
+    return games
+
+
+@tasks.loop(minutes=5)
+async def nba_tracker_loop():
+    if not NBA_TASKS_ENABLED or not NBA_TRACKER_ENABLED:
+        return
+    try:
+        import time as _t
+        nb = _nba_import("nba.board")
+        nclient = _nba_import("nba.client")
+        ntr = _nba_import("nba.tracker")
+        nstore = _nba_import("nba.store")
+        nprops = _nba_import("nba.props")
+        slate = str(nb.slate_date())
+        games = await _nba_tracker_games(nb, nclient, slate)
+        if not games:
+            return
+        # The posted plays of the day, per book — from this process, else
+        # from the record (a restart must not blind the tracker).
+        posted_by_book = {}
+        for book in ("prizepicks", "underdog"):
+            if not _NBA_POSTED_ROWS.get((book, slate)):
+                await _nba_posted_before(nstore, book, slate)
+            rows = list((_NBA_POSTED_ROWS.get((book, slate)) or {}).values())
+            if rows:
+                posted_by_book[book] = rows
+        now = _t.time()
+        res = await asyncio.to_thread(
+            ntr.tick, now, slate, games, posted_by_book, nclient.injuries, None)
+        for book, text in res.get("alerts") or []:
+            await _admin_alert(text, tag=f"nba tracker {book}")
+        # Confirmed starters, 30 minutes before each tip-off.
+        posted_all = [p for rows in posted_by_book.values() for p in rows]
+        if posted_all:
+            flagged = await asyncio.to_thread(ntr.starters_check, posted_all, games, now)
+            if flagged:
+                lines = []
+                for f in flagged:
+                    p = f["play"]
+                    prop = nprops.PROP_LABEL.get(p.get("prop"), p.get("prop") or "")
+                    lines.append(f"• **{p.get('player')}** — {prop} {p.get('line')} "
+                                 f"{(p.get('lean') or '').upper()} ({p.get('book')}): "
+                                 + ("not in the confirmed starters" if f["status"] == "not_starting"
+                                    else "missing from the published lineup"))
+                await _admin_alert("🏀 **NBA lineup check (30 min to tip)** — "
+                                   f"{len(flagged)} posted play(s):\n" + "\n".join(lines),
+                                   tag="nba starters")
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("NBA tracker tick failed (other sports unaffected)")
+
+
+@nba_tracker_loop.before_loop
+async def _before_nba_tracker():
     await client.wait_until_ready()
 
 
@@ -7765,6 +7845,18 @@ async def weekly_calibration_log():
     except Exception:  # noqa: BLE001
         log.exception("weekly signal sections failed (ignored)")
 
+    # ── NBA (operator, 2026-10-16): record by prop type and confidence band,
+    # old versus new projection results per model version (the per-pick
+    # ladder), minutes accuracy, the tracker's alert timing — preseason and
+    # regular season apart, never pooled across model versions.
+    try:
+        neval = _nba_import("nba.evaluation")
+        w = await asyncio.to_thread(neval.weekly, 30)
+        for line in neval.lines(w):
+            log.info(line)
+    except Exception:  # noqa: BLE001
+        log.exception("weekly NBA section failed (ignored)")
+
 
 @weekly_calibration_log.before_loop
 async def _before_calibration_log():
@@ -8249,6 +8341,16 @@ async def on_ready():
                         NBA_BOARD_REFRESH_MINUTES)
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA board refresh (other sports unaffected)")
+    try:
+        if NBA_TASKS_ENABLED and NBA_TRACKER_ENABLED and not nba_tracker_loop.is_running():
+            nba_tracker_loop.start()
+            log.warning("NBA live tracker armed: 30-min reads on game days, 10-min inside "
+                        "two hours of a tip-off, lineup check 30 min before tip -> admin "
+                        "alerts to channel %s", ADMIN_ALERT_CHANNEL_ID or "DM")
+        elif NBA_TASKS_ENABLED and not NBA_TRACKER_ENABLED:
+            log.warning("NBA live tracker OFF (NBA_TRACKER_ENABLED)")
+    except Exception:  # noqa: BLE001
+        log.exception("failed to start NBA tracker (other sports unaffected)")
     # Prove the data layer works in THIS container before anyone asks it a
     # question — see _nfl_selfcheck.
     try:

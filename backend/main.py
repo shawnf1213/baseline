@@ -997,6 +997,23 @@ async def nba_results_record(slate_date: str = None, book: str = None,
             "ready": database.is_ready()}
 
 
+@app.post("/api/nba/tracker/events")
+async def nba_tracker_events(payload: dict = Body(...)):
+    """Append the live tracker's status changes (bot only, service token).
+    Body: {"events": [ ... ]}. See database.NbaStatusEvent."""
+    from src import database
+    rows = payload.get("events") or []
+    n = database.nba_tracker_log(rows)
+    return {"ok": database.is_ready(), "written": n, "submitted": len(rows)}
+
+
+@app.get("/api/nba/tracker/summary")
+async def nba_tracker_summary(days: int = 30):
+    """Alert timing for the Monday log. Read-only."""
+    from src import database
+    return database.nba_tracker_summary(days)
+
+
 @app.post("/api/nba/board")
 async def nba_board_push(req: Request, payload: dict = Body(...)):
     """Replace the stored board for one (book, slate). Bot only.

@@ -1929,3 +1929,9 @@ Green Rebounds 2.98 → 2.56 (Moody, Butler, Porzingis out: rebound rate
 6.69 → 6.06 (Nesmith, Furphy out), Brandon Miller Rebs+Asts 5.47 → 4.64.
 The Underdog scan dropped two Kon Knueppel lines (out, hamstring) — the
 first live Out/Doubtful drop on a priced player.
+
+**Deployed:** backend 13:28 ET (deployment 910a152f, startup clean); bot
+13:31 ET, live 13:35 ET with the banner "NBA model version
+2026.10.16-teammate-history (previous 2026.10.16-defence-per-poss)". The
+3:00 PM ET rescan is the first post under items 1–6; the 11:00 AM board
+went out on the old build.
