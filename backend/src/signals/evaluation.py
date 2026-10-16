@@ -166,6 +166,138 @@ def _section(rows: list, name: str) -> dict:
     return out
 
 
+# ── READINESS AGAINST THE ACTIVATION RULES (operator, 2026-10-16) ────────────
+# Rule 1: ≥150 graded post-guard picks where the signal had data, or 4 weeks,
+#         whichever is later; weather counts outdoor picks only.
+# Rule 2: beats the posted numbers on the same picks in hit rate AND mean
+#         distance from the actual result (n/a for a confidence-only signal).
+# Rule 3: confidence no less accurate — each band hits at least as close to
+#         its stated confidence as before (measured as the n-weighted mean
+#         |hit% − stated| across bands).
+# Rule 4: procedural (one at a time, a week apart, new model version).
+# Rule 5: motivation needs ≥40 graded picks where a flag actually fired.
+# "ready" here is a prompt to the operator, never a switch.
+PROGRAM_START = "2026-10-14"
+RULE_MIN_PICKS = 150
+RULE_MIN_WEEKS = 4
+RULE_MIN_FLAGS = 40
+CONFIDENCE_ONLY = {"motivation"}
+_BANDS = ((50, 60), (60, 65), (65, 70), (70, 75), (75, 80), (80, 85), (85, 90), (90, 101))
+
+
+def _band_gap(pairs: list):
+    """(n-weighted mean |hit% − stated confidence| across bands, per-band
+    detail) over [(confidence, hit_bool)]."""
+    bands = {}
+    for conf, hit in pairs:
+        if not isinstance(conf, (int, float)):
+            continue
+        for lo, hi in _BANDS:
+            if lo <= conf < hi:
+                b = bands.setdefault((lo, hi), [0, 0, 0.0])
+                b[0] += 1
+                b[1] += 1 if hit else 0
+                b[2] += float(conf)
+                break
+    tot = sum(b[0] for b in bands.values())
+    if not tot:
+        return None, {}
+    gap = sum(b[0] * abs(100.0 * b[1] / b[0] - b[2] / b[0]) for b in bands.values()) / tot
+    detail = {"%d-%d" % k: {"n": b[0], "hit_pct": round(100.0 * b[1] / b[0], 1), "stated": round(b[2] / b[0], 1)}
+              for k, b in sorted(bands.items())}
+    return round(gap, 2), detail
+
+
+def readiness(rows: list, now: datetime = None) -> dict:
+    """Per signal, the activation rules measured on every graded pick since
+    the program started. `rows` = [(pick, signals_block)] for graded picks."""
+    now = now or datetime.now(timezone.utc)
+    out = {"since": PROGRAM_START, "rules": {"min_picks": RULE_MIN_PICKS, "min_weeks": RULE_MIN_WEEKS,
+                                            "min_flags_motivation": RULE_MIN_FLAGS}, "signals": {}}
+    for name in SIGNALS:
+        if name == "bp_no_ta":
+            continue
+        carrying = [(p, b[name]) for p, b in rows if isinstance(b.get(name), dict)]
+        if not carrying:
+            out["signals"][name] = {"n_with_data": 0, "ready": False, "why": ["no graded picks carry this signal yet"]}
+            continue
+        first = min((p.get("generated_at") or "") for p, _ in carrying if p.get("generated_at"))
+        try:
+            first_dt = datetime.fromisoformat(str(first).replace("Z", "+00:00"))
+            if first_dt.tzinfo is None:
+                first_dt = first_dt.replace(tzinfo=timezone.utc)
+            weeks = round((now - first_dt).total_seconds() / (7 * 86400), 2)
+        except Exception:  # noqa: BLE001
+            weeks = None
+        if name == "weather":
+            data_rows = [(p, s) for p, s in carrying if _weather_status(s) == "outdoor"]
+        else:
+            data_rows = [(p, s) for p, s in carrying if s.get("applies") and not s.get("missing")]
+        n = len(data_rows)
+        # rule 2 and rule 3 material, on the picks where the signal had data
+        hp = hs = nl = 0
+        dp, ds = [], []
+        band_posted, band_signal = [], []
+        flags_fired = 0
+        for p, s in data_rows:
+            posted_right = p.get("result") == "W"
+            conf = p.get("confidence")
+            co = s.get("confidence_only")
+            if (s.get("flags_fired") or {}):
+                flags_fired += 1
+            if name in CONFIDENCE_ONLY:
+                band_posted.append((conf, posted_right))
+                band_signal.append((co if isinstance(co, (int, float)) else conf, posted_right))
+                continue
+            if p.get("prop_type") == "Fantasy Score" and "p_over_only" not in s and isinstance(s.get("projection_only"), (int, float)):
+                pass    # pre-correction lean: distance only (below)
+            r_sig = _side_right(s.get("lean_only"), p.get("result_value"), p.get("line"))
+            if r_sig is not None and not (p.get("prop_type") == "Fantasy Score" and "p_over_only" not in s):
+                nl += 1
+                hp += 1 if posted_right else 0
+                hs += 1 if r_sig else 0
+                band_posted.append((conf, posted_right))
+                band_signal.append((co if isinstance(co, (int, float)) else conf, r_sig))
+            a, pp, po = p.get("result_value"), p.get("model_projection"), s.get("projection_only")
+            if all(isinstance(x, (int, float)) for x in (a, pp, po)):
+                dp.append(abs(float(pp) - float(a)))
+                ds.append(abs(float(po) - float(a)))
+        hit_p, hit_s = _pct(hp, nl), _pct(hs, nl)
+        dist_p = round(sum(dp) / len(dp), 3) if dp else None
+        dist_s = round(sum(ds) / len(ds), 3) if ds else None
+        gap_p, bands_p = _band_gap(band_posted)
+        gap_s, bands_s = _band_gap(band_signal)
+        r1 = n >= RULE_MIN_PICKS and isinstance(weeks, (int, float)) and weeks >= RULE_MIN_WEEKS
+        if name in CONFIDENCE_ONLY:
+            r2 = None
+        else:
+            r2 = (hit_p is not None and hit_s is not None and dist_p is not None and dist_s is not None
+                  and hit_s > hit_p and dist_s < dist_p)
+        r3 = (gap_p is not None and gap_s is not None and gap_s <= gap_p)
+        r5 = (flags_fired >= RULE_MIN_FLAGS) if name == "motivation" else None
+        why = []
+        if not r1:
+            why.append("rule 1: %d of %d picks with data, %s of %d weeks" % (n, RULE_MIN_PICKS, weeks, RULE_MIN_WEEKS))
+        if r2 is False:
+            why.append("rule 2: hit %s%% vs posted %s%%, distance %s vs %s" % (hit_s, hit_p, dist_s, dist_p))
+        if not r3:
+            why.append("rule 3: band gap %s vs posted %s" % (gap_s, gap_p))
+        if r5 is False:
+            why.append("rule 5: %d of %d picks with a flag fired" % (flags_fired, RULE_MIN_FLAGS))
+        out["signals"][name] = {
+            "n_with_data": n, "n_carrying": len(carrying), "first_seen": first, "weeks": weeks,
+            "graded_leans": nl, "hit_posted_pct": hit_p, "hit_signal_pct": hit_s,
+            "mean_dist_posted": dist_p, "mean_dist_signal": dist_s,
+            "band_gap_posted": gap_p, "band_gap_signal": gap_s, "bands_posted": bands_p, "bands_signal": bands_s,
+            "flags_fired": flags_fired if name == "motivation" else None,
+            "rule1": r1, "rule2": r2, "rule3": r3, "rule5": r5,
+            "ready": bool(r1 and (r2 is None or r2) and r3 and (r5 is None or r5)), "why": why,
+            "note": ("confidence-only signal: rule 2 does not apply; rules 1, 3 and 5 decide"
+                     if name in CONFIDENCE_ONLY else
+                     "provisional preview, not a candidate for activation" if name == "combined" else None)}
+    return out
+
+
 def weekly(days: int = WINDOW_DAYS) -> dict:
     """Every signal's section, split by model version, over the last `days`."""
     from .. import database
@@ -185,5 +317,20 @@ def weekly(days: int = WINDOW_DAYS) -> dict:
            "min_sample": MIN_SAMPLE, "signals": {}}
     for name in SIGNALS:
         out["signals"][name] = {ver: _section(vrows, name) for ver, vrows in by_ver.items()}
+    # Readiness against the activation rules, on every graded pick since the
+    # program started (not just the window).
+    try:
+        since_start = datetime.fromisoformat(PROGRAM_START).replace(tzinfo=timezone.utc)
+        all_rows = []
+        for p in database.picks_recent(since=since_start):
+            if p.get("result") not in ("W", "L"):
+                continue
+            b = _block(p.get("signals"))
+            if b and not b.get("error"):
+                all_rows.append((p, b))
+        out["readiness"] = readiness(all_rows)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("readiness failed")
+        out["readiness"] = {"error": str(exc)[:160]}
     out["at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return out

@@ -7537,6 +7537,25 @@ async def weekly_calibration_log():
                              s.get("flips", 0), s.get("flips_signal_right", 0), s.get("flips_posted_right", 0),
                              s.get("flips_push", 0), s.get("mean_dist_posted"), s.get("mean_dist_signal"),
                              s.get("n_dist", 0), small, ca_txt, fl_txt, prov)
+            # ── READINESS against the activation rules (operator, 2026-10-16) ──
+            # Rule 1 sample (≥150 with data or 4 weeks, later of the two; weather
+            # outdoor only), rule 2 better on hit rate AND distance, rule 3
+            # confidence no less accurate per band, rule 5 motivation ≥40 picks
+            # with a flag fired. "READY" is a prompt to the operator, not a switch.
+            rd = wk.get("readiness") or {}
+            for name, r in (rd.get("signals") or {}).items():
+                if r.get("note") and "provisional" in r["note"]:
+                    continue
+                log.info("READINESS | %-10s | %s | with data n=%d (need %d) | weeks %s (need %d) | hit %s%% -> %s%% | "
+                         "distance %s -> %s | band gap %s -> %s%s%s",
+                         name, "READY — operator decision" if r.get("ready") else "not ready",
+                         r.get("n_with_data", 0), rd.get("rules", {}).get("min_picks", 150), r.get("weeks"),
+                         rd.get("rules", {}).get("min_weeks", 4), r.get("hit_posted_pct"), r.get("hit_signal_pct"),
+                         r.get("mean_dist_posted"), r.get("mean_dist_signal"), r.get("band_gap_posted"),
+                         r.get("band_gap_signal"),
+                         (" | flags fired %s (need %s)" % (r.get("flags_fired"), rd.get("rules", {}).get("min_flags_motivation", 40))
+                          if name == "motivation" else ""),
+                         (" | " + "; ".join(r.get("why") or [])) if r.get("why") else "")
             # ── BACKGROUND JOBS: proxy requests and data, per job per day ─────
             # (operator note 3 on the Phase 6 approval, 2026-10-16). Elo daily
             # refresh and backfills, the venue table refresh and the pressure

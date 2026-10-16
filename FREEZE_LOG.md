@@ -1298,6 +1298,35 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17 — RULES FOR TURNING ANY SIGNAL ON (operator, 2026-10-16)
+
+Signal 7 approved as built; all seven tennis signals are now in shadow and
+no apply path exists. Before any signal is switched on, all of the
+following must hold, measured in the weekly evaluation on graded post-guard
+picks and reported to the operator, who makes the call:
+
+1. **Sample.** At least 150 graded post-guard picks where the signal had
+   data, or 4 weeks of picks, whichever is LATER. Weather counts outdoor
+   picks only (indoor, uncertain and missing picks do not count toward its
+   150).
+2. **Better on both measures.** On the same picks, the signal-only number
+   must beat the current projections in hit rate AND in mean distance from
+   the actual result — not just one of them.
+3. **Confidence no less accurate.** With the signal applied, the picks in
+   each confidence band must hit at least as close to their stated
+   confidence as they did before; a signal that widens any band's gap does
+   not go on.
+4. **One at a time.** One signal per approval, at least one week apart, each
+   switch-on a NEW model version (MODEL_VERSION bump and its own FREEZE_LOG
+   entry) so results before and after are never pooled.
+5. **Motivation.** Its flags fire rarely, so it needs at least 40 graded
+   picks where a flag actually fired before it can be judged at all, on top
+   of rule 1.
+
+The weekly evaluation prints a readiness line per signal against rules 1,
+2, 3 and 5 (rule 4 is procedural); "ready" in that line is a prompt to the
+operator, never a switch.
+
 ### Entry 17, Phase 7 — Signal 7 (motivation and situation), shadow (built 2026-10-16)
 
 **Status: shadow, applied nowhere; `SIGNAL_MOTIVATION_ENABLED` off. Method
