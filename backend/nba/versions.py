@@ -31,6 +31,16 @@ CHANGES = [
     ("2026.10.16-fixes", "b2b_local_date",
      "back-to-back on the game's ET date (was the UTC tip-off date); "
      "initials match (P.J. = PJ); NBA.com player id stored on every pick"),
+    ("2026.10.16-minutes", "minutes_model",
+     "minutes from role/recent trend, injury-report restrictions, rest and "
+     "blowout risk from the spread; the back-to-back effect moves from the "
+     "stat multiplier to the minutes"),
+    ("2026.10.16-market-context", "market_context",
+     "team implied total from the ESPN spread and total scales scoring, "
+     "threes, fantasy and (softer) assists; capped at 6%"),
+    ("2026.10.16-defence-per-poss", "defence_per_poss",
+     "opponent defence ranked per 100 possessions, so pace is not counted "
+     "twice (pace factor + per-game allowed)"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]
@@ -77,3 +87,14 @@ def applies(key: str, version: str = None) -> bool:
 def describe(tag: str = None) -> str:
     i = index(tag)
     return CHANGES[i][2]
+
+
+def ladder(since: str = "2026.10.12-fair-line") -> list:
+    """The tags from `since` up to the current one, oldest first.
+
+    The board prices each qualified row once per tag on this ladder and
+    stores the numbers in the pick's drivers (projection_by_version), so a
+    deploy that carries several changes still shows what EACH one did.
+    """
+    i0 = index(since)
+    return [t for t, _, _ in CHANGES[i0:]]

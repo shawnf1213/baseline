@@ -132,7 +132,16 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "availability_detail": r.get("availability_detail"),
                 "lean_prev": r.get("lean_prev"),
                 "confidence_prev": r.get("confidence_prev"),
+                "minutes_prev": r.get("minutes_prev"),
+                "projection_by_version": r.get("projection_by_version"),
                 "rest": r.get("rest"),
+                # The minutes derivation and the market term (items 3, 5).
+                "minutes_base": r.get("minutes_base"),
+                "minutes_basis": r.get("minutes_basis"),
+                "minutes_components": r.get("minutes_components"),
+                "market_factor": r.get("market_factor"),
+                "market_basis": r.get("market_basis"),
+                "spread_home": r.get("spread_home"), "total": r.get("total"),
             }, default=str)[:4000],
         } for r in rows if r.get("player")]
         d = _post("/api/nba/results/log", {"picks": payload})

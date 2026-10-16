@@ -112,6 +112,11 @@ def _caveats(row: dict) -> list:
         _d = row.get("availability_detail")
         out.append(f"injury report: {str(row['availability']).upper()}"
                    + (f" ({str(_d).lower()})" if _d else ""))
+    # What moved the minutes off the usage blend (item 3) — only when
+    # something did, so the line is information rather than wallpaper.
+    if row.get("minutes_components") and row.get("minutes_basis"):
+        out.append(f"minutes {row.get('minutes')} from a {row.get('minutes_base')} "
+                   f"blend — {row['minutes_basis']}")
     if row.get("usage_out"):
         names = ", ".join(row["usage_out"][:3])
         out.append(f"usage up — OUT: {names}")
@@ -311,6 +316,9 @@ def build_prop_embed(r: dict, line=None):
             ctx.append(f"_{r['home_used']}_")
     if r.get("pace_basis"):
         ctx.append(f"**Pace** {r['pace_basis']}")
+    if r.get("market_basis") and isinstance(r.get("market_factor"), (int, float)) \
+            and r.get("market_factor") != 1.0:
+        ctx.append(f"**Market** {r['market_basis']}")
     if r.get("usage_vacuum_basis"):
         ctx.append(f"**Usage** {r['usage_vacuum_basis']}")
     e.add_field(name="Supporting stats", value="\n".join(ctx)[:1024],

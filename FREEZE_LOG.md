@@ -1799,3 +1799,83 @@ recorded below the item as they happen.
 **Follow-ups opened by this item:** official NBA injury report (PDF) as the
 primary source from opening night; website card footnote ("❓ questionable")
 is in the frontend source and ships with the next Vercel deploy.
+
+**Deployed:** backend 12:16 ET (deployment e18b31ab; startup log:
+"nba_picks model_version backfill: 176 existing rows tagged", 76 of them
+`pre-2026.10.12-mean` and 96 `2026.10.12-fair-line` over 60 days); bot
+12:19 ET, live 12:23 ET with the banner "NBA model version 2026.10.16-fixes
+(previous 2026.10.16-availability) | admin alerts -> channel
+1560670930026627093, DM fallback via application owner". Tennis loops,
+NFL boards and the website refresh came up in the same log. The first
+posting under these versions is the 3:00 PM ET rescan.
+
+### Entry 20, items 3, 5 and 6 — SHIPPED (built 2026-10-16, 12:30–13:10 ET)
+
+Three projection changes, three model versions, one deploy — so every pick
+records the projection under EVERY tag since the fair-line base
+(`drivers.projection_by_version`, built by `versions.ladder()`), not only
+the one before it, and the weekly log can attribute each step.
+
+**Item 3 — minutes model, `2026.10.16-minutes` (`backend/nba/minutes.py`).**
+The usage blend (0.65 × decayed last ten + 0.35 × season) stays as the
+base; four bounded, named terms move it, each recorded in
+`minutes_components` on the pick: ROLE/TREND — the last three games all on
+the same side of the blend by 5+ minutes move the base halfway to their
+mean (two games do not qualify); RESTRICTION — the injury report's own
+words ("minutes restriction", "minute limit", "limited minutes") on a
+listed player cap him at 24, and a first game back after 14+ days with no
+stated cap takes ×0.85 with a 28-minute ceiling (not in preseason, where
+the reference is the exhibitions); REST — a back-to-back costs a 28+-minute
+player 3 % of his minutes and a 20-minute player 1.5 %, replacing the
+flat 0.97 the projection put on every stat, which is no longer applied when
+the model runs (so the effect cannot land twice); BLOWOUT — past 8 points
+of spread a starter loses 1.2 %/pt (floor −8 %), a deep-bench player gains
+0.8 %/pt (cap +5 %), rotation players fade between. Clamped to 0–40; the
+12-minute floor still applies after. `minutes_proj` (the pick) and
+`minutes_actual` (the grader) are now both stored, so the Monday log reads
+projected against actual per term. `usage.player_usage` exposes the series
+the model reads (`minutes_series`, `minutes_last3`, the two blend terms).
+
+**Item 5 — market context, `2026.10.16-market-context`
+(`backend/nba/market.py`).** Pinnacle checked 2026-10-16: its API
+documentation says access "has been closed for the general public since
+July 23rd, 2025", by application with a funded account, one odds request
+per two minutes per endpoint; the website terms page returned 502 twice.
+Not used. The ESPN spread and total already on every schedule row are. Team
+implied total = total/2 − own spread/2; against the team's own points per
+game (`pts_for`, now carried in the defence table) the ratio is shrunk by
+half and clamped at ±6 %, weighted 1.0 on points and threes, 0.8 on fantasy,
+0.7 on assists, 0 on rebounds (pace and defence already carry that). No
+line, no term, and the basis says so.
+
+**Item 6 — defence per possession, `2026.10.16-defence-per-poss`
+(`backend/nba/ratings.py`).** The defence table now carries what each team
+allows per 100 possessions and ranks the four allowed stats on that; the
+positional table divides each team's per-game figure by its pace relative
+to the league before ranking. The per-game ranks survive as `*_rank_pg`
+for the previous-version re-price and the card still prints the per-game
+number beside the per-100 one. Measured on the 2025-26 table: the largest
+moves are eight places — Miami 22nd per game to 14th per possession (pace
+106.2, 118.5 allowed per game, 111.6 per 100), the Lakers 11th to 19th
+(pace 100.8), the Clippers 10th to 18th, Brooklyn 17th to 25th; Atlanta
+18th to 11th, Chicago 28th to 22nd, San Antonio 8th to 3rd.
+
+**Verification before deploy (research scans, nothing posted):** 36 local
+checks pass (version ladder; role shift, two-game non-shift, restriction
+cap, return factor, preseason exemption, starter and bench back-to-back,
+blowout at 14 and 20 points and under 8, mid-rotation fade; implied totals
+for favourite and underdog, missing line, assists weight, rebounds
+excluded, the ±6 % clamp, the earlier-version switch-off). Live PrizePicks
+scan 12:55 ET on the 12-game preseason slate: 431 lines, 288 priced, 53
+qualified, 0 Out/Doubtful, 0 Questionable; the ladder filled on 40 rows,
+36 of which differ somewhere along it; no lean flips against the previous
+version. The minutes model changed no row today (every spread is under
+eight points, no team on the slate played last night, no three-game role
+shift on exhibition series — expected in preseason); the market term moved
+scoring props by at most 2 % (Derrick White, implied 110.5 vs 114.9 season
+average, ×0.981; Andrew Wiggins ×0.980); the per-possession defence moved
+the most — Tyrese Maxey Points 10.04 → 10.60 (Philadelphia's opponent now
+a rank-6 guard defence per possession, was rank 3 per game), Norman Powell
+PRA 16.27 → 15.79 (rank 2 vs guards), Andrew Wiggins PRA 10.79 → 10.41
+(rank 3 vs forwards). Three players, every input, in
+`docs/signals/nba-rebuild-2026-10-16.md` once the deploy is confirmed.

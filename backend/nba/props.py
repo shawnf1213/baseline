@@ -137,22 +137,6 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                     "player": u.get("player") or player, "prop": prop,
                     "reason": u.get("reason") or "not enough preseason games"}
 
-        # ── THE MINUTES FLOOR ────────────────────────────────────────────────
-        # Below this the SHAPE of every distribution is different, not merely
-        # noisier — a 7-minute player's rebound total is a coin flip between 0
-        # and 2, and the fitted bands start at 12. A prop under the floor is not
-        # a low-confidence play, it is an unanswerable question.
-        mins = float(u.get("minutes") or 0)
-        if mins < _usage.MIN_MINUTES:
-            # TWO DECIMALS, because one rounds 11.99 to "12.0" and the message
-            # then reads "12.0 minutes is below the 12" — a reason that looks
-            # like a bug to anyone reading the log.
-            log.info("nba %s: %s projects %.2f minutes (< %.0f floor) — not priced",
-                     prop, player, mins, _usage.MIN_MINUTES)
-            return {"skipped": True, "player": u["player"], "prop": prop,
-                    "reason": f"{mins:.2f} projected minutes is below the "
-                              f"{_usage.MIN_MINUTES:.0f} the model was fitted on"}
-
         opponent = (game or {}).get("opponent_team")
         team = (game or {}).get("player_team") or u.get("team")
         # Venue, as a real input now rather than a badge. None when there is no
@@ -173,7 +157,39 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         vac = _usage.usage_vacuum(team, player, season=season, inj=inj)
         rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
                                  preseason=pre, version=version)
-        rest_f = B2B_FACTOR if rest.get("back_to_back") else 1.0
+
+        # ── MINUTES (operator, 2026-10-16, item 3) ───────────────────────────
+        # The usage blend is the base; nba/minutes.py moves it for a role
+        # shift, an injury-report restriction, the rest state and the
+        # blowout risk in the spread. When the model applies, the
+        # back-to-back lives in the minutes and the old per-stat 0.97 is not
+        # applied as well (that would count it twice).
+        from . import minutes as _minutes, market as _market
+        from . import availability as _avail
+        own = _avail.lookup(inj, player, team) if inj else {}
+        mm = _minutes.project(u, game=game, inj_entry=own, rest=rest,
+                              version=version)
+        if mm.get("applied"):
+            mins = float(mm.get("minutes") or 0.0)
+            rest_f = 1.0
+        else:
+            mins = float(u.get("minutes") or 0)
+            rest_f = B2B_FACTOR if rest.get("back_to_back") else 1.0
+
+        # ── THE MINUTES FLOOR ────────────────────────────────────────────────
+        # Below this the SHAPE of every distribution is different, not merely
+        # noisier — a 7-minute player's rebound total is a coin flip between 0
+        # and 2, and the fitted bands start at 12. A prop under the floor is not
+        # a low-confidence play, it is an unanswerable question.
+        if mins < _usage.MIN_MINUTES:
+            # TWO DECIMALS, because one rounds 11.99 to "12.0" and the message
+            # then reads "12.0 minutes is below the 12" — a reason that looks
+            # like a bug to anyone reading the log.
+            log.info("nba %s: %s projects %.2f minutes (< %.0f floor) — not priced",
+                     prop, player, mins, _usage.MIN_MINUTES)
+            return {"skipped": True, "player": u["player"], "prop": prop,
+                    "reason": f"{mins:.2f} projected minutes is below the "
+                              f"{_usage.MIN_MINUTES:.0f} the model was fitted on"}
 
         parts = COMBO_PARTS.get(prop)
         stats_for = parts if parts else (SINGLE_PROPS[prop],)
@@ -187,11 +203,16 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # for a combo that is the whole point: a team can be top-5 against
             # guards' scoring and bottom-5 against their assists, so one blended
             # defence number on a PRA would be wrong in both directions at once.
-            opp = (_rat.opponent_factor(opponent, st, season, position=pos)
+            opp = (_rat.opponent_factor(opponent, st, season, position=pos,
+                                        version=version)
                    if opponent else
                    {"factor": 1.0, "basis": "no opponent supplied",
                     "rank": None, "by_position": False})
             hf = _usage.home_factor(u, st, is_home)
+            # The market term (item 5): the team's implied total against its
+            # own scoring average, on scoring stats; nothing on rebounds.
+            mk = (_market.factor(game, team, st, season, version=version)
+                  if game else {"factor": 1.0, "basis": "no game supplied"})
             # minutes x per-minute rate, then the bounded adjustments. The
             # per-minute rate already embeds the player's own blended form, so
             # this scales HIS baseline to tonight's workload rather than handing
@@ -202,7 +223,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                  * opp.get("factor", 1.0)
                  * hf.get("factor", 1.0)
                  * vac.get("factor", 1.0)
-                 * rest_f)
+                 * rest_f
+                 * mk.get("factor", 1.0))
             components[st] = round(v, 2)
             drivers[st] = {
                 "baseline": round(float(base), 2),
@@ -217,6 +239,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 "home_avg": hf.get("home"), "away_avg": hf.get("away"),
                 "home_games": hf.get("home_games"),
                 "away_games": hf.get("away_games"),
+                "market_factor": mk.get("factor", 1.0),
+                "market_basis": mk.get("basis"),
             }
             mu += v
 
@@ -244,8 +268,18 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "sd": round(sd, 2),
             "components": components if parts else None,
             "minutes": round(mins, 1),
+            # The minutes derivation: the usage blend, what moved it and why.
+            "minutes_base": mm.get("base"),
+            "minutes_basis": mm.get("basis"),
+            "minutes_components": mm.get("components") or {},
+            "minutes_restricted": bool(mm.get("restricted")),
             "minutes_cv": u.get("minutes_cv"),
             "rotation": u.get("rotation"),
+            # The market term, headline figures for the card.
+            "market_factor": (drivers.get(stats_for[0]) or {}).get("market_factor"),
+            "market_basis": (drivers.get(stats_for[0]) or {}).get("market_basis"),
+            "spread_home": (game or {}).get("spread_home"),
+            "total": (game or {}).get("total"),
             "games_in_window": u.get("games"),
             "window": u.get("window"),
             "drivers": drivers,

@@ -192,6 +192,11 @@ def player_usage(player: str, season: int = None, as_of=None,
         proj_min = RECENT_W * _weighted_recent(mins) + (1 - RECENT_W) * (
             sum(mins) / len(mins))
         recent_min = mins[:RECENT_N]
+        # The minutes series the minutes model reads (newest first), with
+        # its two blend terms — overwritten by the preseason series below
+        # when an exhibition is being priced.
+        min_series = list(mins[:RECENT_N])
+        min_recent_w, min_season = _weighted_recent(mins), sum(mins) / len(mins)
         min_sd = _st.pstdev(recent_min) if len(recent_min) > 1 else 0.0
         # THE RATE BASIS: the per-minute rates below divide the blended stat by
         # THIS mean, so it must stay the minutes of the same window the stats
@@ -236,6 +241,9 @@ def player_usage(player: str, season: int = None, as_of=None,
             proj_min = RECENT_W * _weighted_recent(pre_mins) + (
                 1 - RECENT_W) * (sum(pre_mins) / len(pre_mins))
             recent_pre = pre_mins[:RECENT_N]
+            min_series = list(recent_pre)
+            min_recent_w = _weighted_recent(pre_mins)
+            min_season = sum(pre_mins) / len(pre_mins)
             _pre_mean = sum(recent_pre) / len(recent_pre)
             if len(recent_pre) > 1:
                 min_sd = _st.pstdev(recent_pre)
@@ -379,6 +387,13 @@ def player_usage(player: str, season: int = None, as_of=None,
             "minutes": round(proj_min, 2),
             "minutes_sd": round(min_sd, 2),
             "minutes_cv": round(min_cv, 3),
+            # What the minutes model reads: the series (newest first), the
+            # two blend terms and the last three games' mean.
+            "minutes_series": [round(x, 1) for x in min_series],
+            "minutes_recent_w": round(min_recent_w, 2),
+            "minutes_season": round(min_season, 2),
+            "minutes_last3": (round(sum(min_series[:3]) / len(min_series[:3]), 2)
+                              if min_series else None),
             "rotation": rotation,
             "stats": {k: round(v, 3) for k, v in stats.items()},
             "sigma": {k: round(v, 3) for k, v in sigma.items()},

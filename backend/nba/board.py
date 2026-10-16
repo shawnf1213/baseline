@@ -477,26 +477,37 @@ def scan_board(book: str = "prizepicks", season: int = None,
         # projector, the same inputs, priced as the tag before this build —
         # see nba/versions.py. Bounded to the top rows; see PREV_PROJECTION_ROWS.
         prev_tag = _v.previous()
+        # Every tag from the fair-line base up to (not including) the
+        # current one: a deploy that carries several changes still records
+        # what EACH did (projection_by_version in the pick's drivers), and
+        # projection_prev is the entry for the tag just before this build.
+        ladder = [t for t in _v.ladder() if t != _v.MODEL_VERSION]
         for i, r in enumerate(keep):
             r["model_version"] = _v.MODEL_VERSION
             r["prev_model_version"] = prev_tag
             r["projection_prev"] = None
+            r["projection_by_version"] = {}
             game = r.pop("_game", None)
             if not prev_tag or i >= PREV_PROJECTION_ROWS:
                 continue
-            try:
-                p = _props.project(r["player"], r["prop"], line=r.get("line"),
-                                   game=game, season=season, inj=inj,
-                                   position=r.get("board_position"),
-                                   version=prev_tag)
-                if p and not p.get("skipped") and isinstance(
-                        p.get("projection"), (int, float)):
-                    r["projection_prev"] = p["projection"]
-                    r["lean_prev"] = p.get("lean")
-                    r["confidence_prev"] = p.get("confidence")
-            except Exception:  # noqa: BLE001 — the comparison must never cost the board
-                log.exception("nba board (%s): previous-version re-price failed "
-                              "for %s %s", book, r.get("player"), r.get("prop"))
+            for tag in ladder:
+                try:
+                    p = _props.project(r["player"], r["prop"], line=r.get("line"),
+                                       game=game, season=season, inj=inj,
+                                       position=r.get("board_position"),
+                                       version=tag)
+                    if p and not p.get("skipped") and isinstance(
+                            p.get("projection"), (int, float)):
+                        r["projection_by_version"][tag] = p["projection"]
+                        if tag == prev_tag:
+                            r["projection_prev"] = p["projection"]
+                            r["lean_prev"] = p.get("lean")
+                            r["confidence_prev"] = p.get("confidence")
+                            r["minutes_prev"] = p.get("minutes")
+                except Exception:  # noqa: BLE001 — the comparison must never cost the board
+                    log.exception("nba board (%s): %s re-price failed for %s %s",
+                                  book, tag, r.get("player"), r.get("prop"))
+            r["projection_by_version"][_v.MODEL_VERSION] = r.get("projection")
         for r in rows:
             r.pop("_game", None)
         _moved = [r for r in keep if isinstance(r.get("projection_prev"), (int, float))

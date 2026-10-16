@@ -191,7 +191,8 @@ def defense_table(season: int = None) -> dict:
                 if not tm:
                     continue
                 a = agg.setdefault(tm, {"n": 0, "pts": 0.0, "reb": 0.0,
-                                        "ast": 0.0, "fg3m": 0.0, "poss": 0.0})
+                                        "ast": 0.0, "fg3m": 0.0, "poss": 0.0,
+                                        "pts_for": 0.0})
                 a["n"] += 1
                 # What the OPPONENT recorded = what this team allowed.
                 for k in ("pts", "reb", "ast", "fg3m"):
@@ -199,6 +200,11 @@ def defense_table(season: int = None) -> dict:
                         a[k] += float(opp.get(k) or 0)
                     except (TypeError, ValueError):
                         pass
+                # The team's OWN scoring, for the market term's baseline.
+                try:
+                    a["pts_for"] += float(me.get("pts") or 0)
+                except (TypeError, ValueError):
+                    pass
                 # Pace is a property of the GAME, so both teams get the same
                 # figure: the average of the two possession estimates.
                 a["poss"] += (_possessions(me) + _possessions(opp)) / 2.0
@@ -206,32 +212,54 @@ def defense_table(season: int = None) -> dict:
         table = {}
         for tm, a in agg.items():
             n = a["n"] or 1
+            poss = a["poss"] or 1.0
             table[tm] = {
                 "games": a["n"],
                 "pts_allowed": a["pts"] / n,
                 "reb_allowed": a["reb"] / n,
                 "ast_allowed": a["ast"] / n,
                 "fg3m_allowed": a["fg3m"] / n,
+                "pts_for": a["pts_for"] / n,
                 "pace": a["poss"] / n,
+                # ── PER 100 POSSESSIONS (operator, 2026-10-16, item 6) ──────
+                # What the defence allows per possession, which is what a
+                # defence actually controls. The per-game figure above is
+                # pace x this, so ranking on it counted a fast team's pace
+                # once in the pace factor and again here. The factor ranks
+                # on these from model version 2026.10.16-defence-per-poss;
+                # the per-game ranks stay as *_rank_pg for the previous-
+                # version projection and the card's "per game" number.
+                "pts_allowed_p100": a["pts"] / poss * 100.0,
+                "reb_allowed_p100": a["reb"] / poss * 100.0,
+                "ast_allowed_p100": a["ast"] / poss * 100.0,
+                "fg3m_allowed_p100": a["fg3m"] / poss * 100.0,
             }
         if not table:
             return {}
         # League means, for the relative figures every factor below is built on.
         keys = ("pts_allowed", "reb_allowed", "ast_allowed", "fg3m_allowed",
                 "pace")
+        p100_keys = tuple(f"{k}_p100" for k in keys[:-1])
         league = {k: sum(v[k] for v in table.values()) / len(table)
-                  for k in keys}
+                  for k in keys + p100_keys + ("pts_for",)}
         for tm, v in table.items():
-            for k in keys:
+            for k in keys + p100_keys:
                 v[f"{k}_rel"] = (v[k] / league[k]) if league[k] else 1.0
-            # Rank among the thirty. Published because "x1.0043" tells a reader
-            # nothing on its own — it needs to say which defence that is and
-            # what it actually allows. Rank 1 = allows the LEAST.
-            pass
-        for k in keys:
+        # Rank among the thirty. Published because "x1.0043" tells a reader
+        # nothing on its own — it needs to say which defence that is and
+        # what it actually allows. Rank 1 = allows the LEAST. Two rank sets
+        # for the four allowed stats: per game (_rank_pg, the old basis) and
+        # per 100 possessions (_rank, the live basis). Pace keeps one.
+        for k in keys[:-1]:
             order = sorted(table, key=lambda t: table[t][k])
             for i, tm in enumerate(order, 1):
+                table[tm][f"{k}_rank_pg"] = i
+            order = sorted(table, key=lambda t: table[t][f"{k}_p100"])
+            for i, tm in enumerate(order, 1):
                 table[tm][f"{k}_rank"] = i
+        order = sorted(table, key=lambda t: table[t]["pace"])
+        for i, tm in enumerate(order, 1):
+            table[tm]["pace_rank"] = i
         table["_league"] = league
         table["_season"] = used
         _cache[season] = table
@@ -354,12 +382,26 @@ def defense_vs_position(season: int = None) -> dict:
         table = {t: {g: {k: v[k] / (v["n"] or 1) for k in
                          ("pts", "reb", "ast", "fg3m")} | {"n": v["n"]}
                      for g, v in gs.items()} for t, gs in agg.items()}
+        # PACE-ADJUSTED (operator, 2026-10-16, item 6): what a defence allows
+        # to a position per game is pace x what it allows per possession, so
+        # each team's positional figure is divided by its pace relative to
+        # the league before ranking. The raw per-game rank is kept as
+        # *_rank_pg for the previous-version projection.
+        _dt = defense_table(season) or {}
+        for t, gs in table.items():
+            rel = ((_dt.get(t) or {}).get("pace_rel")) or 1.0
+            for g, cell in gs.items():
+                for k in ("pts", "reb", "ast", "fg3m"):
+                    cell[f"{k}_adj"] = cell[k] / rel if rel else cell[k]
         # Rank within each position group, per stat. Rank 1 allows the least.
         for g in POSITION_GROUPS:
             teams = [t for t in table if g in table[t]]
             for k in ("pts", "reb", "ast", "fg3m"):
                 for i, t in enumerate(sorted(teams,
                                              key=lambda x: table[x][g][k]), 1):
+                    table[t][g][f"{k}_rank_pg"] = i
+                for i, t in enumerate(sorted(teams,
+                                             key=lambda x: table[x][g][f"{k}_adj"]), 1):
                     table[t][g][f"{k}_rank"] = i
         _pos_cache[key] = table
         _pos_cache_at[key] = _t.time()
@@ -372,7 +414,7 @@ def defense_vs_position(season: int = None) -> dict:
 
 
 def opponent_factor(opponent: str, stat: str, season: int = None,
-                    position: str = None) -> dict:
+                    position: str = None, version: str = None) -> dict:
     """The RATE multiplier for facing this defence on this stat.
 
     Returns {factor, basis, rank, allowed, by_position}. 1.000 with basis
@@ -387,9 +429,13 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
 
     APPLIED TO THE RATE ONLY, never to minutes or possessions. Pace already
     carries the volume side, and multiplying both is the double-count that
-    inflates NBA projections.
+    inflates NBA projections — which is also why the RANK is now taken per
+    100 possessions (model version 2026.10.16-defence-per-poss): a per-game
+    allowed figure is pace x per-possession, so ranking on it counted pace a
+    second time. `version` before that tag reads the per-game ranks.
     """
     from . import client as _c
+    from . import versions as _v
     try:
         field = STAT_ALLOWED.get(stat)
         if not field:
@@ -401,6 +447,8 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
         if not r:
             return {"factor": 1.0, "basis": "unknown opponent", "rank": None,
                     "by_position": False}
+        per_poss = _v.applies("defence_per_poss", version)
+        _rk = "_rank" if per_poss else "_rank_pg"
 
         # The stat the positional table is keyed on — fantasy maps onto points
         # the same way STAT_ALLOWED does.
@@ -414,18 +462,24 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
             # MINIMUM SAMPLE. A team that has faced four centres all season has
             # a positional number that is noise, and a rank built on it is worse
             # than the team-level one it would replace.
-            if cell.get(f"{_pstat}_rank") and (cell.get("n") or 0) >= DVP_MIN_GAMES:
-                rank = cell[f"{_pstat}_rank"]
+            if cell.get(f"{_pstat}{_rk}") and (cell.get("n") or 0) >= DVP_MIN_GAMES:
+                rank = cell[f"{_pstat}{_rk}"]
                 basis = (f"{grp} {_pstat} allowed {cell[_pstat]:.1f}/g "
-                         f"(rank {rank} of 30 vs {grp}, n={cell['n']})")
+                         f"(rank {rank} of 30 vs {grp}"
+                         f"{', pace-adjusted' if per_poss else ''}, n={cell['n']})")
                 by_pos = True
         if rank is None:
-            rank = r.get(f"{field}_rank")
+            rank = r.get(f"{field}{_rk}")
             if rank is None:
                 return {"factor": 1.0, "basis": "unknown opponent", "rank": None,
                         "by_position": False}
-            basis = (f"{field.replace('_', ' ')} {r.get(field, 0):.1f}/g "
-                     f"(rank {rank} of 30, team-level)")
+            if per_poss:
+                basis = (f"{field.replace('_', ' ')} {r.get(field, 0):.1f}/g, "
+                         f"{r.get(field + '_p100', 0):.1f} per 100 poss "
+                         f"(rank {rank} of 30 per possession, team-level)")
+            else:
+                basis = (f"{field.replace('_', ' ')} {r.get(field, 0):.1f}/g "
+                         f"(rank {rank} of 30, team-level)")
 
         adj = _rank_adjust(rank)
         adj = max(-DEF_TOTAL_CLAMP, min(DEF_TOTAL_CLAMP, adj))
