@@ -134,6 +134,11 @@ def _multi(name: str) -> bool:
     return any(m in n for m in MULTI_VENUE)
 
 
+# Request counters for the weekly jobs line (operator note 3, 2026-10-16):
+# Sofascore event reads go through the proxy, Wikidata is direct.
+_REQ = {"sofascore": 0, "wikidata": 0, "bytes": 0}
+
+
 # ── Wikidata ────────────────────────────────────────────────────────────────
 def _wd_get(url: str, params: dict, accept: str = None):
     import requests
@@ -148,6 +153,11 @@ def _wd_get(url: str, params: dict, accept: str = None):
             r = requests.get(url, params=params, headers=headers, timeout=60)
         finally:
             _wd_last["at"] = time.time()
+    _REQ["wikidata"] += 1
+    try:
+        _REQ["bytes"] += len(r.content or b"")
+    except Exception:  # noqa: BLE001
+        pass
     if r.status_code == 429:
         time.sleep(30)
         return None
@@ -357,6 +367,11 @@ def _event_venue(event_id) -> dict:
         pass
     from .api import sofascore_client as sc
     data, status = sc._get(f"{sc.BASE_URL}/event/{event_id}", with_status=True)
+    _REQ["sofascore"] += 1
+    try:
+        _REQ["bytes"] += len(json.dumps(data, separators=(",", ":"))) if isinstance(data, (dict, list)) else 0
+    except Exception:  # noqa: BLE001
+        pass
     ev = (data or {}).get("event") or {}
     if status != 200 or not ev:
         return {"ok": False, "status": status}
@@ -444,6 +459,8 @@ def build(days: int = 400, only_new: bool = False) -> dict:
         from .constants import is_indoor_court
     except Exception:  # noqa: BLE001
         is_indoor_court = lambda _n: False  # noqa: E731
+    _REQ.update({"sofascore": 0, "wikidata": 0, "bytes": 0})
+    _t0 = time.time()
     cal = database.tennis_calendar(days)
     existing = {v["venue_key"]: v for v in database.venues_all()} if only_new else {}
     known_ids = set()
@@ -568,7 +585,16 @@ def build(days: int = 400, only_new: bool = False) -> dict:
         flags_ct[r["indoor"]] = flags_ct.get(r["indoor"], 0) + 1
     _LOOKUP["at"] = 0.0
     res = {"calendar": len(cal), "processed": len(todo), "venues": len(out_rows), "written": written,
-           "status": stats, "indoor": flags_ct, "only_new": only_new}
+           "status": stats, "indoor": flags_ct, "only_new": only_new,
+           "requests_sofascore": _REQ["sofascore"], "requests_wikidata": _REQ["wikidata"], "bytes_est": _REQ["bytes"]}
+    try:
+        from . import jobs_log
+        jobs_log.record("venue_refresh" if only_new else "venue_build", requests=_REQ["sofascore"],
+                        bytes_est=_REQ["bytes"], elapsed_s=time.time() - _t0,
+                        via="proxy (Sofascore); Wikidata direct", direct_requests=_REQ["wikidata"],
+                        processed=len(todo), venues=len(out_rows))
+    except Exception:  # noqa: BLE001
+        logger.exception("job log record failed (ignored)")
     logger.info("VENUES | build %s", res)
     return res
 

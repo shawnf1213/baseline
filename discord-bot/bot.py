@@ -7517,15 +7517,43 @@ async def weekly_calibration_log():
                                 % (s.get("outdoor_n") or 0, st.get("outdoor_logged_only", 0),
                                    st.get("uncertain", 0), st.get("indoor", 0), st.get("missing", 0)))
                     small = "" if s.get("sample_ok") else " | SAMPLE TOO SMALL"
-                    log.info("SIGNALS | %-8s | model %s | %s%d picks, %d applied, %d missing | "
+                    # The combined block is a PREVIEW (operator note 1, 2026-10-16):
+                    # it sums market, Elo and fatigue, which double-counts strength.
+                    prov = (" | PROVISIONAL preview: sums market, Elo and fatigue (double-counts strength); "
+                            "weights fitted to graded picks replace it" if s.get("provisional") else "")
+                    ca = s.get("confidence_adjusted") or {}
+                    ca_txt = ""
+                    if ca:
+                        ca_txt = " | confidence-only: " + ", ".join(
+                            "%s n=%d hit %s%%" % (k, (ca.get(k) or {}).get("n", 0), (ca.get(k) or {}).get("hit_pct"))
+                            for k in ("up", "down", "none"))
+                    fl_txt = (" | flags fired %s" % s.get("flags")) if s.get("flags") else ""
+                    log.info("SIGNALS | %-10s | model %s | %s%d picks, %d applied, %d missing | "
                              "graded leans %d: hit posted %s%% vs signal %s%% | flips %d "
                              "(signal right %d, posted right %d, push %d) | mean distance posted %s "
-                             "vs signal %s (n=%d)%s",
+                             "vs signal %s (n=%d)%s%s%s%s",
                              name, ver, lead, s.get("picks", 0), s.get("applied", 0), s.get("missing", 0),
                              s.get("n_lean", 0), s.get("hit_posted_pct"), s.get("hit_signal_pct"),
                              s.get("flips", 0), s.get("flips_signal_right", 0), s.get("flips_posted_right", 0),
                              s.get("flips_push", 0), s.get("mean_dist_posted"), s.get("mean_dist_signal"),
-                             s.get("n_dist", 0), small)
+                             s.get("n_dist", 0), small, ca_txt, fl_txt, prov)
+            # ── BACKGROUND JOBS: proxy requests and data, per job per day ─────
+            # (operator note 3 on the Phase 6 approval, 2026-10-16). Elo daily
+            # refresh and backfills, the venue table refresh and the pressure
+            # point-by-point prefetch each record their runs; this is the read.
+            jobs = (ev or {}).get("jobs_7d") or {}
+            if jobs.get("jobs"):
+                for jname, j in sorted(jobs["jobs"].items()):
+                    bz = j.get("busiest_day") or {}
+                    last = j.get("last") or {}
+                    log.info("JOBS | %-18s | %d run(s) in %sd | %d requests, %.1f/day | ~%.1f MB, %.2f MB/day | "
+                             "busiest %s: %d requests | last %s (%s)",
+                             jname, j.get("runs", 0), jobs.get("days"), j.get("requests", 0),
+                             j.get("requests_per_day", 0), (j.get("bytes_est", 0) or 0) / 1048576.0,
+                             j.get("mb_est_per_day", 0), bz.get("day"), bz.get("requests", 0),
+                             (j.get("last_at") or "")[:16], last.get("via") or "?")
+            else:
+                log.info("JOBS | no job runs recorded in the last 7 days (%s)", jobs.get("error") or "none yet")
     except Exception:  # noqa: BLE001
         log.exception("weekly signal sections failed (ignored)")
 

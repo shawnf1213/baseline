@@ -890,7 +890,14 @@ async def signals_evaluation(req: Request):
     except Exception as exc:  # noqa: BLE001
         logger.exception("signals evaluation: weekly sections failed")
         weekly = {"error": str(exc)[:160]}
-    return {"elo_market_running": run, "signals_weekly": weekly}
+    # Background jobs, last 7 days: proxy requests and estimated data per
+    # job per day (operator note 3 on the Phase 6 approval, 2026-10-16).
+    try:
+        from src import jobs_log as _jl
+        jobs = await asyncio.to_thread(_jl.summary, 7)
+    except Exception as exc:  # noqa: BLE001
+        jobs = {"error": str(exc)[:160]}
+    return {"elo_market_running": run, "signals_weekly": weekly, "jobs_7d": jobs}
 
 
 # ── VENUE TABLE (FREEZE_LOG 17, Signal 4) ────────────────────────────────────
@@ -6783,6 +6790,39 @@ async def prop_calculate(req: PropRequest):
                 except Exception as _p_exc:  # noqa: BLE001
                     _pr = {"applies": True, "missing": True, "reason": "pressure block failed: %s" % str(_p_exc)[:120]}
                 _extra["pressure"] = _pr
+
+                # ── SIGNAL 7: MOTIVATION AND SITUATION (shadow) — FREEZE_LOG 17, Phase 7 ──
+                # Home country (the moneyline event's team countries against the
+                # venue table), defending champion (the corpus's final of this
+                # tournament last season), first match back after 30+ days,
+                # recent retirement (corpus), qualifier in the main draw — all
+                # from data already in hand. CONFIDENCE ONLY, capped ±6; the
+                # projection and lean are untouched. Points defended skipped.
+                _mo = {"applies": True}
+                try:
+                    from src.signals import motivation as _sigmo
+                    _mo_ok = isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
+                    _mo_start = ((_match_ml.get("start_timestamp") if _mo_ok else None)
+                                 or getattr(req, "start_timestamp", None))
+                    _pc = _match_ml.get("player_country") if isinstance(_match_ml, dict) else None
+                    _oc = _match_ml.get("opponent_country") if _mo_ok else None
+                    try:
+                        _mo_venue = _wx_venue if isinstance(_wx_venue, dict) else None
+                    except NameError:
+                        _mo_venue = None
+                    _mo = _sigmo.capture(req.player_id, req.opponent_id,
+                                         p1_data.get("all_matches") or [], p2_data.get("all_matches") or [],
+                                         _mo_start, _pc, _oc, _mo_venue, bool(getattr(req, "qualifying", False)),
+                                         req.prop_type, lean, confidence)
+                except Exception as _m_exc:  # noqa: BLE001
+                    _mo = {"applies": True, "missing": True, "reason": "motivation block failed: %s" % str(_m_exc)[:120]}
+                _extra["motivation"] = _mo
+                logger.info("SIGNAL motivation | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_mo.get("reason"))) if _mo.get("missing")
+                            else ("no adjustment: " + str(_mo.get("reason"))) if not _mo.get("applies")
+                            else "flags %s | conf %s -> %s (%s pts)" % (
+                                _mo.get("flags_fired"), confidence, _mo.get("confidence_only"),
+                                (_mo.get("adjustment") or {}).get("confidence_pts")))
                 logger.info("SIGNAL pressure | %s %s | %s", req.player_name, req.prop_type,
                             ("missing: " + str(_pr.get("reason"))) if _pr.get("missing")
                             else "es %s -> %s (delta %s, uncapped %s) proj %s -> %s lean %s -> %s" % (
@@ -6825,7 +6865,15 @@ async def prop_calculate(req: PropRequest):
                 # confidence (no built signal adjusts confidence and the edge
                 # cap is off), re-checking only the Aces big-edge cap. Logged
                 # only: the basis of a counterfactual board, applied to nothing.
-                _cb = {"applies": True, "missing": False, "reason": None, "signals_in": [], "signals_out": {}}
+                _cb = {"applies": True, "missing": False, "reason": None, "signals_in": [], "signals_out": {},
+                       # Operator note 1 on the Phase 6 approval (2026-10-16): market
+                       # and Elo both measure strength, so summing their adjustments
+                       # double-counts. Preview only; weights fitted to graded
+                       # post-guard picks replace the sum once the sample allows.
+                       "provisional": True,
+                       "provisional_note": ("preview: sums the market, Elo and fatigue win-probability adjustments, "
+                                            "which double-counts strength; combination weights fitted to graded "
+                                            "post-guard picks will replace the sum")}
                 try:
                     _wp_parts, _wp_adj = {}, 0.0
                     for _nm, _blk in (("market", _cap), ("elo", _extra.get("elo")), ("fatigue", _extra.get("fatigue"))):
@@ -6945,6 +6993,17 @@ async def prop_calculate(req: PropRequest):
                             _cc_ = float(ACE_BIG_EDGE_CONF_CAP)
                             _cb["confidence_method"] = "held at posted, Aces big-edge cap re-applied"
                         _cb["confidence_only"] = int(round(_cc_))
+                    # Signal 7 is confidence-only: its capped points ride on top.
+                    _mo_blk = _extra.get("motivation") or {}
+                    _mo_adj = (_mo_blk.get("adjustment") or {}).get("confidence_pts_capped")
+                    if (isinstance(_cb.get("confidence_only"), (int, float)) and isinstance(_mo_adj, (int, float))
+                            and _mo_adj):
+                        _cb["confidence_only"] = int(round(max(0.0, min(100.0, float(_cb["confidence_only"]) + float(_mo_adj)))))
+                        _cb["signals_in"].append("motivation")
+                        _cb["confidence_method"] = (_cb.get("confidence_method") or "") + "; motivation points added"
+                    elif _mo_blk.get("missing") or not _mo_blk.get("applies") or not _mo_adj:
+                        _cb["signals_out"]["motivation"] = (str(_mo_blk.get("reason"))[:70] if _mo_blk.get("reason")
+                                                            else "no flag fired")
                     _cb["current"] = {"projection": proj_val, "lean": lean, "confidence": confidence,
                                       "win_prob": (round(float(_sig_cur), 4) if isinstance(_sig_cur, (int, float)) else None)}
                 except Exception as _c_exc:  # noqa: BLE001

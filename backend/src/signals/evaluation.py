@@ -39,7 +39,7 @@ from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("baseline.signals.evaluation")
 
-SIGNALS = ("market", "elo", "fatigue", "weather", "bp_no_ta", "pressure")
+SIGNALS = ("market", "elo", "fatigue", "weather", "pressure", "motivation", "combined", "bp_no_ta")
 WINDOW_DAYS = 30
 MIN_SAMPLE = 20          # below this a section prints counts and says the sample is too small
 _MIX_PROPS = {"Fantasy Score", "Player Total Games Won", "Break Points Won"}
@@ -104,6 +104,28 @@ def _section(rows: list, name: str) -> dict:
         out["outdoor_n"] = st.get("outdoor", 0)
     numbered = [(p, s) for p, s in sig if isinstance(s.get("projection_only"), (int, float))]
     out["with_number"] = len(numbered)
+    # Confidence-only signals (motivation) and the combined preview: the hit
+    # rate of the picks the signal would have marked up, down or left alone.
+    # `provisional` passes through (the combined preview carries it).
+    buckets = {"up": [0, 0], "down": [0, 0], "none": [0, 0]}
+    flags = Counter()
+    prov = False
+    for p, s in sig:
+        prov = prov or bool(s.get("provisional"))
+        flags.update((s.get("flags_fired") or {}).keys())
+        co = s.get("confidence_only")
+        cur = (s.get("current") or {}).get("confidence", p.get("confidence"))
+        if not isinstance(co, (int, float)) or not isinstance(cur, (int, float)):
+            continue
+        d = float(co) - float(cur)
+        b = "up" if d > 0 else "down" if d < 0 else "none"
+        buckets[b][0] += 1
+        buckets[b][1] += 1 if p.get("result") == "W" else 0
+    if any(v[0] for v in buckets.values()):
+        out["confidence_adjusted"] = {k: {"n": v[0], "hit_pct": _pct(v[1], v[0])} for k, v in buckets.items()}
+    if flags:
+        out["flags"] = dict(flags)
+    out["provisional"] = prov
     # hit rates and flips
     n_lean = hit_p = hit_s = 0
     flips = flips_sig = flips_post = flips_push = 0

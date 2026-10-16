@@ -51,6 +51,7 @@ evaluation decides whether any of this earns a place.
 """
 from __future__ import annotations
 
+import json
 import logging
 import random
 import re
@@ -275,10 +276,14 @@ def pbp_counts(payload: dict) -> dict | None:
 
 
 def _fetch_pbp(event_id) -> tuple:
-    """(counts or None, http status). Through the throttled client."""
+    """(counts or None, http status, estimated bytes). Through the throttled client."""
     from ..api import sofascore_client as sc
     data, status = sc._get(f"{sc.BASE_URL}/event/{int(event_id)}/point-by-point", with_status=True)
-    return (pbp_counts(data) if isinstance(data, dict) else None), status
+    try:
+        nbytes = len(json.dumps(data, separators=(",", ":"))) if isinstance(data, (dict, list)) else 0
+    except Exception:  # noqa: BLE001
+        nbytes = 0
+    return (pbp_counts(data) if isinstance(data, dict) else None), status, nbytes
 
 
 def event_counts(event_id, fetch: bool = False, stats: dict = None):
@@ -289,9 +294,10 @@ def event_counts(event_id, fetch: bool = False, stats: dict = None):
     v = database.cache_get(key)
     if v is not None or not fetch:
         return v
-    counts, status = _fetch_pbp(event_id)
+    counts, status, nbytes = _fetch_pbp(event_id)
     if stats is not None:
         stats["fetched"] = stats.get("fetched", 0) + 1
+        stats["bytes_est"] = stats.get("bytes_est", 0) + nbytes
         stats.setdefault("status", {}).setdefault(str(status), 0)
         stats["status"][str(status)] += 1
     if counts is not None:
@@ -495,7 +501,7 @@ def prefetch(player_ids=None, pace_s: float = 2.5, stop_after_refused: int = 12)
     """Fill point-by-point for each player's last PBP_MATCHES results, one
     request at a time; stop early on repeated refusals."""
     ids = list(player_ids or _board_players())
-    stats = {"players": len(ids), "done": 0, "fetched": 0, "status": {}}
+    stats = {"players": len(ids), "done": 0, "fetched": 0, "bytes_est": 0, "status": {}}
     _state["progress"] = stats
     t0 = time.time()
     for pid in ids:
@@ -509,6 +515,15 @@ def prefetch(player_ids=None, pace_s: float = 2.5, stop_after_refused: int = 12)
             logger.exception("PRESSURE prefetch: player %s failed", pid)
         stats["done"] += 1
     stats["elapsed_s"] = round(time.time() - t0)
+    # The weekly jobs line (operator note 3, 2026-10-16): requests actually
+    # sent through the proxy (cache hits are not requests) and their size.
+    try:
+        from .. import jobs_log
+        jobs_log.record("pressure_prefetch", requests=stats["fetched"], bytes_est=stats["bytes_est"],
+                        elapsed_s=stats["elapsed_s"], via="proxy", players=stats["players"],
+                        absent_404=stats["status"].get("404", 0), stopped=stats.get("stopped"))
+    except Exception:  # noqa: BLE001
+        logger.exception("job log record failed (ignored)")
     try:
         stats["pbp_baseline"] = refresh_pbp_baseline()
     except Exception:  # noqa: BLE001

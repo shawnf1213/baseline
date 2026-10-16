@@ -27,6 +27,7 @@ marked — results are immutable.
 """
 from __future__ import annotations
 
+import json
 import logging
 import random
 import time
@@ -129,17 +130,23 @@ def fetch_day(cat_id: int, day: str) -> tuple:
             r = None
         if r:
             rows.append(r)
-    return rows, status, len(evs)
+    # Estimated payload size (uncompressed JSON) for the weekly jobs line.
+    try:
+        nbytes = len(json.dumps(data, separators=(",", ":"))) if isinstance(data, (dict, list)) else 0
+    except Exception:  # noqa: BLE001
+        nbytes = 0
+    return rows, status, len(evs), nbytes
 
 
 def store_day(cat_id: int, day: str, mark: bool = True) -> dict:
     """Fetch + upsert one category-day. Marks it done only on HTTP 200."""
     from .. import database
-    rows, status, seen = fetch_day(cat_id, day)
+    rows, status, seen, nbytes = fetch_day(cat_id, day)
     written = database.tennis_matches_upsert(rows) if rows else 0
     if status == 200 and mark:
         database.cache_set(_mark_key(cat_id, day), {"n": written, "seen": seen, "at": time.time()})
-    return {"cat": cat_id, "day": day, "status": status, "seen": seen, "results": len(rows), "written": written}
+    return {"cat": cat_id, "day": day, "status": status, "seen": seen, "results": len(rows), "written": written,
+            "bytes": nbytes}
 
 
 def day_done(cat_id: int, day: str) -> bool:
@@ -160,6 +167,7 @@ def backfill(days: list, pace_s: float = 2.5, categories=None, stop_after_blocke
     refusal is never hammered. Returns a summary."""
     cats = list(categories or CATEGORIES.keys())
     done = skipped = blocked = results = 0
+    nbytes = 0
     consecutive_bad = 0
     t0 = time.time()
     for day in days:
@@ -168,6 +176,7 @@ def backfill(days: list, pace_s: float = 2.5, categories=None, stop_after_blocke
                 skipped += 1
                 continue
             out = store_day(cid, day)
+            nbytes += out.get("bytes") or 0
             if out["status"] == 200:
                 consecutive_bad = 0
                 done += 1
@@ -179,13 +188,13 @@ def backfill(days: list, pace_s: float = 2.5, categories=None, stop_after_blocke
                 if consecutive_bad >= stop_after_blocked:
                     logger.error("ELO corpus | %d refusals in a row — stopping this pass", consecutive_bad)
                     return {"done": done, "skipped": skipped, "blocked": blocked, "results": results,
-                            "stopped": "refused", "elapsed_s": round(time.time() - t0)}
+                            "stopped": "refused", "elapsed_s": round(time.time() - t0), "bytes_est": nbytes}
             if done and done % log_every == 0:
                 logger.info("ELO corpus | %d fetched, %d results, %d refused, %.0fs",
                             done, results, blocked, time.time() - t0)
             time.sleep(max(0.5, pace_s + random.uniform(-0.5, 0.8)))
     return {"done": done, "skipped": skipped, "blocked": blocked, "results": results,
-            "stopped": None, "elapsed_s": round(time.time() - t0)}
+            "stopped": None, "elapsed_s": round(time.time() - t0), "bytes_est": nbytes}
 
 
 def refresh_recent(days: int = 2, pace_s: float = 2.0) -> dict:
@@ -193,15 +202,18 @@ def refresh_recent(days: int = 2, pace_s: float = 2.0) -> dict:
     is never trusted): unmarked re-fetch, upsert, then mark."""
     from .. import database
     todays = days_back(days + 1, end=datetime.now(timezone.utc))
-    out = {"fetched": 0, "results": 0, "refused": 0}
+    out = {"fetched": 0, "results": 0, "refused": 0, "bytes_est": 0}
+    t0 = time.time()
     for day in todays:
         for cid in CATEGORIES:
             r = store_day(cid, day, mark=(day != todays[0]))
             out["fetched"] += 1
             out["results"] += r["results"]
+            out["bytes_est"] += r.get("bytes") or 0
             if r["status"] != 200:
                 out["refused"] += 1
             time.sleep(max(0.5, pace_s + random.uniform(-0.3, 0.6)))
+    out["elapsed_s"] = round(time.time() - t0)
     return out
 
 

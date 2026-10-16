@@ -3558,6 +3558,15 @@ def _sofascore_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP") ->
             out["reason"] = "no upcoming event"
             st.session_state[ck] = out
             return out
+        # Additive (FREEZE_LOG 17, Signal 7): both players' countries, read off
+        # the event payload already in hand — the motivation signal's
+        # home-country flag. Nothing extra is fetched.
+        def _ctry(t):
+            c = (t or {}).get("country") or {}
+            return ({"alpha3": c.get("alpha3"), "alpha2": c.get("alpha2"), "name": c.get("name")}
+                    if isinstance(c, dict) and c else None)
+        _me, _them = (home, away) if home.get("id") == pid else (away, home)
+        out["player_country"], out["opponent_country"] = _ctry(_me), _ctry(_them)
         opp_id = away.get("id") if home.get("id") == pid else home.get("id")
         opp_matches = (opponent_id is None) or (str(opp_id) == str(opponent_id))
         od = _get(f"{BASE_URL}/event/{eid}/odds/1/all")
@@ -3594,7 +3603,8 @@ def _sofascore_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP") ->
                # scheduled start, so a capture after the start can be refused.
                "dec_p1": round(dh if home.get("id") == pid else da, 4),
                "dec_p2": round(da if home.get("id") == pid else dh, 4),
-               "start_timestamp": ev.get("startTimestamp")}
+               "start_timestamp": ev.get("startTimestamp"),
+               "player_country": _ctry(_me), "opponent_country": _ctry(_them)}
         st.session_state[ck] = out
         return out
     except Exception as exc:  # noqa: BLE001
@@ -4146,7 +4156,11 @@ def get_match_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP",
                     # book_odds matched on BOTH surnames, so the price is for this
                     # pairing by construction — the wrong-opponent case Sofascore
                     # has to guard against cannot arise here.
-                    "opponent_matches": True, "reason": None, "source": "fanduel"}
+                    "opponent_matches": True, "reason": None, "source": "fanduel",
+                    # The Sofascore attempt may still have read the event's team
+                    # countries (Signal 7) even when it had no usable price.
+                    "player_country": (out or {}).get("player_country"),
+                    "opponent_country": (out or {}).get("opponent_country")}
     except Exception:  # noqa: BLE001
         logger.info("moneyline fanduel fallback failed", exc_info=False)
     return out

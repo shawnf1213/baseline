@@ -1433,6 +1433,35 @@ def tennis_matches_iter(since_ts: int = 0, batch: int = 5000, with_score: bool =
         logger.warning("tennis_matches_iter failed: %s", str(exc)[:160])
 
 
+def tennis_tournament_finals(unique_ids: list, lo_ts: int, hi_ts: int) -> list:
+    """Finals of the given Sofascore unique tournaments between two timestamps
+    (Signal 7, defending champion). Newest first."""
+    if not _READY or not unique_ids:
+        return []
+    try:
+        ids = [int(u) for u in unique_ids if str(u).isdigit()]
+        if not ids:
+            return []
+        with _session() as s:
+            q = (s.query(TennisMatch)
+                  .filter(TennisMatch.unique_tournament_id.in_(ids))
+                  .filter(TennisMatch.start_timestamp >= int(lo_ts))
+                  .filter(TennisMatch.start_timestamp <= int(hi_ts))
+                  .filter(func.lower(TennisMatch.round_name) == "final")
+                  .order_by(TennisMatch.start_timestamp.desc()))
+            out = []
+            for m in q.all():
+                w_id = m.home_id if m.winner == 1 else m.away_id
+                w_nm = m.home_name if m.winner == 1 else m.away_name
+                out.append({"event_id": m.event_id, "day": m.day, "tournament": m.tournament,
+                            "unique_tournament_id": m.unique_tournament_id, "winner_id": w_id,
+                            "winner_name": w_nm, "score": m.score})
+            return out
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("tennis_tournament_finals failed: %s", str(exc)[:160])
+        return []
+
+
 def tennis_matches_for_player(player_id, limit: int = 20, since_ts: int = 0) -> list:
     """A player's most recent results in the corpus, newest first, with the
     side they played on — the event ids Signal 6 reads point-by-point for."""

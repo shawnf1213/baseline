@@ -69,8 +69,20 @@ def _backfill_then_rebuild(days: int, pace_s: float) -> dict:
     _state["progress"] = {"days": len(day_list), "pace_s": pace_s}
     out = corpus.backfill(day_list, pace_s=pace_s)
     _state["progress"]["backfill"] = out
+    _record("elo_backfill", out)
     reb = corpus.rebuild(full=True)
     return {"backfill": out, "rebuild": reb}
+
+
+def _record(name: str, out: dict) -> None:
+    """One row in the job log (weekly jobs line, operator 2026-10-16)."""
+    try:
+        from .. import jobs_log
+        jobs_log.record(name, requests=out.get("done", out.get("fetched")), bytes_est=out.get("bytes_est"),
+                        elapsed_s=out.get("elapsed_s"), via="proxy", results=out.get("results"),
+                        refused=out.get("blocked", out.get("refused")), stopped=out.get("stopped"))
+    except Exception:  # noqa: BLE001
+        logger.exception("job log record failed (ignored)")
 
 
 def start_backfill(days: int = 730, pace_s: float = 2.5) -> bool:
@@ -112,6 +124,7 @@ def start_backfill_then_compare(days: int = 1825, pace_s: float = 2.5, compare_d
         _state["progress"] = {"days": len(day_list), "pace_s": pace_s, "stage": "backfill"}
         bf = corpus.backfill(day_list, pace_s=float(pace_s))
         _state["progress"]["backfill"] = bf
+        _record("elo_backfill", bf)
         _state["progress"]["stage"] = "rebuild"
         rb = corpus.rebuild(full=True, seeded=True)
         _state["progress"]["stage"] = "compare"
@@ -148,6 +161,7 @@ def start_daily(enabled: bool = True) -> None:
             try:
                 from . import corpus
                 a = corpus.refresh_recent(days=2)
+                _record("elo_daily_refresh", a)
                 b = corpus.rebuild(full=False)
                 _state["daily"]["last_result"] = {"refresh": a, "rebuild": b}
             except Exception as exc:  # noqa: BLE001

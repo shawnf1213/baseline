@@ -1298,6 +1298,29 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17 — operator notes on the Phase 6 approval (2026-10-16)
+
+The operator approved Phase 6 as built; pressure stays in shadow. Three notes:
+
+1. **The combined block is a preview only.** Summing the market, Elo and
+   fatigue win-probability adjustments double-counts player strength
+   (market and Elo both measure it). `signals.combined` now carries
+   `provisional: true` with that note, the weekly log labels its line
+   PROVISIONAL, and the sum is to be replaced by combination weights fitted
+   to results once there are enough graded post-guard picks — a proposal to
+   the operator, not a quiet change.
+2. **PLANNED — best-of-five handling for the pressure signal**, due before
+   Australian Open qualifying starts (January 2027). Today a best-of-five
+   match logs `missing`; the five-set version needs P(fourth and fifth set)
+   from the same components and its own cap.
+3. **Jobs in the weekly log.** Every paced job records each run (requests
+   actually sent, estimated payload bytes, elapsed, its own counters) in
+   `job_runs`; `/api/signals/evaluation` folds the last seven days per job
+   and the Monday log prints one line per job: runs, requests per day,
+   estimated MB per day, the busiest day, the last run. Covered: the pressure
+   point-by-point prefetch (proxy), the Elo daily refresh and backfills
+   (proxy), the venue table refresh (Sofascore via proxy, Wikidata direct).
+
 ### Entry 17, Phase 6 — Signal 6 (pressure and momentum), shadow (built 2026-10-15/16)
 
 **Status: shadow, applied nowhere; `SIGNAL_PRESSURE_ENABLED` off. Method,
