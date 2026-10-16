@@ -1343,6 +1343,14 @@ recomputed. A research scan (`counterfactual_board.py`, posts nothing, writes
 nothing) runs the bot's own selection on the posted numbers and on these, so
 the two boards can be set side by side. Applied to nothing.
 
+**The 10/16 card, replayed (research, `docs/signals/counterfactual-2026-10-16-board.md`).**
+From the scan's own log lines through the bot's own selection: the same four
+plays under every signal and under all four added; the order and the ⭐ move
+under Elo (Jodar's Break Points Won UNDER to about 74 and Bouzas Maneiro's
+OVER to about 71, so Jodar leads) and under the sum; Market and Fatigue
+change nothing; Weather ties the two at 72 with Jodar ahead on relative edge
+(within rounding). No 3x any way. Nothing below the floor crosses it.
+
 ### Entry 17 — operator notes on the Phase 4 approval (2026-10-15)
 
 The operator approved Phase 4 as built; weather stays in shadow. Three notes:
