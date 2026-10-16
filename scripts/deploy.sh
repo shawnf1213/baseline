@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one way to deploy. Policy lives in railway_deploy.py (pinned project and
-# service, the 14:30-15:30 ET no-deploy window); this wrapper only EXECUTES the
+# service, the 15:30-17:15 ET no-deploy window); this wrapper only EXECUTES the
 # command that script prints, in the shell where the `railway` npm shim resolves.
 #
 #     scripts/deploy.sh backend

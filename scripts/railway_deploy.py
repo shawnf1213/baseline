@@ -37,7 +37,11 @@ SERVICES = {
                 "label": "lovely-amazement / baseline-discord-bot"},
 }
 ENV = "production"
-WINDOW = ((14, 30), (15, 30))      # ET, inclusive start, exclusive end
+# The window follows the board. Since 2026-10-16 (operator): Underdog pre-warm
+# 15:45, Underdog board 16:30, tennis pre-warm 16:45, tennis board 17:00 —
+# so nothing deploys 15:30–17:15 ET without --force. (It was 14:30–15:30 while
+# the board posted at 15:00, and 16:30–17:30 before that.)
+WINDOW = ((15, 30), (17, 15))      # ET, inclusive start, exclusive end
 
 
 def _et_now() -> _dt.datetime:
@@ -66,8 +70,9 @@ def main(argv: list) -> int:
     print(f"SERVICE  {svc['service']}   ENV {ENV}")
     print(f"TIME     {now:%Y-%m-%d %H:%M} ET")
     if in_window(now) and not force:
-        print("REFUSED  inside the 14:30-15:30 ET no-deploy window (pre-warm 14:45, "
-              "board 15:00). Re-run after 15:30, or pass --force if it cannot wait.")
+        print("REFUSED  inside the 15:30-17:15 ET no-deploy window (Underdog warm 15:45 / "
+              "board 16:30, tennis warm 16:45 / board 17:00). Re-run after 17:15, or "
+              "pass --force if it cannot wait.")
         return 3
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cwd = os.path.join(root, svc["dir"])
