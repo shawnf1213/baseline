@@ -237,6 +237,23 @@ only, so Friday, Saturday and holiday games are never boarded.
 
 (Filled from the source survey; see below.)
 
+## Decisions needed before Phase 1
+
+1. **Sources.** Approve the free path per sport from Part 2, or name a paid
+   feed to price. Nothing paid is used without a yes.
+2. **Admin alert channel.** The tracker's alerts are admin-only; it needs a
+   Discord channel id (or an existing admin channel) to post to.
+3. **Ids on picks.** Agree to add `player_id` (NBA.com id, nflverse gsis id,
+   ESPN id) and `model_version` columns to `nba_picks` and `nfl_picks` —
+   additive columns, nothing posted changes.
+4. **Grading rules per book.** Confirm the did-not-play rule to grade by:
+   PrizePicks and Underdog void a player who does not play; a player who
+   plays is graded on his stat, including 0. That changes the NFL "played
+   but no touch" case from VOID to a graded 0 going forward (the record is
+   not re-graded without a separate ruling).
+5. **Polling cadence.** Confirm 30 minutes until two hours before the first
+   game, then 5–10 minutes until the last game starts, game days only.
+
 ## Part 3 — Proposed shared tracker (for approval before Phase 1)
 
 - **Tables.** `availability_events` (sport, player key and ids, team, game
