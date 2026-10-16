@@ -109,6 +109,36 @@ closes poorly.
   pick time; a player the prefetch has not covered gets the set-score
   components only.
 
+## Every built signal at once (`signals.combined`)
+
+Built 2026-10-16 for the operator's question "what would the board have
+posted with these factors wired in". Declared composition rule, not an
+operator ruling:
+
+1. Win probability: posted + Σ (market, Elo, fatigue adjustments, each already
+   capped at ±8) then capped at ±8 in total.
+2. Expected sets: the market's set-betting sets for Fantasy Score and Games
+   Won where available, else the projector's own sets at the combined win
+   probability; plus the pressure delta (Fantasy Score, Games Won, Aces,
+   Total Games).
+3. Weather multipliers on aces, double faults and breaks (not when the roof
+   rule logs uncertain).
+4. The prop re-run at those inputs and at the posted inputs through the same
+   path; the difference added to the posted number; capped ±8 %. No signal ⇒
+   the posted projection exactly (verified on five rows with every signal
+   forced missing).
+5. `confidence_only`: Fantasy Score and Break Points Won have their
+   probability base replaced and every other modifier held; the other props
+   keep the posted confidence (no built signal adjusts confidence, the edge
+   cap is off), with the Aces big-edge cap re-checked; Games Won not
+   recomputed.
+
+Logged per pick as `signals.combined` with `signals_in`, `signals_out` (and
+why), the per-signal win-probability points, the combined win probability,
+expected sets, multipliers, projection, P(over), lean and confidence. The
+research scan `counterfactual_board.py` feeds these through the bot's own
+`_rank_board`, `_promote_star` and `_select_slip` beside the posted numbers.
+
 ## Verification
 
 **Local, off / on.** Three board rows with the shadow layer off, off again

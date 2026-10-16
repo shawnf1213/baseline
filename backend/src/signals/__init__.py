@@ -156,7 +156,8 @@ SUMMARY_AT_BYTES = 12000
 
 _SUMMARY_KEYS = ("applies", "missing", "uncertain", "reason", "wp_shadow", "adjustment", "projection_only",
                  "p_over_only", "lean_only", "capped", "elo_wp", "fatigue_differential",
-                 "multipliers", "conditions_used", "es_shadow", "es_delta")
+                 "multipliers", "conditions_used", "es_shadow", "es_delta",
+                 "signals_in", "wp_combined", "es_combined", "confidence_only")
 
 
 def summary(block: dict) -> dict:

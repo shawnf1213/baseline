@@ -6807,6 +6807,155 @@ async def prop_calculate(req: PropRequest):
                                 _elo.get("elo_wp"), (_elo.get("inputs") or {}).get("current_wp"),
                                 _elo.get("wp_shadow"), proj_val, _elo.get("projection_only"),
                                 lean, _elo.get("lean_only")))
+                # ── EVERY BUILT SIGNAL AT ONCE (shadow) — operator question, 2026-10-16 ──
+                # What the number would be with all of the built signals wired
+                # in together, under a DECLARED composition rule, not an
+                # operator ruling: the three win-probability signals (market,
+                # Elo, fatigue) add their capped adjustments in points to the
+                # posted win probability and the total is capped at the same
+                # ±8; the market's set-betting expected sets (Fantasy Score,
+                # Games Won) and the pressure delta set expected sets; weather's
+                # multipliers scale aces, double faults and breaks. The prop is
+                # re-run at those inputs and at the posted inputs through the
+                # same path and the difference is added to the posted number,
+                # so with no signal the posted projection comes back exactly.
+                # Capped ±8 %. `confidence_only` replaces the probability base
+                # of the mixture props (Fantasy Score, Break Points Won) and
+                # holds every other modifier; the other props keep their posted
+                # confidence (no built signal adjusts confidence and the edge
+                # cap is off), re-checking only the Aces big-edge cap. Logged
+                # only: the basis of a counterfactual board, applied to nothing.
+                _cb = {"applies": True, "missing": False, "reason": None, "signals_in": [], "signals_out": {}}
+                try:
+                    _wp_parts, _wp_adj = {}, 0.0
+                    for _nm, _blk in (("market", _cap), ("elo", _extra.get("elo")), ("fatigue", _extra.get("fatigue"))):
+                        if (isinstance(_blk, dict) and _blk.get("applies") and not _blk.get("missing")
+                                and isinstance(_blk.get("wp_shadow"), (int, float)) and isinstance(_sig_cur, (int, float))):
+                            _dwp = float(_blk["wp_shadow"]) - float(_sig_cur)
+                            _wp_parts[_nm] = round(100.0 * _dwp, 2)
+                            _wp_adj += _dwp
+                            _cb["signals_in"].append(_nm)
+                        else:
+                            _cb["signals_out"][_nm] = (str(_blk.get("reason"))[:70] if isinstance(_blk, dict)
+                                                       and _blk.get("reason") else "not applicable")
+                    _es_d = None
+                    if (isinstance(_pr, dict) and _pr.get("applies") and not _pr.get("missing")
+                            and isinstance(_pr.get("es_delta"), (int, float))):
+                        _es_d = float(_pr["es_delta"])
+                        _cb["signals_in"].append("pressure")
+                    else:
+                        _cb["signals_out"]["pressure"] = (str(_pr.get("reason"))[:70] if isinstance(_pr, dict)
+                                                          and _pr.get("reason") else "not applicable")
+                    _mw = {"aces": 1.0, "df": 1.0, "breaks": 1.0}
+                    if (isinstance(_wx, dict) and _wx.get("applies") and not _wx.get("missing")
+                            and not _wx.get("uncertain") and isinstance(_wx.get("multipliers"), dict)):
+                        _mw = {k: float(_wx["multipliers"].get(k, 1.0) or 1.0) for k in ("aces", "df", "breaks")}
+                        _cb["signals_in"].append("weather")
+                    else:
+                        _cb["signals_out"]["weather"] = (str(_wx.get("reason"))[:70] if isinstance(_wx, dict)
+                                                         and _wx.get("reason") else "not applicable")
+                    _cb["wp_adjust_pts"] = _wp_parts
+                    _cb["es_delta"] = _es_d
+                    _cb["multipliers"] = _mw
+                    _uc = None
+                    _rpc = None
+                    if (isinstance(_sig_cur, (int, float))
+                            and req.prop_type in ("Fantasy Score", "Player Total Games Won", "Break Points Won",
+                                                  "Aces", "Total Games")):
+                        _wp_c, _capw = _sigmod.clamp_win_prob(float(_sig_cur), float(_sig_cur) + _wp_adj)
+                        _rpb = _reproject(float(_sig_cur))           # the posted inputs, same path
+                        _rp0 = _reproject(_wp_c)                     # combined win probability, own sets
+                        _es_c = None
+                        _es_m = _cap.get("expected_sets_shadow") if isinstance(_cap, dict) else None
+                        if (req.prop_type in ("Fantasy Score", "Player Total Games Won")
+                                and "market" in _cb["signals_in"] and isinstance(_es_m, (int, float))):
+                            _es_c = float(_es_m)
+                        if _es_d is not None and req.prop_type in ("Fantasy Score", "Player Total Games Won",
+                                                                   "Aces", "Total Games"):
+                            _esb = (_es_c if _es_c is not None
+                                    else _rp0.get("projector_sets") if isinstance(_rp0.get("projector_sets"), (int, float))
+                                    else _rp0.get("es"))
+                            if isinstance(_esb, (int, float)):
+                                _es_c = max(2.0, min(3.0, float(_esb) + _es_d))
+                        _kwc = {}
+                        if req.prop_type == "Break Points Won":
+                            _kwc["bp_mult"] = _mw["breaks"]
+                        elif req.prop_type == "Fantasy Score":
+                            _kwc.update(ace_mult=_mw["aces"], df_mult=_mw["df"])
+                        _rpc = _reproject(_wp_c, es=_es_c, tg=_rp0["tg"], **_kwc)
+                        _cb.update({"wp_combined": round(_wp_c, 4), "wp_capped": bool(_capw),
+                                    "wp_adjust_total_pts": round(100.0 * (_wp_c - float(_sig_cur)), 2),
+                                    "es_combined": (round(_es_c, 3) if _es_c is not None else None),
+                                    "es_posted_run": (round(float(_rpb["es"]), 3) if isinstance(_rpb.get("es"), (int, float)) else None)})
+                        if isinstance(_rpb.get("raw"), (int, float)) and isinstance(_rpc.get("raw"), (int, float)):
+                            _uc = float(proj_val) + (float(_rpc["raw"]) - float(_rpb["raw"]))
+                            if req.prop_type == "Aces":
+                                _uc *= _mw["aces"]              # weather on aces scales the number itself
+                        _cb["note"] = _rpc.get("note")
+                    elif req.prop_type == "Double Faults":
+                        _uc = float(proj_val) * _mw["df"]
+                    else:
+                        _cb["applies"] = False
+                        _cb["reason"] = "no built signal re-projects %s" % req.prop_type
+                    if isinstance(_uc, (int, float)):
+                        _vc, _cc = _sigmod.clamp_projection(float(proj_val), _uc)
+                        _cb.update({"projection_only_uncapped": round(_uc, 2), "projection_only": round(_vc, 2),
+                                    "capped": bool(_cc or _cb.get("wp_capped")),
+                                    "adjustment": {"projection": round(_vc - float(proj_val), 2),
+                                                   "win_prob_pts": _cb.get("wp_adjust_total_pts")}})
+                        if (req.prop_type in _mix_props and isinstance(_rpc, dict)
+                                and isinstance(_rpc.get("p_over"), (int, float))):
+                            _cb["p_over_only"] = round(float(_rpc["p_over"]), 4)
+                            _cb["p_over_posted_run"] = (round(float(_rpb["p_over"]), 4)
+                                                        if isinstance(_rpb.get("p_over"), (int, float)) else None)
+                            _cb["lean_only"] = "OVER" if _rpc["p_over"] >= 0.5 else "UNDER"
+                        elif isinstance(req.prop_line, (int, float)) and req.prop_line:
+                            _cb["lean_only"] = ("OVER" if _vc > req.prop_line
+                                                else "UNDER" if _vc < req.prop_line else None)
+                    # Confidence with the combined number in place of the posted one.
+                    _cb["confidence_only"], _cb["confidence_method"] = None, None
+                    _pcap, _dcl = _L.get("_pre_cap"), _L.get("_data_ceiling")
+                    _po_c = _cb.get("p_over_only")
+                    if req.prop_type == "Fantasy Score" and isinstance(_po_c, (int, float)) \
+                            and isinstance(_pcap, (int, float)) and isinstance(result.get("fs_p_over"), (int, float)):
+                        _fp = float(result["fs_p_over"])
+                        _lim = 70.0 if (not result.get("fs_anchored", True) or result.get("fs_divergent")) else 100.0
+                        _bp_ = min(100.0 * max(_fp, 1.0 - _fp), _lim)
+                        _bn_ = min(100.0 * max(_po_c, 1.0 - _po_c), _lim)
+                        _cb["confidence_only"] = finalize_confidence(float(_pcap) - _bp_ + _bn_, req.prop_type, _dcl)
+                        _cb["confidence_method"] = "probability base replaced; every other modifier held"
+                    elif req.prop_type == "Break Points Won" and isinstance(_po_c, (int, float)) \
+                            and isinstance(_pcap, (int, float)) and isinstance(_L.get("_bp_prob_conf"), (int, float)) \
+                            and isinstance(_L.get("_bp_composite_conf"), (int, float)):
+                        _w_ = BP_PROB_CONF_WEIGHT
+                        _bl_p = _w_ * float(_L["_bp_prob_conf"]) + (1.0 - _w_) * float(_L["_bp_composite_conf"])
+                        _bl_n = _w_ * 100.0 * max(_po_c, 1.0 - _po_c) + (1.0 - _w_) * float(_L["_bp_composite_conf"])
+                        if not result.get("bp_anchored", True):
+                            _bl_p, _bl_n = min(_bl_p, 70.0), min(_bl_n, 70.0)
+                        _cb["confidence_only"] = finalize_confidence(float(_pcap) - _bl_p + _bl_n, req.prop_type, _dcl)
+                        _cb["confidence_method"] = "probability half of the blend replaced; composite and every other modifier held"
+                    elif req.prop_type == "Player Total Games Won":
+                        _cb["confidence_method"] = "not recomputed (structural guards depend on the lean)"
+                    elif isinstance(_cb.get("projection_only"), (int, float)) and isinstance(confidence, (int, float)):
+                        _cc_ = float(confidence)
+                        _cb["confidence_method"] = "held at posted (no built signal adjusts confidence; edge cap off)"
+                        if (req.prop_type == "Aces" and isinstance(req.prop_line, (int, float))
+                                and abs(float(_cb["projection_only"]) - req.prop_line) >= ACE_BIG_EDGE_ACES
+                                and _cc_ > ACE_BIG_EDGE_CONF_CAP):
+                            _cc_ = float(ACE_BIG_EDGE_CONF_CAP)
+                            _cb["confidence_method"] = "held at posted, Aces big-edge cap re-applied"
+                        _cb["confidence_only"] = int(round(_cc_))
+                    _cb["current"] = {"projection": proj_val, "lean": lean, "confidence": confidence,
+                                      "win_prob": (round(float(_sig_cur), 4) if isinstance(_sig_cur, (int, float)) else None)}
+                except Exception as _c_exc:  # noqa: BLE001
+                    _cb = {"applies": True, "missing": True, "reason": "combined block failed: %s" % str(_c_exc)[:120]}
+                _extra["combined"] = _cb
+                logger.info("SIGNAL combined | %s %s | %s", req.player_name, req.prop_type,
+                            ("missing: " + str(_cb.get("reason"))) if _cb.get("missing")
+                            else "in %s | wp %s -> %s | es %s | proj %s -> %s | lean %s -> %s | conf %s -> %s" % (
+                                _cb.get("signals_in"), (_cb.get("current") or {}).get("win_prob"), _cb.get("wp_combined"),
+                                _cb.get("es_combined"), proj_val, _cb.get("projection_only"), lean, _cb.get("lean_only"),
+                                confidence, _cb.get("confidence_only")))
                 _signals = {"version": 1, "caps": dict(_sigmod.CAPS), "market": _cap, **_extra}
                 _signals_full = _signals
                 logger.info("SIGNAL market | %s %s | %s", req.player_name, req.prop_type,

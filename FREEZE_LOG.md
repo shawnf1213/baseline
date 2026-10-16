@@ -1323,6 +1323,26 @@ recorded on 404) and read from the durable cache at pick time; nothing is
 fetched while a projection runs. First prefetch started 2026-10-15 23:50 ET
 for 76 board players.
 
+**Every built signal at once (`signals.combined`, shadow, 2026-10-16).** The
+operator asked what the board would have posted with these factors wired in.
+Each pick now also logs the number with ALL built signals applied together,
+under a declared composition rule (not an operator ruling): the market, Elo
+and fatigue win-probability adjustments add in points on the posted win
+probability, the total capped at the same ±8; the market's set-betting sets
+(Fantasy Score, Games Won) and the pressure delta set expected sets; weather's
+multipliers scale aces, double faults and breaks. The prop is re-run at those
+inputs and at the posted inputs through the shared re-projection and the
+difference is added to the posted number, so with no signal the posted
+projection returns exactly (verified: five rows with every signal forced
+missing reproduced the posted projection, lean and confidence). Capped ±8 %.
+`confidence_only` replaces the probability base of Fantasy Score and Break
+Points Won and holds every other modifier; the other props keep the posted
+confidence (no built signal adjusts confidence and the edge cap is off),
+re-checking only the Aces big-edge cap; Player Total Games Won is not
+recomputed. A research scan (`counterfactual_board.py`, posts nothing, writes
+nothing) runs the bot's own selection on the posted numbers and on these, so
+the two boards can be set side by side. Applied to nothing.
+
 ### Entry 17 — operator notes on the Phase 4 approval (2026-10-15)
 
 The operator approved Phase 4 as built; weather stays in shadow. Three notes:
