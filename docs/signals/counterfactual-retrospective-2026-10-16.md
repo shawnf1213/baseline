@@ -114,3 +114,21 @@ combined preview moved seven of them, none across the bar — the largest
 move Laura Samson Total Games 21.8 → 23.5 OVER (Elo −5.2 points on the
 favourite), still at 67. Player Total Games Won stays in shadow on Underdog
 (Davidovich Fokina UNDER 11.5, 10.0 → 9.2, confidence 57 either way).
+
+**PrizePicks, posted 5:01 PM ET (the first board at the new time, PTGW
+live):** three plays, ⭐ Chwalinska v Swiatek Break Points Won UNDER 2.5
+(2.0, confidence 74), Zverev v Davidovich Fokina Fantasy Score UNDER 24.5
+(20.0, 70), Kartal v Ostapenko Break Points Won OVER 4.5 (5.0, 60); no 3x
+(thin pool). Player Total Games Won was evaluated for the first time since
+9/26: fourteen candidates were qualifying-draw matches (Osaka, Ningbo) and
+skipped by the standing qualifying rule, and the one main-draw candidate
+(Davidovich Fokina UNDER 11.5) was excluded by the recent-form divergence
+guard — so PTGW scored 1, qualified 0 on the first live board. The
+counterfactual tool's run for this board was delayed to 6:49 PM, by which
+time the matches had started and the pending-pick filter removed every
+posted play from the comparison, so the exact combined replay of the 5 PM
+selection is not available; the 2:55 PM research preview on the same
+candidate pool had shown the same three plays under the posted numbers and
+the same ⭐ under every signal (Chwalinska 74 → 76; Zverev 20.0 → 21.0,
+still UNDER; Kartal BP OVER falling just under the floor, 60 → 59). The
+late run still saw no lean change on any candidate it evaluated.

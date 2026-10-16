@@ -2067,6 +2067,18 @@ demand); nothing is applied until 150 regular-season picks have graded.
 rebuild. The Monday weekly task (scheduled 09:50 ET, 2026-10-19) was
 extended to read and report the NBA section and the calibration lines.
 
+**First watched slate (tracker, evening of 2026-10-16):** reads every 10
+minutes from 5:00 PM; real changes caught included Dejounte Murray and
+Dereck Lively II questionable → out (6:40 PM) and Anthony Edwards available
+→ out (6:50 PM); three admin-channel alerts (5:45, 6:40, 6:50 PM) covering
+7, 1 and 3 posted plays; the 30-minute lineup read found no published
+lineup on ESPN for any game, as the brief allowed. One refinement shipped
+the same evening (bot redeployed ~7:05 PM): an ESPN entry edit that moves
+nobody across a line (a new comment, a moved return date — "available →
+available", a third of the changes seen) is now stored as kind `updated`
+and never alerts; `tracker.material()` decides what alerts. The backend's
+copy of tracker.py (unused there) updates at its next deploy.
+
 ## Entry 21 — Player Total Games Won back on the PrizePicks board; board moved to 5 PM, rescan to 8 PM (operator, 2026-10-16 14:31 ET)
 
 **Ruling (verbatim):** "can we unshadow player total games won only and

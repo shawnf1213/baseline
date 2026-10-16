@@ -130,12 +130,33 @@ def diff(prev: dict, cur: dict) -> list:
                             "old_status": a["status"], "new_status": None,
                             "old_raw": a["raw"], "new_raw": "", "detail": a["detail"],
                             "kind": "cleared"})
-        elif a["status"] != b["status"] or a["raw"] != b["raw"] or a["detail"] != b["detail"]:
+        elif a["status"] != b["status"]:
             changes.append({"key": key, "name": b["name"], "team": b["team"] or a["team"],
                             "old_status": a["status"], "new_status": b["status"],
                             "old_raw": a["raw"], "new_raw": b["raw"], "detail": b["detail"],
                             "kind": "changed"})
+        elif a["raw"] != b["raw"] or a["detail"] != b["detail"]:
+            # ESPN edited the entry (a new comment, a moved return date) without
+            # moving him across a line. Stored, never alerted — measured on the
+            # first watched slate (2026-10-16): "available→available" edits
+            # were a third of the changes seen.
+            changes.append({"key": key, "name": b["name"], "team": b["team"] or a["team"],
+                            "old_status": a["status"], "new_status": b["status"],
+                            "old_raw": a["raw"], "new_raw": b["raw"], "detail": b["detail"],
+                            "kind": "updated"})
     return changes
+
+
+def material(ch: dict) -> bool:
+    """Does a change move a player across an availability line? Only these
+    alert; every change is stored."""
+    if ch.get("kind") == "updated":
+        return False
+    if ch.get("kind") == "listed":
+        return ch.get("new_status") is not None
+    if ch.get("kind") == "cleared":
+        return ch.get("old_status") is not None
+    return ch.get("old_status") != ch.get("new_status")
 
 
 def affected(changes: list, posted: list) -> list:
@@ -150,6 +171,8 @@ def affected(changes: list, posted: list) -> list:
         pk = _c._norm_name(p.get("player") or "")
         pt = _c.normalize_team(p.get("team") or "")
         for ch in changes:
+            if not material(ch):
+                continue
             if ch["key"] == pk:
                 out.append({"play": p, "change": ch, "why": "own"})
             elif pt and _c.normalize_team(ch.get("team") or "") == pt:
@@ -370,9 +393,12 @@ def tick(now: float, slate: str, games: list, posted_by_book: dict,
                      STATE["polls_today"], len(cur))
             return out
         STATE["changes_today"] += len(changes)
-        log.warning("nba tracker: %d status change(s): %s", len(changes),
+        _mat = [c for c in changes if material(c)]
+        _upd = len(changes) - len(_mat)
+        log.warning("nba tracker: %d status change(s)%s: %s", len(_mat),
+                    f" (+{_upd} entry edit(s) stored, not alerted)" if _upd else "",
                     "; ".join(f"{c['name']} {c['old_status'] or 'available'}→{c['new_status'] or 'available'}"
-                              for c in changes)[:800])
+                              for c in _mat)[:800] or "none material")
         affected_keys = set()
         alerted_at = None
         for book, posted in (posted_by_book or {}).items():
