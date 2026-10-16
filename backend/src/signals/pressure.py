@@ -464,21 +464,30 @@ def status() -> dict:
 
 
 def _board_players() -> list:
+    """Every player the board pricer has priced in the last 12 hours, from both
+    books: the live feeds carry names only, and the pricer is what resolves
+    them to Sofascore ids. Read from its saved store (durable cache, written
+    every pass) as well as memory, because right after a restart the pricer
+    has not reloaded yet."""
     ids = []
+
+    def add(v):
+        if v is not None and str(v).isdigit() and int(v) not in ids:
+            ids.append(int(v))
     try:
-        from .. import live_board as LB
         from .. import board_pricer as BP
-        for book in ("prizepicks", "underdog"):
-            # The raw feed carries names only; the pricer's merge adds the
-            # resolved Sofascore ids, exactly as /api/board/live does.
-            raw = [dict(r) for r in (LB.live_board(book) or {}).get("rows") or []]
-            for r in BP.merge(raw):
-                for k in ("player_id", "opponent_id"):
-                    v = r.get(k)
-                    if v and str(v).isdigit() and int(v) not in ids:
-                        ids.append(int(v))
+        from .. import database
+        pools = [dict(BP._priced)]
+        saved = database.cache_get(BP.PERSIST_KEY)
+        if isinstance(saved, dict):
+            pools.append(saved)
+        for pool in pools:
+            for rec in pool.values():
+                if isinstance(rec, dict) and rec.get("status") == "priced":
+                    add(rec.get("player_id"))
+                    add(rec.get("opponent_id"))
     except Exception:  # noqa: BLE001
-        logger.exception("PRESSURE prefetch: board read failed")
+        logger.exception("PRESSURE prefetch: board players read failed")
     return ids
 
 
