@@ -1,0 +1,79 @@
+"""
+NBA model versions — one tag per shipped change, oldest first.
+
+OPERATOR, 2026-10-16 ("NBA rebuild, pushed live"): every change ships under a
+new NBA model_version, each pick is stamped with the version that priced it,
+and each pick also stores the projection the PREVIOUS version would have
+produced, so the Monday log can show what each change did on the same picks.
+
+HOW THE PREVIOUS-VERSION PROJECTION IS BUILT. Every behaviour change in the
+projector is keyed here and asked for through applies(key, version). The live
+scan prices with version=None (everything on); the board then re-prices each
+qualified row once more with version=previous(), which switches off exactly
+the newest change and nothing else. That second number is projection_prev.
+A change with no projection effect (availability is a filter, the stored id
+is a column) still gets a tag, because the record must say which build posted
+a pick, but applies() is never asked about it.
+
+NEVER POOL ACROSS TAGS (operator rule, 2026-10-15): the weekly log splits
+every NBA table by model_version, the same as tennis.
+"""
+
+# (tag, change key, one-line description). Append; never reorder or edit a
+# shipped tag — the record carries them.
+CHANGES = [
+    ("2026.10.12-fair-line", "fair_line",
+     "published projection is the fair line (median), not the mean"),
+    ("2026.10.16-availability", "availability",
+     "injury report re-read before every board and rescan; Out/Doubtful "
+     "dropped; Questionable shown on the card; rescan DMs the operator when "
+     "a posted player is now Out/Doubtful"),
+    ("2026.10.16-fixes", "b2b_local_date",
+     "back-to-back on the game's ET date (was the UTC tip-off date); "
+     "initials match (P.J. = PJ); NBA.com player id stored on every pick"),
+]
+
+MODEL_VERSION = CHANGES[-1][0]
+
+# Rows that existed before any tag was stored. Everything posted before the
+# fair-line change priced on the mean; the backfill in database.py uses the
+# fair-line commit time as the boundary and this label for the older rows.
+PRE_TAG = "pre-2026.10.12-mean"
+
+
+def tags() -> list:
+    return [t for t, _, _ in CHANGES]
+
+
+def index(tag: str = None) -> int:
+    """Position of a tag in CHANGES; the newest when tag is None or unknown."""
+    if tag is None:
+        return len(CHANGES) - 1
+    for i, (t, _, _) in enumerate(CHANGES):
+        if t == tag:
+            return i
+    return len(CHANGES) - 1
+
+
+def previous(tag: str = None):
+    """The tag before `tag` (default: before the current one), or None."""
+    i = index(tag)
+    return CHANGES[i - 1][0] if i > 0 else None
+
+
+def applies(key: str, version: str = None) -> bool:
+    """Is the change `key` in effect when pricing as `version`?
+
+    version None means the current build — every change on. An unknown key
+    is treated as always on, so a typo cannot silently switch a live change
+    off; the verification scripts assert every key they expect.
+    """
+    for i, (_, k, _) in enumerate(CHANGES):
+        if k == key:
+            return i <= index(version)
+    return True
+
+
+def describe(tag: str = None) -> str:
+    i = index(tag)
+    return CHANGES[i][2]

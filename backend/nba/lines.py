@@ -147,15 +147,17 @@ def _norm(s: str) -> str:
     """Normalise a player name for matching: strip accents, punctuation, case.
 
     NBA rosters carry accents the books do not agree on (Jokic/Jokic,
-    Doncic/Doncic), suffixes (Jaren Jackson Jr.), and punctuation (De'Aaron
-    Fox, Shai Gilgeous-Alexander). The suffix is stripped as a whole token so
-    "Jackson Jr" and "Jackson" match.
+    Doncic/Doncic), suffixes (Jaren Jackson Jr.), punctuation (De'Aaron
+    Fox, Shai Gilgeous-Alexander) and initials (P.J. / PJ Washington).
+
+    ONE IMPLEMENTATION, in client._norm_name. This used to be a second copy,
+    and the two drifted on exactly the initials case (operator, 2026-10-16):
+    the board key and the game-log key disagreed and the player priced as
+    "no usage". Delegating keeps the line keys, the log keys and the injury
+    keys identical by construction.
     """
-    s = "".join(c for c in unicodedata.normalize("NFKD", s or "")
-                if not unicodedata.combining(c))
-    s = re.sub(r"[^a-z ]", " ", s.lower())
-    toks = [t for t in s.split() if t not in ("jr", "sr", "ii", "iii", "iv", "v")]
-    return " ".join(toks).strip()
+    from .client import _norm_name
+    return _norm_name(s)
 
 
 def _is_straight(ln: dict) -> bool:

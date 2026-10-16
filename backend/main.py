@@ -975,7 +975,8 @@ async def nba_results_update(payload: dict = Body(...)):
     from src import database
     ok = database.nba_update_result(payload.get("pick_id"),
                                     payload.get("result"),
-                                    payload.get("value"))
+                                    payload.get("value"),
+                                    minutes_actual=payload.get("minutes_actual"))
     return {"ok": ok}
 
 

@@ -1697,3 +1697,105 @@ compare our top-20 to theirs once, without storing their data.
   matches): mean absolute gap 5.4 points, 62 % within 5, correlation 0.93,
   Brier 0.152 vs 0.165 and log loss 0.472 vs 0.497 in Elo's favour on a small
   sample. Full tables in `docs/signals/phase2-own-elo.md`.
+
+## Entry 20 — NBA rebuild, pushed LIVE (operator, 2026-10-16)
+
+**Operator brief (2026-10-16, verbatim rules):** the NBA Discord channels are
+hidden from premium members, so the rebuild ships live with no shadow
+switches, in priority order, each piece deployed as soon as it is verified.
+No deploys 2:30–3:30 PM ET; every deploy must leave the tennis pipeline, the
+website and the app working; each change is logged here under a new NBA
+model_version; "for every change: store the projection the previous version
+would have produced alongside the new one on each pick"; admin alerts go to
+the operator (12:10 ET: as posts in the admin alert channel
+`1560670930026627093`, the bot's direct message being the fallback). Whatever
+is not verified by 2:30 PM waits until after 3:30 PM. Supersedes the
+shadow-mode plan of Entry 19 for NBA; the NFL part of Entry 19 stands.
+
+**Priority list:** 1 availability · 2 quick fixes (back-to-back on the
+game's local date, initials, NBA.com player id) · 3 minutes model · 4
+teammate absences from the history of games he missed · 5 market context ·
+6 pace-adjusted defence · 7 live tracker with a confirmed-starters check · 8
+confidence recalibration (apply at 150 graded picks) · 9 combo reporting
+(PRA 18-24 in preseason). Plus an NBA section in the Monday weekly log.
+
+### Entry 20, items 1 and 2 — SHIPPED (built 2026-10-16, 11:30–12:30 ET)
+
+**Model versions (`backend/nba/versions.py`):** `2026.10.16-availability`
+(item 1) and `2026.10.16-fixes` (item 2) follow `2026.10.12-fair-line`.
+Every pick now stores `model_version`, `prev_model_version` and
+`projection_prev` — the same projector run again with the newest change
+switched off (`versions.applies(key, version)`), on the same inputs, for the
+top 40 qualified rows of every scan. Picks that predate the column are
+tagged once on migration: `pre-2026.10.12-mean` before the fair-line deploy
+(commit bfdf9ed, 2026-10-12 12:07 ET; boundary 16:30 UTC), `2026.10.12-fair-line`
+after. Nothing else is backfilled. Never pool across tags (operator rule,
+2026-10-15).
+
+**New columns.** `nba_picks`: model_version, prev_model_version,
+projection_prev, player_id (NBA.com), availability, minutes_proj,
+minutes_actual (the grader stores the minutes he actually played, so the
+weekly log can read projected against actual). `nba_board`: availability,
+model_version.
+
+**Item 1 — availability (`backend/nba/availability.py`).** Source: ESPN's
+injury feed, read fresh at the top of every board and rescan scan
+(`client.injuries()` has no cache). The league's own report is the better
+source once the regular season starts — it is not published for the
+preseason and its PDF host answers 403 from this network — logged as a
+follow-up. Reading of the feed, measured live 2026-10-16 (131 entries, each
+with a `returnDate` = ESPN's expected return): status Out → out, unless the
+return date has already arrived (then questionable, or available for a
+"Rest" entry — a game he already sat); `fantasyStatus` OFS → out; Doubtful /
+Questionable / Probable map one to one; Day-To-Day → out when the return
+date is after the slate ("won't play Monday", back Thursday), available when
+the detail is Rest and he is expected back by the slate (LeBron, Dončić,
+Embiid, Davis were all rest entries from earlier exhibitions — 20 of the 78
+flags the first cut would have printed), questionable otherwise; an
+unfamiliar status word is shown and never drops a player. A player with no
+entry is available. Matching: `client._norm_name`, then a unique same-team
+last-name match with the first initial agreeing (Lu/Luguentz Dort). The
+board drops Out/Doubtful before pricing and logs them (AVAILABILITY line);
+Questionable rides on the row and prints on the ranked line as "❓
+Questionable (detail)", in the single-prop card's caveats, in the website
+table (`availability`) and on the pick. At the rescan the bot checks every
+play posted earlier that day against the report the rescan just read and
+posts the Out/Doubtful ones to the admin alert channel (DM fallback); the
+scan has already dropped them, so the rescan board lists them as off the
+board.
+
+**Item 2 — fixes.** (a) `usage.rest_state` keys the back-to-back on the
+game's America/New_York date (`client.et_date`); it keyed on the UTC date of
+the ESPN tip-off, so every 8 PM ET tip counted as the next day and a second
+night read as a rest day. Version-gated (`b2b_local_date`) so projection_prev
+reproduces the old read. (b) `client._norm_name` removes periods and
+apostrophes instead of spacing them and joins runs of single letters, so
+P.J. / PJ / P J Washington, C.J. McCollum and De'Aaron Fox each key the same
+on the book, the game log and the injury report; `lines._norm` now delegates
+to it (it was a second copy). (c) `player_id` (NBA.com, from the game log) is
+stored on every new pick and website row.
+
+**Admin alerts (`discord-bot/bot.py`).** `_admin_alert()` posts to
+ADMIN_ALERT_CHANNEL_ID (default the id above); `_dm_admin()` is the fallback
+and, with ADMIN_ALERT_DM=1, a copy. The DM recipient is OWNER_DISCORD_IDS
+when set, else the bot application's owner resolved through the API (no id
+had to be shared). Verified 12:05 ET (one test DM delivered) and 12:18 ET
+(one test post in the admin channel).
+
+**Verification before deploy (research scans, nothing posted):** 40 local
+checks (names, ET dates, version registry, 20 classification cases on the
+saved feed) pass; live PrizePicks scan 12:15 ET — 431 standard lines, 288
+priced on the 12-game preseason slate, 0 Out/Doubtful among priced lines
+(the 53 players the feed rules out for 10/16 have no lines), 0 Questionable
+after the rest rule (78 before it), 51 qualified, projection_prev filled on
+40 of 51, no row differs from the previous version (no team on tonight's
+slate played last night, so the back-to-back fix has nothing to change
+today), player_id on every row; Underdog 19 lines, all for opening-night
+games, none priced (as before). Today's ten posted PrizePicks plays
+re-checked against the fresh report: none Out/Doubtful, so the 3 PM rescan
+would post no alert. Deploy times and the live post-deploy check are
+recorded below the item as they happen.
+
+**Follow-ups opened by this item:** official NBA injury report (PDF) as the
+primary source from opening night; website card footnote ("❓ questionable")
+is in the frontend source and ships with the next Vercel deploy.

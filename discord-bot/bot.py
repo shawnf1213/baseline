@@ -4373,6 +4373,118 @@ NBA_MAX_PLAYS = int(os.getenv("NBA_MAX_PLAYS", "10") or "10")
 # rescan diffs against it; after a restart it falls back to the record, which
 # holds exactly what was posted (store.log_board writes the posted plays only).
 _NBA_POSTED = {}
+# The same plays with their team, prop and lean — what the rescan's
+# availability check reads (operator, 2026-10-16).
+_NBA_POSTED_ROWS = {}
+
+# ── ADMIN ALERTS GO TO THE OPERATOR AS DIRECT MESSAGES (operator, 2026-10-16) ─
+# Who: the ids in OWNER_DISCORD_IDS (comma-separated; BILLING_OWNER_DISCORD_IDS
+# and ADMIN_DISCORD_IDS are read as the same thing, so the backend's existing
+# value can be copied across). With none set, the application's owner — the
+# account that created this bot — is used, resolved once through the API.
+ADMIN_DISCORD_IDS = {
+    x.strip() for x in (os.getenv("OWNER_DISCORD_IDS")
+                        or os.getenv("BILLING_OWNER_DISCORD_IDS")
+                        or os.getenv("ADMIN_DISCORD_IDS") or "").split(",")
+    if x.strip()}
+_ADMIN_USERS = None      # resolved discord.User objects, cached after first use
+
+
+async def _admin_users() -> list:
+    """The operator's Discord user(s). [] when none can be resolved.
+
+    Cached after the first successful resolution. Never raises.
+    """
+    global _ADMIN_USERS
+    if _ADMIN_USERS:
+        return _ADMIN_USERS
+    ids, source = set(ADMIN_DISCORD_IDS), "OWNER_DISCORD_IDS"
+    if not ids:
+        source = "application owner"
+        try:
+            info = await client.application_info()
+            team = getattr(info, "team", None)
+            owner = getattr(team, "owner", None) if team else None
+            owner = owner or getattr(info, "owner", None)
+            if owner is not None:
+                ids.add(str(owner.id))
+        except Exception:  # noqa: BLE001
+            log.exception("admin alerts: application_info failed")
+    users = []
+    for i in ids:
+        try:
+            u = client.get_user(int(i)) or await client.fetch_user(int(i))
+            if u is not None:
+                users.append(u)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("admin alerts: could not resolve user %s: %s", i,
+                        str(exc)[:120])
+    if users:
+        _ADMIN_USERS = users
+        log.warning("admin alerts: DMs go to %d user(s) (%s)", len(users), source)
+    else:
+        log.error("admin alerts: NO recipient — set OWNER_DISCORD_IDS on the bot")
+    return users
+
+
+async def _dm_admin(text: str = None, embed=None, tag: str = "admin alert") -> int:
+    """Send the operator a direct message. Returns how many went out.
+
+    Never raises: an alert that cannot be delivered is logged at ERROR with
+    its text, so the information is in the Railway log even when the DM is
+    not. One failure never stops the other recipients.
+    """
+    sent = 0
+    try:
+        users = await _admin_users()
+        for u in users:
+            try:
+                await u.send(content=(text[:1900] if text else None), embed=embed)
+                sent += 1
+            except Exception as exc:  # noqa: BLE001 — closed DMs, blocked bot
+                log.error("admin alert (%s) NOT delivered to %s: %s | %s", tag,
+                          getattr(u, "id", "?"), str(exc)[:120],
+                          (text or "")[:300])
+        if sent:
+            log.warning("admin alert (%s): DM sent to %d user(s) | %s", tag, sent,
+                        (text or (embed.title if embed is not None else ""))[:200])
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("admin alert (%s) failed", tag)
+    return sent
+
+
+# THE ADMIN ALERT CHANNEL (operator, 2026-10-16 12:10 ET: "here is the admin
+# alert discord channel id"). Alerts post there; the direct message above is
+# the fallback when the channel cannot be posted to, and ADMIN_ALERT_DM=1
+# sends both. The id is an env override like every other channel here.
+ADMIN_ALERT_CHANNEL_ID = int(
+    os.getenv("ADMIN_ALERT_CHANNEL_ID", "1560670930026627093") or 0)
+ADMIN_ALERT_DM = os.getenv("ADMIN_ALERT_DM", "0").strip().lower() in (
+    "1", "true", "yes", "on")
+
+
+async def _admin_alert(text: str = None, embed=None, tag: str = "admin alert") -> int:
+    """Deliver an admin alert: the admin channel first, the DM as fallback
+    (or as well, with ADMIN_ALERT_DM). Returns deliveries. Never raises."""
+    sent = 0
+    try:
+        if ADMIN_ALERT_CHANNEL_ID:
+            try:
+                ch = (client.get_channel(ADMIN_ALERT_CHANNEL_ID)
+                      or await client.fetch_channel(ADMIN_ALERT_CHANNEL_ID))
+                await ch.send(content=(text[:1900] if text else None), embed=embed)
+                sent += 1
+                log.warning("admin alert (%s): posted to channel %s | %s", tag,
+                            ADMIN_ALERT_CHANNEL_ID,
+                            (text or (embed.title if embed is not None else ""))[:200])
+            except Exception as exc:  # noqa: BLE001 — missing channel, no permission
+                log.error("admin alert (%s): channel %s post failed: %s — falling "
+                          "back to a DM", tag, ADMIN_ALERT_CHANNEL_ID, str(exc)[:160])
+        if ADMIN_ALERT_DM or not sent:
+            sent += await _dm_admin(text, embed, tag)
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("admin alert (%s) failed", tag)
+    return sent
 
 
 def _nba_clock_label(hour: int, minute: int) -> str:
@@ -4383,21 +4495,86 @@ def _nba_clock_label(hour: int, minute: int) -> str:
 
 
 async def _nba_posted_before(nstore, book: str, slate: str) -> dict:
-    """The plays an earlier scan posted for this book and slate."""
+    """The plays an earlier scan posted for this book and slate.
+
+    Also fills _NBA_POSTED_ROWS[(book, slate)] with {key: {player, team,
+    prop, line, lean}} from the same source, for the availability check.
+    """
     prev = dict(_NBA_POSTED.get((book, slate)) or {})
-    if prev:
+    if prev and _NBA_POSTED_ROWS.get((book, slate)):
         return prev
     try:
         rows = await asyncio.to_thread(
             lambda: nstore.picks_for(slate_date=slate, book=book,
                                      preseason="all"))
+        detail = {}
         for p in rows or []:
             if p.get("excluded_from_record"):
                 continue
-            prev[(p.get("player"), p.get("prop_type"))] = p.get("line")
+            k = (p.get("player"), p.get("prop_type"))
+            prev.setdefault(k, p.get("line"))
+            detail[k] = {"player": p.get("player"), "team": p.get("team"),
+                         "prop": p.get("prop_type"), "line": p.get("line"),
+                         "lean": p.get("lean"), "book": book}
+        if detail:
+            _NBA_POSTED_ROWS.setdefault((book, slate), {}).update(detail)
     except Exception:  # noqa: BLE001 — a rescan without a diff is still a board
         log.exception("NBA rescan (%s): could not read the earlier board", book)
     return prev
+
+
+async def _nba_rescan_availability(nb, nprops, book: str, slate: str) -> list:
+    """At rescan time, check every play posted earlier today against the
+    injury report the rescan just read, and DM the operator any whose player
+    is now Out or Doubtful (operator, 2026-10-16, priority 1).
+
+    Returns the flagged plays. Never raises.
+    """
+    try:
+        nav = _nba_import("nba.availability")
+        inj = (nb.LAST_SCAN.get(book) or {}).get("injuries") or {}
+        posted = list((_NBA_POSTED_ROWS.get((book, slate)) or {}).values())
+        if not posted:
+            return []
+        if not inj:
+            log.warning("NBA rescan (%s): injury report unavailable — posted "
+                        "plays NOT checked for availability", book)
+            return []
+        flagged = nav.posted_now_unavailable(inj, posted, slate)
+        if not flagged:
+            log.info("NBA rescan (%s): %d posted play(s) checked against the "
+                     "injury report — none now Out/Doubtful", book, len(posted))
+            return []
+        label = "PrizePicks" if book == "prizepicks" else "Underdog"
+        lines = []
+        for p in flagged:
+            av = p.get("availability") or {}
+            prop = nprops.PROP_LABEL.get(p.get("prop"), p.get("prop") or "")
+            why = av.get("detail") or av.get("espn_status") or ""
+            lines.append(f"• **{p.get('player')}** — {prop} {p.get('line')} "
+                         f"{(p.get('lean') or '').upper()} → now "
+                         f"**{str(av.get('status') or '').upper()}**"
+                         + (f" ({why.lower()})" if why else "")
+                         + (f"\n  _{av['note']}_" if av.get("note") else ""))
+        md = slate
+        try:
+            _y, _m, _d = slate.split("-")
+            md = f"{int(_m)}/{int(_d)}"
+        except Exception:  # noqa: BLE001
+            pass
+        text = (f"🏀 **NBA {label} rescan — {md}**: {len(flagged)} posted "
+                f"play(s) now Out/Doubtful on the injury report. "
+                f"{'They are' if len(flagged) > 1 else 'It is'} off the rescan "
+                f"board.\n" + "\n".join(lines))
+        log.warning("NBA rescan (%s): %d posted play(s) now Out/Doubtful: %s",
+                    book, len(flagged),
+                    ", ".join(f"{p.get('player')} ({(p.get('availability') or {}).get('status')})"
+                              for p in flagged))
+        await _admin_alert(text, tag=f"nba availability {book}")
+        return flagged
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("NBA rescan (%s): availability check failed", book)
+        return []
 
 
 async def _nba_post_board(book: str, day=None, window_days: int = 0,
@@ -4433,6 +4610,11 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         rows = await asyncio.to_thread(nb.scan_board, book, None, True,
                                        slate, window_days)
         prev = await _nba_posted_before(nstore, book, slate) if rescan else {}
+        if rescan and prev and (nb.LAST_SCAN.get(book) or {}).get("ok"):
+            # The morning's posted plays against the report this scan just
+            # read. Out/Doubtful ones are DMed to the operator; the board
+            # below lists them as off the board because the scan dropped them.
+            await _nba_rescan_availability(nb, nprops, book, slate)
         if rows:
             preseason = all(r.get("preseason") for r in rows)
         else:
@@ -4505,8 +4687,15 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         posted = dict(prev)
         posted.update({npost._play_key(r): r.get("line") for r in top})
         _NBA_POSTED[(book, slate)] = posted
+        _rows = _NBA_POSTED_ROWS.setdefault((book, slate), {})
+        for r in top:
+            _rows[npost._play_key(r)] = {
+                "player": r.get("player"), "team": r.get("team"),
+                "prop": r.get("prop"), "line": r.get("line"),
+                "lean": r.get("lean"), "book": book}
         for k in [k for k in _NBA_POSTED if k[1] != slate]:
             _NBA_POSTED.pop(k, None)        # yesterday's slate is not news
+            _NBA_POSTED_ROWS.pop(k, None)
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NBA board (%s) failed (tennis and NFL unaffected)", book)
 
@@ -8020,6 +8209,17 @@ async def on_ready():
                         os.getenv("NBA_UD_BOARD_CHANNEL_ID",
                                   "1555685733694705694"),
                         _nba_pkg.SHADOW)
+            try:
+                _nv = _nba_import("nba.versions")
+                log.warning("NBA model version %s (previous %s) | admin alerts -> "
+                            "channel %s%s, DM fallback via %s",
+                            _nv.MODEL_VERSION, _nv.previous(),
+                            ADMIN_ALERT_CHANNEL_ID or "none",
+                            " + DM" if ADMIN_ALERT_DM else "",
+                            ("%d id(s) from OWNER_DISCORD_IDS" % len(ADMIN_DISCORD_IDS))
+                            if ADMIN_DISCORD_IDS else "application owner")
+            except Exception:  # noqa: BLE001
+                log.exception("NBA version banner failed")
         elif not NBA_TASKS_ENABLED:
             log.warning("NBA tasks OFF (set NBA_TASKS_ENABLED=true)")
     except Exception:  # noqa: BLE001

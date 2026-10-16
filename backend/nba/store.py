@@ -97,6 +97,16 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
             "shadow": 1 if shadow else 0,
             "preseason": 1 if (preseason or r.get("preseason")) else 0,
             "season": season,
+            # ── THE REBUILD'S COLUMNS (operator, 2026-10-16) ────────────────
+            # Which build priced it, what the build before would have said,
+            # the NBA.com id, the injury-report word and the minutes the
+            # number was built on (graded against actual minutes later).
+            "player_id": r.get("player_id"),
+            "model_version": r.get("model_version"),
+            "prev_model_version": r.get("prev_model_version"),
+            "projection_prev": r.get("projection_prev"),
+            "availability": r.get("availability") or None,
+            "minutes_proj": r.get("minutes"),
             # THE MODEL'S INPUTS, KEPT — the same decision nfl/store.py made
             # after measuring that rush_yards over-projected while receptions
             # under-projected, and only the drivers could say whether the volume
@@ -119,6 +129,10 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "components": r.get("components"),
                 "per_stat": r.get("drivers"),
                 "evr": r.get("evr"), "cap_tag": r.get("cap_tag"),
+                "availability_detail": r.get("availability_detail"),
+                "lean_prev": r.get("lean_prev"),
+                "confidence_prev": r.get("confidence_prev"),
+                "rest": r.get("rest"),
             }, default=str)[:4000],
         } for r in rows if r.get("player")]
         d = _post("/api/nba/results/log", {"picks": payload})
@@ -140,9 +154,14 @@ def pending(book: str = None, slate_date: str = None) -> list:
     return rows
 
 
-def update_result(pick_id, result: str, value=None) -> bool:
-    d = _post("/api/nba/results/update",
-              {"pick_id": pick_id, "result": result, "value": value})
+def update_result(pick_id, result: str, value=None, minutes=None) -> bool:
+    """Grade one pick. `minutes` is the minutes he actually played, stored
+    beside the minutes the projection assumed (operator, 2026-10-16: "track
+    projected versus actual minutes for every game")."""
+    payload = {"pick_id": pick_id, "result": result, "value": value}
+    if isinstance(minutes, (int, float)):
+        payload["minutes_actual"] = float(minutes)
+    d = _post("/api/nba/results/update", payload)
     return bool(d.get("ok"))
 
 

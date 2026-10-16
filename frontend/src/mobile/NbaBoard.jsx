@@ -88,6 +88,9 @@ function footNoteFor(p) {
   // genuinely volatile rotations say anything here.
   const bits = []
   if (star) bits.push(star.trim())
+  // The injury-report word, when the bot priced him with one (operator,
+  // 2026-10-16: Out and Doubtful never reach the board; Questionable is shown).
+  if (p.availability === 'questionable') bits.push('❓ questionable')
   if (p.rotation === 'volatile') bits.push('rotation risk')
   if (typeof p.minutes === 'number') bits.push(`${p.minutes.toFixed(0)} min`)
   return bits.length

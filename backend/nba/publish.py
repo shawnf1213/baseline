@@ -56,6 +56,9 @@ def _row(r: dict, slate: str, book: str) -> dict:
         "minutes": r.get("minutes"), "rotation": r.get("rotation") or "",
         "usage_window": r.get("window") or "",
         "prior_season_only": 1 if r.get("prior_season_only") else 0,
+        # The injury-report word for the card ("questionable"), and the build.
+        "availability": r.get("availability") or "",
+        "model_version": r.get("model_version") or "",
     }
 
 

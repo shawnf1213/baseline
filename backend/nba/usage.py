@@ -408,10 +408,10 @@ def player_usage(player: str, season: int = None, as_of=None,
 
 
 def rest_state(team: str, game_date=None, season: int = None,
-               preseason: bool = False) -> dict:
+               preseason: bool = False, version: str = None) -> dict:
     """Rest context for a team on a given date.
 
-    {days_rest, back_to_back, games_in_7}
+    {days_rest, back_to_back, games_in_7, game_date}
 
     BACK-TO-BACK IS A SMALL NEGATIVE AND A VISIBLE FLAG, nothing more. The
     measured effect on counting stats is real but modest, and the honest version
@@ -422,9 +422,18 @@ def rest_state(team: str, game_date=None, season: int = None,
 
     `preseason` reads the exhibition schedule too, so an exhibition on the
     second night of one is seen; a regular-season date never looks at it.
+
+    THE GAME'S DATE IS ITS ET DATE (operator, 2026-10-16, model version
+    2026.10.16-fixes). `game_date` arrives as ESPN's UTC tip-off, and a 7:30
+    PM ET tip is already tomorrow in UTC, so the old `.date()` read put every
+    evening game on the wrong night and a back-to-back looked like a rest
+    day. The team log's dates are local game dates, so the two now agree.
+    `version` re-creates the old read for the previous-version projection.
     """
     from . import client as _c
-    out = {"days_rest": None, "back_to_back": False, "games_in_7": None}
+    from . import versions as _v
+    out = {"days_rest": None, "back_to_back": False, "games_in_7": None,
+           "game_date": None}
     try:
         import datetime as _dt
         import pandas as pd
@@ -432,8 +441,16 @@ def rest_state(team: str, game_date=None, season: int = None,
             _c.normalize_team(team) or "")
         if not dates:
             return out
-        ref = (pd.Timestamp(game_date).date() if game_date is not None
-               else _dt.date.today())
+        if game_date is None:
+            ref = _c.et_date(_dt.datetime.now(_dt.timezone.utc),
+                             default=_dt.date.today())
+        elif _v.applies("b2b_local_date", version):
+            ref = _c.et_date(game_date, default=None)
+            if ref is None:
+                ref = pd.Timestamp(game_date).date()
+        else:
+            ref = pd.Timestamp(game_date).date()
+        out["game_date"] = ref.isoformat()
         prior = [d for d in dates if d < ref]
         if not prior:
             return out

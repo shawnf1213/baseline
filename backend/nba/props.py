@@ -96,7 +96,7 @@ def _combo_sigma(u: dict, prop: str, scale: float) -> float:
 
 def project(player: str, prop: str, line: float = None, game: dict = None,
             season: int = None, as_of=None, inj: dict = None,
-            position: str = None) -> dict:
+            position: str = None, version: str = None) -> dict:
     """Project one NBA player prop.
 
     `game` is a schedule row from client.upcoming() — it supplies the opponent,
@@ -104,11 +104,18 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
     still runs on the player's own baseline and SAYS SO, rather than silently
     dropping the matchup term.
 
+    `version` prices as an EARLIER model version (see nba/versions.py): the
+    board calls this a second time with version=previous() for every
+    qualified row and stores the answer as projection_prev, so the record can
+    show what each shipped change did (operator, 2026-10-16). None is the
+    current build.
+
     Returns {} when usage is too thin, or {"skipped": True, "reason": ...} when
     the player is below the minutes the model was fitted on.
     """
     from . import usage as _usage, ratings as _rat, confidence as _conf
     from . import distributions as _dist, client as _c
+    from . import versions as _v
     from . import NBA_PRESEASON as _pre_on
     try:
         if prop not in SUPPORTED:
@@ -165,7 +172,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 else {"factor": 1.0, "basis": "no opponent supplied"})
         vac = _usage.usage_vacuum(team, player, season=season, inj=inj)
         rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
-                                 preseason=pre)
+                                 preseason=pre, version=version)
         rest_f = B2B_FACTOR if rest.get("back_to_back") else 1.0
 
         parts = COMBO_PARTS.get(prop)
@@ -222,10 +229,17 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             s0 = (u.get("sigma") or {}).get(stats_for[0]) or 0.0
             sd = float(s0) * max(0.25, min(4.0, scale))
 
+        # The NBA.com player id, as a plain int — numpy's int64 does not JSON
+        # and the record stores it on every pick (operator, 2026-10-16).
+        try:
+            _pid = int(u.get("player_id")) if u.get("player_id") is not None else None
+        except (TypeError, ValueError):
+            _pid = None
         out = {
             "sport": "nba", "prop": prop, "label": PROP_LABEL.get(prop, prop),
-            "player": u["player"], "player_id": u.get("player_id"),
+            "player": u["player"], "player_id": _pid,
             "team": u.get("team"),
+            "model_version": version or _v.MODEL_VERSION,
             "projection": round(mu, 2),
             "sd": round(sd, 2),
             "components": components if parts else None,

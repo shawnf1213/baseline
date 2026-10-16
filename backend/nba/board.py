@@ -259,13 +259,30 @@ def star_eligible(r: dict) -> bool:
             and not r.get("preseason"))
 
 
+# How many qualified rows get the previous-version re-price (projection_prev).
+# The posted board is the top ten; the website board can run to a hundred
+# rows and is refreshed every 45 minutes, so the second pricing pass is
+# bounded rather than doubled across the whole scan.
+PREV_PROJECTION_ROWS = int(os.getenv("NBA_PREV_PROJECTION_ROWS", "40") or 40)
+
+
 def scan_board(book: str = "prizepicks", season: int = None,
                one_per_player: bool = True, day=None,
                window_days: int = None) -> list:
-    """Price every supported line on ONE book. Returns ranked rows; [] on failure."""
+    """Price every supported line on ONE book. Returns ranked rows; [] on failure.
+
+    AVAILABILITY (operator, 2026-10-16, priority 1): the injury report is read
+    fresh at the top of every scan, a player listed Out or Doubtful for this
+    slate is dropped before he is priced, and a Questionable one is priced
+    and carries the flag onto the card. The report snapshot is kept on
+    LAST_SCAN[book]["injuries"] so the rescan can check the morning's posted
+    plays against the same read.
+    """
     from . import lines as _lines, props as _props, client as _client
+    from . import availability as _avail, versions as _v
     LAST_SCAN[book] = {"ok": False, "lines": 0, "games": 0, "priced": 0,
-                       "qualified": 0, "pre_thin": 0}
+                       "qualified": 0, "pre_thin": 0, "unavailable": [],
+                       "questionable": [], "injuries": {}, "injuries_at": None}
     try:
         posted = _lines.fetch_lines(book)
         if not posted:
@@ -300,15 +317,24 @@ def scan_board(book: str = "prizepicks", season: int = None,
                      "PRESEASON — priced on exhibition minutes only when "
                      "NBA_PRESEASON is on", book, _n_pre, len(games))
 
-        # ONE INJURY FETCH FOR THE WHOLE SCAN. usage_vacuum is called per line
+        # ONE INJURY FETCH FOR THE WHOLE SCAN, and a FRESH one — client.injuries
+        # does not cache, so a scan that runs right before a post reads the
+        # report as it stands at that moment. usage_vacuum is called per line
         # and would otherwise re-fetch the report for each of them.
         try:
             inj = _client.injuries()
         except Exception:  # noqa: BLE001 — Rule 2
             inj = {}
+        import time as _time
+        LAST_SCAN[book]["injuries"] = inj
+        LAST_SCAN[book]["injuries_at"] = _time.time()
+        if not inj:
+            log.warning("nba board (%s): injury report unavailable — no player "
+                        "can be dropped for availability on this scan", book)
 
         rows, skipped, no_usage, off_slate, wrong_game = [], 0, 0, 0, 0
         pre_thin = 0
+        unavailable, questionable = [], []
         LAST_SCAN[book]["games"] = len(games)
         for (_nkey, prop), ln in posted.items():
             game = _game_for(ln.get("team"), idx)
@@ -316,6 +342,16 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 # Not playing on this slate. A player who is not playing today
                 # does not belong on today's board at all.
                 off_slate += 1
+                continue
+            # ── AVAILABILITY GATE ────────────────────────────────────────────
+            # Out or Doubtful for this slate: not priced, not boarded. Checked
+            # before the projection runs so the log can say how many lines
+            # were held for it, separately from the no-usage count.
+            av = _avail.status_for(inj, ln["player"], ln.get("team"),
+                                   _et_date(game.get("tipoff")) or _day)
+            if av.get("status") in _avail.UNAVAILABLE:
+                unavailable.append((ln["player"], av["status"],
+                                    av.get("detail") or ""))
                 continue
             # THE LINE MUST BE FOR THIS GAME, not merely this team. In October
             # a book lists tonight's exhibition and opening night side by side
@@ -361,16 +397,40 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 # row is Discord-only (no ⭐, never published to the website,
                 # logged with preseason=1 so the app's record never shows it).
                 "preseason": bool(game.get("preseason")),
+                # What the injury report said about HIM, for the card and the
+                # record. None when he is not listed.
+                "availability": av.get("status"),
+                "availability_detail": av.get("detail") or None,
+                "availability_note": av.get("note") or None,
+                "availability_source": av.get("source") if av.get("listed") else None,
+                # Kept for the previous-version re-price below; not stored.
+                "_game": game,
             })
+            if av.get("status") in _avail.FLAGGED:
+                questionable.append(ln["player"])
             rows.append(r)
 
         log.info("nba board (%s): priced %d of %d line(s) — %d not on this "
                  "slate, %d for another game, %d no usage, %d below the "
-                 "minutes floor%s", book, len(rows), len(posted), off_slate,
-                 wrong_game, no_usage, skipped,
+                 "minutes floor, %d listed Out/Doubtful%s", book, len(rows),
+                 len(posted), off_slate, wrong_game, no_usage, skipped,
+                 len(unavailable),
                  (f", {pre_thin} held for too few preseason appearances"
                   if pre_thin else ""))
+        if unavailable:
+            _names = sorted({f"{p} ({s}{', ' + d.lower() if d else ''})"
+                             for p, s, d in unavailable})
+            log.warning("nba board (%s): AVAILABILITY — %d line(s) dropped, "
+                        "%d player(s) listed Out/Doubtful for %s: %s", book,
+                        len(unavailable), len(_names), _day,
+                        "; ".join(_names)[:1500])
+        if questionable:
+            log.info("nba board (%s): %d priced row(s) carry a Questionable "
+                     "flag: %s", book, len(questionable),
+                     ", ".join(sorted(set(questionable)))[:600])
         LAST_SCAN[book].update({"priced": len(rows), "pre_thin": pre_thin,
+                                "unavailable": unavailable,
+                                "questionable": sorted(set(questionable)),
                                 "ok": True})
 
         # Filters applied AFTER pricing so the log above reports true coverage.
@@ -410,6 +470,46 @@ def scan_board(book: str = "prizepicks", season: int = None,
                          book, len(keep) - len(dedup))
             keep = dedup
         LAST_SCAN[book]["qualified"] = len(keep)
+
+        # ── THE PREVIOUS VERSION'S NUMBER, ON EVERY QUALIFIED ROW ────────────
+        # (operator, 2026-10-16: "store the projection the previous version
+        # would have produced alongside the new one on each pick"). The same
+        # projector, the same inputs, priced as the tag before this build —
+        # see nba/versions.py. Bounded to the top rows; see PREV_PROJECTION_ROWS.
+        prev_tag = _v.previous()
+        for i, r in enumerate(keep):
+            r["model_version"] = _v.MODEL_VERSION
+            r["prev_model_version"] = prev_tag
+            r["projection_prev"] = None
+            game = r.pop("_game", None)
+            if not prev_tag or i >= PREV_PROJECTION_ROWS:
+                continue
+            try:
+                p = _props.project(r["player"], r["prop"], line=r.get("line"),
+                                   game=game, season=season, inj=inj,
+                                   position=r.get("board_position"),
+                                   version=prev_tag)
+                if p and not p.get("skipped") and isinstance(
+                        p.get("projection"), (int, float)):
+                    r["projection_prev"] = p["projection"]
+                    r["lean_prev"] = p.get("lean")
+                    r["confidence_prev"] = p.get("confidence")
+            except Exception:  # noqa: BLE001 — the comparison must never cost the board
+                log.exception("nba board (%s): previous-version re-price failed "
+                              "for %s %s", book, r.get("player"), r.get("prop"))
+        for r in rows:
+            r.pop("_game", None)
+        _moved = [r for r in keep if isinstance(r.get("projection_prev"), (int, float))
+                  and abs(r["projection_prev"] - (r.get("projection") or 0)) >= 0.05]
+        if prev_tag:
+            log.info("nba board (%s): model %s vs previous %s — %d of %d "
+                     "qualified rows re-priced, %d differ by 0.05+%s", book,
+                     _v.MODEL_VERSION, prev_tag,
+                     sum(1 for r in keep if r.get("projection_prev") is not None),
+                     len(keep), len(_moved),
+                     (": " + "; ".join(f"{r['player']} {r['prop']} "
+                                        f"{r['projection_prev']}->{r['projection']}"
+                                        for r in _moved[:8])) if _moved else "")
         return keep
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba board (%s) failed: %s", book, exc)

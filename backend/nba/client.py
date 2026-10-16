@@ -273,11 +273,19 @@ def load(dataset: str = "player_game_logs", season: int = None,
 
 
 def injuries() -> dict:
-    """{normalised player name: status} from ESPN's injury report.
+    """{normalised player name: entry} from ESPN's injury report, read FRESH
+    on every call — there is deliberately no cache here, because the board
+    re-reads it right before it posts (operator, 2026-10-16).
 
-    Feeds the availability gate and the usage-vacuum term — a high-usage
-    teammate being OUT is the single largest swing in an NBA prop, and it is
-    knowable before tip-off.
+    Each entry: {status, team, detail, detail_text, side, return_date,
+    reported, comment, fantasy_status, position, name}. nba.availability turns
+    an entry into out / doubtful / questionable for a given slate; this
+    function only reports what ESPN said.
+
+    THE TEAM COMES FROM THE ATHLETE, not the team block: the team block in
+    this payload carries only an id and a display name (verified 2026-10-16),
+    so the old read of team["abbreviation"] was always empty and the
+    usage-vacuum term matched absences by name alone.
 
     {} on failure, which the caller must treat as "no injury information",
     never as "everyone is healthy".
@@ -297,10 +305,26 @@ def injuries() -> dict:
                 nm = ath.get("displayName") or ""
                 if not nm:
                     continue
+                det = it.get("details") or {}
+                ath_team = ath.get("team") if isinstance(ath.get("team"), dict) else {}
+                abbr = (ath_team.get("abbreviation") or team.get("abbreviation")
+                        or "")
+                fs = det.get("fantasyStatus") if isinstance(
+                    det.get("fantasyStatus"), dict) else {}
                 out[_norm_name(nm)] = {
+                    "name": nm,
                     "status": (it.get("status") or "").strip(),
-                    "team": normalize_team((team.get("abbreviation") or "")),
-                    "detail": ((it.get("details") or {}).get("type") or ""),
+                    "team": normalize_team(abbr),
+                    "detail": (det.get("type") or ""),
+                    "detail_text": (det.get("detail") or ""),
+                    "side": (det.get("side") or ""),
+                    "return_date": str(det.get("returnDate") or "")[:10] or None,
+                    "reported": str(it.get("date") or "")[:10] or None,
+                    "comment": (it.get("shortComment") or "")[:200],
+                    "fantasy_status": (fs.get("abbreviation") or ""),
+                    "position": ((ath.get("position") or {}).get("abbreviation")
+                                 if isinstance(ath.get("position"), dict)
+                                 else (ath.get("position") or "")),
                 }
         log.info("nba injuries: %d player(s) listed", len(out))
         return out
@@ -310,16 +334,75 @@ def injuries() -> dict:
 
 
 def _norm_name(s: str) -> str:
-    """Shared name key. Kept here as well as in lines.py because the injury
-    report and the book board are matched against each other and a second
-    spelling of "normalise" is how half a board silently stops matching."""
+    """Shared name key. lines._norm delegates here, because the injury
+    report, the game log and the book board are matched against each other
+    and a second spelling of "normalise" is how half a board silently stops
+    matching.
+
+    INITIALS (operator, 2026-10-16): "P.J. Washington" on the book, "PJ
+    Washington" on stats.nba.com. Periods and apostrophes are removed rather
+    than turned into spaces (so P.J. -> pj and De'Aaron -> deaaron), and a run
+    of single-letter tokens is joined (so "P J Washington" -> pj washington).
+    """
     import re
     import unicodedata
     s = "".join(c for c in unicodedata.normalize("NFKD", s or "")
                 if not unicodedata.combining(c))
-    s = re.sub(r"[^a-z ]", " ", s.lower())
+    s = s.lower().replace(".", "").replace("'", "").replace("’", "")
+    s = re.sub(r"[^a-z ]", " ", s)
     toks = [t for t in s.split() if t not in ("jr", "sr", "ii", "iii", "iv", "v")]
-    return " ".join(toks).strip()
+    out, run = [], ""
+    for t in toks:
+        if len(t) == 1:
+            run += t
+            continue
+        if run:
+            out.append(run)
+            run = ""
+        out.append(t)
+    if run:
+        out.append(run)
+    return " ".join(out).strip()
+
+
+def et_date(ts, default=None):
+    """The America/New_York calendar DATE a timestamp falls on.
+
+    Accepts an ISO string (ESPN tip-offs are UTC, e.g. "2026-10-17T00:00Z"),
+    a datetime, a date, or a pandas Timestamp. A bare date string is returned
+    as that date. `default` on failure.
+
+    THIS IS THE BACK-TO-BACK FIX (operator, 2026-10-16): the rest state was
+    keyed on the UTC date of the tip-off, so every game tipping at 8 PM ET or
+    later counted as the NEXT day and a second night of a back-to-back read
+    as a day of rest.
+    """
+    try:
+        import datetime as _d
+        try:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo("America/New_York")
+        except Exception:  # noqa: BLE001
+            tz = _d.timezone(_d.timedelta(hours=-5))
+        if ts is None:
+            return default
+        if isinstance(ts, _d.datetime):
+            dt = ts
+        elif isinstance(ts, _d.date):
+            return ts
+        else:
+            s = str(ts).strip()
+            if hasattr(ts, "to_pydatetime"):
+                dt = ts.to_pydatetime()
+            elif len(s) == 10 and s[4] == "-" and s[7] == "-":
+                return _d.date.fromisoformat(s)
+            else:
+                dt = _d.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_d.timezone.utc)
+        return dt.astimezone(tz).date()
+    except Exception:  # noqa: BLE001
+        return default
 
 
 # ── Schedule and market ──────────────────────────────────────────────────────

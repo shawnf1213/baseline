@@ -108,6 +108,10 @@ def _caveats(row: dict) -> list:
         out.append(f"has not played in {row.get('days_since_last')} days")
     elif row.get("stale") == "amber":
         out.append(f"{row.get('days_since_last')}d since last game")
+    if row.get("availability"):
+        _d = row.get("availability_detail")
+        out.append(f"injury report: {str(row['availability']).upper()}"
+                   + (f" ({str(_d).lower()})" if _d else ""))
     if row.get("usage_out"):
         names = ", ".join(row["usage_out"][:3])
         out.append(f"usage up — OUT: {names}")
@@ -154,6 +158,12 @@ def _ranked_line(row: dict, rank: int) -> str:
     conf = row.get("confidence")
     if isinstance(conf, (int, float)):
         bits.append(f"{conf:.0f}%")
+    # THE ONE CAVEAT THAT EARNS A PLACE ON THE RANKED LINE (operator,
+    # 2026-10-16: "Show 'Questionable' on those cards"). Out and Doubtful
+    # never reach this line — the board drops them before pricing.
+    if str(row.get("availability") or "").lower() == "questionable":
+        _d = row.get("availability_detail")
+        bits.append("❓ Questionable" + (f" ({str(_d).lower()})" if _d else ""))
     return f"**{rank}. {row.get('player')}**\n" + " · ".join(bits)
 
 

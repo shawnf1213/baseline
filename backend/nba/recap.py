@@ -173,8 +173,14 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
             if res == "PENDING":
                 out["pending"] += 1
                 continue
+            # Minutes actually played, stored beside the minutes the number
+            # assumed — the weekly log's minutes-accuracy line reads the pair.
+            try:
+                _mins = float(row.get("min"))
+            except (TypeError, ValueError):
+                _mins = None
             if commit:
-                _store.update_result(p.get("id"), res, actual)
+                _store.update_result(p.get("id"), res, actual, minutes=_mins)
             out["graded"] += 1
         log.info("nba recap resolve (%s %s): checked=%d graded=%d void=%d "
                  "pending=%d", book or "all", slate_date or "all",

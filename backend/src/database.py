@@ -37,6 +37,12 @@ DATABASE_URL = _RAW_URL
 # probabilities for one match. Picks before this carry the earlier marker.
 MODEL_VERSION = "2026.10.14-shared-wp"
 
+# When the NBA published projection became the fair line (commit bfdf9ed,
+# 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
+# than this were priced on the mean; the one-time model_version backfill
+# splits on it. See the NbaPick column note and nba/versions.py.
+NBA_FAIR_LINE_AT = "2026-10-12 16:30:00+00"
+
 _engine = None
 _Session = None
 _READY = False
@@ -199,6 +205,22 @@ try:
         # question nfl_picks.drivers exists to answer: when a projection misses,
         # was it the minutes term or the per-minute rate?
         drivers            = Column(String)
+        # ── THE REBUILD'S COLUMNS (operator, 2026-10-16) ─────────────────────
+        # model_version: which build priced the pick (nba/versions.py); never
+        # pooled across in any table. prev_model_version + projection_prev:
+        # what the build before would have said on the same inputs, so the
+        # Monday log can show what each change did. player_id: NBA.com's id,
+        # so a name spelling can never orphan a pick. availability: the
+        # injury-report word at post time (questionable / probable / None).
+        # minutes_proj / minutes_actual: the minutes the number assumed and
+        # the minutes he played.
+        model_version      = Column(String)
+        prev_model_version = Column(String)
+        projection_prev    = Column(Float)
+        player_id          = Column(Integer)
+        availability       = Column(String)
+        minutes_proj       = Column(Float)
+        minutes_actual     = Column(Float)
 
     class PushToken(Base):
         """One row per DEVICE that asked for push notifications (the iOS app).
@@ -245,6 +267,9 @@ try:
         rotation          = Column(String, default="")
         usage_window      = Column(String, default="")
         prior_season_only = Column(Integer, default=0)
+        # The injury-report word for the website card, and the build.
+        availability      = Column(String, default="")
+        model_version     = Column(String, default="")
         scanned_at        = Column(DateTime(timezone=True), server_default=func.now())
 
     class Pick(Base):
@@ -794,6 +819,38 @@ def init_db() -> None:
                     "UPDATE nba_picks SET preseason = 0 WHERE preseason IS NULL"))
                 conn.execute(text(
                     "ALTER TABLE nba_picks ALTER COLUMN preseason SET DEFAULT 0"))
+                # ── NBA rebuild columns (operator, 2026-10-16) ────────────────
+                # See the NbaPick column note. model_version is backfilled
+                # ONCE for the rows that predate it, split at the fair-line
+                # change (commit 2026-10-12 — the published projection became
+                # the median): earlier rows priced on the mean and are tagged
+                # apart so no table pools the two. Nothing else is backfilled
+                # — a previous-version projection reconstructed today is not
+                # what the model said on the day.
+                for _c, _t in (("model_version", "VARCHAR"),
+                               ("prev_model_version", "VARCHAR"),
+                               ("projection_prev", "DOUBLE PRECISION"),
+                               ("player_id", "INTEGER"),
+                               ("availability", "VARCHAR"),
+                               ("minutes_proj", "DOUBLE PRECISION"),
+                               ("minutes_actual", "DOUBLE PRECISION")):
+                    conn.execute(text(
+                        "ALTER TABLE nba_picks ADD COLUMN IF NOT EXISTS %s %s"
+                        % (_c, _t)))
+                _nbf = conn.execute(text(
+                    "UPDATE nba_picks SET model_version = CASE WHEN generated_at < "
+                    "TIMESTAMPTZ '%s' THEN 'pre-2026.10.12-mean' ELSE "
+                    "'2026.10.12-fair-line' END WHERE model_version IS NULL"
+                    % NBA_FAIR_LINE_AT))
+                if getattr(_nbf, "rowcount", 0):
+                    logger.info("nba_picks model_version backfill: %d existing rows "
+                                "tagged (mean before %s, fair-line after)",
+                                _nbf.rowcount, NBA_FAIR_LINE_AT)
+                for _c, _t in (("availability", "VARCHAR"),
+                               ("model_version", "VARCHAR")):
+                    conn.execute(text(
+                        "ALTER TABLE nba_board ADD COLUMN IF NOT EXISTS %s %s"
+                        % (_c, _t)))
         except Exception as mexc:  # noqa: BLE001 — non-fatal; column may already exist
             logger.warning("picks pick_group migration skipped: %s", mexc)
         _READY = True
@@ -2625,7 +2682,8 @@ def nba_set_excluded(ids: list, excluded: bool = True) -> int:
         return 0
 
 
-def nba_update_result(pick_id: int, result: str, value=None) -> bool:
+def nba_update_result(pick_id: int, result: str, value=None,
+                      minutes_actual=None) -> bool:
     if not is_ready():
         return False
     try:
@@ -2635,6 +2693,8 @@ def nba_update_result(pick_id: int, result: str, value=None) -> bool:
                 return False
             row.result = result
             row.result_value = value
+            if isinstance(minutes_actual, (int, float)):
+                row.minutes_actual = float(minutes_actual)
             row.resolved_at = func.now()
             s.commit()
             return True
