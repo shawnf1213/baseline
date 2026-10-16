@@ -1935,3 +1935,60 @@ first live Out/Doubtful drop on a priced player.
 2026.10.16-teammate-history (previous 2026.10.16-defence-per-poss)". The
 3:00 PM ET rescan is the first post under items 1–6; the 11:00 AM board
 went out on the old build.
+
+### Entry 20, item 7 — live availability tracker (built 2026-10-16, 13:30–13:45 ET) + the Monday NBA section
+
+No model version: the tracker changes no projection at post time. It
+watches the day between the board and tip-off.
+
+**Schedule (`backend/nba/tracker.py`, bot loop `nba_tracker_loop` ticking
+every 5 minutes):** on a game day the injury feed is read every 30 minutes
+until two hours before the first tip-off, every 10 minutes from then until
+the last tip-off, and the watch ends 30 minutes after it; no games, no
+reads (about 60 reads on a full game day, one request each). The first
+read after a restart seeds silently, as the line monitor does.
+
+**A change** is a different availability classification for the slate OR a
+different ESPN status word or detail, OR a player newly listed or no longer
+listed. Every change is stored (`nba_status_events`: who, from what to
+what, seen at, source, whether it touched a posted play, when the alert
+went out, when the game tipped) through `/api/nba/tracker/events` (service
+token). **An alert** goes to the admin channel when a change is a posted
+play's own player, or a same-team teammate crossing the out/doubtful line
+(the line the teammate-history term reads); the affected plays are
+re-priced on the new report and the message carries old → new projection,
+lean (flagged when it flips), minutes and confidence. **Lineups:** 30
+minutes before each tip-off ESPN's game summary is read once; when it
+carries starter flags, a posted player missing from the lineup, or not
+among the starters while projected for 28+ minutes, is alerted; when it
+carries none the check logs "no lineup published" and does nothing.
+
+**Monday log (`backend/nba/evaluation.py`, printed under `NBA |` by the
+bot's weekly task):** preseason and regular season apart, each split by
+model_version, never pooled — record by prop type and by confidence band;
+combos against singles and by combo type (item 9's "report combo results
+by type"); OLD versus NEW on the same picks, from each pick's
+projection_by_version ladder (every version's implied lean scored against
+the result, and its mean distance to the recorded stat); minutes accuracy
+(MAE, bias, share within 4 minutes, and by which minutes term fired) from
+minutes_proj against minutes_actual; the tracker's alert timing (changes,
+posted plays affected, median change-to-alert seconds, median
+change-to-tip minutes). First run Monday 2026-10-19 09:30 ET.
+
+**Verification before deploy:** 23 local checks pass (schedule phases far
+/ near / idle and the due rule; diff on listed, cleared and changed
+entries; affected plays for own status and for a teammate crossing the
+line in either direction; alert text; the weekly section on 30 synthetic
+picks including the ladder scoring old vs new and the minutes-by-term
+table). Live rehearsal 13:45 ET under the bot's environment (nothing posted,
+nothing stored — the store call was stubbed and the endpoint exercised with
+an empty batch): the real report seeded 131 players in the "far" phase
+(30-minute reads; first tip 7:00 PM ET); a second read with one synthetic
+change (Andrew Wiggins, a posted PrizePicks play, set to Out) produced one
+change, one affected play and this alert — "Andrew Wiggins — Pts+Rebs+Asts
+19.5 UNDER: his own status AVAILABLE → OUT (illness)"; the re-run now
+refuses a number for a player the report rules out ("listed OUT — off the
+board") instead of printing one. The lineup read on Heat at Magic five
+hours before tip found no published lineup, as expected; the real check
+runs 30 minutes before tip. Backend deployed 13:41 ET (deployment
+64da08dc, the events table created on startup).

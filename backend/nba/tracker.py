@@ -160,12 +160,22 @@ def affected(changes: list, posted: list) -> list:
     return out
 
 
-def reprice(play: dict, inj: dict, games: list, season: int = None) -> dict:
-    """Re-run one posted play's projection on the new report. {} on failure."""
-    from . import props as _props, board as _b
+def reprice(play: dict, inj: dict, games: list, season: int = None,
+            slate: str = None) -> dict:
+    """Re-run one posted play's projection on the new report. {} on failure.
+
+    A player the report now rules out gets no number — the board would not
+    price him either — so the alert says "off the board" rather than
+    printing a projection for someone who is not playing."""
+    from . import props as _props, board as _b, availability as _av
     try:
         idx = _b._team_index(games or [])
         game = _b._game_for(play.get("team"), idx) or None
+        av = _av.status_for(inj, play.get("player"), play.get("team"),
+                            slate or (game or {}).get("tipoff"))
+        if av.get("status") in _av.UNAVAILABLE:
+            return {"skipped": True,
+                    "reason": f"listed {av['status'].upper()} — off the board, no projection"}
         r = _props.project(play.get("player"), play.get("prop"),
                            line=play.get("line"), game=game, season=season, inj=inj)
         if not r or r.get("skipped"):
@@ -374,7 +384,7 @@ def tick(now: float, slate: str, games: list, posted_by_book: dict,
                 p = it["play"]
                 key = (p.get("player"), p.get("prop"))
                 if key not in repriced:
-                    repriced[key] = reprice(p, inj, games, season)
+                    repriced[key] = reprice(p, inj, games, season, slate=slate)
                 affected_keys.add(it["change"]["key"])
             text = alert_text(book, slate, hits, repriced, now)
             out["alerts"].append((book, text))
