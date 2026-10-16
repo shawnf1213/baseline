@@ -7,10 +7,13 @@ defended are skipped (operator ruling, 2026-10-14).
 
 WHAT IT READS, all from data already in hand — nothing is fetched:
 
-    home country        the player's country from the Sofascore event the
-                        moneyline read already made (homeTeam / awayTeam
-                        country, now carried on that read), against the
-                        venue table's country for the tournament
+    home country        the player's country against the venue table's
+                        country for the tournament. Nationality comes from
+                        the durable search cache (the board resolves every
+                        player through search) or ONE read of Sofascore's
+                        /team/{id} made by the paced prefetch job (06:45 and
+                        12:15 ET) and cached forever; never fetched at pick
+                        time — the event payload carries no country
     defending champion  the results corpus: the Final of the same tournament
                         (the venue row's unique tournament ids) 300-430 days
                         before this match, won by the player
@@ -56,6 +59,65 @@ EFFECTS = {"home": (2, -2), "defending_champion": (2, -2), "first_match_back": (
            "recent_retirement": (-4, -2), "qualifier": (1, 0)}
 POSITIVE_OVER = {"Aces", "Break Points Won", "Fantasy Score", "Player Total Games Won", "Break Points Saved"}
 NEGATIVE_OVER = {"Double Faults"}        # an OVER here needs the player to play badly
+
+
+COUNTRY_KEY = "player_country:%s"
+
+
+def _search_cache_country(pid) -> dict | None:
+    """Nationality from the durable search cache (`ss_search:*` rows carry
+    countryAcr / countryCode per player the board has ever resolved)."""
+    from .. import database
+    spid = str(pid)
+    for rows in database.cache_values_with_prefix("ss_search:", limit=20000):
+        if not isinstance(rows, list):
+            continue
+        for e in rows:
+            if isinstance(e, dict) and str(e.get("id")) == spid and (e.get("countryAcr") or e.get("countryCode")):
+                return {"alpha3": (e.get("countryAcr") or None), "alpha2": (e.get("countryCode") or None),
+                        "name": None, "source": "search cache"}
+    return None
+
+
+def player_country(pid, fetch: bool = False, stats: dict = None) -> dict | None:
+    """The player's country, cached forever as `player_country:{id}`.
+
+    At pick time (`fetch=False`) this reads the cache only, then the durable
+    search cache; a player neither knows is logged missing. The paced prefetch
+    job (`fetch=True`, 06:45 and 12:15 ET) fills the gaps with ONE read of
+    Sofascore's /team/{id} per unseen player through the throttled client —
+    the near-events payload the moneyline read uses carries no country, so
+    this is the one place nationality comes from."""
+    from .. import database
+    if pid is None:
+        return None
+    key = COUNTRY_KEY % pid
+    v = database.cache_get(key)
+    if isinstance(v, dict) and (v.get("alpha2") or v.get("alpha3")):
+        return v
+    v = _search_cache_country(pid)
+    if v:
+        database.cache_set(key, v)
+        return v
+    if not fetch:
+        return None
+    from ..api import sofascore_client as sc
+    data, status = sc._get(f"{sc.BASE_URL}/team/{int(pid)}", with_status=True)
+    if stats is not None:
+        stats["country_requests"] = stats.get("country_requests", 0) + 1
+        try:
+            stats["bytes_est"] = stats.get("bytes_est", 0) + (len(json.dumps(data, separators=(",", ":")))
+                                                              if isinstance(data, (dict, list)) else 0)
+        except Exception:  # noqa: BLE001
+            pass
+    c = ((data or {}).get("team") or {}).get("country") if isinstance(data, dict) else None
+    if isinstance(c, dict) and (c.get("alpha2") or c.get("alpha3")):
+        v = {"alpha3": c.get("alpha3"), "alpha2": c.get("alpha2"), "name": c.get("name"), "source": "sofascore team"}
+        database.cache_set(key, v)
+        return v
+    if status in (200, 404):
+        database.cache_set(key, {"alpha3": None, "alpha2": None, "name": None, "source": "none (%s)" % status})
+    return None
 
 
 def lean_side(prop_type: str, lean) -> str | None:
@@ -167,6 +229,13 @@ def capture(player_id, opponent_id, p_matches: list, o_matches: list, start_ts, 
             venue: dict | None, this_is_qualifying: bool, prop_type: str, lean, confidence) -> dict:
     st = float(start_ts) if isinstance(start_ts, (int, float)) and start_ts > 0 else time.time()
     side = lean_side(prop_type, lean)
+    # Nationality: the caller's value when it has one, else the cache the
+    # paced prefetch fills (never a fetch at pick time).
+    try:
+        p_country = p_country or player_country(player_id)
+        o_country = o_country or player_country(opponent_id)
+    except Exception:  # noqa: BLE001
+        pass
     inputs = {"start_timestamp": int(st), "lean_side": side, "effects": EFFECTS,
               "venue": ({k: (venue or {}).get(k) for k in ("city", "country", "country_code", "matched_by")}
                         if venue else None)}

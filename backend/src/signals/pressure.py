@@ -513,14 +513,26 @@ def prefetch(player_ids=None, pace_s: float = 2.5, stop_after_refused: int = 12)
             player_pbp_summary(pid, fetch=True, pace_s=pace_s, stats=stats)
         except Exception:  # noqa: BLE001
             logger.exception("PRESSURE prefetch: player %s failed", pid)
+        # Signal 7 rides along: one paced /team/{id} read for a player whose
+        # nationality neither the cache nor the search cache knows.
+        try:
+            from . import motivation as _mo
+            before = stats.get("country_requests", 0)
+            _mo.player_country(pid, fetch=True, stats=stats)
+            if stats.get("country_requests", 0) > before:
+                time.sleep(max(0.5, pace_s + random.uniform(-0.5, 0.8)))
+        except Exception:  # noqa: BLE001
+            logger.exception("PRESSURE prefetch: nationality for %s failed", pid)
         stats["done"] += 1
     stats["elapsed_s"] = round(time.time() - t0)
     # The weekly jobs line (operator note 3, 2026-10-16): requests actually
     # sent through the proxy (cache hits are not requests) and their size.
     try:
         from .. import jobs_log
-        jobs_log.record("pressure_prefetch", requests=stats["fetched"], bytes_est=stats["bytes_est"],
-                        elapsed_s=stats["elapsed_s"], via="proxy", players=stats["players"],
+        jobs_log.record("pressure_prefetch", requests=stats["fetched"] + stats.get("country_requests", 0),
+                        bytes_est=stats["bytes_est"], elapsed_s=stats["elapsed_s"], via="proxy",
+                        players=stats["players"], pbp_requests=stats["fetched"],
+                        country_requests=stats.get("country_requests", 0),
                         absent_404=stats["status"].get("404", 0), stopped=stats.get("stopped"))
     except Exception:  # noqa: BLE001
         logger.exception("job log record failed (ignored)")

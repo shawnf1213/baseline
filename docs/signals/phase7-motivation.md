@@ -13,7 +13,7 @@ Points defended are skipped (operator ruling, 2026-10-14).
 
 | Flag | Read from |
 |---|---|
-| Home country | Both players' countries off the Sofascore event the moneyline read already makes (`homeTeam` / `awayTeam` country, now carried on that read), against the venue table's country for the tournament. Compared as ISO alpha-2, with the IOC code table the search already uses. |
+| Home country | The player's country against the venue table's country for the tournament, compared as ISO alpha-2 (the IOC code table the search already uses converts alpha-3). Nationality: the durable search cache first (the board resolves every player through search, and those rows carry the country), else one read of Sofascore's `/team/{id}` made by the paced prefetch job at 06:45 and 12:15 ET and cached forever. Never fetched at pick time; the event payload the moneyline read uses carries no country (checked 2026-10-16). |
 | Defending champion | The results corpus: the Final of the same tournament (the venue row's Sofascore unique-tournament ids) played 300 to 430 days before this match, won by the player. |
 | First match back | 30 or more days since the player's previous match, from the match history the projection fetched. |
 | Recent retirement | A loss by retirement or default (Sofascore status 92 / 93) in the corpus within the last 30 days. |

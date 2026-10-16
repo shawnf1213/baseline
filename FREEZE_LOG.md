@@ -1298,6 +1298,28 @@ and prices between runs, which is why the board comparison needed the
 back-to-back re-runs. Today's 3:00 PM list went out on the old code; the fix
 first shows on the 2026-10-15 board.
 
+### Entry 17, Phase 7 — Signal 7 (motivation and situation), shadow (built 2026-10-16)
+
+**Status: shadow, applied nowhere; `SIGNAL_MOTIVATION_ENABLED` off. Method
+and verification in `docs/signals/phase7-motivation.md`.** Five flags per
+player: home country (the player's nationality — from the durable search
+cache, else one paced read of Sofascore's /team/{id} by the 06:45/12:15 ET
+prefetch job, cached forever, never at pick time — against the venue
+table's country), defending champion (the corpus's Final
+of the same tournament 300–430 days earlier, by the venue row's unique
+tournament ids), first match back after 30+ days (match history), recent
+retirement (a loss by retirement or default in the corpus within 30 days),
+qualifier in the main draw (qualifying matches this week, this match not
+qualifying). Points defended skipped (ruling). CONFIDENCE ONLY: declared
+provisional effects by the lean's performance side — home +2/−2, defending
+champion +2/−2, first match back −3/0, recent retirement −4/−2, qualifier
++1/0 — summed and capped at ±6; Total Games logs the flags with no
+adjustment; projection and lean untouched. Both players' flags are logged
+with the fact behind each or the reason it is missing. The weekly
+evaluation grades the signal by the hit rate of the picks it would have
+marked up, down or left alone and counts each flag's firings. The combined
+preview adds the capped motivation points to its `confidence_only`.
+
 ### Entry 17 — operator notes on the Phase 6 approval (2026-10-16)
 
 The operator approved Phase 6 as built; pressure stays in shadow. Three notes:
