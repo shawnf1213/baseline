@@ -467,8 +467,12 @@ def _board_players() -> list:
     ids = []
     try:
         from .. import live_board as LB
+        from .. import board_pricer as BP
         for book in ("prizepicks", "underdog"):
-            for r in (LB.live_board(book) or {}).get("rows") or []:
+            # The raw feed carries names only; the pricer's merge adds the
+            # resolved Sofascore ids, exactly as /api/board/live does.
+            raw = [dict(r) for r in (LB.live_board(book) or {}).get("rows") or []]
+            for r in BP.merge(raw):
                 for k in ("player_id", "opponent_id"):
                     v = r.get(k)
                     if v and str(v).isdigit() and int(v) not in ids:
