@@ -239,6 +239,10 @@ COURT_CPR = {
     "Targu Mures WTA 125":               26,    # WTA 125 clay, Romania (on the live 2026 board)
     "Iasi Open WTA":                     24,    # [ST estimate — clay, Romania (WTA 250, late July)]
     "WTA 125 Clay (Generic)":            26,    # [ST estimate — user specified 26]
+    # October's Mallorca event is a WTA 125 on CLAY, not the June grass event
+    # ("Mallorca WTA", 36). Listed so it can be chosen by name; pace is the
+    # generic WTA 125 clay estimate until a measured index exists (2026-10-17).
+    "Mallorca WTA 125 Clay":             26,    # [ST est = WTA 125 clay generic]
 
     # ── WTA Grass (ST Pace Index — same venues as ATP) ─────────────────────────
     "Wimbledon WTA":                     36.1,  # [ST confirmed 2025] same court as ATP
@@ -320,7 +324,7 @@ TOURNAMENTS_BY_TOUR = {
             "Palermo WTA", "San Jose Clay WTA", "Bogota WTA",
             "Trophee Clarins Paris WTA 125", "Catalonia Open WTA 125",
             "Huzhou Open WTA 125 Clay", "Emilia-Romagna WTA 125 Clay",
-            "WTA 125 Clay (Generic)",
+            "Mallorca WTA 125 Clay", "WTA 125 Clay (Generic)",
         ],
         "Grass": [
             "Wimbledon WTA", "Queens Club WTA", "Bad Homburg WTA",
@@ -450,7 +454,17 @@ def altitude_ace_factor(court_name: str) -> tuple:
     return 1.0, 0
 
 
-def resolve_court_name(raw: str, tour: str = "ATP") -> str:
+def _court_surface_map() -> dict:
+    """{court key: 'Hard'|'Clay'|'Grass'} from TOURNAMENTS_BY_TOUR."""
+    out = {}
+    for tour_map in TOURNAMENTS_BY_TOUR.values():
+        for surf, names in tour_map.items():
+            for name in names:
+                out.setdefault(name, surf)
+    return out
+
+
+def resolve_court_name(raw: str, tour: str = "ATP", surface: str = None) -> str:
     """Map a free-form tournament name (e.g. Sofascore's 'Bad Homburg, Germany')
     to a canonical COURT_CPR key (e.g. 'Bad Homburg WTA') so the right ST Pace
     Index is used. Exact COURT_CPR keys pass straight through unchanged, so the
@@ -461,6 +475,16 @@ def resolve_court_name(raw: str, tour: str = "ATP") -> str:
     'Wimbledon' vs 'Wimbledon WTA'), the one matching ``tour`` is preferred.
     Returns ``raw`` unchanged if nothing matches (downstream then uses the
     generic surface default).
+
+    THE SURFACE MUST AGREE (2026-10-17). A city can host events on different
+    surfaces: October's Mallorca is a WTA 125 on clay, and "Mallorca, Spain"
+    was resolving to the June GRASS event ("Mallorca WTA", pace 36), so the
+    10/18 ⭐ (Samson BP UNDER 5.5, 5.0 at 72) was priced on a grass-speed court
+    while the website's Projections tab, run on the generic clay court (26),
+    said OVER 6.0 at 62. When ``surface`` is given, a city match is accepted
+    only if that court is listed on the same surface; otherwise the name stays
+    unresolved and the generic surface pace applies. Courts not listed under
+    any surface are not accepted when a surface is known.
     """
     if not raw or raw in ("None",):
         return ""
@@ -476,6 +500,10 @@ def resolve_court_name(raw: str, tour: str = "ATP") -> str:
         if kcore and (kcore == core or core.startswith(kcore + " ")
                       or kcore.startswith(core + " ") or core == kcore):
             matches.append(key)
+    surf = (surface or "").strip().title()
+    if matches and surf in ("Hard", "Clay", "Grass"):
+        smap = _court_surface_map()
+        matches = [k for k in matches if smap.get(k) == surf]
     if not matches:
         return raw
     wta_keys = [k for k in matches if k.strip().endswith("WTA")]

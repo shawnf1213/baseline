@@ -4004,7 +4004,11 @@ async def prop_calculate(req: PropRequest):
         # Canonicalize a free-form court/tournament name (e.g. Sofascore's
         # "Bad Homburg, Germany") to a COURT_CPR key so the right ST Pace Index
         # is used. Exact keys (website, /prop) pass through unchanged.
-        court_for_calc = "" if req.court in ("", "None") else resolve_court_name(req.court, req.tour)
+        # The event's surface must agree with the court a city name resolves
+        # to (2026-10-17: "Mallorca, Spain" in October is clay, not the June
+        # grass event) — see resolve_court_name.
+        court_for_calc = ("" if req.court in ("", "None")
+                          else resolve_court_name(req.court, req.tour, req.surface))
 
         # ── ST Pace Index lookup — dynamic first, hardcoded fallback ─────────
         _fallback_cpr = COURT_CPR.get(court_for_calc,

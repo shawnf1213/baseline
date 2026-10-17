@@ -64,9 +64,21 @@ def restore() -> int:
         saved = database.cache_get(PERSIST_KEY)
         if isinstance(saved, dict):
             now = time.time()
+            from .constants import resolve_court_name
+            dropped = 0
             for k, v in saved.items():
                 if isinstance(v, dict) and (now - float(v.get("priced_at") or 0)) < PERSIST_TTL_S:
+                    # A row priced on a court the surface rule now rejects
+                    # (2026-10-17, e.g. clay Mallorca read as June grass) is
+                    # re-priced rather than restored.
+                    c, t, s = v.get("court") or "", v.get("tour") or "", v.get("surface") or ""
+                    if c and resolve_court_name(c, t, s) != resolve_court_name(c, t):
+                        dropped += 1
+                        continue
                     _priced[k] = v
+            if dropped:
+                logger.info("board pricer: %d saved row(s) priced on a wrong-surface court "
+                            "dropped for re-pricing", dropped)
         _status["priced_total"] = sum(1 for v in _priced.values() if v.get("status") == "priced")
         return len(_priced)
     except Exception as exc:  # noqa: BLE001

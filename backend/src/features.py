@@ -507,7 +507,7 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
 
 # ── Feature 4 — slate ───────────────────────────────────────────────────────
 def _court_cpi(tournament: str, surface: str, tour: str):
-    key = resolve_court_name(tournament, tour)
+    key = resolve_court_name(tournament, tour, surface)
     cpi = COURT_CPR.get(key)
     if cpi is None:
         cpi = GENERIC_SURFACE_CPR.get((surface or "").title(), CPR_NEUTRAL)
