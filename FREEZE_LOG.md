@@ -2185,6 +2185,29 @@ outcome better than ours (MAE 3.46 vs 4.71). The 5 PM board is the first
 PTGW post under the shared win probability model (`2026.10.14-shared-wp`);
 its PTGW picks start that model's PTGW record from zero.
 
+### Entry 21 — follow-up: opponent matching, and the Late Value maximum (operator, 2026-10-16 evening)
+
+**Bug (not a model change).** The website showed Francesca Curmi Break Points
+Won UNDER 5.5 at confidence 82 (Mallorca main draw, 4:00 AM ET on 10/17);
+the 8 PM Late Value never saw it. The bot found a prop's opponent only by
+searching his LAST name: "Ariana Geerlings Martinez" searched "martinez",
+the search returned two other players, and the bot logged "skip (no
+opponent match)". Basilashvili v Taro Daniel and Prozorova v Mayar Sherif
+Ahmed Abdelaziz were dropped the same way. The website's pricer has always
+taken the opponent from the player's scheduled match. **Fix
+(`discord-bot/pick_of_day.py` `_scheduled_opponent`):** the bot now takes
+the opponent of the player's scheduled match whenever the name search
+finds nobody or someone else, provided the two names share a 3+-letter
+token or match closely. Verified with a no-post rerun: Curmi BP UNDER 5.5
+evaluates at 82 and qualifies.
+
+**Operator, same evening:** "once this is fixed, resend out the late value
+rescan with the new value rescan a maximum of 4 props." `EVENING_RESCAN_MAX=4`
+set on the bot (standing, was 3); the corrected Late Value re-sent out of
+schedule with `scripts/late_value_now.py` (the bot's own ranking and
+filters; plays already in tonight's Late Value stay eligible so the list
+can be re-sent whole; only plays not already in the record are logged).
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

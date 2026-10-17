@@ -766,6 +766,37 @@ async def _next_match(player_id: str, tour: str) -> dict:
         return {}
 
 
+def _scheduled_opponent(nm: dict, name: str, tour: str):
+    """(id, tour, name) of the opponent in the player's SCHEDULED match, when
+    that opponent is plausibly the one PrizePicks names. None otherwise.
+
+    WHY (2026-10-16): the opponent used to be found only by searching his
+    LAST name, and a compound surname defeats that — "Ariana Geerlings
+    Martinez" searched "martinez", the search returned two other players, and
+    Francesca Curmi's Break Points Won (82 on the website) was never priced,
+    so the 8 PM Late Value could not see it. Basilashvili v Taro Daniel and
+    Prozorova v Mayar Sherif Ahmed Abdelaziz were lost the same night. The
+    website's pricer (backend board_pricer) has always taken the opponent from
+    the player's scheduled match; this gives the bot the same answer.
+
+    The names must agree — a shared name token of 3+ letters, or a close
+    overall match — so a stale prop can never be priced against a different
+    match than the one it names."""
+    try:
+        oid = (nm or {}).get("opponent_id")
+        oname = (nm or {}).get("opponent_name") or ""
+        if not oid or not oname or not name:
+            return None
+        a, b = _norm(name), _norm(oname)
+        ta = {t for t in a.split() if len(t) >= 3}
+        tb = {t for t in b.split() if len(t) >= 3}
+        if (ta & tb) or _ratio(a, b) >= 0.6:
+            return str(oid), tour, oname
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 async def _evaluate(prop: dict, sem: asyncio.Semaphore):
     async with sem:
         try:
@@ -778,15 +809,25 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
             # search to avoid resolving a WTA player's opponent to a same-surname
             # ATP player (e.g. 'Xinyu Wang' -> 'Aoran Wang').
             o = await _resolve(prop["opponent"], tours=(tour,)) if prop["opponent"] else None
+
+            # Real surface + tournament from the player's UPCOMING match (so we
+            # don't guess the surface or show a stale completed event).
+            nm = await _next_match(p_id, tour)
+            # The opponent of that scheduled match settles who he is playing
+            # when the name search found nobody, or found someone else — see
+            # _scheduled_opponent (2026-10-16).
+            _sched = _scheduled_opponent(nm, prop.get("opponent"), tour)
+            if _sched and (not o or o[0] != _sched[0]):
+                log.info("POD opponent from the scheduled match: %r -> %s (id %s)%s",
+                         prop.get("opponent"), _sched[2], _sched[0],
+                         (" — name search had %s" % o[2]) if o else
+                         " — name search found nobody")
+                o = _sched
             if not o:
                 log.info("POD skip (no opponent match): %r vs %r on %s",
                          prop["player"], prop["opponent"], tour)
                 return None
             o_id, _, o_name = o
-
-            # Real surface + tournament from the player's UPCOMING match (so we
-            # don't guess the surface or show a stale completed event).
-            nm = await _next_match(p_id, tour)
 
             # Each list targets exactly ONE ET calendar date (2026-07-28, user): the
             # evening board (>= noon ET) is TOMORROW's slate, a morning scan (second
