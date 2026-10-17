@@ -346,7 +346,13 @@ THIN_SLATE_NOTE = "⚠️ Play lightly — slate not very full today."
 # it without pretending the cut was about quality.
 # Qualifying-draw matches are excluded from the board — see the full evidence at
 # the skip site in _price_one. Env-tunable so it reverts without a deploy.
-SKIP_QUALIFYING = (os.getenv("SKIP_QUALIFYING", "1") or "1") not in ("0", "false", "False")
+# LIFTED (operator, 2026-10-17: "when did i rule out qualifying matches? that
+# needs to be lifted immediately"). Qualifying-draw props are priced and can
+# post again. The default is now OFF in code as well as in the environment, so
+# a lost variable cannot quietly bring the skip back (the PTGW lesson of
+# 2026-09-26). The 2026-09-24 evidence kept in the block below stays for the
+# record; SKIP_QUALIFYING=1 restores the skip.
+SKIP_QUALIFYING = (os.getenv("SKIP_QUALIFYING", "0") or "0") not in ("0", "false", "False")
 
 BOARD_MIN_CONF = int(os.getenv("BOARD_MIN_CONF", "65") or "65")
 
@@ -1613,8 +1619,14 @@ def _recent_supports_lean(pk: dict, lookback: int = 5, min_n: int = 3) -> bool:
         return True
     supports = (over >= under) if lean == "OVER" else (under >= over)
     if not supports:
-        log.info("POD: %s %s %s — recent form diverges (over=%d under=%d, lean=%s), excluding",
-                 pk.get("player"), pk.get("prop_type"), line, over, under, lean)
+        # A FLAG, NOT A GATE — and the line says so. The hard gate was dropped
+        # on 2026-06-30 (commit 40a80bc: recent form is already inside the
+        # projection), but this message kept saying "excluding", so on
+        # 2026-10-16 the log read as if Maja Chwalinska's BP UNDER had been
+        # excluded while she held the star. Wording only; nothing gates on it.
+        log.info("POD: %s %s %s — recent form diverges (over=%d under=%d, lean=%s) "
+                 "— flagged only, not a gate", pk.get("player"), pk.get("prop_type"),
+                 line, over, under, lean)
     return supports
 
 
