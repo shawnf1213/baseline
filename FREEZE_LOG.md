@@ -2208,6 +2208,39 @@ schedule with `scripts/late_value_now.py` (the bot's own ranking and
 filters; plays already in tonight's Late Value stay eligible so the list
 can be re-sent whole; only plays not already in the record are logged).
 
+## Entry 22 — Qualifying draws back on the tennis board (operator, 2026-10-17 09:12 ET)
+
+**Ruling (verbatim):** "when did i rule out qualifying matches? that needs to
+be lifted immediately."
+
+**Where the skip came from.** It was never ruled on as such. On 2026-09-24
+at 19:42 ET the operator replied "lets patch in a fix for this" to a
+suggestion that Challenger and lower-tier matches lose badly (about 42 %).
+What shipped (commit d77bb9e, 2026-09-26) was a skip of QUALIFYING DRAWS —
+qualifying picks then stood 30-43 (41.1 %) — credited to the operator in
+the code comment and never entered in this log. The Challenger premise was
+later disproven (Challenger matches beat tour matches; the drag is the
+top-30 rank band). The website's pricer never applied the skip, so
+qualifying props showed there with high confidence and never reached
+Discord: on 2026-10-16 the 5 PM board skipped 32 and the 8 PM Late Value 61
+(Osaka 23, Ningbo 15, Brussels 12, Almaty 11 at 8 PM), Roman Safiullin's
+Fantasy Score UNDER (Almaty qualifying) among them.
+
+**Change:** `SKIP_QUALIFYING` defaults OFF in code and is set to 0 on the
+bot (deployed 09:14 ET, live 09:16 ET). `SKIP_QUALIFYING=1` restores the
+skip. Qualifying matches are still flagged to the backend so a Grand Slam
+qualifier prices as best of three. **Verified (no-post dry run, 09:20 ET):**
+0 qualifying skips; the one play qualifying on this morning's thin card is
+Martin Damm Jr Fantasy Score UNDER 25.5 at 80 (Brussels qualifying).
+
+**Also from the 10/16 review:** the recent-form check has not been a gate
+since 2026-06-30 (commit 40a80bc), but its log line still said "excluding",
+so Maja Chwalinska's BP UNDER 2.5 (over the line in 4 of her last 5) read
+as excluded while it held the ⭐ (it lost). The wording now says "flagged
+only"; making it a gate again is an operator decision. The star itself was
+lost to the opponent-matching bug above (Entry 21 follow-up): Francesca
+Curmi's BP at 82 would have led the card.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by
