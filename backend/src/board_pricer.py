@@ -37,6 +37,9 @@ MAX_PER_PASS = int(os.getenv("BOARD_PRICER_MAX_PER_PASS", "400") or 400)
 START_DELAY_S = 25
 PERSIST_KEY = "board_pricer:priced:v1"
 PERSIST_TTL_S = 12 * 3600
+# The prop whose saved rows are re-priced when the model version changes
+# (FREEZE_LOG 23). Other props' rows survive a redeploy as before.
+_REPRICE_ON_VERSION_PROP = "Break Points Won"
 
 _priced: dict = {}      # key -> {projection, confidence, lean, edge, player_id, opponent_id,
                         #         surface, tour, line, priced_at, status: priced|failed}
@@ -75,10 +78,18 @@ def restore() -> int:
                     if c and resolve_court_name(c, t, s) != resolve_court_name(c, t):
                         dropped += 1
                         continue
+                    # A row priced under an older model for a prop that model
+                    # changed is re-priced too (2026-10-17, FREEZE_LOG 23: the
+                    # Break Points fixes), so the website board cannot show the
+                    # old number for two hours while Discord shows the new one.
+                    if (f"|{_REPRICE_ON_VERSION_PROP}|" in k
+                            and v.get("model_version") != database.MODEL_VERSION):
+                        dropped += 1
+                        continue
                     _priced[k] = v
             if dropped:
-                logger.info("board pricer: %d saved row(s) priced on a wrong-surface court "
-                            "dropped for re-pricing", dropped)
+                logger.info("board pricer: %d saved row(s) dropped for re-pricing (priced on a "
+                            "wrong-surface court, or under an older Break Points model)", dropped)
         _status["priced_total"] = sum(1 for v in _priced.values() if v.get("status") == "priced")
         return len(_priced)
     except Exception as exc:  # noqa: BLE001
@@ -204,6 +215,11 @@ async def price_row(row: dict) -> dict:
             "player_id": p["id"], "opponent_id": str(opponent_id),
             "surface": surface, "tour": p["tour"], "court": court,
         })
+        try:
+            from . import database as _db
+            rec["model_version"] = _db.MODEL_VERSION
+        except Exception:  # noqa: BLE001
+            pass
         rec.pop("reason", None)
         _priced[key] = rec
         return rec

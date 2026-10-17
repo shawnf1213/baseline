@@ -35,7 +35,11 @@ DATABASE_URL = _RAW_URL
 # Total Games, Double Faults and Break Points Saved used the model's read
 # alone while the mixture props and Aces used the blend — two win
 # probabilities for one match. Picks before this carry the earlier marker.
-MODEL_VERSION = "2026.10.14-shared-wp"
+# 2026-10-17 (FREEZE_LOG 23): Break Points Won data fixes — symmetric
+# opportunity pool, relative ATP conversion in place of the 40% cap, and the
+# coin-flip zone -10. Every other prop is unchanged, but the marker is
+# model-wide, so no pick on either side of it is pooled with the other.
+MODEL_VERSION = "2026.10.17-bp-data"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

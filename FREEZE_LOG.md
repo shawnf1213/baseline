@@ -2241,6 +2241,151 @@ only"; making it a gate again is an operator decision. The star itself was
 lost to the opponent-matching bug above (Entry 21 follow-up): Francesca
 Curmi's BP at 82 would have led the card.
 
+## Entry 23 — Break Points Won: the inputs now make sense, `2026.10.17-bp-data` (operator, 2026-10-17 evening)
+
+**Rulings (verbatim, in order):** "also before the bot posts, look into why
+jodar is posted as an under lean, when majority of books have him going
+over" — "well the data needs to be looked into, jodar is one of the best
+returners on tour at this moment, up and coming players recent history such
+as jodar doesnt reflect his play level currently" — "fix everything now and
+conduct the rescan and post after" — and, on how to judge it: "you're
+comparing data to outcomes, the data needs to just make sense, even if data
+makes sense it doesnt mean the play will always win."
+
+So nothing here is justified by a win-loss record. Each change fixes an
+input that contradicted the player's own numbers or the model's own
+constants. The population level was then checked before deploying, so an
+average player still projects where he did.
+
+**The case.** Rafael Jodar, Break Points Won UNDER 2.5 against Alejandro
+Davidovich Fokina (Shanghai, hard), the ⭐ of the 5 PM board at 71. His own
+history implies 7.36 chances × 44.6% conversion ≈ 3.3 breaks a match, and he
+averages 3.1 on hard (last five 3.4). The model's base was 2.03 and its
+mixture mean 2.67, P(over) 0.49. Four things produced that:
+
+1. **The opponent's serve was counted twice.** The pool was
+   (0.5 × opponent's break points faced + 0.5 × Jodar's chances created) ×
+   forward server factor. The forward factor (0.85 for a server holding
+   over 80%) multiplied the opponent's own break points faced, which already
+   *is* his serve quality. C4's own note says applying a serve adjustment on
+   top of the actual bp_faced double-counts it. A strong server was
+   discounted twice and a weak one inflated twice.
+2. **Return quality was computed and thrown away.** The opponent's break
+   points faced is a history against *average* returners. C2 (1.229 for
+   Jodar, 27.1% return games won against a 20% tour average) is the fit
+   built for exactly that half: actual / server-side prediction = 1.006 +
+   0.646 × (returner ratio − 1), over 8,112 observations. Since 2026-09-29
+   (BP_C2_STRENGTH 0) it was applied nowhere. Turning it off was right at the
+   time, because it was multiplying the whole pool, including the returner's
+   own creation half. It just never came back for the half it was fitted for.
+3. **ATP conversion was capped at 40%.** That is below the model's own ATP
+   average for this data (ATP_TOUR_AVERAGES bp_converted_pct 43.0) and below
+   the 45% the same function gives a player with no conversion data. The
+   cap's 50 → 45 → 40 steps were "worked backwards from known market prices",
+   so the model was fitted to the book. On tonight's board 19 of 25 ATP
+   players sat on the cap: all of them read as the same 40%.
+4. **A coin flip published at 71.** BP confidence is 0.5 × P(side) + 0.5 ×
+   the evidence composite. Jodar's composite was 91 (deep sample, recent form
+   aligned) on a P(side) of 0.51. Deep data says the inputs are well
+   measured, not that the side is likely. The backend already flagged it
+   (`bp_knife_edge`) and nothing used the flag.
+
+**Changes (Break Points Won mode only; Player Total Games Won, which reuses
+the chain for its breaks component, is untouched, and so is every other
+prop):**
+
+- **Symmetric pool** (`BP_C1_SYMMETRIC`, default on). Each side's history
+  is adjusted for the other side once: pool = 0.5 × srv × C2 + 0.5 × gen ×
+  fwd. C2 is then not applied again in the base, whatever BP_C2_STRENGTH says.
+  An average returner against an average server is unchanged. Jodar: 5.10 →
+  6.08 chances. The log5 read of the same inputs is 6.2.
+- **Relative ATP conversion** (`BP_ATP_CONV_RELATIVE`, default on). The
+  player's rate relative to the tour average in our data, carried to the
+  tour's real level: rate × 40 / 43, ceiling 50 (the original cap and the
+  comment's elite figure). A player with no conversion data gets 40 itself.
+  WTA keeps its 52 cap, which bound no average player; it is a sanity
+  ceiling there, not a flattening.
+- **Coin-flip zone** (`BP_KNIFE_PENALTY`, default 10). When the mixture
+  itself reads 0.45 ≤ P(over) ≤ 0.55, confidence −10 and `bp_coin_flip`
+  set. This is the same −10 Player Total Games Won takes in its coin-flip
+  zone. Applied in the backend so the website, the app and Discord agree.
+- **The component trace** multiplied by C2 twice: the trace helper already
+  returns the running product, and the next line multiplied again. Since
+  9/29 the breakdown showed C2 squared on a chain that applied none of it
+  (1.51× for Jodar). It now multiplies by what the base applied, once.
+- **Board pricer.** Saved Break Points rows priced under an older model are
+  re-priced on restore instead of shown for up to two hours. Rows now carry
+  `model_version`.
+- `MODEL_VERSION` → `2026.10.17-bp-data`.
+
+**Population check before deploying (tonight's board, 50 matchups, each
+priced once through /api/prop/calculate under the old model, sequential;
+the backend's own mixture re-run locally reproduced the published P(over)
+within 0.007):**
+
+| Tour | Matchups | Mean base, old | Mean base, new | Change |
+|---|---|---|---|---|
+| ATP | 25 | 2.313 | 2.370 | +2.5% |
+| WTA | 25 | 4.475 | 4.386 | −2.0% |
+
+The level holds. What moves is who is who. Weak returners facing weak
+servers come down: Tallon Griekspoor (C2 0.77) 3.40 → 2.75, Laura Samson
+(C2 0.80) 5.40 → 4.51, Sofia Kenin (C2 0.74) 4.23 → 3.67. Strong returners
+facing strong servers go up: Jodar 2.66 → 3.11, Ilia Simakin (C2 1.33)
+1.82 → 2.17. Jodar's 2.5 line moves to OVER at P(over) 0.54. That is still
+the coin-flip zone, so it is flagged and cannot carry the ⭐.
+
+**Not changed, and why.**
+- **Recency.** The chance and conversion averages are opponent-quality
+  weighted, not recency weighted, over the newest stat-rich matches. For
+  Jodar the gap between that window and his current level is small (last five
+  3.4 against a 3.1 surface average). The large gap was the model cutting his
+  own numbers, which is what this entry fixes. A recency weighting would
+  change every player's inputs and needs its own ruling and check.
+- **The momentum term (C7)** already used the opponent's raw conversion with
+  no cap. It is left as it was.
+- **The WTA cap (52)** binds on a few players with very high rates. It is a
+  noise ceiling and was not fitted to the market.
+
+**Reverting:** `BP_C1_SYMMETRIC=0`, `BP_ATP_CONV_RELATIVE=0`,
+`BP_KNIFE_PENALTY=0` on the backend restore each part exactly.
+`BP_C2_STRENGTH` keeps its old meaning once the symmetric pool is off.
+
+**The 10/18 board.** The 5 PM picks (ids 1641–1648) were excluded with
+scripts/exclude_picks.py before this. The replacement board is posted
+through the bot's own poster (scripts/tennis_board_now.py) on this model,
+ahead of the 8 PM Late Value.
+
+### Entry 23 — follow-up: Ariana Geerlings Martinez (operator, 2026-10-17 18:25 ET)
+
+**Ruling (verbatim):** "geerling has 2 last names which may be causing
+issues, geerling should be the pick of the day in this instance."
+
+Her Break Points UNDER 4.5 against Laura Samson (Mallorca, clay) showed 76
+on the website and never reached Discord. There were two causes, one behind
+the other:
+
+1. **Compound surname, player side.** The bot searched only the last word
+   ("martinez"), got two other players back and logged "no player match".
+   The 10/16 fix (Entry 21 follow-up) took a compound-surname OPPONENT from
+   the scheduled match, but nothing covered her as the PLAYER. `_resolve`
+   still tries the last word first, so every ordinary name resolves as
+   before. When nothing clears the bar it widens to the full name, then to
+   each other surname word; the backend pricer already searches the full
+   name. Logged as "POD player resolved on a wider search".
+2. **The contradiction guard was on the ATP's scale.** Once she resolved,
+   the backend suspended the play as "contradiction: 4.0 breaks at win prob
+   27%". The test (≥ 4 breaks for a < 35% player) is an inversion on the ATP,
+   where the fitted lose-in-3 mean is 1.66. On the WTA the same fit's
+   lose-in-3 mean is 4.32, so a WTA underdog breaking four times is the
+   ordinary case. Its own comment says A2 "should make it unreachable", and
+   that only holds for the ATP. The line is now scaled by the tour's
+   population base, `bp_contradiction_line`: ATP 4.0 (unchanged), WTA 7.9,
+   best of five 6.4.
+
+With both fixed, the bot's own selection puts her on the card, and the
+one-per-match rule keeps her 76 over Samson's 67 in the same match.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

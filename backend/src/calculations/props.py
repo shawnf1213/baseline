@@ -2894,6 +2894,22 @@ _BP_SCEN_BO5 = {"scen": {"S1": (4.80, 1.52), "S2": (5.21, 1.93),
 # buckets too — a real fit, not a constant edit. Logged, not attempted here.
 _BP_BASE_POP = {"ATP": 2.01, "WTA": 3.96}
 _BP_BASE_POP_BO5 = 3.2
+
+
+def bp_contradiction_line(tour="ATP", match_format="best_of_3") -> float:
+    """Breaks at which a projection for a <35% underdog counts as an inversion.
+
+    The test was written as ">= 4 breaks while losing" on the ATP's break
+    scale, where it is a genuine inversion (the fitted ATP lose-in-3 mean is
+    1.66). On the WTA the same fit's lose-in-3 mean is 4.32 — a WTA underdog
+    breaking four times is the ordinary case — so a flat 4 suspended exactly
+    the plays the mixture prices most normally (Ariana Geerlings Martinez,
+    UNDER 4.5 at 76, 10/18). Scaled by the tour's population base, the test
+    means the same thing everywhere: ATP 4.0, WTA 7.9, best of five 6.4.
+    FREEZE_LOG 23 (2026-10-17)."""
+    pop = (_BP_BASE_POP_BO5 if match_format == "best_of_5"
+           else _BP_BASE_POP.get(str(tour or "ATP").upper(), _BP_BASE_POP["ATP"]))
+    return 4.0 * pop / _BP_BASE_POP["ATP"]
 # Backtest-tunable matchup leverage in LOSS scenarios (win scenarios always 1.0).
 # Initial 0.35; the backtest sweep picks the final value. The bp_scenario_mixture
 # `loss_weight` arg overrides it (the sweep passes 0.0 / 0.25 / 0.35 / 0.5 / 1.0).
@@ -2902,7 +2918,28 @@ BP_LOSS_MATCHUP_WEIGHT = 0.35
 # How much of C2 (the returner-creation multiplier) still applies now that C1
 # carries the returner's own chance creation. See the measurement at the
 # base_proj site. 0.0 = measured optimum, 1.0 = pre-2026-09-29 behaviour.
+# Ignored when BP_C1_SYMMETRIC is on: C2 is then applied once, inside C1.
 BP_C2_STRENGTH = float(os.getenv("BP_C2_STRENGTH", "0.0") or 0.0)
+
+# ── 2026-10-17 BP data fixes (FREEZE_LOG 23; operator: "the data needs to
+# just make sense") — Break Points Won mode only. Each is an env knob so the
+# previous behaviour comes back exactly without a code change.
+#
+# BP_C1_SYMMETRIC: each side's history is adjusted for the OTHER side once —
+#   the opponent's break points faced (a history against average returners)
+#   x this returner's quality (C2, the fit built for exactly that half), and
+#   the returner's chances created (against average servers) x this server's
+#   quality (the forward factor). Off = the old pool, (srv + gen)/2 x fwd.
+BP_C1_SYMMETRIC = (os.getenv("BP_C1_SYMMETRIC", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+# BP_ATP_CONV_RELATIVE: an ATP player's conversion counts RELATIVE to the tour
+#   average in our own data (ATP_TOUR_AVERAGES bp_converted_pct), at the
+#   tour's real conversion level — instead of a hard 40% cap that flattened
+#   every average-or-better converter to the same number. Off = the old cap.
+BP_ATP_CONV_RELATIVE = (os.getenv("BP_ATP_CONV_RELATIVE", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+BP_ATP_CONV_REAL = 40.0      # the ATP's real conversion level — what the old cap encoded
+BP_ATP_CONV_CEILING = 50.0   # elite ceiling (the comment's Alcaraz/Sinner ~50%; the original cap)
 
 # The retired A1 lopsided guard — see the bp_lopsided site. 1 restores it.
 _BP_LOPSIDED_GUARD = (os.getenv("BP_LOPSIDED_GUARD", "0") or "0").strip().lower() in (
@@ -4111,7 +4148,12 @@ def project_break_points(
     # one even off the same conversion rate. The forward factor then nudges for
     # the CURRENT opponent's serve quality (strong server → fewer chances).
     c1_pre_blend = c1_opp_bp_faced
-    if bp_prop_mode and bp_generated_quality_adj is not None and bp_generated_quality_adj > 0:
+    # 2026-10-17: in Break Points Won mode the pool is built AFTER C2 (below),
+    # because the server half needs this returner's quality. See BP_C1_SYMMETRIC.
+    _c1_symmetric = bool(bp_prop_mode and BP_C1_SYMMETRIC)
+    if _c1_symmetric:
+        pass
+    elif bp_prop_mode and bp_generated_quality_adj is not None and bp_generated_quality_adj > 0:
         c1_opp_bp_faced = (0.5 * c1_opp_bp_faced + 0.5 * bp_generated_quality_adj) \
             * bp_forward_server_factor
         c1_source = (f"{c1_source}+gen_qadj({bp_generated_quality_adj:.1f})"
@@ -4244,6 +4286,43 @@ def project_break_points(
         c2_delta_pct * 100, c2_returner_mult, c2_source,
     )
 
+    # ── SYMMETRIC OPPORTUNITY POOL (2026-10-17, FREEZE_LOG 23) ───────────────
+    # The pool used to be (0.5*srv + 0.5*gen) * fwd, where srv is the
+    # opponent's break points faced and gen is this player's chances created.
+    # Two things in that did not make sense:
+    #   1. fwd is the CURRENT opponent's serve quality, and it multiplied srv —
+    #      the opponent's own break points faced, which already IS their serve
+    #      quality (C4's note: applying a serve adjustment on top of the actual
+    #      bp_faced double-counts it). A strong server was discounted twice, a
+    #      weak one inflated twice.
+    #   2. srv is a history against AVERAGE returners, and C2 is the fit built
+    #      for exactly that half ("actual / server_side_prediction = 1.006 +
+    #      0.646 x (returner_ratio - 1)", 8,112 observations). Since 9/29 it
+    #      was applied nowhere, so an elite returner's server half read as if
+    #      an average returner were across the net.
+    # Each side's history is now adjusted for the OTHER side once:
+    #     pool = 0.5 * srv * C2  +  0.5 * gen * fwd
+    # An average returner against an average server is unchanged. C2 is NOT
+    # applied again in the base (see _c2_in_c1). Rafael Jodar v Davidovich
+    # Fokina, 10/18: 5.10 -> 6.08 chances; the log5 read of the same inputs
+    # (5.5 x 4.7/5.5 x 7.3/5.5) is 6.2.
+    _c2_in_c1 = False
+    if _c1_symmetric:
+        _srv_half = c1_pre_blend * c2_returner_mult
+        if bp_generated_quality_adj is not None and bp_generated_quality_adj > 0:
+            _gen_half = bp_generated_quality_adj * bp_forward_server_factor
+            c1_opp_bp_faced = 0.5 * _srv_half + 0.5 * _gen_half
+            c1_source = (f"{c1_source}+sym(srv {c1_pre_blend:.2f}x{c2_returner_mult:.3f}"
+                         f" | gen {bp_generated_quality_adj:.1f}x{bp_forward_server_factor:.2f})")
+        else:
+            c1_opp_bp_faced = _srv_half
+            c1_source = f"{c1_source}+srv x ret({c2_returner_mult:.3f})"
+        _c2_in_c1 = True
+        logger.info("BP_C1_SYM | opp=%s | srv=%.2f x C2 %.3f | gen=%s x fwd %.2f | c1=%.2f",
+                    opp_name, c1_pre_blend, c2_returner_mult,
+                    f"{bp_generated_quality_adj:.2f}" if bp_generated_quality_adj else "None",
+                    bp_forward_server_factor, c1_opp_bp_faced)
+
     # ═════════════════════════════════════════════════════════════════════════
     # COMPONENT 3 — Player BP conversion rate (returner stats only)
     #
@@ -4314,7 +4393,17 @@ def project_break_points(
     # vs weak servers is ~38-42%, not 45-50%. The TA enrichment pipeline can
     # push computed C3 above these realistic ceilings, which compounds with
     # C2 and C8 to inflate projections.
-    if conv_rate_pct is not None:
+    # 2026-10-17 (FREEZE_LOG 23): in Break Points Won mode the ATP cap is
+    # replaced by a RELATIVE conversion, applied after the fallback below. The
+    # 40% cap sat under the model's own ATP average for this data
+    # (ATP_TOUR_AVERAGES bp_converted_pct 43.0) and under the 45% it hands a
+    # player with no conversion data at all, so every average-or-better
+    # converter read as the same below-average 40% — Jodar's measured 44.6%
+    # included. And its 50 -> 45 -> 40 steps were worked back from book
+    # prices: the model fitted to the market.
+    _bp_conv_relative = bool(bp_prop_mode and BP_ATP_CONV_RELATIVE
+                             and str(tour or "").upper() == "ATP")
+    if conv_rate_pct is not None and not _bp_conv_relative:
         _cap = _CONV_RATE_CAP.get(tour, 52.0)
         if conv_rate_pct > _cap:
             logger.info(
@@ -4362,6 +4451,29 @@ def project_break_points(
             "BP_CONV_FALLBACK | player=%s | source=%s | conv=%.1f",
             player_name, conv_rate_source, conv_rate_pct,
         )
+
+    # ── RELATIVE ATP CONVERSION (2026-10-17, FREEZE_LOG 23) ──────────────────
+    # The player's rate against the tour average IN OUR DATA, carried to the
+    # tour's real level: conv = rate x 40 / 43. An average converter in our data
+    # (43%) still projects at 40% — the level the old cap held the population
+    # at, and the one the realised 2.02 breaks/match supports — so the board's
+    # level does not move. What changes is that players now DIFFER: a 46%
+    # converter reads 42.8, a 37% one 34.4, where the cap made the first 40.0
+    # and left the second at 37 (an above-average converter scored BELOW a
+    # below-average one's distance from par). A player with no conversion data
+    # at all gets the real average itself. Ceiling 50 (elite, the original cap).
+    if _bp_conv_relative and conv_rate_pct:
+        _conv_data_avg = float(ATP_TOUR_AVERAGES.get("bp_converted_pct") or 43.0)
+        _conv_in = conv_rate_pct
+        if conv_rate_source == "fallback_tour_avg":
+            conv_rate_pct = BP_ATP_CONV_REAL
+        else:
+            conv_rate_pct = min(BP_ATP_CONV_CEILING,
+                                conv_rate_pct * BP_ATP_CONV_REAL / _conv_data_avg)
+        conv_rate_source = f"{conv_rate_source}+rel(x{BP_ATP_CONV_REAL:.0f}/{_conv_data_avg:.0f})"
+        logger.info("BP_C3_REL | player=%s | rate=%.1f%% -> %.1f%% (data avg %.1f, real %.1f, ceiling %.0f)",
+                    player_name, _conv_in, conv_rate_pct, _conv_data_avg,
+                    BP_ATP_CONV_REAL, BP_ATP_CONV_CEILING)
 
     # ═════════════════════════════════════════════════════════════════════════
     # COMPONENT 4 — Serve quality adjustment (opponent hold rate)
@@ -4519,7 +4631,9 @@ def project_break_points(
     #
     # This is a PROJECTION fix, so it reaches the website's projection tool and
     # every player page, not only what the bot chooses to publish.
-    _c2_applied = 1.0 + (c2_returner_mult - 1.0) * BP_C2_STRENGTH
+    # 2026-10-17: with the symmetric pool C2 already sits inside C1's server
+    # half, so it is applied ONCE — never again here, whatever BP_C2_STRENGTH says.
+    _c2_applied = 1.0 if _c2_in_c1 else 1.0 + (c2_returner_mult - 1.0) * BP_C2_STRENGTH
     base_proj = (
         c1_opp_bp_faced
         * _c2_applied
@@ -4546,13 +4660,19 @@ def project_break_points(
                 c1_opp_bp_faced, c1_opp_bp_faced,
                 "opponent BPs faced per match on this surface, from stat-rich "
                 "data. source=%s" % c1_source)
+    # The trace multiplies by what the base actually applied — once. It used to
+    # multiply by the full C2 twice (the return value of _trace is already the
+    # running product), so since 9/29 it showed C2 squared on a chain that
+    # applied none of it.
     _r = _trace(trace, "C2_returner_creation_mult",
                 {"basis": c2_basis, "delta_pct": round(c2_delta_pct, 3),
+                 "computed": round(c2_returner_mult, 3),
                  "in": round(_r, 3)},
-                c2_returner_mult, _r * c2_returner_mult,
-                "how much MORE/LESS this returner creates vs their own baseline. "
+                _c2_applied, _r * _c2_applied,
+                ("already applied inside C1 to the opponent's break points faced; "
+                 if _c2_in_c1 else "")
+                + "how much MORE/LESS this returner creates vs their own baseline. "
                 "source=%s" % c2_source)
-    _r = _r * c2_returner_mult
     _prev = _r
     _r = _r * (conv_rate_pct / 100.0)
     _trace(trace, "C3_conversion_rate",
@@ -4896,7 +5016,8 @@ def project_break_points(
     # BP_LOPSIDED_GUARD=1 restores the old behaviour.
     bp_lopsided = (_BP_LOPSIDED_GUARD
                    and (p_prob < 30.0 or p_prob > 70.0))
-    bp_contradiction = proj >= 4.0 and p_prob < 35.0
+    _contra_line = bp_contradiction_line(tour, match_format)
+    bp_contradiction = proj >= _contra_line and p_prob < 35.0
     bp_suspended = bool(bp_lopsided or bp_contradiction)
     bp_suspend_reason = None
     if bp_lopsided:
@@ -4906,7 +5027,8 @@ def project_break_points(
             "(outcome-inversion zone, no scenario conditioning)",
             player_name, p_prob, proj)
     elif bp_contradiction:
-        bp_suspend_reason = "contradiction: %.1f breaks at win prob %.0f%% (>=4 & <35)" % (proj, p_prob)
+        bp_suspend_reason = "contradiction: %.1f breaks at win prob %.0f%% (>=%.1f & <35)" % (
+            proj, p_prob, _contra_line)
         logger.warning(
             "BP_CONTRADICTION_SUSPENDED | %s | proj=%.2f at win_prob=%.0f%% — blocked "
             "(>=4 breaks implies a win; internally contradictory)",

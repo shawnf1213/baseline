@@ -736,29 +736,45 @@ async def _resolve(name: str, tours: tuple = ("ATP", "WTA")):
     nnorm = _norm(name)
     parts = nnorm.split()
     last = parts[-1] if parts else nnorm
-    query = last if len(last) >= 3 else nnorm
-    candidates = []
-    for tour in tours:
-        try:
-            res = await asyncio.to_thread(_get, "/api/search",
-                                          {"query": query, "tour": tour}, SEARCH_TIMEOUT)
-        except Exception:  # noqa: BLE001
-            res = []
-        if isinstance(res, list):
-            for p in res:
-                candidates.append({**p, "tour": tour})
+    # COMPOUND SURNAMES (2026-10-17, FREEZE_LOG 23). The last word alone used to
+    # be the only search, and "Ariana Geerlings Martinez" searched "martinez",
+    # got two other players back and was skipped as "no player match" — so her
+    # Break Points UNDER 4.5 at 76 on the website never reached Discord. The
+    # 10/16 fix covered her only as an OPPONENT (from the scheduled match). The
+    # last word is still tried first, so every ordinary name resolves exactly
+    # as before; only when nothing clears the bar does the search widen to the
+    # full name and then to each other surname word — the backend pricer
+    # (board_pricer._resolve) already searches the full name.
+    queries = [last if len(last) >= 3 else nnorm]
+    for q in [nnorm] + [t for t in parts[:-1] if len(t) >= 4]:
+        if q not in queries:
+            queries.append(q)
 
     best, best_score = None, 0.0
-    for c in candidates:
-        cn = _norm(c.get("name", ""))
-        c_last = cn.split()[-1] if cn.split() else cn
-        # Full name dominates; last-name agreement only breaks near-ties. This
-        # stops same-surname players from all tying at a perfect last-name 1.0.
-        score = 0.75 * _ratio(nnorm, cn) + 0.25 * _ratio(last, c_last)
-        if score > best_score:
-            best_score, best = score, c
-    if best and best_score >= MATCH_THRESHOLD:
-        return str(best["id"]), best.get("tour", "ATP"), best.get("name", "")
+    for query in queries:
+        candidates = []
+        for tour in tours:
+            try:
+                res = await asyncio.to_thread(_get, "/api/search",
+                                              {"query": query, "tour": tour}, SEARCH_TIMEOUT)
+            except Exception:  # noqa: BLE001
+                res = []
+            if isinstance(res, list):
+                for p in res:
+                    candidates.append({**p, "tour": tour})
+        for c in candidates:
+            cn = _norm(c.get("name", ""))
+            c_last = cn.split()[-1] if cn.split() else cn
+            # Full name dominates; last-name agreement only breaks near-ties. This
+            # stops same-surname players from all tying at a perfect last-name 1.0.
+            score = 0.75 * _ratio(nnorm, cn) + 0.25 * _ratio(last, c_last)
+            if score > best_score:
+                best_score, best = score, c
+        if best and best_score >= MATCH_THRESHOLD:
+            if query != queries[0]:
+                log.info("POD player resolved on a wider search: %r -> %s (query %r)",
+                         name, best.get("name"), query)
+            return str(best["id"]), best.get("tour", "ATP"), best.get("name", "")
     return None
 
 

@@ -2353,6 +2353,11 @@ UNDERDOG_UNDER_PENALTY_MAX   = 12
 # composite (pre-A2 behaviour), 1.0 = pure probability (what A2 shipped, which
 # crowded BP off the board). See the blend site for the measured reasoning.
 BP_PROB_CONF_WEIGHT = 0.5
+# Confidence subtracted when the Break Points mixture itself reads a coin flip
+# (0.45 <= P(over) <= 0.55). FREEZE_LOG 23 (2026-10-17) — the same -10 Player
+# Total Games Won takes in its coin-flip zone (pick_of_day
+# PLAYER_TGW_KNIFE_PENALTY). 0 disables.
+BP_KNIFE_PENALTY = float(os.getenv("BP_KNIFE_PENALTY", "10") or 10)
 
 # ── MIXTURE PROBABILITY CALIBRATION (2026-09-29) ──────────────────────────────
 # The scenario-mixture props publish confidence built from P(side), and that P
@@ -5220,11 +5225,19 @@ async def prop_calculate(req: PropRequest):
                     # costs nothing if so. BP_LOPSIDED_GUARD=1 restores both.
                     _bp_lop = _BP_LOPSIDED_GUARD_MAIN and (
                         _bp_wp_pct < 30.0 or _bp_wp_pct > 70.0)
-                    _bp_contra = _bp_fair >= 4.0 and _bp_wp_pct < 35.0
+                    # 2026-10-17 (FREEZE_LOG 23): the "4 breaks" is on the
+                    # ATP's scale; on the WTA the mixture's own lose-in-3 mean is
+                    # 4.32, so the line is scaled by the tour's population base
+                    # (ATP 4.0, WTA 7.9, best of five 6.4) — see
+                    # bp_contradiction_line.
+                    from src.calculations.props import bp_contradiction_line as _bp_cline
+                    _bp_contra_at = _bp_cline(req.tour, match_fmt)
+                    _bp_contra = _bp_fair >= _bp_contra_at and _bp_wp_pct < 35.0
                     result["bp_suspended"] = bool(_bp_lop or _bp_contra)
                     result["bp_suspend_reason"] = (
                         "lopsided win prob %.0f%% (outside 30-70)" % _bp_wp_pct if _bp_lop
-                        else "contradiction: %.1f breaks at win prob %.0f%%" % (_bp_fair, _bp_wp_pct)
+                        else "contradiction: %.1f breaks at win prob %.0f%% (>=%.1f on this tour)"
+                        % (_bp_fair, _bp_wp_pct, _bp_contra_at)
                         if _bp_contra else None)
                     logger.info("BP_WINPROB | %s | model=%.3f market=%s blended=%.3f "
                                 "anchored=%s | base=%.2f fair=%.2f p_over=%.3f susp=%s",
@@ -5589,6 +5602,20 @@ async def prop_calculate(req: PropRequest):
             _bp_prob_base = True
             _bp_knife_edge = 0.45 <= _bp_p_over <= 0.55
             _who = req.player_name or "player"
+            # ── COIN-FLIP ZONE (2026-10-17, FREEZE_LOG 23) ───────────────────
+            # The 50/50 blend let the evidence composite carry a coin flip to a
+            # confident number: Jodar U2.5 on 10/18 read P(side) 0.51 with a 91
+            # composite, published 71, and took the star. Deep data says the
+            # INPUTS are well measured, not that the side is likely, so a
+            # mixture that itself reads 45-55 cannot publish as a strong play.
+            # Applied here, not in the bot, so the website, the app and Discord
+            # show the same number.
+            if _bp_knife_edge and BP_KNIFE_PENALTY > 0:
+                confidence -= BP_KNIFE_PENALTY
+                result["bp_coin_flip"] = True
+                logger.info("BP_KNIFE_EDGE | %s line=%.1f p_over=%.3f -> -%.0f conf "
+                            "(coin-flip zone)", _who, req.prop_line or 0, _bp_p_over,
+                            BP_KNIFE_PENALTY)
             _bp_implied_claim = (
                 "%s O%.1f BP ⇒ %s breaks repeatedly / wins comfortably"
                 % (_who, req.prop_line or 0, _who) if _bp_lean == "OVER" else
@@ -7237,6 +7264,7 @@ async def prop_calculate(req: PropRequest):
             "bp_mixture_mean":      result.get("bp_mixture_mean"),
             "bp_implied_claim":     _bp_implied_claim,
             "bp_knife_edge":        _bp_knife_edge,
+            "bp_coin_flip":         bool(result.get("bp_coin_flip")),
             # ── SPORTSBOOK PRICES for this matchup (FanDuel) ─────────────────
             # A pick'em line is not a market: PrizePicks and Underdog post .5 at
             # a fixed payout to split action, so "our projection vs the line" has
