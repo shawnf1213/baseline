@@ -2386,6 +2386,24 @@ the other:
 With both fixed, the bot's own selection puts her on the card, and the
 one-per-match rule keeps her 76 over Samson's 67 in the same match.
 
+**Posted 18:45 ET** (scripts/tennis_board_now.py --post, the bot's own
+poster). Backend deployed 18:16 and 18:35 ET, bot 18:47 ET (live 18:49,
+courts refreshed: 119). Every pick is stamped `2026.10.17-bp-data`:
+
+| id | Play | Confidence | P(side) |
+|---|---|---|---|
+| 1649 ⭐ | Ariana Geerlings Martinez, Break Points Won UNDER 4.5 | 76 | 0.58 |
+| 1650 | Otto Virtanen, Fantasy Score UNDER 22.0 (Lyon qualifying) | 70 | 0.94 |
+| 1651 | Nishesh Basavareddy, Fantasy Score UNDER 23.5 (Brussels qualifying) | 70 | 0.95 |
+| 1652 | Leyre Romero Gormaz, Break Points Won OVER 3.5 | 65 | 0.62 |
+| 1653 | Bianca Andreescu, Break Points Won OVER 4.5 | 63 | 0.67 |
+
+The Baseline 3x slip is Virtanen + Basavareddy. Jodar's 2.5 now reads OVER at
+50: P(over) 0.54, −10 in the coin-flip zone, and −11 from the existing
+outcome-reliance rule, because the OVER rests on him winning a match he is
+59% to win. So he is off the card. Alycia Parks (Double Faults 77) was
+already open from an earlier list.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by
