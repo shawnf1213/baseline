@@ -454,13 +454,45 @@ def altitude_ace_factor(court_name: str) -> tuple:
     return 1.0, 0
 
 
+# The surface of every COURT_CPR key that the user-facing lists above do not
+# carry (alternate spellings and events the pickers leave out). Filed so the
+# surface rule in resolve_court_name can tell "Brussels" (hard, 39) from
+# "Nottingham Open" (grass, 34) when Sofascore sends only a city.
+COURT_SURFACE_ALIASES = {
+    **{k: "Hard" for k in (
+        "Indian Wells", "Miami", "Cincinnati", "Canada Montreal",
+        "Canadian Open (Montreal/Toronto)", "Canadian Open Toronto", "Vienna",
+        "Basel", "Rotterdam", "Doha", "Dubai", "ATP Finals", "Paris Bercy",
+        "Washington Citi Open", "Hellenic Championship Athens", "Chengdu Open",
+        "Hangzhou Open", "Beijing", "Beijing Open", "Tokyo", "Almaty Open",
+        "Almaty", "Brussels", "Brussels European Open", "Memphis Open",
+        "Washington DC Open WTA", "Seoul WTA", "Korea Open WTA", "Beijing WTA",
+        "Tokyo WTA", "Ningbo WTA", "Ningbo Open WTA", "Guangzhou WTA",
+        "Guangzhou Open WTA", "Chennai WTA", "Chennai Open WTA", "Hong Kong WTA",
+        "Hong Kong Open WTA", "Jiujiang WTA", "Vancouver WTA")},
+    **{k: "Clay" for k in (
+        "Monte Carlo", "Madrid", "Barcelona", "Rome", "Hamburg", "Munich",
+        "Geneva", "Lyon", "Targu Mures WTA 125", "Iasi Open WTA")},
+    **{k: "Grass" for k in (
+        "Stuttgart Grass", "Halle Open", "Queens Club", "Hertogenbosch Open",
+        "Libema Open", "Mallorca Championships", "Eastbourne",
+        "Birmingham Challenger", "Ilkley Challenger", "Nottingham Open",
+        "Rothesay Open Nottingham", "Nottingham Challenger", "Hertogenbosch WTA",
+        "Ilkley WTA 125 Grass", "Nottingham Open WTA", "bett1open",
+        "bett1open Berlin")},
+}
+
+
 def _court_surface_map() -> dict:
-    """{court key: 'Hard'|'Clay'|'Grass'} from TOURNAMENTS_BY_TOUR."""
+    """{court key: 'Hard'|'Clay'|'Grass'} from TOURNAMENTS_BY_TOUR plus the
+    aliases above."""
     out = {}
     for tour_map in TOURNAMENTS_BY_TOUR.values():
         for surf, names in tour_map.items():
             for name in names:
                 out.setdefault(name, surf)
+    for name, surf in COURT_SURFACE_ALIASES.items():
+        out.setdefault(name, surf)
     return out
 
 
@@ -482,9 +514,11 @@ def resolve_court_name(raw: str, tour: str = "ATP", surface: str = None) -> str:
     10/18 ⭐ (Samson BP UNDER 5.5, 5.0 at 72) was priced on a grass-speed court
     while the website's Projections tab, run on the generic clay court (26),
     said OVER 6.0 at 62. When ``surface`` is given, a city match is accepted
-    only if that court is listed on the same surface; otherwise the name stays
-    unresolved and the generic surface pace applies. Courts not listed under
-    any surface are not accepted when a surface is known.
+    only if that court is NOT filed under a different surface: courts on the
+    same surface are preferred, a court with no filed surface is still
+    accepted (a future addition must not silently lose its pace), and a court
+    filed under another surface is never used. With nothing left the name stays
+    unresolved and the generic surface pace applies.
     """
     if not raw or raw in ("None",):
         return ""
@@ -503,7 +537,9 @@ def resolve_court_name(raw: str, tour: str = "ATP", surface: str = None) -> str:
     surf = (surface or "").strip().title()
     if matches and surf in ("Hard", "Clay", "Grass"):
         smap = _court_surface_map()
-        matches = [k for k in matches if smap.get(k) == surf]
+        same = [k for k in matches if smap.get(k) == surf]
+        unfiled = [k for k in matches if k not in smap]
+        matches = same or unfiled
     if not matches:
         return raw
     wta_keys = [k for k in matches if k.strip().endswith("WTA")]
