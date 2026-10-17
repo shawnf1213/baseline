@@ -125,6 +125,17 @@ SHALLOW_CEILING = 84
 # the usage layer marked preseason; a regular-season row never sees it.
 PRESEASON_CEILING = int(os.getenv("NBA_PRESEASON_CEILING", "70") or 70)
 
+# ── THE EARLY-SEASON CEILINGS (2026-10-16) ───────────────────────────────────
+# A row priced on the early-season blend (usage.early_season) counts last
+# season's games in its sample, so it can clear the 60 floor from opening
+# night — but it is capped while the current season is thin: OPENER on a
+# player's first game (last season's role only), EARLY until EARLY_CEILING_UNTIL
+# games this season. Between the two the prior season still carries part of
+# the number, and a ceiling says so.
+EARLY_OPENER_CEILING = int(os.getenv("NBA_EARLY_OPENER_CEILING", "68") or 68)
+EARLY_CEILING = int(os.getenv("NBA_EARLY_CEILING", "72") or 72)
+EARLY_CEILING_UNTIL = 10
+
 # ── KNIFE EDGE ───────────────────────────────────────────────────────────────
 # A projection sitting within one typical single-event increment of the line is
 # a coin flip dressed as an edge, and the increment differs per stat: one made
@@ -193,6 +204,11 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             ss, lbl = 38, f"{games} games — workable sample"
         else:
             ss, lbl = 26, f"only {games} games — thin sample"
+        if usage.get("early_season"):
+            # The sample is this season plus last season's share of the blend
+            # (usage.early_season) — said plainly, not dressed as one season.
+            lbl = (f"{int(usage.get('games_current') or 0)} game(s) this season + "
+                   f"{int(usage.get('prior_games') or 0)} last season")
         breakdown["sample_size"] = {"score": ss, "label": lbl}
 
         # ── 2. Minutes stability ─────────────────────────────────────────────
@@ -272,6 +288,14 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             breakdown["role_change"] = {
                 "score": -6,
                 "label": "changed team this season — the log spans two roles"}
+        elif usage.get("early_season") and usage.get("moved") and \
+                int(usage.get("games_current") or 0) < 5:
+            # New team since last season: his minutes come from this season
+            # only, and there are few of them.
+            breakdown["role_change"] = {
+                "score": -4,
+                "label": (f"new team since last season — "
+                          f"{int(usage.get('games_current') or 0)} game(s) with them")}
 
         # ── Bonus stacking cap, +15 combined ─────────────────────────────────
         bonus_sum = sum(max(0, breakdown[k]["score"])
@@ -333,6 +357,16 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             data_ceiling = 65
             cap_reason = "priced on prior-season usage — no current-season games"
             cap_tag = "data-capped"
+
+        # ── Early season ─────────────────────────────────────────────────────
+        if usage.get("early_season"):
+            _ng = int(usage.get("games_current") or 0)
+            _cap = EARLY_OPENER_CEILING if _ng == 0 else EARLY_CEILING
+            if _ng < EARLY_CEILING_UNTIL and data_ceiling > _cap:
+                data_ceiling = _cap
+                cap_reason = (f"early season — {_ng} game(s) this season, "
+                              f"last season blended in (ceiling {_cap})")
+                cap_tag = "early-season-capped"
 
         # ── Preseason ────────────────────────────────────────────────────────
         if usage.get("preseason") and data_ceiling > PRESEASON_CEILING:

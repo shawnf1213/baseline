@@ -104,6 +104,37 @@ STALE_AMBER_DAYS = 7
 STALE_RED_DAYS = 14
 
 
+# ── THE EARLY SEASON (operator, 2026-10-16: "i dont want to wait until early
+# december to start releasing nba") ─────────────────────────────────────────
+# Without this, nothing is priced before a player's 8th game of the season and
+# confidence cannot reach the 60 floor before about game 25. Replayed on the
+# opening weeks of 2025-26 (docs/signals/nba-minutes-study-2026-10-16.md), a
+# blend of last season into the current one prices a team's first three games
+# as accurately as the current-season model prices games 9-20, and beats it
+# from game 4:
+#
+#   MINUTES  (n x current blend + 1 x last season's mean minutes) / (n + 1).
+#            Last season is DROPPED for a player who changed team — his old
+#            role says little about the new one (the fit preferred zero), so
+#            he waits for his first game with the new team.
+#   RATES    current-season per-minute rate shrunk toward last season's
+#            season-long per-minute rate, last season worth PRIOR_RATE_WEIGHT
+#            games (fitted per stat: points 6, rebounds 8, assists 4, threes 8).
+#   SPREAD   sigma and the per-game means come from the player's last 20 games
+#            across the two seasons.
+#
+# The prior's weight fades to zero between games EARLY_FULL and EARLY_UNTIL,
+# so the switch back to the standard path is continuous. A player without a
+# usable prior season (rookies; under PRIOR_MIN_GAMES last season) keeps the
+# standard rule of MIN_GAMES current-season games.
+EARLY_FULL = 20
+EARLY_UNTIL = int(os.getenv("NBA_EARLY_UNTIL", "30") or 30)
+PRIOR_MIN_GAMES = 10
+PRIOR_MIN_WEIGHT = 1.0
+PRIOR_RATE_WEIGHT = {"pts": 6.0, "reb": 8.0, "ast": 4.0, "fg3m": 8.0,
+                     "nba_fantasy_pts": 6.0}
+
+
 def _weighted_recent(series: list) -> float:
     """Geometrically-decayed mean of the newest RECENT_N values."""
     vals = [v for v in series[:RECENT_N] if isinstance(v, (int, float))]
@@ -123,8 +154,257 @@ def _series(rows: list, col: str) -> list:
     return out
 
 
+def _player_rows(df, key: str, as_of=None, played_only: bool = False) -> list:
+    """One player's rows from a game-log frame, newest first. [] when none."""
+    import pandas as pd
+    from . import client as _c
+    if df is None or not len(df) or "player_name" not in df.columns:
+        return []
+    if "_key" in df.columns:
+        d = df[df["_key"] == key]
+    else:
+        d = df[df["player_name"].astype(str).map(_c._norm_name) == key]
+    if not len(d):
+        return []
+    if as_of is not None:
+        d = d[d["game_date"] < pd.Timestamp(as_of)]
+    d = d.sort_values("game_date", ascending=False)
+    rows = d.to_dict("records")
+    if played_only:
+        rows = [r for r in rows if isinstance(r.get("min"), (int, float))
+                and not (isinstance(r.get("min"), float) and math.isnan(r.get("min")))
+                and float(r.get("min")) > 0]
+    return rows
+
+
+def _splits(rows: list) -> dict:
+    """Home / away averages per stat and per combo from `matchup`."""
+    splits = {}
+    home_rows = [r for r in rows if " vs. " in str(r.get("matchup") or "")]
+    away_rows = [r for r in rows if " @ " in str(r.get("matchup") or "")]
+    for col in BASE_STATS:
+        h = _series(home_rows, col)
+        aw = _series(away_rows, col)
+        if not h and not aw:
+            continue
+        splits[col] = {
+            "home": round(sum(h) / len(h), 3) if h else None,
+            "away": round(sum(aw) / len(aw), 3) if aw else None,
+            "home_games": len(h), "away_games": len(aw),
+        }
+    for combo, parts in COMBO_PARTS.items():
+        def _sum_series(rs):
+            out = []
+            for r in rs:
+                vals = [r.get(p) for p in parts]
+                if all(isinstance(v, (int, float)) and not (
+                        isinstance(v, float) and math.isnan(v)) for v in vals):
+                    out.append(float(sum(vals)))
+            return out
+        h, aw = _sum_series(home_rows), _sum_series(away_rows)
+        if h or aw:
+            splits[combo] = {
+                "home": round(sum(h) / len(h), 3) if h else None,
+                "away": round(sum(aw) / len(aw), 3) if aw else None,
+                "home_games": len(h), "away_games": len(aw),
+            }
+    return splits
+
+
+def _window_rate(rows: list, col: str):
+    """The production per-minute rate over a window (newest first): the
+    blended stat over the mean of the newest RECENT_N minutes. None if empty."""
+    s = _series(rows, col)
+    mins = _series(rows, "min")
+    recent = mins[:RECENT_N]
+    mmean = (sum(recent) / len(recent)) if recent else 0.0
+    if not s or mmean <= 0:
+        return None
+    b = RECENT_W * _weighted_recent(s) + (1 - RECENT_W) * (sum(s) / len(s))
+    return b / mmean
+
+
+def _early_usage(player: str, key: str, season: int, as_of=None,
+                 team: str = None):
+    """The early-season usage (see EARLY_UNTIL). None when the standard path
+    applies (enough current-season games, or no usable prior season); a
+    {"skipped": ...} dict for a team changer who has not played for his new
+    team yet; otherwise the usage dict, in the standard shape plus the
+    early-season fields."""
+    import pandas as pd
+    from . import client as _c
+    cur_df = _c.load("player_game_logs", season)
+    prev_df = _c.load("player_game_logs", season - 1)
+    cur = _player_rows(cur_df, key, as_of, played_only=True)
+    n = len(cur)
+    if n >= EARLY_UNTIL:
+        return None
+    prev = _player_rows(prev_df, key, None, played_only=True)
+    if len(prev) < PRIOR_MIN_GAMES:
+        return None
+
+    # WHO HE PLAYS FOR NOW: the book's team (passed by the board), else his
+    # newest game this season, else this autumn's exhibitions.
+    prior_team = _c.normalize_team(str(prev[0].get("team_abbreviation") or ""))
+    cur_team = _c.normalize_team(team) if team else ""
+    if not cur_team and cur:
+        cur_team = _c.normalize_team(str(cur[0].get("team_abbreviation") or ""))
+    if not cur_team:
+        pre_rows = _player_rows(_c.load("player_game_logs", season, pre=True),
+                                key, as_of, played_only=True)
+        if pre_rows:
+            cur_team = _c.normalize_team(str(pre_rows[0].get("team_abbreviation") or ""))
+    moved = bool(cur_team and prior_team and cur_team != prior_team)
+
+    fade = 1.0 if n <= EARLY_FULL else max(
+        0.0, (EARLY_UNTIL - n) / float(EARLY_UNTIL - EARLY_FULL))
+    k_min = 0.0 if moved else PRIOR_MIN_WEIGHT * fade
+    if n == 0 and k_min <= 0:
+        return {"skipped": True, "moved_wait": True,
+                "player": str(prev[0].get("player_name") or player),
+                "reason": (f"changed team ({prior_team} to {cur_team}) — priced "
+                           f"from his first game with {cur_team}")}
+
+    cur_min = _series(cur, "min")
+    prev_min = _series(prev, "min")
+    c_min = (RECENT_W * _weighted_recent(cur_min) + (1 - RECENT_W) * (
+        sum(cur_min) / len(cur_min))) if cur_min else None
+    # LAST SEASON'S FULL-SEASON MEAN, not its final 20 games: late-season rest,
+    # tanking and injury cover distort the last 20 (a star rested in April, a
+    # bench player handed 30 minutes). Measured on a team's first three games,
+    # same-team players: MAE 5.78 vs 6.23 minutes (2025-26, n=690) and 4.91 vs
+    # 5.48 (2024-25, n=699), bias roughly halved both years.
+    p_min = sum(prev_min) / len(prev_min)
+    minutes = (((n * c_min) if n else 0.0) + k_min * p_min) / (n + k_min)
+
+    tot_prev = sum(prev_min)
+    per_min, rate_parts = {}, {}
+    for col in BASE_STATS:
+        prior_rate = None
+        if tot_prev > 0 and col in prev[0]:
+            prior_rate = sum(float(r.get(col) or 0) for r in prev) / tot_prev
+        cur_rate = _window_rate(cur, col) if n else None
+        k = PRIOR_RATE_WEIGHT.get(col, 6.0) * fade
+        num = den = 0.0
+        if cur_rate is not None:
+            num += n * cur_rate
+            den += n
+        if prior_rate is not None and k > 0:
+            num += k * prior_rate
+            den += k
+        if den:
+            per_min[col] = num / den
+            rate_parts[col] = {"current": (round(cur_rate, 5) if cur_rate is not None else None),
+                               "prior": (round(prior_rate, 5) if prior_rate is not None else None),
+                               "prior_weight": round(k, 2)}
+
+    # Spread and per-game means over his last 20 games across the two seasons.
+    combined = cur + prev
+    stats, sigma = {}, {}
+    for col in BASE_STATS:
+        s = _series(combined[:SIGMA_N], col)
+        if len(s) > 1:
+            sigma[col] = _st.pstdev(s)
+            stats[col] = sum(s) / len(s)
+    for combo, parts in COMBO_PARTS.items():
+        series = []
+        for r in combined[:SIGMA_N]:
+            vals = [r.get(p) for p in parts]
+            if all(isinstance(v, (int, float)) and not (
+                    isinstance(v, float) and math.isnan(v)) for v in vals):
+                series.append(float(sum(vals)))
+        if len(series) > 1:
+            sigma[combo] = _st.pstdev(series)
+            stats[combo] = sum(series) / len(series)
+
+    comb_min = _series(combined[:RECENT_N], "min")
+    min_sd = _st.pstdev(comb_min) if len(comb_min) > 1 else 0.0
+    min_mean = (sum(comb_min) / len(comb_min)) if comb_min else 0.0
+    min_cv = (min_sd / min_mean) if min_mean > 0 else 0.0
+    rotation = ("stable" if min_cv <= ROTATION_STABLE
+                else "variable" if min_cv <= ROTATION_RISKY else "volatile")
+
+    # Inactivity against his TEAM's games this season: before opening night
+    # nobody is stale; once his team has played, missing all of it is.
+    days_since, stale, last_date = None, None, None
+    try:
+        ref = pd.Timestamp(as_of) if as_of is not None else None
+        if n:
+            last_date = cur[0].get("game_date")
+            league_last = cur_df["game_date"].max()
+            if ref is not None:
+                league_last = min(league_last, ref)
+            days_since = max(0, int((league_last - pd.Timestamp(last_date)).days))
+            if days_since >= STALE_RED_DAYS:
+                stale = "red"
+            elif days_since >= STALE_AMBER_DAYS:
+                stale = "amber"
+        elif len(cur_df) and cur_team and "team_abbreviation" in cur_df.columns:
+            tg = cur_df[cur_df["team_abbreviation"].astype(str).map(_c.normalize_team) == cur_team]
+            if ref is not None:
+                tg = tg[tg["game_date"] < ref]
+            team_games = int(tg["game_id"].nunique()) if len(tg) else 0
+            if team_games:
+                first = tg["game_date"].min()
+                league_last = cur_df["game_date"].max() if ref is None else min(cur_df["game_date"].max(), ref)
+                days_since = max(0, int((league_last - first).days))
+                stale = "red" if team_games >= 3 else "amber"
+    except Exception:  # noqa: BLE001
+        pass
+
+    teams_cur = sorted({_c.normalize_team(str(r.get("team_abbreviation") or "")) for r in cur} - {""})
+    newest = (cur or prev)[0]
+    try:
+        pid = int(newest.get("player_id")) if newest.get("player_id") is not None else None
+    except (TypeError, ValueError):
+        pid = None
+    if n == 0:
+        window = f"opening: last season's role ({len(prev)} games, same team)"
+    else:
+        window = (f"early season: {n} game{'s' if n != 1 else ''} this season"
+                  f" + last season{' (new team: minutes from this season only)' if moved else ''}")
+    return {
+        "player": str(newest.get("player_name") or player),
+        "player_id": pid,
+        "team": cur_team or prior_team,
+        "teams_this_season": teams_cur or [cur_team or prior_team],
+        "traded": len(teams_cur) > 1,
+        # The evidence behind the rates — this season plus the faded share of
+        # last season. The confidence sample-size score reads it.
+        "games": n + int(round(len(prev) * fade)),
+        "games_current": n,
+        "prior_games": len(prev),
+        "prior_team": prior_team,
+        "moved": moved,
+        "early_season": True,
+        "prior_fade": round(fade, 2),
+        "window": window,
+        "minutes": round(minutes, 2),
+        "minutes_current": round(c_min, 2) if c_min is not None else None,
+        "minutes_prior": round(p_min, 2),
+        "minutes_prior_weight": round(k_min, 2),
+        "minutes_sd": round(min_sd, 2),
+        "minutes_cv": round(min_cv, 3),
+        "minutes_series": [round(x, 1) for x in cur_min[:RECENT_N]],
+        "minutes_recent_w": round(_weighted_recent(cur_min), 2) if cur_min else round(p_min, 2),
+        "minutes_season": round(sum(cur_min) / len(cur_min), 2) if cur_min else round(p_min, 2),
+        "minutes_last3": (round(sum(cur_min[:3]) / len(cur_min[:3]), 2) if cur_min else None),
+        "rotation": rotation,
+        "stats": {k: round(v, 3) for k, v in stats.items()},
+        "sigma": {k: round(v, 3) for k, v in sigma.items()},
+        "per_min": {k: round(v, 5) for k, v in per_min.items()},
+        "rate_parts": rate_parts,
+        "splits": _splits(combined),
+        "days_since_last": days_since,
+        "stale": stale,
+        "last_game": (str(last_date)[:10] if last_date is not None else None),
+        "preseason": False,
+    }
+
+
 def player_usage(player: str, season: int = None, as_of=None,
-                 preseason: bool = False) -> dict:
+                 preseason: bool = False, team: str = None,
+                 version: str = None) -> dict:
     """Per-game usage for one player. {} when there is not enough to price.
 
     Returns the blended per-game mean for every base stat, the sigma the EVR
@@ -152,10 +432,23 @@ def player_usage(player: str, season: int = None, as_of=None,
     such on the row. A player with fewer than PRE_MIN_GAMES preseason
     appearances (minutes > 0) is NOT priced: one game is a data point, not a
     role. The regular-season path is untouched by this argument.
+
+    `team` is the team the board row says he plays for tonight (the early-
+    season path uses it to tell a team changer from a returning player).
+    `version` prices as an earlier model version (nba/versions.py); before
+    2026.10.16-early-season the early-season path does not exist.
     """
     from . import client as _c
+    from . import versions as _v
     try:
         season = season or _c.current_season()
+        if not preseason and _v.applies("early_season", version):
+            _early = _early_usage(player, _c._norm_name(player), season,
+                                  as_of, team)
+            if _early is not None:
+                if _early.get("skipped"):
+                    log.info("nba usage: %s — %s", player, _early.get("reason"))
+                return _early
         df = _c.load("player_game_logs", season)
         window = "current season"
         # ── THE PRIOR-SEASON FALLBACK, LABELLED ─────────────────────────────
@@ -171,7 +464,8 @@ def player_usage(player: str, season: int = None, as_of=None,
         if not len(df) or "player_name" not in df.columns:
             return {}
         key = _c._norm_name(player)
-        d = df[df["player_name"].astype(str).map(_c._norm_name) == key]
+        d = (df[df["_key"] == key] if "_key" in df.columns
+             else df[df["player_name"].astype(str).map(_c._norm_name) == key])
         if not len(d):
             return {}
         d = d.sort_values("game_date", ascending=False)
@@ -216,8 +510,9 @@ def player_usage(player: str, season: int = None, as_of=None,
             from . import PRE_MIN_GAMES
             pre_df = _c.load("player_game_logs", season, pre=True)
             if len(pre_df) and "player_name" in pre_df.columns:
-                pdf = pre_df[pre_df["player_name"].astype(str)
-                             .map(_c._norm_name) == key]
+                pdf = (pre_df[pre_df["_key"] == key] if "_key" in pre_df.columns
+                       else pre_df[pre_df["player_name"].astype(str)
+                                   .map(_c._norm_name) == key])
                 pdf = pdf.sort_values("game_date", ascending=False)
                 if as_of is not None:
                     import pandas as pd
@@ -292,36 +587,7 @@ def player_usage(player: str, season: int = None, as_of=None,
         # player's OWN split rather than a league constant, and surfaced whole
         # (both averages and both counts) so the card can show the number the
         # adjustment is made of instead of applying it silently.
-        splits = {}
-        home_rows = [r for r in rows if " vs. " in str(r.get("matchup") or "")]
-        away_rows = [r for r in rows if " @ " in str(r.get("matchup") or "")]
-        for col in BASE_STATS:
-            h = _series(home_rows, col)
-            aw = _series(away_rows, col)
-            if not h and not aw:
-                continue
-            splits[col] = {
-                "home": round(sum(h) / len(h), 3) if h else None,
-                "away": round(sum(aw) / len(aw), 3) if aw else None,
-                "home_games": len(h), "away_games": len(aw),
-            }
-        for combo, parts in COMBO_PARTS.items():
-            def _sum_series(rs):
-                out = []
-                for r in rs:
-                    vals = [r.get(p) for p in parts]
-                    if all(isinstance(v, (int, float)) and not (
-                            isinstance(v, float) and math.isnan(v))
-                           for v in vals):
-                        out.append(float(sum(vals)))
-                return out
-            h, aw = _sum_series(home_rows), _sum_series(away_rows)
-            if h or aw:
-                splits[combo] = {
-                    "home": round(sum(h) / len(h), 3) if h else None,
-                    "away": round(sum(aw) / len(aw), 3) if aw else None,
-                    "home_games": len(h), "away_games": len(aw),
-                }
+        splits = _splits(rows)
 
         # ── INACTIVITY IS MEASURED AGAINST THE LEAGUE, NOT THE CALENDAR ──────
         # This compared the player's last game to TODAY, and that is only a

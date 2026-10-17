@@ -152,18 +152,37 @@ def _possessions(row) -> float:
         return 0.0
 
 
-def defense_table(season: int = None) -> dict:
+# ── EARLY SEASON: TEAM RATINGS LEAN ON LAST SEASON (2026-10-16) ─────────────
+# After opening night the current season's team log holds one or two games per
+# team, and ranks built on them are noise — a defence ranked 1st or 30th on one
+# game would move every projection against it by up to 10 %. Until a team has
+# BLEND_UNTIL_TEAM_GAMES games, each of its figures is (n x this season + K x
+# last season) / (n + K), K = PRIOR_TEAM_GAMES, and the ranks are taken on the
+# blended figures. Model version 2026.10.16-early-season; earlier versions read
+# the current season alone.
+PRIOR_TEAM_GAMES = float(os.getenv("NBA_PRIOR_TEAM_GAMES", "10") or 10)
+BLEND_UNTIL_TEAM_GAMES = int(os.getenv("NBA_BLEND_UNTIL_TEAM_GAMES", "30") or 30)
+_BLEND_KEYS = ("pts_allowed", "reb_allowed", "ast_allowed", "fg3m_allowed",
+               "pts_for", "pace", "pts_allowed_p100", "reb_allowed_p100",
+               "ast_allowed_p100", "fg3m_allowed_p100")
+
+
+def defense_table(season: int = None, blend_prior: bool = True) -> dict:
     """{team: {pts_allowed, reb_allowed, ast_allowed, fg3m_allowed, pace, ...}}
 
     Built by self-joining the team log on game_id: the two rows sharing a
     game_id are the two sides of it, so what a team ALLOWED is simply what its
     opponent recorded. {} on failure.
+
+    `blend_prior` (the early-season rule above) shrinks a thin current season
+    toward last season; False reproduces the table as it was before it.
     """
     from . import client as _c
     import time as _t
     season = season or _c.current_season()
-    if season in _cache and (_t.time() - _cache_at.get(season, 0)) < CACHE_TTL:
-        return _cache[season]
+    ck = (season, bool(blend_prior))
+    if ck in _cache and (_t.time() - _cache_at.get(ck, 0)) < CACHE_TTL:
+        return _cache[ck]
     try:
         # WHICH SEASON THE TABLE IS ACTUALLY BUILT FROM, recorded. Before
         # opening night the current season has no rows and this falls back to
@@ -176,6 +195,47 @@ def defense_table(season: int = None) -> dict:
             used = season - 1
             df = _c.load("team_game_logs", used)
         if not len(df) or "game_id" not in df.columns:
+            return {}
+        table = _team_agg(df)
+        if not table:
+            return {}
+        blended = 0
+        if blend_prior and used == season:
+            prior = _team_agg(_c.load("team_game_logs", season - 1))
+            for tm, v in table.items():
+                p = prior.get(tm)
+                n = v.get("games") or 0
+                if not p or n >= BLEND_UNTIL_TEAM_GAMES:
+                    continue
+                w = PRIOR_TEAM_GAMES
+                for k in _BLEND_KEYS:
+                    if k in v and k in p:
+                        v[k] = (n * v[k] + w * p[k]) / (n + w)
+                v["prior_weight_games"] = w
+                blended += 1
+        table = _finish_table(table, used)
+        table["_blended_teams"] = blended
+        _cache[ck] = table
+        _cache_at[ck] = _t.time()
+        league = table["_league"]
+        log.info("nba ratings: built defence table for %d team(s) from season "
+                 "%d%s%s (league pace %.1f, pts allowed %.1f)",
+                 len(table) - 3, used,
+                 f" (asked for {season} — no rows yet)" if used != season else "",
+                 f", {blended} blended with last season (worth {PRIOR_TEAM_GAMES:g} games)"
+                 if blended else "",
+                 league["pace"], league["pts_allowed"])
+        return table
+    except Exception as exc:  # noqa: BLE001 — Rule 2
+        log.exception("nba defense_table failed: %s", exc)
+        return {}
+
+
+def _team_agg(df) -> dict:
+    """Per-team allowed / for / pace figures from one team log, no ranks."""
+    from . import client as _c
+    try:
+        if df is None or not len(df) or "game_id" not in df.columns:
             return {}
         rows = df.to_dict("records")
         by_game = {}
@@ -234,45 +294,41 @@ def defense_table(season: int = None) -> dict:
                 "ast_allowed_p100": a["ast"] / poss * 100.0,
                 "fg3m_allowed_p100": a["fg3m"] / poss * 100.0,
             }
-        if not table:
-            return {}
-        # League means, for the relative figures every factor below is built on.
-        keys = ("pts_allowed", "reb_allowed", "ast_allowed", "fg3m_allowed",
-                "pace")
-        p100_keys = tuple(f"{k}_p100" for k in keys[:-1])
-        league = {k: sum(v[k] for v in table.values()) / len(table)
-                  for k in keys + p100_keys + ("pts_for",)}
-        for tm, v in table.items():
-            for k in keys + p100_keys:
-                v[f"{k}_rel"] = (v[k] / league[k]) if league[k] else 1.0
-        # Rank among the thirty. Published because "x1.0043" tells a reader
-        # nothing on its own — it needs to say which defence that is and
-        # what it actually allows. Rank 1 = allows the LEAST. Two rank sets
-        # for the four allowed stats: per game (_rank_pg, the old basis) and
-        # per 100 possessions (_rank, the live basis). Pace keeps one.
-        for k in keys[:-1]:
-            order = sorted(table, key=lambda t: table[t][k])
-            for i, tm in enumerate(order, 1):
-                table[tm][f"{k}_rank_pg"] = i
-            order = sorted(table, key=lambda t: table[t][f"{k}_p100"])
-            for i, tm in enumerate(order, 1):
-                table[tm][f"{k}_rank"] = i
-        order = sorted(table, key=lambda t: table[t]["pace"])
-        for i, tm in enumerate(order, 1):
-            table[tm]["pace_rank"] = i
-        table["_league"] = league
-        table["_season"] = used
-        _cache[season] = table
-        _cache_at[season] = _t.time()
-        log.info("nba ratings: built defence table for %d team(s) from season "
-                 "%d%s (league pace %.1f, pts allowed %.1f)",
-                 len(table) - 2, used,
-                 f" (asked for {season} — no rows yet)" if used != season else "",
-                 league["pace"], league["pts_allowed"])
         return table
     except Exception as exc:  # noqa: BLE001 — Rule 2
-        log.exception("nba defense_table failed: %s", exc)
+        log.exception("nba _team_agg failed: %s", exc)
         return {}
+
+
+def _finish_table(table: dict, used: int) -> dict:
+    """League means, league-relative figures and ranks on a per-team table."""
+    # League means, for the relative figures every factor below is built on.
+    keys = ("pts_allowed", "reb_allowed", "ast_allowed", "fg3m_allowed",
+            "pace")
+    p100_keys = tuple(f"{k}_p100" for k in keys[:-1])
+    league = {k: sum(v[k] for v in table.values()) / len(table)
+              for k in keys + p100_keys + ("pts_for",)}
+    for tm, v in table.items():
+        for k in keys + p100_keys:
+            v[f"{k}_rel"] = (v[k] / league[k]) if league[k] else 1.0
+    # Rank among the thirty. Published because "x1.0043" tells a reader
+    # nothing on its own — it needs to say which defence that is and what it
+    # actually allows. Rank 1 = allows the LEAST. Two rank sets for the four
+    # allowed stats: per game (_rank_pg, the old basis) and per 100
+    # possessions (_rank, the live basis). Pace keeps one.
+    for k in keys[:-1]:
+        order = sorted(table, key=lambda t: table[t][k])
+        for i, tm in enumerate(order, 1):
+            table[tm][f"{k}_rank_pg"] = i
+        order = sorted(table, key=lambda t: table[t][f"{k}_p100"])
+        for i, tm in enumerate(order, 1):
+            table[tm][f"{k}_rank"] = i
+    order = sorted(table, key=lambda t: table[t]["pace"])
+    for i, tm in enumerate(order, 1):
+        table[tm]["pace_rank"] = i
+    table["_league"] = league
+    table["_season"] = used
+    return table
 
 
 def _shrunk(rel: float, lo: float, hi: float) -> float:
@@ -329,7 +385,15 @@ def player_positions(season: int = None) -> dict:
         return out
 
 
-def defense_vs_position(season: int = None) -> dict:
+# Until the current season has this many games per team (median), the
+# positional table is built from LAST season's logs (early-season rule,
+# 2026-10-16): a team that has faced two guards this season has no positional
+# number worth ranking, and the per-cell sample floor would otherwise switch
+# the positional layer off for the first month.
+DVP_CURRENT_MIN_GAMES = int(os.getenv("NBA_DVP_CURRENT_MIN_GAMES", "15") or 15)
+
+
+def defense_vs_position(season: int = None, blend: bool = True) -> dict:
     """{team: {position: {stat: allowed_per_game, stat_rank: n}}}
 
     What each team allows to GUARDS, FORWARDS and CENTRES separately, built by
@@ -338,21 +402,31 @@ def defense_vs_position(season: int = None) -> dict:
     from "top-5 defence AGAINST THE PLAYER IN FRONT OF US".
 
     {} when positions are unavailable — the caller then uses the team-level
-    rank and says so.
+    rank and says so. `blend` applies the early-season rule above.
     """
     from . import client as _c
     import time as _t
     season = season or _c.current_season()
-    key = ("dvp", season)
+    use = season
+    if blend:
+        try:
+            tl = _c.load("team_game_logs", season)
+            if len(tl) and "team_abbreviation" in tl.columns:
+                per_team = tl.groupby("team_abbreviation")["game_id"].nunique()
+                if float(per_team.median()) < DVP_CURRENT_MIN_GAMES:
+                    use = season - 1
+        except Exception:  # noqa: BLE001
+            pass
+    key = ("dvp", season, use, bool(blend))
     if key in _pos_cache and (_t.time() - _pos_cache_at.get(key, 0)) < CACHE_TTL:
         return _pos_cache[key]
     try:
         pos = player_positions(season)
         if not pos:
             return {}
-        df = _c.load("player_game_logs", season)
+        df = _c.load("player_game_logs", use)
         if not len(df):
-            df = _c.load("player_game_logs", season - 1)
+            df = _c.load("player_game_logs", use - 1)
         if not len(df) or "matchup" not in df.columns:
             return {}
         agg = {}
@@ -387,7 +461,7 @@ def defense_vs_position(season: int = None) -> dict:
         # each team's positional figure is divided by its pace relative to
         # the league before ranking. The raw per-game rank is kept as
         # *_rank_pg for the previous-version projection.
-        _dt = defense_table(season) or {}
+        _dt = defense_table(season, blend_prior=blend) or {}
         for t, gs in table.items():
             rel = ((_dt.get(t) or {}).get("pace_rel")) or 1.0
             for g, cell in gs.items():
@@ -442,7 +516,8 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
             return {"factor": 1.0, "basis": "unmapped stat", "rank": None,
                     "by_position": False}
         tm = _c.normalize_team(opponent or "")
-        t = defense_table(season)
+        _blend = _v.applies("early_season", version)
+        t = defense_table(season, blend_prior=_blend)
         r = (t or {}).get(tm) or {}
         if not r:
             return {"factor": 1.0, "basis": "unknown opponent", "rank": None,
@@ -457,7 +532,7 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
         grp = position_group(position or "")
         rank, basis, by_pos = None, "", False
         if grp and _pstat:
-            dvp = defense_vs_position(season)
+            dvp = defense_vs_position(season, blend=_blend)
             cell = ((dvp.get(tm) or {}).get(grp) or {})
             # MINIMUM SAMPLE. A team that has faced four centres all season has
             # a positional number that is noise, and a rank built on it is worse
@@ -497,17 +572,19 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
                 "by_position": False}
 
 
-def pace_factor(opponent: str, season: int = None) -> dict:
+def pace_factor(opponent: str, season: int = None, version: str = None) -> dict:
     """The VOLUME multiplier for the pace this opponent plays at.
 
     Separate from opponent_factor and separately clamped — see the module
     docstring. This is the term that makes a fast opponent lift every counting
     stat at once, which is exactly what pace does and what a per-stat defensive
-    split cannot express.
+    split cannot express. `version` before 2026.10.16-early-season reads the
+    current season's pace alone.
     """
     from . import client as _c
+    from . import versions as _v
     try:
-        t = defense_table(season)
+        t = defense_table(season, blend_prior=_v.applies("early_season", version))
         r = (t or {}).get(_c.normalize_team(opponent or "")) or {}
         rel = r.get("pace_rel")
         if not isinstance(rel, (int, float)):

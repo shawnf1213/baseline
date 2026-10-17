@@ -2079,6 +2079,77 @@ available", a third of the changes seen) is now stored as kind `updated`
 and never alerts; `tracker.material()` decides what alerts. The backend's
 copy of tracker.py (unused there) updates at its next deploy.
 
+### Entry 20, item 10 — the early season, `2026.10.16-early-season` (operator, 2026-10-16 evening)
+
+**Why.** The operator saw preseason projections far from the line ("they
+sit way too far away from the line ... even the admin alerts arent flipping
+any leans"). The study (`docs/signals/nba-minutes-study-2026-10-16.md`)
+found that skew is a preseason artefact — exhibition minutes trailing the
+starters' ramp, amplified because the board posts the biggest gaps (posted
+plays: our minutes 4.3 low, 162 of 175 UNDER, median 28 % below the line) —
+and that the regular-season path is unbiased, BUT would post nothing until
+about game 25: prior-season-only rows are held, a player needs 8
+current-season games, and confidence cannot reach 60 below ~25 games.
+Operator ruling, same evening: "i need an immediate fix i dont want to wait
+until early december to start releasing nba to the public."
+
+**What changed (`backend/nba/usage.py` `_early_usage`, `ratings.py`,
+`confidence.py`):** for a player's first 30 games of a season, when he has
+10+ games last season:
+- **Minutes** = (n × current-season blend + 1 × last season's full-season
+  mean) / (n + 1); last season dropped for a player who changed team, who
+  is therefore priced from his first game with the new team. Full-season
+  mean, not the last 20: on a team's first three games it missed by 5.78 vs
+  6.23 minutes (2025-26) and 4.91 vs 5.48 (2024-25).
+- **Per-minute rates** = current-season rate shrunk toward last season's
+  season-long rate, last season worth 6 games (points, fantasy), 8
+  (rebounds, threes), 4 (assists), fitted on 2025-26's opening weeks.
+- **Spread** from his last 20 games across both seasons; home/away splits
+  from both seasons.
+- The prior's weight fades to zero between games 20 and 30, then the
+  standard path runs unchanged.
+- **Team ratings** (defence, pace, team scoring for the market term): each
+  team's figures are (n × this season + 10 × last season) / (n + 10) until
+  30 games; the positional table reads last season until the current one
+  has 15 games per team. Without this, opening week would have ranked
+  defences on one game.
+- **Confidence:** the sample-size score counts last season's games (faded
+  with the blend), labelled "N game(s) this season + M last season"; a
+  ceiling of 68 on a player's first game and 72 until 10 games; −4 for a
+  team changer with under 5 games. Rookies and anyone under 10 games last
+  season keep the standard rule (8 current-season games).
+- Speed: `client.load` adds a normalised-name column once per frame, so a
+  lookup no longer maps 26,000 names per call (the early path reads two
+  seasons per projection). `_norm_name` no longer raises on a missing name.
+
+**Verification (nothing posted):**
+- Replay of 2025-26's first 20 games per team through the implemented code
+  (every third player-game, 2,199): the old build priced nothing before game
+  9; the new one priced 274 of 337 in games 1–3 (40 team changers held) and
+  missed by 5.10 points, 2.01 rebounds, 1.40 assists, 0.95 threes; games
+  4–8 4.47 / 1.81 / 1.31 / 0.87; games 9–20 4.50 / 1.90 / 1.36 / 0.85 —
+  against 4.70 / 1.94 / 1.38 / 0.92 for the old build in games 9–20. Bias
+  within ±0.4 everywhere.
+- Opening night, 2026-10-20 (three games), on the real PrizePicks lines:
+  114 lines priced, 22 team changers held; across ALL priced lines 51 OVER /
+  63 UNDER, median signed gap to the line +0.7 %, typical gap 9.5 %
+  (quartiles 3.2 / 9.5 / 13.9 %). 31 plays qualify at confidence 64–68 (23
+  OVER, 8 UNDER — the largest disagreements, as qualifying rows always
+  are). Under the previous build every one of these rows was held as
+  "prior season only".
+- 40 local checks and the earlier suites pass.
+
+**Public surfaces:** regular-season NBA picks are not preseason, so from the
+first regular-season board they publish to the website board, the app's
+record and push notifications exactly as the code always intended for the
+regular season (the Discord channels' visibility is the operator's
+setting). Preseason stays Discord-only.
+
+**Watch on the Monday log:** opening-game minutes ran ~0.6–1.1 minutes
+below last season's mean in both replays (players' early rotations are
+deeper); a small opener shrink is the next candidate if the live record
+shows OVERs losing on minutes.
+
 ## Entry 21 — Player Total Games Won back on the PrizePicks board; board moved to 5 PM, rescan to 8 PM (operator, 2026-10-16 14:31 ET)
 
 **Ruling (verbatim):** "can we unshadow player total games won only and

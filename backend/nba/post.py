@@ -89,6 +89,12 @@ def _caveats(row: dict) -> list:
     out = []
     if row.get("prior_season_only"):
         out.append("priced on last season only")
+    if row.get("early_season"):
+        _n = int(row.get("games_current") or 0)
+        out.append("opening game — priced on last season's role and rates"
+                   if _n == 0 else
+                   f"early season — {_n} game{'s' if _n != 1 else ''} this season, "
+                   f"last season blended in")
     if row.get("preseason"):
         _pm = row.get("pre_minutes") or []
         out.append(f"preseason — minutes from {row.get('pre_games') or 0} "

@@ -87,12 +87,13 @@ def implied_totals(game: dict, team: str) -> dict:
         return out
 
 
-def team_scoring(team: str, season: int = None):
+def team_scoring(team: str, season: int = None, version: str = None):
     """The team's own points per game from the defence table's season
-    (ratings.defense_table carries pts_for). None when unknown."""
-    from . import ratings as _rat, client as _c
+    (ratings.defense_table carries pts_for; blended with last season early
+    in a season from 2026.10.16-early-season). None when unknown."""
+    from . import ratings as _rat, client as _c, versions as _v
     try:
-        t = _rat.defense_table(season) or {}
+        t = _rat.defense_table(season, blend_prior=_v.applies("early_season", version)) or {}
         r = t.get(_c.normalize_team(team or "")) or {}
         v = r.get("pts_for")
         return float(v) if isinstance(v, (int, float)) and v > 0 else None
@@ -121,7 +122,7 @@ def factor(game: dict, team: str, stat: str, season: int = None,
                     "spread_team": it.get("spread_team")})
         if it.get("implied_team") is None:
             return out
-        avg = team_scoring(team, season)
+        avg = team_scoring(team, season, version=version)
         out["team_avg"] = round(avg, 2) if avg else None
         if not avg:
             out["basis"] = "no team scoring baseline"

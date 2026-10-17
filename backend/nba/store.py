@@ -148,6 +148,13 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "market_factor": r.get("market_factor"),
                 "market_basis": r.get("market_basis"),
                 "spread_home": r.get("spread_home"), "total": r.get("total"),
+                # The early-season blend (2026.10.16-early-season).
+                "early_season": r.get("early_season"),
+                "games_current": r.get("games_current"),
+                "prior_games": r.get("prior_games"),
+                "moved": r.get("moved"),
+                "minutes_current": r.get("minutes_current"),
+                "minutes_prior": r.get("minutes_prior"),
                 "absences": r.get("absences"),
             }, default=str)[:4000],
         } for r in rows if r.get("player")]

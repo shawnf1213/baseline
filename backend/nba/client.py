@@ -218,7 +218,7 @@ def load(dataset: str = "player_game_logs", season: int = None,
     label = f"{dataset} {'preseason ' if pre else ''}{season}"
     if fresh:
         try:
-            df = pd.read_parquet(path)
+            df = _add_key(pd.read_parquet(path))
             _mem[key], _mem_at[key] = df, time.time()
             return df
         except Exception as exc:  # noqa: BLE001
@@ -245,7 +245,7 @@ def load(dataset: str = "player_game_logs", season: int = None,
         # rather than returning empty and making every projection refuse.
         if os.path.exists(path):
             try:
-                df = pd.read_parquet(path)
+                df = _add_key(pd.read_parquet(path))
                 log.warning("nba load: serving STALE %s (%d rows) — the live "
                             "fetch came back empty", label, len(df))
                 return df
@@ -261,6 +261,7 @@ def load(dataset: str = "player_game_logs", season: int = None,
             df.to_parquet(path, index=False)
         except Exception as exc:  # noqa: BLE001 — a cache miss is not an error
             log.warning("nba load: could not cache %s: %s", path, str(exc)[:120])
+        df = _add_key(df)
         _mem[key], _mem_at[key] = df, time.time()
         _mem_neg.pop(key, None)     # it exists after all
         log.info("nba load: %s -> %d rows, %d player(s)", label,
@@ -270,6 +271,20 @@ def load(dataset: str = "player_game_logs", season: int = None,
         log.warning("nba load: could not build frame for %s: %s",
                     label, str(exc)[:160])
         return pd.DataFrame()
+
+
+def _add_key(df):
+    """The normalised player-name column `_key`, computed ONCE per loaded
+    frame. Every projection looks a player up by name, and the early-season
+    path (2026-10-16) reads two seasons per projection — mapping 26,000
+    names through _norm_name on every lookup was most of a scan's time.
+    Adds the column in place; a frame without player names is returned as is."""
+    try:
+        if "player_name" in df.columns and "_key" not in df.columns:
+            df["_key"] = df["player_name"].map(_norm_name)
+    except Exception as exc:  # noqa: BLE001 — speed only; lookups fall back
+        log.warning("nba load: could not add the name key: %s", str(exc)[:120])
+    return df
 
 
 def injuries() -> dict:
@@ -346,6 +361,11 @@ def _norm_name(s: str) -> str:
     """
     import re
     import unicodedata
+    # A missing name arrives as NaN from a pandas frame (seen in the 2025-26
+    # preseason log); unicodedata raises on it, and one blank row would
+    # otherwise take a whole scan's lookups down with it.
+    if not isinstance(s, str):
+        s = "" if s is None or (isinstance(s, float) and s != s) else str(s)
     s = "".join(c for c in unicodedata.normalize("NFKD", s or "")
                 if not unicodedata.combining(c))
     s = s.lower().replace(".", "").replace("'", "").replace("’", "")

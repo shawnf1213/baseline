@@ -333,7 +333,7 @@ def scan_board(book: str = "prizepicks", season: int = None,
                         "can be dropped for availability on this scan", book)
 
         rows, skipped, no_usage, off_slate, wrong_game = [], 0, 0, 0, 0
-        pre_thin = 0
+        pre_thin, moved_wait = 0, 0
         unavailable, questionable = [], []
         LAST_SCAN[book]["games"] = len(games)
         for (_nkey, prop), ln in posted.items():
@@ -379,6 +379,8 @@ def scan_board(book: str = "prizepicks", season: int = None,
             if r.get("skipped"):
                 if r.get("pre_thin"):
                     pre_thin += 1
+                elif r.get("moved_wait"):
+                    moved_wait += 1
                 else:
                     skipped += 1
                 continue
@@ -410,13 +412,17 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 questionable.append(ln["player"])
             rows.append(r)
 
+        _early = sum(1 for r in rows if r.get("early_season"))
         log.info("nba board (%s): priced %d of %d line(s) — %d not on this "
                  "slate, %d for another game, %d no usage, %d below the "
-                 "minutes floor, %d listed Out/Doubtful%s", book, len(rows),
+                 "minutes floor, %d listed Out/Doubtful%s%s%s", book, len(rows),
                  len(posted), off_slate, wrong_game, no_usage, skipped,
                  len(unavailable),
                  (f", {pre_thin} held for too few preseason appearances"
-                  if pre_thin else ""))
+                  if pre_thin else ""),
+                 (f", {moved_wait} held: changed team, priced from his first game"
+                  if moved_wait else ""),
+                 (f" | {_early} on the early-season blend" if _early else ""))
         if unavailable:
             _names = sorted({f"{p} ({s}{', ' + d.lower() if d else ''})"
                              for p, s, d in unavailable})

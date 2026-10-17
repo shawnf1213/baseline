@@ -127,13 +127,17 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         # current-season usage, exactly as before. See nba/__init__.py.
         pre = bool((game or {}).get("preseason")) and bool(_pre_on)
         u = _usage.player_usage(player, season=season, as_of=as_of,
-                                preseason=pre)
+                                preseason=pre,
+                                team=(game or {}).get("player_team"),
+                                version=version)
         if not u:
             return {}
         if u.get("skipped"):
-            # Too few exhibition appearances — handed up with its reason, the
-            # same shape as the minutes-floor skip below.
+            # Too few exhibition appearances, or a team changer waiting for
+            # his first game with the new team — handed up with its reason,
+            # the same shape as the minutes-floor skip below.
             return {"skipped": True, "pre_thin": bool(u.get("pre_thin")),
+                    "moved_wait": bool(u.get("moved_wait")),
                     "player": u.get("player") or player, "prop": prop,
                     "reason": u.get("reason") or "not enough preseason games"}
 
@@ -152,7 +156,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             _c._norm_name(u["player"]), "")
 
         # ── THE GAME IN FRONT OF HIM ─────────────────────────────────────────
-        pace = (_rat.pace_factor(opponent, season) if opponent
+        pace = (_rat.pace_factor(opponent, season, version=version) if opponent
                 else {"factor": 1.0, "basis": "no opponent supplied"})
         vac = _usage.usage_vacuum(team, player, season=season, inj=inj)
         rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
@@ -350,6 +354,15 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # has no matchup behind it and is a weaker claim.
             "matchup_applied": bool(opponent),
             "prior_season_only": u.get("window") == "prior season only",
+            # The early-season blend (2026.10.16-early-season): how much of
+            # this number is this season and how much last season.
+            "early_season": bool(u.get("early_season")),
+            "games_current": u.get("games_current"),
+            "prior_games": u.get("prior_games"),
+            "moved": bool(u.get("moved")),
+            "minutes_current": u.get("minutes_current"),
+            "minutes_prior": u.get("minutes_prior"),
+            "rate_parts": u.get("rate_parts"),
             # An exhibition priced on this autumn's minutes. Carried through
             # to the board (no ⭐, never published to the website), the record
             # (preseason=1, hidden from the app) and the card's caveats.

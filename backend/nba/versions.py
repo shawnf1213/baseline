@@ -51,6 +51,13 @@ CHANGES = [
      "component total, combo, minutes cv) once 150 regular-season picks of the "
      "rebuilt engine have graded; until the gate opens the old number posts "
      "and the fit is reported as a proposal"),
+    ("2026.10.16-early-season", "early_season",
+     "the first 30 games of a season blend last season in: minutes worth 1 "
+     "game (last season's full-season mean; dropped for a player who changed "
+     "team), per-minute rates worth 4-8 games, team defence and pace worth 10 "
+     "games; returning same-team players price from opening night, team "
+     "changers after their first game; confidence counts last season's "
+     "games, capped at 68 on a player's first game and 72 until 10 games"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]
