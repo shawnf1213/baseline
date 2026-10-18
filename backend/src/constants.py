@@ -418,6 +418,51 @@ INDOOR_TOURNAMENTS = (
 # in a few weeks.
 
 
+# ── Tournament EDITIONS Sofascore files on the wrong ground (2026-10-18) ──────
+# Sofascore takes a match's ground from the UNIQUE tournament, and a unique
+# tournament keeps its ground when the event moves. Lyon (unique tournament
+# 2498, ATP 250) was the May clay event. The 2026 edition is played in October
+# on an indoor hard court (operator, 2026-10-18: "hes playing on an indoor hard
+# court"), and every Lyon match, qualifying included, still arrives as
+# "Red clay", on the match and on the tournament, so the keyword fallback was
+# never even reached. Otto Virtanen's Fantasy Score UNDER 22.0 on the 10/18
+# board was priced on it: clay 14.0 UNDER at 70, hard 22.0 OVER at 51.
+#
+# Keyed on the unique tournament AND a date window, so the edition is corrected
+# and the event's real clay history is not. `name` is the normalised fragment
+# the court-name paths (the indoor flag, the board pricer) match on when they
+# have no tournament id. An entry here beats Sofascore.
+EDITION_GROUND_OVERRIDES = (
+    {"utid": 2498, "name": "lyon", "from": "2026-09-01", "to": "2026-12-31",
+     "surface": "Hard", "indoor": True},
+)
+
+
+def edition_ground_override(utid=None, name: str = None, ts=None):
+    """{'surface', 'indoor'} for a tournament edition Sofascore files on the
+    wrong ground, else None. Matched on the unique-tournament id when one is
+    given (and ONLY then), otherwise on the normalised name fragment. ``ts`` is
+    the match's epoch start; it defaults to now."""
+    import time as _time
+    from datetime import datetime, timezone
+    try:
+        when = datetime.fromtimestamp(float(ts) if ts else _time.time(),
+                                      tz=timezone.utc).strftime("%Y-%m-%d")
+    except (TypeError, ValueError, OSError):
+        return None
+    n = _norm_court(name or "") if name else ""
+    for o in EDITION_GROUND_OVERRIDES:
+        if not (o["from"] <= when <= o["to"]):
+            continue
+        if utid is not None:
+            if str(utid) == str(o["utid"]):
+                return {"surface": o["surface"], "indoor": o["indoor"]}
+            continue
+        if n and o["name"] in n:
+            return {"surface": o["surface"], "indoor": o["indoor"]}
+    return None
+
+
 def is_indoor_court(court_name: str) -> bool:
     """True when the (resolved) tournament name is one of the indoor hard-court
     events. Caller must additionally gate on surface == 'Hard' before applying
@@ -425,6 +470,9 @@ def is_indoor_court(court_name: str) -> bool:
     n = _norm_court(court_name or "")
     if not n:
         return False
+    _ov = edition_ground_override(name=court_name)
+    if _ov is not None:
+        return bool(_ov.get("indoor"))
     return any(frag in n for frag in INDOOR_TOURNAMENTS)
 
 

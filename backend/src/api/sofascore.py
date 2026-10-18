@@ -56,6 +56,24 @@ GRASS_KEYWORDS = [
 ]
 
 
+def _event_surface(event: dict) -> str:
+    """The tournament-name keyword guess below, after the operator's corrections
+    for editions Sofascore files on the wrong ground (2026-10-18, Lyon's October
+    indoor-hard edition — see constants.EDITION_GROUND_OVERRIDES)."""
+    try:
+        from src.constants import edition_ground_override
+        t = event.get("tournament") or {}
+        utid = (t.get("uniqueTournament") or {}).get("id")
+        ts = event.get("startTimestamp")
+        ov = (edition_ground_override(utid=utid, ts=ts) if utid is not None
+              else edition_ground_override(name=t.get("name", ""), ts=ts))
+        if ov:
+            return ov["surface"]
+    except Exception:  # noqa: BLE001 — never break surface resolution
+        pass
+    return _infer_surface((event.get("tournament") or {}).get("name", ""))
+
+
 def _infer_surface(tournament_name: str) -> str:
     name = tournament_name.lower()
     for kw in GRASS_KEYWORDS:
@@ -195,7 +213,7 @@ def _parse_match_stats(stats_data: dict, event: dict, player_id: int) -> Optiona
 
     result = {
         "won": won,
-        "surface": _infer_surface(event.get("tournament", {}).get("name", "")),
+        "surface": _event_surface(event),
         "tournament": event.get("tournament", {}).get("name", "Unknown"),
         "timestamp": event.get("startTimestamp", 0),
         "event_id": event.get("id"),
@@ -295,7 +313,7 @@ def get_player_stats_by_surface(player_id: int) -> dict:
 
         base = {
             "won": won,
-            "surface": _infer_surface(event.get("tournament", {}).get("name", "")),
+            "surface": _event_surface(event),
             "tournament": event.get("tournament", {}).get("name", "Unknown"),
             "timestamp": ts,
             "event_id": event.get("id"),

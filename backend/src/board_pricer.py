@@ -78,6 +78,15 @@ def restore() -> int:
                     if c and resolve_court_name(c, t, s) != resolve_court_name(c, t):
                         dropped += 1
                         continue
+                    # A row priced on the ground Sofascore published for an
+                    # edition the operator has corrected (2026-10-18: Lyon's
+                    # October indoor-hard edition, published "Red clay") is
+                    # re-priced rather than restored on clay.
+                    from .constants import edition_ground_override
+                    _ov = edition_ground_override(name=c)
+                    if _ov and s and s != _ov["surface"]:
+                        dropped += 1
+                        continue
                     # A row priced under an older model for a prop that model
                     # changed is re-priced too (2026-10-17, FREEZE_LOG 23: the
                     # Break Points fixes), so the website board cannot show the
@@ -89,7 +98,8 @@ def restore() -> int:
                     _priced[k] = v
             if dropped:
                 logger.info("board pricer: %d saved row(s) dropped for re-pricing (priced on a "
-                            "wrong-surface court, or under an older Break Points model)", dropped)
+                            "wrong-surface court, on a ground the operator corrected, or under "
+                            "an older Break Points model)", dropped)
         _status["priced_total"] = sum(1 for v in _priced.values() if v.get("status") == "priced")
         return len(_priced)
     except Exception as exc:  # noqa: BLE001

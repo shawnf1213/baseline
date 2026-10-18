@@ -1185,6 +1185,23 @@ def _ground_candidates(event: dict) -> tuple:
 _INDOOR_GROUND_CODES = {4, 5}
 
 
+def _edition_override(event: dict):
+    """The operator's correction for a tournament EDITION Sofascore files on the
+    wrong ground (constants.EDITION_GROUND_OVERRIDES), or None. Read first by
+    both the surface and the indoor inference so the two halves cannot drift.
+    Never raises."""
+    try:
+        from src.constants import edition_ground_override
+        t = event.get("tournament") or {}
+        utid = ((t.get("uniqueTournament") or {}).get("id")
+                or (event.get("uniqueTournament") or {}).get("id"))
+        if utid is None:
+            return None
+        return edition_ground_override(utid=utid, ts=event.get("startTimestamp"))
+    except Exception:  # noqa: BLE001 — surface resolution must never fail on this
+        return None
+
+
 def infer_indoor_from_event(event: dict):
     """True / False / None — is this match indoors, per Sofascore?
 
@@ -1201,6 +1218,9 @@ def infer_indoor_from_event(event: dict):
     publishing the answer the whole time, in the same field the surface is
     already read from; only the surface half was being kept.
     """
+    _ov = _edition_override(event)
+    if _ov is not None:
+        return bool(_ov.get("indoor"))
     for gt in _ground_candidates(event):
         if gt is None:
             continue
@@ -1245,6 +1265,13 @@ def _infer_surface_from_event(event: dict, log_missing: bool = False) -> str:
     unique_t   = tournament.get("uniqueTournament") or {}
     top_unique = event.get("uniqueTournament") or {}
     category   = tournament.get("category") or {}
+
+    # An edition Sofascore files on the wrong ground (2026-10-18: Lyon, played
+    # in October on indoor hard, still published as "Red clay") — the operator's
+    # correction beats the feed. See constants.EDITION_GROUND_OVERRIDES.
+    _ov = _edition_override(event)
+    if _ov is not None:
+        return _ov["surface"]
 
     # One list of field paths, shared with infer_indoor_from_event.
     candidates = _ground_candidates(event)

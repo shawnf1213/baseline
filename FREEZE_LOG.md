@@ -2404,6 +2404,51 @@ outcome-reliance rule, because the OVER rests on him winning a match he is
 59% to win. So he is off the card. Alycia Parks (Double Faults 77) was
 already open from an earlier list.
 
+## Entry 24 — Lyon's October edition is indoor hard; Sofascore says clay (operator, 2026-10-18 05:05 ET)
+
+**Report (verbatim):** "lyon open was parsed as a clay court for otto, hes
+playing on an indoor hard court."
+
+**Where "clay" came from.** Not our parsing. Sofascore publishes
+groundType "Red clay" for the match itself (event 17352248, Virtanen v
+Sachko, "Lyon, France, Qualifying") and for its unique tournament (id 2498,
+"Lyon", tennisPoints 250). That is the May clay ATP 250's listing, kept by
+the unique tournament when the 2026 edition moved to an October indoor hard
+court. The schedule lookup read that field, so the keyword fallback (which
+also files "lyon" as clay) was never reached. Indoor was not stated, and
+"lyon" is not on the indoor list, so the match was also priced outdoors. The
+court resolved to the clay "Lyon" at pace 26.
+
+**Effect on the 10/18 board.** Otto Virtanen, Fantasy Score UNDER 22.0
+(id 1650, also a leg of the Baseline 3x), was priced on that:
+
+| Priced on | Projection | P(over 22.0) | Confidence |
+|---|---|---|---|
+| Clay, as posted | 14.0 UNDER | 0.07 | 70 |
+| Hard | 22.0 OVER | 0.51 | 51 |
+
+On the right surface it is a coin flip, not a play. Every Lyon prop on the
+board (qualifying, and the main draw to come) was being priced on clay.
+
+**Change (data, not the model; MODEL_VERSION unchanged).**
+`constants.EDITION_GROUND_OVERRIDES` corrects a tournament edition
+Sofascore files on the wrong ground. It is keyed on the unique tournament
+and a date window, so Lyon from 2026-09-01 to 2026-12-31 is indoor hard and
+Lyon's real clay history is untouched. An entry beats the feed, as the
+Davis Cup tie override already does. Read by:
+- the surface and indoor inference in the live Sofascore client, before
+  groundType, so the schedule lookup now says Hard and indoor. The bot
+  already passes that indoor flag on;
+- the name-based indoor check (`is_indoor_court`) that the website's board
+  pricer relies on, so Discord and the website agree;
+- the older fallback module's surface guess;
+- the board pricer's restore, so saved Lyon rows priced on clay are
+  re-priced, not shown.
+
+The court has no measured pace for its indoor hard setup, so it prices at
+the generic hard pace (36) plus the indoor adjustment, the same treatment as
+any unlisted indoor venue. No pace number is invented.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by
