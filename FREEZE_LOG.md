@@ -2449,6 +2449,213 @@ The court has no measured pace for its indoor hard setup, so it prices at
 the generic hard pace (36) plus the indoor adjustment, the same treatment as
 any unlisted indoor venue. No pace number is invented.
 
+## Entry 25 — Audit, part 1: plays that never reached Discord, and grading (operator, 2026-10-18 05:25 ET)
+
+**Ruling (verbatim):** "there have been far too many bugs that surfaced
+overnight, look for everything, bad code writing, anything that goes against
+tennis logic etc, we have been on a decline the last few days its
+unacceptable."
+
+Six read-only reviews covered surfaces and courts, Break Points, the games
+props and Fantasy Score, Aces, Double Faults and confidence, the bot's
+selection and posting, and grading and caching. They returned about 80
+findings. This entry is the selection and grading half. Entry 26 is the model.
+What was not changed is listed at the end of Entry 26.
+
+**Selection — already-posted plays held the caps (bot, deployed 05:58 ET).**
+Every list ranked, deduped and capped the full board, and only then dropped
+plays already posted or open. Those plays took the per-player, per-match and
+per-prop slots on the way through.
+- The 10/17 8 PM Late Value scored 26 qualifiers. The 2-per-prop cap kept
+  Virtanen's and Basavareddy's Fantasy Scores (already posted) and Parks'
+  Double Faults (already open). It dropped 12 Fantasy Scores and 3 Double
+  Faults, including Roman Safiullin U23.5 at 70, then logged "0 of 0
+  candidate(s)" and posted nothing.
+- The 18:45 board lost Kamilla Rakhimova's Double Faults (74) the same way.
+- Replayed locally through the real `_rank_board`: the old order gives an
+  empty Late Value. The new order gives Rakhimova DF, Safiullin FS and Herbert
+  FS, with Double Faults held to one.
+
+Open and posted plays now leave before the dedupe and caps
+(`_rank_board(exclude=, exclude_matches=)`, `is_open_play`,
+`_open_play_filters`), on every list: the board, the Underdog board, the
+Late Value, the second wave and the extension. The old after-the-fact
+filters stay as backstops, on the same keys.
+- **Opponent-aware keys.** An open pick on today's match no longer hides the
+  same prop on the player's next round. A rain-delayed match keeps its
+  opponent and stays blocked.
+- **One play per match across the day's lists.** This is what the
+  one-per-match rule already did by accident.
+- **Book precedence restored (`CROSS_BOOK_BLOCKS_PRIZEPICKS`, default off).**
+  The open-play rule ignored the book. It was written when PrizePicks posted
+  first, so it only ever stopped Underdog repeating a PrizePicks play. Since
+  10/16 Underdog posts at 16:30 and PrizePicks at 17:00, and the rule stripped
+  the PrizePicks board of whatever Underdog had posted half an hour earlier
+  (Parks DF 77 on 10/17). PrizePicks lists are no longer blocked by Underdog
+  plays. Underdog lists are still blocked by both books. Setting it to 1
+  restores the old behaviour. **Operator decision:** say if the same play
+  should NOT appear on both books' boards.
+
+**Names.** A name resolved only if 0.75 × full-name similarity + 0.25 ×
+last-word similarity reached 0.80. These all failed:
+
+| PrizePicks name | Sofascore name |
+|---|---|
+| Martin Damm | Martin Damm Jr |
+| Zhang Zhizhen | Zhizhen Zhang |
+| Mayar Sherif | Mayar Sherif Ahmed Abdelaziz |
+| Roberto Bautista | Roberto Bautista Agut |
+
+When every word of the shorter name, two or more words with suffixes dropped,
+appears in the longer one, it now matches. "Xinyu Wang" v "Aoran Wang" still
+fails. The scheduled-opponent check needs a shared SURNAME word: a shared
+first name ("Alexander Bublik" v "Alexander Shevchenko") or a particle no
+longer passes, and the ratio fallback needs 0.85.
+
+**Other selection fixes.**
+- `_rank_board` returned a bare None when the board could not be read. Every
+  caller unpacks two values, so a failed PrizePicks fetch became an empty
+  board, and the bot publicly posted "No qualifying plays today — nothing
+  cleared our 60% board floor". It now returns `(None, False)`, nothing is
+  posted, and the admin channel is told.
+- The recap waits for the 3x legs too, per the 10/15 rule that recaps wait
+  for every pick. A recap posted with a leg unsettled dropped the slip, and
+  the duplicate guard never let it post again.
+- The bot's PTGW coin-flip rule defers to the backend's `ptgw_coin_flip` flag
+  when it is present (Entry 26).
+
+**Grading (backend; the bot sends the pick's timestamp).**
+- **Wrong match.** The grader took the newest finished match in the last 3
+  days whose opponent shared a SURNAME, with no link to the pick's date.
+  Probes: Etcheverry v F. Cerundolo graded W off a match v J.M. Cerundolo two
+  days earlier; a Finals round-robin rematch graded before the final. Now the
+  match must start after the pick was made (3h slack, `generated_at`), and
+  the opponent must be the same person: same words, or same surname AND first
+  initial.
+- **Retirement with no stats.** The early-finish flag was set only when
+  Sofascore had stats, so a no-stats retirement graded as a finished match.
+  Total Games UNDER 21.5 was a W on 12 games at 6-3 2-1 retired; PrizePicks
+  DNPs it. The flag is now set on every record from the status code and the
+  score shape, and the grader also reads it from the score line of records
+  cached before this.
+- **Winner.** The winner is now Sofascore's winnerCode, not the set count. A
+  player who retires while ahead on sets used to be marked the winner.
+- **Fantasy Score retirements.** The old code called a retiree's score
+  final. PrizePicks credits the remaining games to the winner, which
+  adds -1 per game and -3 per set to the retiree. The partial score is
+  therefore a bound: the winner ends at least that high, the retiree at most.
+  A pick is graded only where that bound settles it; otherwise NEEDS REVIEW.
+- **Void name test.** The walkover check matched a substring, so "li" (Ann
+  Li) inside "kalinskaya" voided an unplayed pick. It now matches whole words.
+- **Slam qualifying Fantasy Score.** It was scored as best of five (a 2-0 win
+  as 3 sets won and −1 lost). It is now best of three.
+
+Verified with network-free regression tests (`grade_fix_test.py` and
+`bot_selection_test.py` in the session scratchpad). Every check passes.
+
+## Entry 26 — Audit, part 2: the model (`2026.10.18-audit`, operator 2026-10-18)
+
+Same ruling as Entry 25. Each change below is an env knob, so the previous
+behaviour comes back without a code change.
+
+**Break Points Won.**
+- **C7 momentum leaves the mixture input (`BP_MIX_WITH_MOMENTUM`, default
+  off).** The mixture scales base / `_BP_BASE_POP`, and that population figure
+  is REAL breaks per match, break-backs included. C1 × C3 (chances ×
+  conversion) is already real breaks. The 8/5 change added C7 (20–28% of the
+  opponent's breaks) on top, which counted break-backs twice. Measured on 79
+  live matchups (10/17):
+
+  | Tour | Average scale with C7 | Average scale without C7 |
+  |---|---|---|
+  | ATP | 1.36 | 1.13 |
+  | WTA | 1.25 | 1.10 |
+
+  An exactly average player was being priced as a strong breaker, which
+  matches the graded record's model mean running above actual. C7 stays in
+  the payload for the breakdown.
+- **Indoor and H2H now reach the probability.** Indoor ×0.96 and the H2H
+  multiplier used to scale only the PUBLISHED fair line, after the mixture.
+  P(over), the lean and the confidence never saw them: an indoor fair line of
+  4.6 against a 4.5 line displayed 4.4 and still leaned OVER. They now apply
+  to the mixture input, and the display step skips them so they are not
+  applied twice.
+- **The server half's returner factor uses the CAREER rate
+  (`BP_C2_SERVER_CAREER`, default on).** FREEZE_LOG 23 applied the full C2
+  to the opponent's break points faced. C2 compares a SURFACE return rate with
+  an ALL-SURFACE tour average, and the server half is already the opponent's
+  surface history, so clay counted twice: an exactly average ATP returner read
+  1.169 on clay, +8.5% on the pool, and 0.752 on grass. The server half now
+  takes only the fitted tour-relative piece (K 0.646, bounds 0.75–1.35),
+  measured on the returner's career return-games-won.
+- **Tennis Abstract's `bp_conv_pct` is gone.** It was 100 − the player's own
+  break points SAVED on serve, which is the opponent's conversion on his
+  serve, not his return conversion. It fed 35% of C3, 40% of the blended
+  conversion and two fallbacks, so big servers were marked down for serving
+  well. It is now None at every source.
+- **The composite is held to its DATA ceiling before the 50/50 blend.** Only
+  the 95 was applied, so a shallow (84), fallback (75) or thin (65) composite
+  entered at full strength.
+- **The coin-flip penalty is tapered.** The FREEZE_LOG 23 step put 10 points
+  between P(side) 0.550 and 0.551. It is now the full −10 within 0.02 of 0.50,
+  linear to 0 at 0.07 (`coin_flip_penalty`).
+
+**Fantasy Score — a divergent play is held below the board floor
+(`FS_DIVERGENT_CONF_CAP` 55).** When the model and the book disagree on the
+OUTCOME BAND, the guard writes "verify inputs" and calls the large P(over)
+"presumed model error". It then capped at 70, the board floor's +10 and
+exactly the 3x floor. On 10/18 it was right: Virtanen's FS U22.0 diverged
+because Lyon was priced as clay (Entry 24), and the 70 put it on the board
+and in the 3x. The no-moneyline cap (70) is a separate rule and is
+unchanged.
+
+**Player Total Games Won.**
+- **Its scenario probabilities no longer take their 3-set LEVEL from the
+  Total Games projection (`PTGW_P3_FROM_TOTAL`, default off).** Inverting a
+  mismatch's total against the population two-set mean drove both three-set
+  legs to the 0.12 floor. At ATP p 0.80, P(over 12.5) went from 0.568 to
+  0.479 and the lean flipped. That projection also carries the input faults
+  below. Fantasy Score and Break Points never coupled, so one match now has
+  one set of scenario probabilities.
+- **The coin-flip rule moves to the backend as a flag only.** PTGW confidence
+  IS 100·P(side). The rebuild log says "80% now literally means the side hits
+  80% of the time", so a coin flip already scores about 50. The bot's extra
+  −10 on |rounded fair line − line| ≤ 0.7 docked 70% sides and spared 50%
+  ones, and the website never ran it. `ptgw_coin_flip` is reported and the
+  bot defers to it.
+
+**Total Games — the request's resolved pace.** It looked up COURT_CPR with
+the raw court string. Any venue named differently from the table ("Lisbon,
+Portugal", most clay Challengers and WTA 125s) fell to the neutral 35 and lost
+the slow-clay +0.4 games/set, while Aces and Break Points on the same request
+used 26. It now takes `cpr_override` from the request, or resolves with the
+surface rule and generic surface pace. This also sets match length for PTGW
+and Fantasy Score.
+
+**Total Games — the hold measure the fit was built on
+(`TG_HOLD_GAMES_INPUT`, default on).** `_GPS_FIT` was fitted on the in-match
+combined HOLD: service GAMES won, ATP mean 79.9%, WTA 64.5%. It was fed
+first-serve POINTS won (about 72–75) and, at 70% weight, Tennis Abstract
+service POINTS won (about 0.64). Every match read as low-hold. ATP came out
+at 9.31–9.62 games a set where the right input gives 9.87, which is 0.6–1.3
+games a match short. It is now Sofascore's `service_games_won_pct`, with
+points converted by the iid game model when that is missing. Synthetic check
+at an even ATP match: 23.3 → 24.2 total games, 9.5 → 9.9 a set; WTA 22.8 →
+22.9. Player Total Games Won's displayed number is rescaled onto this total,
+so it moves with it. That is how the 72% favourite Dino Prizmic displayed
+"10.0 OVER 12.5" between the two deploys.
+
+**Website pricer.**
+- It checks that the scheduled opponent is the row's opponent. The context
+  is cached for 2h, so right after a match it priced the next round against
+  the opponent just beaten.
+- It takes the scheduled match's own tournament before the slate join, which
+  can hand a player a namesake's event.
+- It sends Sofascore's indoor flag, as the bot does. The website priced
+  Brest, Bergamo, Helsinki, Metz and similar events outdoors.
+- Saved rows from an older MODEL_VERSION are re-priced for every prop, not
+  just Break Points.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

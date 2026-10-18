@@ -39,7 +39,14 @@ DATABASE_URL = _RAW_URL
 # opportunity pool, relative ATP conversion in place of the 40% cap, and the
 # coin-flip zone -10. Every other prop is unchanged, but the marker is
 # model-wide, so no pick on either side of it is pooled with the other.
-MODEL_VERSION = "2026.10.17-bp-data"
+# 2026-10-18 (FREEZE_LOG 26): the audit fixes — Break Points mixture input
+# without the C7 double count, indoor/H2H inside the mixture, the server
+# half's returner factor on the career rate, Tennis Abstract's misread
+# conversion removed, the composite held to its data ceiling, a tapered coin
+# flip; Fantasy Score divergence below the board floor; PTGW scenario
+# probabilities without the Total Games coupling; Total Games on the resolved
+# court pace.
+MODEL_VERSION = "2026.10.18-audit"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

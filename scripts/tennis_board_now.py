@@ -58,12 +58,14 @@ async def main() -> int:
     import bot as B
     P = B.pick_of_day
     if not a.post:
-        bundle = await P.generate_ranked_and_slip()
+        # The same pre-rank filter _post_daily_picks uses (FREEZE_LOG 25): open
+        # plays and their matches leave BEFORE the dedupe and caps.
+        keys, matches = await B._open_play_filters()
+        bundle = await P.generate_ranked_and_slip(exclude=keys, exclude_matches=matches)
         ranked, slip = bundle.get("ranked") or [], bundle.get("slip") or []
-        open_keys = await B._pending_pick_keys()
-        drop = [r for r in ranked if (P._norm(r.get("player")), r.get("prop_type")) in open_keys]
-        ranked = [r for r in ranked if (P._norm(r.get("player")), r.get("prop_type")) not in open_keys]
-        slip = [r for r in slip if (P._norm(r.get("player")), r.get("prop_type")) not in open_keys]
+        drop = [r for r in ranked if P.is_open_play(r, keys, matches)]
+        ranked = [r for r in ranked if not P.is_open_play(r, keys, matches)]
+        slip = [r for r in slip if not P.is_open_play(r, keys, matches)]
         if ranked:
             ranked, has_star = P._promote_star(ranked)
         else:

@@ -3141,7 +3141,13 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
         log.info("_post_daily_picks: automated posting DISABLED (AUTOPOST_ENABLED off) "
                  "— not posting the board")
         return "autopost disabled"
-    bundle = await pick_of_day.generate_ranked_and_slip()
+    # Open plays leave BEFORE the dedupe and caps (FREEZE_LOG 25) — on 10/17 the
+    # 18:45 board's one Double Faults slot went to Alycia Parks (already open),
+    # was then filtered out, and Kamilla Rakhimova's 74 never posted. The
+    # after-the-fact filter below stays as a backstop.
+    _pre_keys, _pre_matches = await _open_play_filters()
+    bundle = await pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
+                                                        exclude_matches=_pre_matches)
     ranked = bundle.get("ranked") or []
     slip = bundle.get("slip") or []
     thin_slate = bool(bundle.get("thin_slate"))
@@ -3159,15 +3165,15 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     # bites hardest when matches are postponed: a rain-delayed match slides onto
     # the next card while its pick is still pending. Dropped plays are logged by
     # name so a short board is explainable.
-    _open = await _pending_pick_keys()
+    # Backstop for the pre-rank filter above, on the SAME keys (opponent-aware,
+    # book precedence), so it can never drop a play the ranking kept.
+    _is_open = (lambda p: pick_of_day.is_open_play(p, _pre_keys, _pre_matches))
+    _open = _pre_keys or _pre_matches
     if _open:
         _before = len(ranked) + len(slip)
-        _drop = [p for p in ranked
-                 if (pick_of_day._norm(p.get("player")), p.get("prop_type")) in _open]
-        ranked = [p for p in ranked
-                  if (pick_of_day._norm(p.get("player")), p.get("prop_type")) not in _open]
-        slip = [p for p in slip
-                if (pick_of_day._norm(p.get("player")), p.get("prop_type")) not in _open]
+        _drop = [p for p in ranked if _is_open(p)]
+        ranked = [p for p in ranked if not _is_open(p)]
+        slip = [p for p in slip if not _is_open(p)]
         if _drop:
             log.info("daily picks: dropped %d play(s) still awaiting a result: %s "
                      "(%d -> %d posted)", len(_drop),
@@ -3181,14 +3187,27 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
         # ⭐ and its match, exactly as the original cut did. Only if that still
         # can't find two independent legs does the 3x drop for the day.
         if len(slip) < 2:
-            _pool = [p for p in (bundle.get("pool") or [])
-                     if (pick_of_day._norm(p.get("player")), p.get("prop_type")) not in _open]
+            _pool = [p for p in (bundle.get("pool") or []) if not _is_open(p)]
             slip = pick_of_day._select_slip(
                 _pool, ranked[:1] if (ranked and has_star) else [])
             log.info("daily picks: slip lost a leg to the pending filter — re-cut "
                      "from %d remaining plays -> %d leg(s)", len(_pool), len(slip))
 
     if not ranked:
+        # The board could not be READ (fetch failed, PrizePicks 429, empty
+        # response) — that is not "nothing cleared our floor", and saying so in
+        # public is a false claim (FREEZE_LOG 25). Tell the operator instead.
+        if bundle.get("ranked") is None:
+            log.warning("daily picks: the PrizePicks board could not be read — no "
+                        "public post; admin alerted")
+            try:
+                await _admin_alert("🎾 Tennis board: the PrizePicks board could not be "
+                                   "read at post time (fetch failed or empty). Nothing was "
+                                   "posted. Re-run with scripts/tennis_board_now.py --post "
+                                   "once the board is back.")
+            except Exception:  # noqa: BLE001
+                log.exception("daily picks: admin alert failed")
+            return "board unavailable — admin alerted, nothing posted"
         no_play = discord.Embed(description=MSG_NO_PICK_DAILY, color=COLOR_NEUTRAL)
         no_play.set_author(name="🎾 Baseline Ranked Plays")
         await channel.send(embed=no_play)
@@ -3378,19 +3397,21 @@ async def _post_underdog_board(channel, track: bool = True,
     if not props:
         log.info("underdog board: no straight two-way props on the board")
         return "no underdog props"
-    ordered, thin = await pick_of_day._rank_board(props=props, book="underdog")
+    # Open plays (either book) leave BEFORE the dedupe and caps — FREEZE_LOG 25.
+    _pre_keys, _pre_matches = await _open_play_filters(for_book="underdog")
+    ordered, thin = await pick_of_day._rank_board(props=props, book="underdog",
+                                                  exclude=_pre_keys,
+                                                  exclude_matches=_pre_matches)
     if not ordered:
         log.info("underdog board: nothing cleared the gating")
         return "no qualifying plays"
 
     # Same rule as the PrizePicks board: never re-post a play that is already
-    # live and ungraded, whichever book it came from.
-    _open = await _pending_pick_keys()
-    if _open:
-        _drop = [p for p in ordered
-                 if (pick_of_day._norm(p.get("player")), p.get("prop_type")) in _open]
+    # live and ungraded, whichever book it came from. Backstop on the same keys.
+    if _pre_keys or _pre_matches:
+        _drop = [p for p in ordered if pick_of_day.is_open_play(p, _pre_keys, _pre_matches)]
         ordered = [p for p in ordered
-                   if (pick_of_day._norm(p.get("player")), p.get("prop_type")) not in _open]
+                   if not pick_of_day.is_open_play(p, _pre_keys, _pre_matches)]
         if _drop:
             log.info("underdog board: dropped %d play(s) still awaiting a result: %s",
                      len(_drop),
@@ -5859,6 +5880,76 @@ async def _pending_pick_keys() -> set:
     return keys
 
 
+# Does a play open on UNDERDOG keep that player's prop (and match) off the
+# PRIZEPICKS lists? The rule was written when PrizePicks posted first, so it
+# only ever stopped Underdog repeating a PrizePicks play. Since 10/16 Underdog
+# posts at 16:30 and PrizePicks at 17:00, and the same rule started stripping
+# the PrizePicks board of whatever Underdog had posted half an hour earlier —
+# Alycia Parks' Double Faults (77) on 10/17. Default OFF restores the original
+# precedence: PrizePicks lists are not blocked by Underdog plays; Underdog lists
+# are still blocked by plays from either book. FREEZE_LOG 25.
+CROSS_BOOK_BLOCKS_PRIZEPICKS = (os.getenv("CROSS_BOOK_BLOCKS_PRIZEPICKS", "0")
+                                or "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+async def _open_play_filters(recent_hours: int = 0, for_book: str = "prizepicks"):
+    """(keys, matches) for the board to drop BEFORE its dedupe and per-prop caps
+    (FREEZE_LOG 25, 2026-10-18).
+
+    keys    — (_norm(player), prop_type, _norm(opponent)) of every play still
+              awaiting a result, and with recent_hours > 0 every play logged in
+              that window. The OPPONENT is part of the key, so an open pick on
+              today's match no longer hides the same prop on the player's next
+              round; a rain-delayed match keeps its opponent and stays blocked.
+              A pick logged with no opponent keys as (player, prop, None) and
+              blocks that prop outright, as before;
+    matches — the {player, opponent} identity (pick_of_day._match_key) of each,
+              so one play per match holds across the day's lists.
+
+    Excluded picks are not live and are skipped, exactly as _pending_pick_keys
+    skips them; so are Underdog plays when building a PrizePicks list (see
+    CROSS_BOOK_BLOCKS_PRIZEPICKS). Never raises: on a read failure it returns
+    what it has."""
+    keys, matches = set(), set()
+    _pp = (for_book or "prizepicks").lower() == "prizepicks"
+
+    def _add(q):
+        if q.get("excluded_from_record"):
+            return
+        if (_pp and not CROSS_BOOK_BLOCKS_PRIZEPICKS
+                and str(q.get("pick_group") or "").lower().startswith("underdog")):
+            return
+        p = pick_of_day._norm(q.get("player", ""))
+        o = pick_of_day._norm(q.get("opponent", "") or "")
+        keys.add((p, q.get("prop_type"), o or None))
+        if o:
+            matches.add(pick_of_day._match_key(q))
+
+    try:
+        for q in (await asyncio.to_thread(results_tracker.get_pending) or []):
+            _add(q)
+    except Exception:  # noqa: BLE001
+        log.exception("board: failed to read pending picks for the pre-rank filter")
+    if recent_hours:
+        try:
+            rec = await asyncio.to_thread(results_tracker.get_record)
+            cutoff = (datetime.datetime.now(datetime.timezone.utc)
+                      - datetime.timedelta(hours=recent_hours))
+            for q in (rec or {}).get("picks", []):
+                try:
+                    dt = datetime.datetime.fromisoformat(
+                        (q.get("generated_at") or "").replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=datetime.timezone.utc)
+                except Exception:  # noqa: BLE001
+                    continue
+                if dt >= cutoff:
+                    _add(q)
+        except Exception:  # noqa: BLE001
+            log.exception("board: failed to read recent picks for the pre-rank filter")
+    return keys, matches
+
+
 async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
                             min_conf: int = 0,
                             title: str = "🎾 Additional Plays",
@@ -5895,14 +5986,19 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
     # — that is exactly what happened on 8/3, when Putintseva's 8/2 pick (logged
     # ~31h earlier, still pending after a rain delay) led the Additional Plays and
     # was logged a second time. Pending state, not elapsed time, is the real test.
-    exclude = await _todays_posted_keys()
-    exclude |= await _pending_pick_keys()
-    ordered, _thin = await pick_of_day._rank_board()
+    # Everything posted in the last 18h and everything still awaiting a result
+    # leaves BEFORE the dedupe and caps, so posted plays cannot take this list's
+    # per-prop slots (FREEZE_LOG 25: the 10/17 Late Value found "0 of 0" new
+    # plays out of 26 qualifiers). Opponent-aware keys + one play per match.
+    _pre_keys, _pre_matches = await _open_play_filters(recent_hours=18)
+    exclude = _pre_keys
+    ordered, _thin = await pick_of_day._rank_board(exclude=_pre_keys,
+                                                   exclude_matches=_pre_matches)
     if not ordered:
         log.info("second wave: no qualifying board — nothing to add")
         return "no board"
     cands = [p for p in ordered
-             if (pick_of_day._norm(p.get("player", "")), p.get("prop_type")) not in exclude]
+             if not pick_of_day.is_open_play(p, _pre_keys, _pre_matches)]
     if min_conf:
         _before = len(cands)
         cands = [p for p in cands if (p.get("confidence") or 0) >= min_conf]
@@ -6055,11 +6151,14 @@ async def extension_pod_run():
             log.warning("EXTENSION: channel %s not found", POD_CHANNEL_ID)
             return
         already = _recent_pick_keys(hours=18)
-        bundle = await pick_of_day.generate_ranked_and_slip()
+        # Removed BEFORE the dedupe and caps (FREEZE_LOG 25); the `new` filter
+        # below stays as a backstop.
+        _pre_keys, _pre_matches = await _open_play_filters(recent_hours=18)
+        bundle = await pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
+                                                            exclude_matches=_pre_matches)
         ranked = bundle.get("ranked") or []
         new = [p for p in ranked
-               if (pick_of_day._norm(p.get("player", "")), p.get("prop_type"))
-               not in already]
+               if not pick_of_day.is_open_play(p, _pre_keys, _pre_matches)]
         log.info("EXTENSION | board re-scanned: %d qualifying, %d already posted "
                  "earlier, %d NEW", len(ranked), len(ranked) - len(new), len(new))
         if not new:
@@ -7467,7 +7566,12 @@ async def _maybe_post_ready_recap():
     # Each BOOK is settled and posted independently: Underdog's board finishing
     # must not hold PrizePicks' recap, or vice versa. Sources are evaluated in
     # order, and at most one recap posts per pass.
-    _books = [("prizepicks", [p for p in ((rec or {}).get("picks") or [])
+    # The 3x legs live in their own block (threex_legs), not in `picks`. They
+    # hold the PrizePicks recap like every other pick — operator rule 10/15,
+    # "recaps wait for every pick": a recap posted with a leg unsettled dropped
+    # the slip, and the duplicate guard never let it post again (FREEZE_LOG 25).
+    _books = [("prizepicks", [p for p in (((rec or {}).get("picks") or [])
+                                          + (((rec or {}).get("threex_legs") or {}).get("picks") or []))
                               if not p.get("excluded_from_record")]),
               ("underdog", [p for p in (((rec or {}).get("underdog") or {}).get("picks") or [])
                             if not p.get("excluded_from_record")])]

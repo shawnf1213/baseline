@@ -1576,7 +1576,13 @@ def _score_shape_incomplete(event: dict) -> bool:
     payload does not carry reliably, and I would rather miss a rare Slam
     retirement than void completed straight-sets matches across the whole tour.
     """
-    score = _build_score_str(event)
+    return _score_str_incomplete(_build_score_str(event))
+
+
+def _score_str_incomplete(score: str) -> bool:
+    """The parsing half of _score_shape_incomplete, on a score STRING ("6-3
+    2-1"), so a record built before the early-finish flag existed can still be
+    read for it (FREEZE_LOG 25)."""
     if not score:
         return False                      # no score at all — say nothing
     sets_h = sets_a = 0
@@ -1697,6 +1703,36 @@ def get_current_rankings() -> dict:
     return cached or {}
 
 
+def _event_won(event: dict, side: str) -> bool:
+    """Did `side` ('home'/'away') win? Sofascore's winnerCode (1 home, 2 away)
+    when it is set, the set count otherwise (FREEZE_LOG 25). The set count alone
+    names a player who RETIRES while ahead on sets as the winner — 6-4 1-0 ret.
+    is 1-0 in sets to the player who stopped."""
+    wc = event.get("winnerCode")
+    if wc in (1, 2):
+        return (wc == 1) if side == "home" else (wc == 2)
+    hs = event.get("homeScore", {}).get("current", 0) or 0
+    aws = event.get("awayScore", {}).get("current", 0) or 0
+    return (hs > aws) if side == "home" else (aws > hs)
+
+
+def _early_finish_fields(event: dict) -> dict:
+    """The neutral 'did this match play out' fields grading needs, from the
+    event alone (status code + score shape), so a record without stats carries
+    them too. Same tests _parse_match_stats applies (FREEZE_LOG 25)."""
+    _st = event.get("status", {}) or {}
+    _st_desc = (_st.get("description") or "").lower()
+    _is_dnf = (_st.get("code") in (91, 92, 93)
+               or any(t in _st_desc for t in ("retir", "walkover", "default")))
+    try:
+        _sets_played, _tb = _count_sets_and_tiebreaks(event)
+    except Exception:  # noqa: BLE001
+        _sets_played = None
+    return {"match_ended_early": bool(_is_dnf or _score_shape_incomplete(event)),
+            "status_code": _st.get("code"), "status_desc": _st.get("description"),
+            "sets_played": _sets_played}
+
+
 def _parse_match_stats(stats_data: dict, event: dict, player_id: int) -> Optional[dict]:
     statistics = stats_data.get("statistics", [])
     if not statistics:
@@ -1712,7 +1748,7 @@ def _parse_match_stats(stats_data: dict, event: dict, player_id: int) -> Optiona
 
     home_score = event.get("homeScore", {}).get("current", 0) or 0
     away_score = event.get("awayScore", {}).get("current", 0) or 0
-    won = (home_score > away_score) if side == "home" else (away_score > home_score)
+    won = _event_won(event, side)
 
     # Retirement / walkover (Imp 5): Sofascore status code 91 = Walkover,
     # 92 = Retired, 93 = Disqualified (description corroborates). The player who
@@ -3104,7 +3140,7 @@ def get_player_stats_by_surface(player_id, tour: str = "ATP", force_fresh: bool 
         opp     = event.get("awayTeam" if side == "home" else "homeTeam", {})
         hs      = event.get("homeScore", {}).get("current", 0) or 0
         aws     = event.get("awayScore", {}).get("current", 0) or 0
-        won     = (hs > aws) if side == "home" else (aws > hs)
+        won     = _event_won(event, side)
 
         score_str = _build_score_str(event)
         tmg = _calc_total_match_games(event)
@@ -3128,6 +3164,13 @@ def get_player_stats_by_surface(player_id, tour: str = "ATP", force_fresh: bool 
             # on the payload we already hold; nothing is fetched for them.
             "minutes":           _event_minutes(event),
             "round":             ((event.get("roundInfo") or {}).get("name") or None),
+            # ON EVERY RECORD, not only those with stats (FREEZE_LOG 25). The
+            # early-finish flag was set only inside _parse_match_stats, so a
+            # retirement Sofascore holds no stats for read as a finished match,
+            # and Total Games graded the fragment: retired at 6-3 2-1, UNDER
+            # 21.5 was a W on 12 games where PrizePicks DNPs it. _parse_match_
+            # stats sets the same keys from the same tests when stats exist.
+            **_early_finish_fields(event),
         }
 
         # Diagnostic: log first match's raw score/side fields to confirm win detection
@@ -3880,7 +3923,10 @@ def find_void_match(player_id, opponent_name: str, days: int = 4) -> dict:
                 continue
             names = (((e.get("homeTeam") or {}).get("name") or "") + " "
                      + ((e.get("awayTeam") or {}).get("name") or "")).lower()
-            if opp_last in names:
+            # A WHOLE WORD, not a substring (FREEZE_LOG 25): "li" (Ann Li) is
+            # inside "kalinskaya", so a walkover in someone else's match voided
+            # a pick before it was played.
+            if re.search(r"(?<![a-z])" + re.escape(opp_last.lower()) + r"(?![a-z])", names):
                 logger.info("VOID_DETECT | pid=%s vs %r | status=%r code=%s",
                             player_id, opponent_name, stype or desc, code)
                 return {"date": datetime.utcfromtimestamp(ts).strftime("%Y-%m-%d") if ts else "",

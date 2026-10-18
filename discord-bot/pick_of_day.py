@@ -720,6 +720,24 @@ def _parse_board(board: dict) -> list:
 
 
 # ── STEP 3: fuzzy match + projections (max 3 concurrent) ────────────────────
+_NAME_SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def _name_words(n: str) -> set:
+    """The words of a normalised name, without suffixes and single letters."""
+    return {t for t in (n or "").split() if len(t) > 1 and t not in _NAME_SUFFIXES}
+
+
+def _same_name_words(a: str, b: str) -> bool:
+    """True when every word of the shorter name appears in the longer one and
+    the shorter has at least two words (see _resolve, FREEZE_LOG 25)."""
+    wa, wb = _name_words(a), _name_words(b)
+    if not wa or not wb:
+        return False
+    short, long_ = (wa, wb) if len(wa) <= len(wb) else (wb, wa)
+    return len(short) >= 2 and short <= long_
+
+
 async def _resolve(name: str, tours: tuple = ("ATP", "WTA")):
     """Fuzzy-match a PrizePicks name to a Baseline player (>=0.8). Returns
     (id, tour, name) or None.
@@ -768,6 +786,15 @@ async def _resolve(name: str, tours: tuple = ("ATP", "WTA")):
             # Full name dominates; last-name agreement only breaks near-ties. This
             # stops same-surname players from all tying at a perfect last-name 1.0.
             score = 0.75 * _ratio(nnorm, cn) + 0.25 * _ratio(last, c_last)
+            # SAME WORDS, ANY ORDER, SUFFIX OR EXTRA SURNAME (FREEZE_LOG 25).
+            # "Martin Damm" v "Martin Damm Jr" scored 0.66, "Zhang Zhizhen" v
+            # "Zhizhen Zhang" 0.53, "Mayar Sherif" v "Mayar Sherif Ahmed
+            # Abdelaziz" 0.52 — all "no player match". When every word of the
+            # shorter name (two words or more, suffixes dropped) is in the
+            # longer one, it is the same player written differently. "Xinyu
+            # Wang" v "Aoran Wang" still fails: one word in common is not all.
+            if _same_name_words(nnorm, cn):
+                score = max(score, 0.95)
             if score > best_score:
                 best_score, best = score, c
         if best and best_score >= MATCH_THRESHOLD:
@@ -810,9 +837,17 @@ def _scheduled_opponent(nm: dict, name: str, tour: str):
         if not oid or not oname or not name:
             return None
         a, b = _norm(name), _norm(oname)
-        ta = {t for t in a.split() if len(t) >= 3}
-        tb = {t for t in b.split() if len(t) >= 3}
-        if (ta & tb) or _ratio(a, b) >= 0.6:
+        # A SHARED SURNAME WORD, not just any word (FREEZE_LOG 25): a shared
+        # first name ("Alexander Bublik" v a scheduled "Alexander Shevchenko")
+        # or a particle ("van", "de", "da") used to pass, and the 0.6 ratio
+        # fallback let the same pair through on its long common prefix. The
+        # first word of each name and particles do not count; the ratio
+        # fallback now needs 0.85.
+        _particles = {"van", "von", "der", "den", "de", "da", "di", "del", "la", "le",
+                      "dos", "das", "du", "mac", "mc"}
+        ta = {t for t in a.split()[1:] if len(t) >= 3 and t not in _particles}
+        tb = {t for t in b.split()[1:] if len(t) >= 3 and t not in _particles}
+        if (ta & tb) or _same_name_words(a, b) or _ratio(a, b) >= 0.85:
             return str(oid), tour, oname
         return None
     except Exception:  # noqa: BLE001
@@ -1230,6 +1265,18 @@ def _apply_ptgw_knife_edge(pk: dict) -> None:
     if pk.get("prop_type") != "Player Total Games Won" or pk.get("_ptgw_adjusted"):
         return
     pk["_ptgw_adjusted"] = True
+    # THE BACKEND OWNS THIS NOW (FREEZE_LOG 25). The rule below compares the
+    # ROUNDED fair line with the line — a mean-vs-line test on a prop whose side
+    # comes from P(over), so a 70% side could be docked and a 50% one spared,
+    # and the website (which never ran it) and Discord differed by 10. When the
+    # backend reports `ptgw_coin_flip` it has already applied the P(over)-based
+    # -10 (0.45-0.55), the same rule Break Points Won uses; only the flag is
+    # carried here. Older backends that do not send it keep the old rule.
+    _d = pk.get("data") or {}
+    if "ptgw_coin_flip" in _d:
+        if _d.get("ptgw_coin_flip"):
+            pk["coin_flip"] = True
+        return
     proj, line = pk.get("projection"), pk.get("line")
     if (isinstance(proj, (int, float)) and isinstance(line, (int, float))
             and abs(proj - line) <= PLAYER_TGW_KNIFE_EDGE):
@@ -1647,7 +1694,8 @@ def _recent_supports_lean(pk: dict, lookback: int = 5, min_n: int = 3) -> bool:
 
 
 # ── STEPS 4 + 7: select the best picks, fully isolated ──────────────────────
-async def _rank_board(props: list = None, book: str = "prizepicks"):
+async def _rank_board(props: list = None, book: str = "prizepicks",
+                      exclude: set = None, exclude_matches: set = None):
     """Evaluate the whole board ONCE and return the qualifying candidates,
     deduped to each player's single best play, sorted best-first.
 
@@ -1666,8 +1714,12 @@ async def _rank_board(props: list = None, book: str = "prizepicks"):
         board = await asyncio.to_thread(_fetch_board)
         props = _parse_board(board)
     if not props:
+        # A PAIR, like every other return. Every caller unpacks two values, so a
+        # bare None raised a TypeError that generate_ranked_and_slip swallowed into
+        # an empty board — a failed PrizePicks fetch then posted "No qualifying
+        # plays today" publicly (FREEZE_LOG 25). Callers test `ordered is None`.
         log.info("POD: no eligible tennis props on the board")
-        return None
+        return None, False
 
     # Reset per run — this list is read by the caller straight after, and a stale
     # entry would be logged twice on the next board.
@@ -1842,6 +1894,29 @@ async def _rank_board(props: list = None, book: str = "prizepicks"):
                  (_q / _total_q * 100) if _total_q else 0.0, _min_conf_for(_pt))
     log.info("POD_COMPOSITION | TOTAL qualifying=%d | by type: %s",
              _total_q, dict(by_type_qual) or "none")
+
+    # ── ALREADY-POSTED PLAYS LEAVE BEFORE THE DEDUPE AND THE CAPS ────────────
+    # (2026-10-18, FREEZE_LOG 25.) Callers used to drop open/posted plays AFTER
+    # this function, so those plays still took the per-player, per-match and
+    # per-prop slots on the way through. The 10/17 8 PM Late Value scored 26
+    # qualifiers, the 2-per-prop cap kept Virtanen's and Basavareddy's Fantasy
+    # Scores (already posted) and Parks' Double Faults (already open), dropped
+    # twelve Fantasy Scores and three Double Faults — Roman Safiullin U23.5 at
+    # 70 among them — and the rescan then found "0 of 0" new plays. The 18:45
+    # board lost Kamilla Rakhimova's Double Faults (74) the same way.
+    # `exclude` holds (player, prop) keys of plays already posted or open;
+    # `exclude_matches` the {player, opponent} of each — one play per match
+    # holds across the day's lists, as the one-per-match rule below always
+    # did by accident. None = the old behaviour, unchanged.
+    if exclude or exclude_matches:
+        _gone = [pk for pk in picks if is_open_play(pk, exclude, exclude_matches)]
+        if _gone:
+            _gone_ids = {id(pk) for pk in _gone}
+            picks = [pk for pk in picks if id(pk) not in _gone_ids]
+            log.info("POD_ALREADY_POSTED | %d qualifying play(s) already posted or open, or on "
+                     "a match that is, removed BEFORE the dedupe and caps (%d remain): %s",
+                     len(_gone), len(picks),
+                     ", ".join(f"{pk.get('player')} {pk.get('prop_type')}" for pk in _gone)[:600])
     picks.sort(key=_rank_key, reverse=True)
     # Per-player selection: normally ONE best play per player, tier-aware (Fix C1) —
     # the more reliably-modelled prop TYPE represents the player unless a lower-tier
@@ -1946,6 +2021,22 @@ def _select_potd(ordered: list, n: int = 3) -> list:
                          _lean_dir(opp), only)
                 top[-1] = opp
     return top
+
+
+def is_open_play(pk: dict, keys: set = None, matches: set = None) -> bool:
+    """Is this board play already posted or open (FREEZE_LOG 25)?
+
+    `keys` holds (player, prop, opponent) — or (player, prop, None) for a pick
+    logged without an opponent, which then blocks that prop outright — and,
+    for older callers, plain (player, prop) pairs. `matches` holds _match_key
+    identities: any play on a match that already carries one is out, so one
+    play per match holds across the day's lists."""
+    keys, matches = keys or set(), matches or set()
+    p, o = _norm(pk.get("player") or ""), _norm(pk.get("opponent") or "")
+    pt = pk.get("prop_type")
+    if (p, pt, o or None) in keys or (p, pt, None) in keys or (p, pt) in keys:
+        return True
+    return bool(o) and _match_key(pk) in matches
 
 
 def _match_key(pk: dict) -> frozenset:
@@ -2413,7 +2504,7 @@ def _apply_star_exclusions(ordered: list) -> list:
     return [star] + ordered
 
 
-async def generate_ranked_and_slip() -> dict:
+async def generate_ranked_and_slip(exclude: set = None, exclude_matches: set = None) -> dict:
     """Single board evaluation → the FULL ranked list of qualifying plays plus the
     3x slip. Returns {"ranked": [...] | None, "slip": [...]}:
       * ``ranked``  — every qualifying play, best-first by the combined score
@@ -2425,7 +2516,9 @@ async def generate_ranked_and_slip() -> dict:
                       avoidance + the two-legs-or-nothing quality bar as before.
     Never raises."""
     try:
-        ordered, thin_slate = await _rank_board()
+        # Plays already posted or open leave BEFORE the dedupe and caps — see
+        # the ALREADY-POSTED block in _rank_board (FREEZE_LOG 25).
+        ordered, thin_slate = await _rank_board(exclude=exclude, exclude_matches=exclude_matches)
         if ordered is None:
             return {"ranked": None, "slip": [], "thin_slate": False, "has_star": False}
         if not ordered:

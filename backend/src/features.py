@@ -77,8 +77,11 @@ def _fantasy_score(m: dict, tour: str = None):
         return None
     games_lost = tmg - gw
     tourney = (m.get("tournament") or "").lower()
+    # Slam QUALIFYING is best of three (FREEZE_LOG 25): the name test alone
+    # scored a 2-0 qualifying win as 3 sets won and -1 lost (28 for a true 22).
     is_bo5 = sp >= 4 or ((tour or "").upper() == "ATP"
-                         and any(g in tourney for g in _GS_NAMES))
+                         and any(g in tourney for g in _GS_NAMES)
+                         and "qualif" not in tourney)
     need = 3 if is_bo5 else 2
     won = bool(m.get("won"))
     sets_won = need if won else (sp - need)
@@ -314,11 +317,55 @@ def get_history(player_id: str, tour: str, prop_type: str, surface: str, line: f
 
 
 # ── Feature 1 — results auto-resolution ─────────────────────────────────────
+def _same_opponent(want: str, got: str) -> bool:
+    """Is the finished match's opponent the pick's opponent? (FREEZE_LOG 25.)
+
+    The last word alone used to settle it, so a pick on Etcheverry v Francisco
+    Cerundolo graded W off his match two days earlier against Juan Manuel
+    Cerundolo. Now: the same name; every word of the shorter name in the longer
+    (suffixes and initials aside); or the same surname AND the same first
+    initial. A close overall spelling (0.85) still counts."""
+    if not want or not got:
+        return False
+    if want == got:
+        return True
+    _suf = {"jr", "sr", "ii", "iii", "iv"}
+    wa = [t for t in want.split() if t not in _suf]
+    wb = [t for t in got.split() if t not in _suf]
+    sa, sb = {t for t in wa if len(t) > 1}, {t for t in wb if len(t) > 1}
+    short, long_ = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
+    if len(short) >= 2 and short <= long_:
+        return True
+    if wa and wb and wa[-1] == wb[-1] and wa[0][:1] == wb[0][:1]:
+        return True
+    return _ratio(want, got) >= 0.85
+
+
+def _ts_of(generated_at) -> float:
+    """Epoch seconds of a pick's generated_at (ISO string), or 0."""
+    if not generated_at:
+        return 0.0
+    try:
+        from datetime import datetime as _dt, timezone as _tz
+        d = _dt.fromisoformat(str(generated_at).replace("Z", "+00:00"))
+        if d.tzinfo is None:
+            d = d.replace(tzinfo=_tz.utc)
+        return d.timestamp()
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
 def resolve_pick(player: str, opponent: str, prop_type: str,
-                 line: float, lean: str) -> dict:
+                 line: float, lean: str, generated_at: str = None) -> dict:
     """Find the player's most recent COMPLETED match vs ``opponent`` and decide
     whether ``lean`` over/under ``line`` for ``prop_type`` was correct.
-    Returns {result: W/L/NEEDS REVIEW, value, opponent_matched, date}."""
+    Returns {result: W/L/NEEDS REVIEW, value, opponent_matched, date}.
+
+    ``generated_at`` (the pick's own timestamp) ties the grade to a match that
+    started AFTER the pick was made (3h of slack). Without it, the newest
+    finished match vs that opponent in the last 3 days was taken, so a pick on
+    a match not yet played — or withdrawn — could be graded off an earlier
+    meeting (FREEZE_LOG 25)."""
     is_fs = prop_type == "Fantasy Score"
     is_bps = prop_type == "Break Points Saved"
     field = PROP_FIELD.get(prop_type)
@@ -330,12 +377,15 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
 
     opp_norm = _norm(opponent)
     now = time.time()
+    _not_before = (_ts_of(generated_at) - 3 * 3600) if generated_at else 0.0
 
     def _find_match(payload: dict):
         """The completed match vs `opponent` in the last ~3 days, or None.
 
-        Unchanged logic — lifted out of the body so it can be run against the
-        CACHED snapshot before deciding whether a fresh fetch is warranted.
+        Lifted out of the body so it can be run against the CACHED snapshot
+        before deciding whether a fresh fetch is warranted. FREEZE_LOG 25: the
+        match must start after the pick was made, and the opponent must be the
+        same person, not just the same surname.
         """
         for m in (payload.get("all_matches") or []):   # most recent first
             if not m.get("won") and not m.get("score"):
@@ -343,9 +393,10 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
             ts = m.get("timestamp", 0) or 0
             if ts and (now - ts) > 3 * 86400:
                 break                                  # too old; newest-first
+            if _not_before and ts and ts < _not_before:
+                break                                  # played before the pick existed
             on = _norm(m.get("opponent_name", ""))
-            if on and (opp_norm == on or opp_norm.split()[-1:] == on.split()[-1:]
-                       or _ratio(opp_norm, on) >= 0.8):
+            if on and _same_opponent(opp_norm, on):
                 return m
         return None
 
@@ -422,6 +473,16 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
     # exceeded LOSES; a LESS that has not been exceeded is a DNP, NOT a win. My
     # first pass at this graded any unexceeded LESS as a win, which would have
     # quietly inflated the record on every retirement.
+    # A record built before the early-finish flag was set on every record (or
+    # served from a cache that predates it) is read from its own score line too:
+    # "6-3 2-1" did not play out whatever the record says (FREEZE_LOG 25).
+    if not best.get("match_ended_early"):
+        try:
+            from src.api.sofascore_client import _score_str_incomplete
+            if _score_str_incomplete(best.get("score") or ""):
+                best = {**best, "match_ended_early": True}
+        except Exception:  # noqa: BLE001
+            pass
     if best.get("match_ended_early"):
         _early_val = (_fantasy_score(best, p.get("tour")) if is_fs
                       else _break_points_saved(best) if is_bps
@@ -442,26 +503,37 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
             if _early_val is None:
                 return {"result": "VOID", "reason": f"{_why} — score unavailable",
                         **_base}
-            # A retiring player wins no further games, so their own score is
-            # already final. The "winner takes all remaining games" half of the
-            # rule only inflates the OPPONENT's score, so for a player who
-            # RETIRED this grades exactly as a completed match would.
-            _won = (float(_early_val) > float(line) if _ln == "OVER"
-                    else float(_early_val) < float(line))
-            _res = "W" if _won else "L"
-            _note = ""
-            if best.get("won"):
-                # Selected player WON because the opponent retired. PrizePicks
-                # credits him with the remaining scheduled games, which RAISES
-                # his Fantasy Score above what the partial line shows. We do not
-                # reconstruct that hypothetical, so this specific combination is
-                # flagged rather than silently graded on an understated score.
-                _note = (" — NOTE: opponent retired and PrizePicks credits the "
-                         "winner with all remaining games; our value is the "
-                         "partial line and may understate it")
+            # PrizePicks scores the rest of the match as won by the WINNER. That
+            # moves BOTH players' scores, so the partial line is only a bound
+            # (FREEZE_LOG 25 — the old comment said a retiree's score was final,
+            # but every game credited to the winner is a game LOST by the
+            # retiree, -1 each, and -3 for each set): the winner's final is at
+            # least the partial value, the retiree's at most. Graded only where
+            # the bound settles the side; otherwise NEEDS REVIEW, never a guess.
+            _v, _l = float(_early_val), float(line)
+            if best.get("won"):          # the opponent retired: final >= partial
+                if _ln == "OVER" and _v > _l:
+                    _res = "W"
+                elif _ln == "UNDER" and _v >= _l:
+                    _res = "L"
+                else:
+                    _res = None
+            else:                        # the selected player retired: final <= partial
+                if _ln == "UNDER" and _v < _l:
+                    _res = "W"
+                elif _ln == "OVER" and _v <= _l:
+                    _res = "L"
+                else:
+                    _res = None
+            if _res is None:
+                return {"result": "NEEDS REVIEW", "value": _early_val, "line": line,
+                        "lean": _ln,
+                        "reason": (f"{_why} — Fantasy Score: PrizePicks credits the winner "
+                                   f"with the remaining games; the partial {_v:g} does not "
+                                   f"settle {_ln} {_l:g}, so grade by hand"), **_base}
             return {"result": _res, "value": _early_val, "line": line,
-                    "lean": _ln, "reason": f"{_why} — FS scored per exception 3{_note}",
-                    "review_flag": bool(_note), **_base}
+                    "lean": _ln, "reason": f"{_why} — FS settled by the partial-score bound",
+                    **_base}
 
         # Exceptions 1 and 2 — settled only by EXCEEDING the projection.
         if _early_val is not None:

@@ -2938,6 +2938,20 @@ BP_C1_SYMMETRIC = (os.getenv("BP_C1_SYMMETRIC", "1") or "1").strip().lower() in 
 #   every average-or-better converter to the same number. Off = the old cap.
 BP_ATP_CONV_RELATIVE = (os.getenv("BP_ATP_CONV_RELATIVE", "1") or "1").strip().lower() in (
     "1", "true", "yes", "on")
+# BP_C2_SERVER_CAREER (FREEZE_LOG 26): the symmetric pool's server half takes
+#   the tour-relative return factor on the returner's CAREER rate, not the
+#   surface-inflated C2. Off = the 10/17 behaviour (full C2).
+BP_C2_SERVER_CAREER = (os.getenv("BP_C2_SERVER_CAREER", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+# PTGW_P3_FROM_TOTAL (FREEZE_LOG 26): Player Total Games Won's scenario
+#   probabilities take their 3-set level from the Total Games projection.
+#   Off = the same construction Fantasy Score and Break Points use.
+PTGW_P3_FROM_TOTAL = (os.getenv("PTGW_P3_FROM_TOTAL", "0") or "0").strip().lower() in (
+    "1", "true", "yes", "on")
+# TG_HOLD_GAMES_INPUT (FREEZE_LOG 26): Total Games feeds its games-per-set fit
+#   service GAMES held, the unit it was fitted on. Off = points won (the old input).
+TG_HOLD_GAMES_INPUT = (os.getenv("TG_HOLD_GAMES_INPUT", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
 BP_ATP_CONV_REAL = 40.0      # the ATP's real conversion level — what the old cap encoded
 BP_ATP_CONV_CEILING = 50.0   # elite ceiling (the comment's Alcaraz/Sinner ~50%; the original cap)
 
@@ -3430,9 +3444,17 @@ def project_player_games_won(
     # larger and better-fitted segment.
     _pg_lvl = _match_level(player_stats, opponent_stats)
     if isinstance(prop_line, (int, float)) and prop_line > 0:
+        # The scenario probabilities no longer take their 3-set LEVEL from the
+        # Total Games projection (FREEZE_LOG 26): inverting a mismatch's total
+        # against the population two-set mean drove BOTH three-set legs to the
+        # 0.12 floor (ATP p 0.80: 0.197/0.557 -> 0.12/0.12, P(over 12.5) 0.568
+        # -> 0.479, the lean flipped), and that projection carries its own input
+        # faults. Fantasy Score and Break Points never coupled, so one match now
+        # has ONE set of scenario probabilities. PTGW_P3_FROM_TOTAL=1 restores it.
+        _gc_p3 = games_combined if PTGW_P3_FROM_TOTAL else None
         mix = ptgw_scenario_mixture(p_sel, prop_line, tour=tour, match_format=match_format,
                                     mean_hold=_pg_mean_hold, hold_gap=_pg_hold_gap,
-                                    games_combined=games_combined, level=_pg_lvl)
+                                    games_combined=_gc_p3, level=_pg_lvl)
         # DISPLAYED projection = the mixture MEAN, RENORMALISED so the two
         # players' projections add up to the match that was actually modelled.
         #
@@ -3467,7 +3489,7 @@ def project_player_games_won(
         _opp_mean = ptgw_scenario_mixture(
             1.0 - p_sel, prop_line, tour=tour, match_format=match_format,
             mean_hold=_pg_mean_hold, hold_gap=_pg_hold_gap,
-            games_combined=games_combined,
+            games_combined=_gc_p3,
             level=_pg_lvl)["mixture_mean"]
         _pair_mean = _own_mean + _opp_mean
         if _pair_mean > 1e-6 and games_combined > 0:
@@ -3599,6 +3621,7 @@ def project_total_games(
     match_format: str = "best_of_3",
     p1_win_prob_override: float = None,
     expected_sets_override: float = None,   # SHADOW ONLY (FREEZE_LOG 17): replaces the bucketed sets
+    cpr_override: float = None,             # the request's resolved pace (FREEZE_LOG 26)
 ) -> dict:
     """`p1_win_prob_override` (0-1) replaces the model's own win-probability
     estimate for the LENGTH calculation. `expected_sets_override` (shadow signal
@@ -3619,6 +3642,20 @@ def project_total_games(
     p1_srv_ss = _safe(player_stats.get("first_serve_pts_won"), 72.0)
     p2_srv_ss = _safe(opponent_stats.get("first_serve_pts_won"), 72.0)
     combined_hold_ss = (p1_srv_ss + p2_srv_ss) / 2
+    # ── THE FIT'S OWN UNIT: SERVICE GAMES HELD (2026-10-18, FREEZE_LOG 26) ──
+    # _GPS_FIT was fitted on the in-match combined HOLD — service GAMES won, ATP
+    # mean 79.9%, WTA 64.5% — but was fed first-serve POINTS won (~72-75) and,
+    # at 70% weight, Tennis Abstract service POINTS won (~0.64). Every match was
+    # read as low-hold: ATP 9.31-9.62 games/set where the right input gives
+    # 9.87, 0.6-1.3 games a match short, and Player Total Games Won and Fantasy
+    # Score inherit the length. Sofascore's service_games_won_pct is the fit's
+    # own unit; points won are converted with the iid game model when it is
+    # missing. TG_HOLD_GAMES_INPUT=0 restores the old input.
+    _hg1, _hg2 = (player_stats.get("service_games_won_pct"),
+                  opponent_stats.get("service_games_won_pct"))
+    _games_unit = TG_HOLD_GAMES_INPUT
+    if _games_unit and isinstance(_hg1, (int, float)) and isinstance(_hg2, (int, float))             and _hg1 > 0 and _hg2 > 0:
+        combined_hold_ss = (float(_hg1) + float(_hg2)) / 2
 
     # ── TA hold rates: compute from first_in_pct, first_won_pct, second_won_pct
     p1_ta_surf = player_ta.get("surface_stats", {}).get(surface) if player_ta else None
@@ -3638,7 +3675,11 @@ def project_total_games(
     p2_ta_hold = _ta_hold(p2_ta_surf)
 
     if p1_ta_hold is not None and p2_ta_hold is not None:
-        ta_combined_hold = ((p1_ta_hold + p2_ta_hold) / 2) * 100  # scale to % for formula
+        if _games_unit:
+            # Service POINTS won -> service GAMES held, the fit's unit (FREEZE_LOG 26).
+            ta_combined_hold = ((_game_win_prob(p1_ta_hold) + _game_win_prob(p2_ta_hold)) / 2) * 100
+        else:
+            ta_combined_hold = ((p1_ta_hold + p2_ta_hold) / 2) * 100  # scale to % for formula
         ta_used = True
         ta_surface_matches = (
             (p1_ta_surf.get("matches", 0) or 0) + (p2_ta_surf.get("matches", 0) or 0)
@@ -3783,8 +3824,19 @@ def project_total_games(
     #            Examples: Barcelona 27.2, Hamburg 28.4, generic clay 26
     #   ST ≥ 42  (Fast — US Open 42.8, top hard courts) → −0.3 gps
     #   All others (Average incl. Roland Garros 37.7, Wimbledon 36.1) → neutral
-    from src.constants import COURT_CPR
-    cpr = COURT_CPR.get(court, CPR_NEUTRAL)
+    # THE REQUEST'S RESOLVED PACE (FREEZE_LOG 26). This read COURT_CPR with the
+    # raw court string, so any venue Sofascore names differently from the table
+    # ("Lisbon, Portugal", most clay Challengers and WTA 125s) fell to the
+    # neutral 35 and lost the slow-clay +0.4 games/set — while Aces and Break
+    # Points on the SAME request used the resolved 26. The same number also sets
+    # match length for Player Total Games Won and Fantasy Score.
+    from src.constants import COURT_CPR, GENERIC_SURFACE_CPR, resolve_court_name
+    if isinstance(cpr_override, (int, float)):
+        cpr = cpr_override
+    else:
+        _ck = resolve_court_name(court, tour, surface) if court else None
+        cpr = (COURT_CPR[_ck] if _ck in COURT_CPR
+               else GENERIC_SURFACE_CPR.get(surface, CPR_NEUTRAL))
     if cpr <= 28:
         gps_adj = 0.4
     elif cpr >= 42:
@@ -4286,6 +4338,22 @@ def project_break_points(
         c2_delta_pct * 100, c2_returner_mult, c2_source,
     )
 
+    # ── THE SERVER HALF'S RETURNER FACTOR (2026-10-18, FREEZE_LOG 26) ────────
+    # FREEZE_LOG 23 applied the full C2 to the opponent's break points faced.
+    # But C2 compares a SURFACE return rate with an ALL-SURFACE tour average
+    # (20 ATP / 32 WTA), and the server half is already the opponent's SURFACE
+    # history — so clay was counted twice (an exactly average ATP returner read
+    # 1.169 on clay, +8.5% on the pool) and grass inverted (0.752). The self-
+    # relative piece (surface vs career, gated on that same all-surface average)
+    # carries the same surface effect. The server half therefore takes ONLY the
+    # fitted tour-relative piece, measured on the returner's CAREER rate:
+    # how good a returner this is, independent of the surface the server's
+    # history already reflects. Same coefficient and bounds as the fit.
+    _c2_server_half = 1.0
+    if (_RET_TOUR_K > 0 and isinstance(career_ret_avg, (int, float)) and career_ret_avg > 0
+            and isinstance(_tour_ret_avg, (int, float)) and _tour_ret_avg > 0):
+        _c2_server_half = max(0.75, min(1.35, 1.0 + _RET_TOUR_K * (career_ret_avg / _tour_ret_avg - 1.0)))
+
     # ── SYMMETRIC OPPORTUNITY POOL (2026-10-17, FREEZE_LOG 23) ───────────────
     # The pool used to be (0.5*srv + 0.5*gen) * fwd, where srv is the
     # opponent's break points faced and gen is this player's chances created.
@@ -4308,18 +4376,21 @@ def project_break_points(
     # (5.5 x 4.7/5.5 x 7.3/5.5) is 6.2.
     _c2_in_c1 = False
     if _c1_symmetric:
-        _srv_half = c1_pre_blend * c2_returner_mult
+        # FREEZE_LOG 26: the server half takes the career-based tour-relative
+        # factor, not the surface-inflated C2 (see _c2_server_half above).
+        _srv_f = _c2_server_half if BP_C2_SERVER_CAREER else c2_returner_mult
+        _srv_half = c1_pre_blend * _srv_f
         if bp_generated_quality_adj is not None and bp_generated_quality_adj > 0:
             _gen_half = bp_generated_quality_adj * bp_forward_server_factor
             c1_opp_bp_faced = 0.5 * _srv_half + 0.5 * _gen_half
-            c1_source = (f"{c1_source}+sym(srv {c1_pre_blend:.2f}x{c2_returner_mult:.3f}"
+            c1_source = (f"{c1_source}+sym(srv {c1_pre_blend:.2f}x{_srv_f:.3f}"
                          f" | gen {bp_generated_quality_adj:.1f}x{bp_forward_server_factor:.2f})")
         else:
             c1_opp_bp_faced = _srv_half
-            c1_source = f"{c1_source}+srv x ret({c2_returner_mult:.3f})"
+            c1_source = f"{c1_source}+srv x ret({_srv_f:.3f})"
         _c2_in_c1 = True
-        logger.info("BP_C1_SYM | opp=%s | srv=%.2f x C2 %.3f | gen=%s x fwd %.2f | c1=%.2f",
-                    opp_name, c1_pre_blend, c2_returner_mult,
+        logger.info("BP_C1_SYM | opp=%s | srv=%.2f x ret %.3f (C2 %.3f) | gen=%s x fwd %.2f | c1=%.2f",
+                    opp_name, c1_pre_blend, _srv_f, c2_returner_mult,
                     f"{bp_generated_quality_adj:.2f}" if bp_generated_quality_adj else "None",
                     bp_forward_server_factor, c1_opp_bp_faced)
 

@@ -37,9 +37,9 @@ MAX_PER_PASS = int(os.getenv("BOARD_PRICER_MAX_PER_PASS", "400") or 400)
 START_DELAY_S = 25
 PERSIST_KEY = "board_pricer:priced:v1"
 PERSIST_TTL_S = 12 * 3600
-# The prop whose saved rows are re-priced when the model version changes
-# (FREEZE_LOG 23). Other props' rows survive a redeploy as before.
-_REPRICE_ON_VERSION_PROP = "Break Points Won"
+# Saved rows priced under an older MODEL_VERSION are re-priced on restore — every
+# prop since FREEZE_LOG 26 (23 did Break Points only, and the other props showed
+# the old model for up to two hours after a deploy).
 
 _priced: dict = {}      # key -> {projection, confidence, lean, edge, player_id, opponent_id,
                         #         surface, tour, line, priced_at, status: priced|failed}
@@ -54,6 +54,24 @@ _lock = asyncio.Lock()
 def _norm(s: str) -> str:
     s = unicodedata.normalize("NFD", s or "")
     return "".join(ch for ch in s if not unicodedata.combining(ch)).lower().strip()
+
+
+def _same_player(a: str, b: str) -> bool:
+    """Do two names plausibly name the same player? Shared surname word (not the
+    first word, not a particle), the same words in any order, or the same
+    normalised string (FREEZE_LOG 26)."""
+    na, nb = _norm(a or ""), _norm(b or "")
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    _p = {"van", "von", "der", "den", "de", "da", "di", "del", "la", "le", "dos", "das", "du"}
+    wa, wb = na.replace("-", " ").split(), nb.replace("-", " ").split()
+    if {t for t in wa[1:] if len(t) >= 3 and t not in _p} & {t for t in wb[1:] if len(t) >= 3 and t not in _p}:
+        return True
+    sa, sb = {t for t in wa if len(t) > 1}, {t for t in wb if len(t) > 1}
+    short, long_ = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
+    return len(short) >= 2 and short <= long_
 
 
 def key_of(row: dict) -> str:
@@ -91,8 +109,7 @@ def restore() -> int:
                     # changed is re-priced too (2026-10-17, FREEZE_LOG 23: the
                     # Break Points fixes), so the website board cannot show the
                     # old number for two hours while Discord shows the new one.
-                    if (f"|{_REPRICE_ON_VERSION_PROP}|" in k
-                            and v.get("model_version") != database.MODEL_VERSION):
+                    if v.get("model_version") != database.MODEL_VERSION:
                         dropped += 1
                         continue
                     _priced[k] = v
@@ -164,7 +181,11 @@ async def _context(pid: str, tour: str) -> dict | None:
         nm = await loop.run_in_executor(None, get_player_next_match, pid, tour)
         if isinstance(nm, dict) and nm.get("opponent_id"):
             ctx = {"opponent_id": str(nm["opponent_id"]), "surface": nm.get("surface") or "",
-                   "tournament": nm.get("tournament") or ""}
+                   "tournament": nm.get("tournament") or "",
+                   # FREEZE_LOG 26: kept so price_row can check the scheduled
+                   # opponent is the row's, and send Sofascore's indoor flag.
+                   "opponent_name": nm.get("opponent_name") or "",
+                   "indoor": nm.get("indoor")}
     except Exception:  # noqa: BLE001
         ctx = None
     _ctx[pid] = (time.time(), ctx)
@@ -184,9 +205,20 @@ async def price_row(row: dict) -> dict:
             _priced[key] = rec
             return rec
         ctx = await _context(p["id"], p["tour"])
+        # THE SCHEDULED MATCH MUST BE THE ROW'S MATCH (FREEZE_LOG 26). The
+        # context is cached 2h and was never checked against the row, so right
+        # after a match the next round was priced against the opponent just
+        # beaten. When the names do not share a surname word, the row's own
+        # opponent is resolved instead, and the slate's court is used.
+        if ctx and row.get("opponent") and not _same_player(ctx.get("opponent_name"), row.get("opponent")):
+            ctx = None
         opponent_id = ctx.get("opponent_id") if ctx else None
         surface = (ctx or {}).get("surface") or row.get("surface") or "Hard"
-        court = row.get("tournament") or (ctx or {}).get("tournament") or ""
+        # The scheduled match's own tournament first: the slate join behind
+        # row["tournament"] can fall back to a last-name match and hand a
+        # player a namesake's event (FREEZE_LOG 26). The bot uses the same order.
+        court = (ctx or {}).get("tournament") or row.get("tournament") or ""
+        _indoor = True if (ctx or {}).get("indoor") is True else None
         if not opponent_id:
             o = await _resolve(row.get("opponent", ""), p["tour"], tours=[p["tour"]])
             opponent_id = o["id"] if o else None
@@ -200,7 +232,10 @@ async def price_row(row: dict) -> dict:
                           player_name=row.get("player", ""), opponent_name=row.get("opponent", ""),
                           tour=p["tour"], surface=surface, court=court,
                           qualifying=("qualif" in court.lower()),
-                          prop_type=row.get("prop_type", ""), prop_line=float(row.get("line") or 0))
+                          prop_type=row.get("prop_type", ""), prop_line=float(row.get("line") or 0),
+                          # Sofascore's indoor flag, as the bot sends it — the website
+                          # priced Brest, Bergamo, Helsinki, Metz... outdoors.
+                          indoor=_indoor)
         data = await prop_calculate(req)
         if not isinstance(data, dict) or data.get("data_unavailable"):
             rec["reason"] = "data unavailable"

@@ -265,7 +265,7 @@ def _parse_career_splits_soup(soup) -> dict:
                 "ace_pct":       pct("A%"),
                 "first_won_pct": pct("1st%"),
                 "bp_saved_pct":  bp_sv,
-                "bp_conv_pct":   round(100 - bp_sv, 1) if bp_sv is not None else None,
+                "bp_conv_pct":   None,  # FREEZE_LOG 26: 100 - saved% is the OPPONENT'S conversion on this player's serve, not this player's RETURN conversion
             }
         elif split_lower in righty_labels:
             bp_sv = pct("BPSvd") or pct("BP Svd")
@@ -274,7 +274,7 @@ def _parse_career_splits_soup(soup) -> dict:
                 "ace_pct":       pct("A%"),
                 "first_won_pct": pct("1st%"),
                 "bp_saved_pct":  bp_sv,
-                "bp_conv_pct":   round(100 - bp_sv, 1) if bp_sv is not None else None,
+                "bp_conv_pct":   None,  # FREEZE_LOG 26: 100 - saved% is the OPPONENT'S conversion on this player's serve, not this player's RETURN conversion
             }
 
     if handedness_splits:
@@ -324,7 +324,7 @@ def _enrich_bpsaved_soup(soup, surface_stats: dict) -> None:
         if total > 0 and surf in surface_stats:
             pct = round(100.0 * saved / total, 1)
             surface_stats[surf]["bp_saved_pct"] = pct
-            surface_stats[surf]["bp_conv_pct"]  = round(100.0 - pct, 1)
+            surface_stats[surf]["bp_conv_pct"]  = None  # FREEZE_LOG 26: 100 - saved% is the OPPONENT'S conversion on this player's serve, not this player's RETURN conversion
 
 
 def _parse_rank_splits_soup(soup) -> dict:
@@ -731,7 +731,7 @@ def _agg_ta_matches(match_list: list) -> dict:
             bp_total_n += int(fm.group(2))
 
     bp_saved_pct = round(100.0 * bp_saved_n / bp_total_n, 1) if bp_total_n > 0 else avg("BPSvd")
-    bp_conv_pct = round(100.0 - bp_saved_pct, 1) if bp_saved_pct is not None else None
+    bp_conv_pct = None  # FREEZE_LOG 26: 100 - saved% is the OPPONENT'S conversion on this player's serve, not this player's RETURN conversion
 
     wins = sum(1 for m in match_list if m.get("Result") == "W")
 
@@ -858,9 +858,7 @@ def _aggregate_matches(matches: list) -> dict:
             "first_won_pct":  avg("1st%"),
             "second_won_pct": avg("2nd%"),
             "bp_saved_pct":   bp_saved,
-            "bp_conv_pct":    (
-                round(100 - bp_saved, 2) if bp_saved is not None else None
-            ),
+            "bp_conv_pct":    None,  # FREEZE_LOG 26: 100 - saved% is the OPPONENT'S conversion on this player's serve, not this player's RETURN conversion
         }
 
     return result

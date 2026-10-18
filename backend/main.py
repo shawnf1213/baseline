@@ -1544,6 +1544,9 @@ class ResolveRequest(BaseModel):
     prop_type: str
     line: float
     lean: str
+    # The pick's own timestamp — ties the grade to a match played after it
+    # (FREEZE_LOG 25). Optional so an older bot still grades as before.
+    generated_at: Optional[str] = None
 
 
 # ── THE RESOLVE BUDGET ───────────────────────────────────────────────────────
@@ -1570,7 +1573,7 @@ async def results_resolve(req: ResolveRequest):
     try:
         return await asyncio.wait_for(loop.run_in_executor(
             None, features.resolve_pick, req.player, req.opponent,
-            req.prop_type, req.line, req.lean), timeout=RESOLVE_TIMEOUT_S)
+            req.prop_type, req.line, req.lean, req.generated_at), timeout=RESOLVE_TIMEOUT_S)
     except asyncio.TimeoutError:
         # Named separately because it is the one failure that says nothing about
         # the pick: the grade may well have been computable with more time, and
@@ -2358,6 +2361,28 @@ BP_PROB_CONF_WEIGHT = 0.5
 # Total Games Won takes in its coin-flip zone (pick_of_day
 # PLAYER_TGW_KNIFE_PENALTY). 0 disables.
 BP_KNIFE_PENALTY = float(os.getenv("BP_KNIFE_PENALTY", "10") or 10)
+# Fantasy Score whose model and book disagree on the OUTCOME BAND — the guard's
+# own "verify inputs" case — is held below the board floor (FREEZE_LOG 26).
+FS_DIVERGENT_CONF_CAP = int(os.getenv("FS_DIVERGENT_CONF_CAP", "55") or 55)
+
+
+def coin_flip_penalty(p_over) -> float:
+    """Confidence taken off a mixture prop whose own P(over) is a coin flip
+    (FREEZE_LOG 23, tapered in 26). Full BP_KNIFE_PENALTY within 0.02 of 0.50,
+    linear to 0 at 0.07 — no cliff. Shared by Break Points Won and Player Total
+    Games Won so the website, the app and Discord apply one rule."""
+    if not isinstance(p_over, (int, float)) or BP_KNIFE_PENALTY <= 0:
+        return 0.0
+    d = abs(float(p_over) - 0.5)
+    frac = max(0.0, min(1.0, (0.07 - d) / 0.05))
+    return round(BP_KNIFE_PENALTY * frac, 1)
+
+
+# Does the C7 momentum bonus ride into the Break Points mixture's input? Off
+# since FREEZE_LOG 26 (2026-10-18): the mixture scales against the population's
+# REAL breaks, which already contain break-backs. 1 restores the 8/5 behaviour.
+BP_MIX_WITH_MOMENTUM = (os.getenv("BP_MIX_WITH_MOMENTUM", "0") or "0").strip().lower() in (
+    "1", "true", "yes", "on")
 
 # ── MIXTURE PROBABILITY CALIBRATION (2026-09-29) ──────────────────────────────
 # The scenario-mixture props publish confidence built from P(side), and that P
@@ -4364,6 +4389,10 @@ async def prop_calculate(req: PropRequest):
                        - (h2h_summary.get("surface_p2_wins", 0) or 0))
         h2h_psych_mult = 1.0
         h2h_psych_dir  = None
+        # Set by the Break Points mixture when it has applied the indoor and H2H
+        # adjustments to its own input (FREEZE_LOG 26) — the display step below
+        # then must not apply them a second time.
+        _bp_adj_in_mix = False
         if _h2h_surf_n >= 4 and abs(_h2h_gap) >= 3:
             _boost = 0.04 if abs(_h2h_gap) <= 5 else 0.07
             if _h2h_gap >= 3:      # p1 owns the matchup → converts better
@@ -4704,7 +4733,7 @@ async def prop_calculate(req: PropRequest):
             result = project_total_games(
                 p1_s, p2_s, req.surface, h2h_games_avg,
                 h2h_games_n=h2h_games_n,
-                tour=req.tour, court=court_for_calc,
+                tour=req.tour, court=court_for_calc, cpr_override=cpr,
                 match_format=match_fmt,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                 p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
@@ -4767,7 +4796,7 @@ async def prop_calculate(req: PropRequest):
             )
             _tg_r = project_total_games(
                 p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                 p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
@@ -4802,7 +4831,7 @@ async def prop_calculate(req: PropRequest):
             if _anchored:
                 _tg_anchored_fs = project_total_games(
                     p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                    tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                    tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
                     player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                     p1_win_prob_override=_blended_wp,
                 )
@@ -5057,7 +5086,7 @@ async def prop_calculate(req: PropRequest):
                 tg_result = project_total_games(
                     p1_s, p2_s, req.surface, h2h_games_avg,
                     h2h_games_n=h2h_games_n,
-                    tour=req.tour, court=court_for_calc,
+                    tour=req.tour, court=court_for_calc, cpr_override=cpr,
                     match_format=match_fmt,
                     player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                     p1_win_prob_override=_mwp,               # FREEZE_LOG 18
@@ -5084,7 +5113,7 @@ async def prop_calculate(req: PropRequest):
                     _tg_anchored = project_total_games(
                         p1_s, p2_s, req.surface, h2h_games_avg,
                         h2h_games_n=h2h_games_n,
-                        tour=req.tour, court=court_for_calc,
+                        tour=req.tour, court=court_for_calc, cpr_override=cpr,
                         match_format=match_fmt,
                         player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                         p1_win_prob_override=_ptgw_blended,
@@ -5138,12 +5167,36 @@ async def prop_calculate(req: PropRequest):
                 # match length themselves, so applying both would double-count it.
                 _bp_base_c6 = bp_result.get("base_proj")
                 _bp_momentum = bp_result.get("momentum_bonus")
-                _bp_base = (
-                    _bp_base_c6 + _bp_momentum
-                    if isinstance(_bp_base_c6, (int, float))
-                    and isinstance(_bp_momentum, (int, float))
-                    else _bp_base_c6
-                )
+                # ── C7 LEAVES THE MIXTURE INPUT (2026-10-18, FREEZE_LOG 26) ──────
+                # The 8/5 reasoning above held the CHAIN constant and asked the
+                # mixture to keep up with it. But the mixture's scale is
+                # base / _BP_BASE_POP, and _BP_BASE_POP (2.01 ATP, 3.96 WTA) is the
+                # population's REAL breaks per match — break-backs included. C1×C3
+                # (chances × conversion) is already real breaks; adding C7 (20-28%
+                # of the opponent's breaks) on top counts the break-backs twice.
+                # Measured on 79 live matchups (10/17): the average board
+                # matchup scaled 1.36 (ATP) / 1.25 (WTA) with C7, 1.13 / 1.10
+                # without — an exactly average player was priced as a strong
+                # breaker. C7 stays in the payload for the breakdown.
+                # BP_MIX_WITH_MOMENTUM=1 restores the 8/5 behaviour.
+                _bp_base = _bp_base_c6
+                if (BP_MIX_WITH_MOMENTUM and isinstance(_bp_base_c6, (int, float))
+                        and isinstance(_bp_momentum, (int, float))):
+                    _bp_base = _bp_base_c6 + _bp_momentum
+                # ── INDOOR AND H2H REACH THE PROBABILITY (FREEZE_LOG 26) ─────────
+                # Both used to multiply the PUBLISHED fair line after the mixture,
+                # so P(over), the lean and the confidence never saw them: an indoor
+                # hard fair line of 4.6 against a 4.5 line displayed 4.4 and still
+                # leaned OVER. Applied to the mixture's input instead; the later
+                # display step skips Break Points Won when this has run.
+                _bp_adj_in_mix = False
+                if isinstance(_bp_base, (int, float)) and _bp_base > 0:
+                    if is_indoor_hard:
+                        _bp_base *= 0.96
+                        _bp_adj_in_mix = True
+                    if h2h_psych_mult != 1.0:
+                        _bp_base *= h2h_psych_mult
+                        _bp_adj_in_mix = True
                 if isinstance(_bp_base, (int, float)) and _bp_base > 0 and req.prop_line is not None:
                     # FREEZE_LOG 18: the match's one shared win probability. The
                     # names are kept — response fields and the shadow layer read them.
@@ -5321,12 +5374,13 @@ async def prop_calculate(req: PropRequest):
                 _trace_pv("post_indoor_hard", {"in": _pre, "is_indoor_hard": True},
                           1.065, proj_val, "indoor hard boosts aces +6.5%")
             elif is_indoor_hard and req.prop_type == "Break Points Won":
-                _pre = proj_val
-                proj_val = round(proj_val * 0.96, 1)
                 result["_indoor_note"] = "Indoor hard court favours servers -- break-point conversion trimmed -4%."
-                logger.info("SIGNAL1_INDOOR_BP | %.1f -> %.1f (-4%%)", _pre, proj_val)
-                _trace_pv("post_indoor_hard", {"in": _pre, "is_indoor_hard": True},
-                          0.96, proj_val, "indoor hard favours servers, BP -4%")
+                if not _bp_adj_in_mix:
+                    _pre = proj_val
+                    proj_val = round(proj_val * 0.96, 1)
+                    logger.info("SIGNAL1_INDOOR_BP | %.1f -> %.1f (-4%%)", _pre, proj_val)
+                    _trace_pv("post_indoor_hard", {"in": _pre, "is_indoor_hard": True},
+                              0.96, proj_val, "indoor hard favours servers, BP -4%")
             # Altitude — thin air boosts aces only (does not change the CPI).
             if is_altitude and req.prop_type == "Aces":
                 _pre = proj_val
@@ -5341,7 +5395,8 @@ async def prop_calculate(req: PropRequest):
             # Signal 2 — H2H psychological edge (BP prop).
             if req.prop_type == "Break Points Won" and h2h_psych_mult != 1.0:
                 _pre = proj_val
-                proj_val = round(proj_val * h2h_psych_mult, 1)
+                if not _bp_adj_in_mix:     # already inside the mixture's input
+                    proj_val = round(proj_val * h2h_psych_mult, 1)
                 _pct = round((h2h_psych_mult - 1.0) * 100)
                 result["_h2h_psych_note"] = (
                     f"H2H psychological edge: {req.player_name} {h2h_psych_dir} the surface H2H "
@@ -5477,6 +5532,12 @@ async def prop_calculate(req: PropRequest):
             _ptgw_p_win = _pw if isinstance(_pw, (int, float)) else (
                 (result.get("p1_win_prob") or 50.0) / 100.0)
             _ptgw_knife_edge = 0.45 <= _ptgw_p_over <= 0.55
+            # FLAG ONLY, no penalty (FREEZE_LOG 26). PTGW confidence IS 100·P(side)
+            # — "80% now literally means the side hits 80% of the time" (rebuild
+            # log) — so a coin flip already scores ~50. The bot's extra -10 on
+            # |rounded fair line - line| <= 0.7 docked 70% sides and spared 50%
+            # ones, and the website never ran it. The bot now defers to this key.
+            result["ptgw_coin_flip"] = bool(_ptgw_knife_edge)
             # Required output field: the implied MATCH claim behind the pick.
             _loses = _ptgw_lean == "UNDER"
             _straight = (result.get("ptgw_scenario_probs") or {})
@@ -5539,13 +5600,21 @@ async def prop_calculate(req: PropRequest):
                                   "(proj band %s vs line band %s; stat-rich p1=%s p2=%s)"
                                   % (result.get("fs_proj_band"), result.get("fs_line_band"),
                                      _p1n, _p2n))
-                if confidence > FS_DIVERGENCE_CONF_CAP:
-                    confidence = FS_DIVERGENCE_CONF_CAP
+                # BELOW THE BOARD FLOOR (FREEZE_LOG 26). The note this guard writes
+                # says "verify inputs" and the comment above calls the large
+                # P(over) "presumed model error" — yet the cap was 70, the board
+                # floor's +10 and EXACTLY the 3x floor. On 10/18 it was right:
+                # Otto Virtanen's FS U22.0 diverged because Lyon was priced as
+                # clay (FREEZE_LOG 24) — and the 70 put it on the board and in the
+                # 3x. A play the model itself flags as an input error is not a
+                # play. The no-moneyline cap (70) is a different rule and stays.
+                if confidence > FS_DIVERGENT_CONF_CAP:
+                    confidence = FS_DIVERGENT_CONF_CAP
                 logger.info("FS_DIVERGENCE | %s line=%.1f proj_band=%s line_band=%s -> "
                             "cap %d | stat-rich p1=%s p2=%s",
                             req.player_name or "player", req.prop_line or 0,
                             result.get("fs_proj_band"), result.get("fs_line_band"),
-                            FS_DIVERGENCE_CONF_CAP, _p1n, _p2n)
+                            FS_DIVERGENT_CONF_CAP, _p1n, _p2n)
             logger.info("FS_PROB_BASE | %s line=%.1f p_over=%.3f lean=%s conf=%.1f "
                         "knife_edge=%s divergent=%s | %s | %s",
                         req.player_name or "player", req.prop_line or 0, _fs_p_over,
@@ -5593,7 +5662,14 @@ async def prop_calculate(req: PropRequest):
             # is still the pre-cap total and can exceed 100 (observed: 108) —
             # blending that raw would smuggle the overflow past the 95 ceiling
             # and hand BP a number the cap exists to forbid.
-            _bp_composite_conf = max(25.0, min(95.0, float(confidence)))
+            # ...AND to the DATA ceiling (FREEZE_LOG 26). The comment above asks
+            # for "the SAME ceiling it would be capped at on its own", but only
+            # the 95 was applied: a shallow-data (84), surface-fallback (75) or
+            # thin (65) composite entered the blend at full strength and the
+            # ceiling then met a diluted number it never binds on.
+            _bp_ceiling = (float(_data_ceiling) if isinstance(_data_ceiling, (int, float))
+                           else 95.0)
+            _bp_composite_conf = max(25.0, min(95.0, _bp_ceiling, float(confidence)))
             confidence = (BP_PROB_CONF_WEIGHT * _bp_prob_conf
                           + (1.0 - BP_PROB_CONF_WEIGHT) * _bp_composite_conf)
             logger.info("BP_CONF_BLEND | prob=%.1f composite=%.1f w=%.2f -> %.1f",
@@ -5610,12 +5686,15 @@ async def prop_calculate(req: PropRequest):
             # mixture that itself reads 45-55 cannot publish as a strong play.
             # Applied here, not in the bot, so the website, the app and Discord
             # show the same number.
-            if _bp_knife_edge and BP_KNIFE_PENALTY > 0:
-                confidence -= BP_KNIFE_PENALTY
+            # TAPERED, not a step (FREEZE_LOG 26): the step put 10 points between
+            # P(side) 0.550 (63) and 0.551 (73). Full -10 within 2 points of 50%,
+            # easing linearly to nothing at 57%.
+            _bp_pen = coin_flip_penalty(_bp_p_over)
+            if _bp_pen > 0:
+                confidence -= _bp_pen
                 result["bp_coin_flip"] = True
-                logger.info("BP_KNIFE_EDGE | %s line=%.1f p_over=%.3f -> -%.0f conf "
-                            "(coin-flip zone)", _who, req.prop_line or 0, _bp_p_over,
-                            BP_KNIFE_PENALTY)
+                logger.info("BP_KNIFE_EDGE | %s line=%.1f p_over=%.3f -> -%.1f conf "
+                            "(coin-flip zone)", _who, req.prop_line or 0, _bp_p_over, _bp_pen)
             _bp_implied_claim = (
                 "%s O%.1f BP ⇒ %s breaks repeatedly / wins comfortably"
                 % (_who, req.prop_line or 0, _who) if _bp_lean == "OVER" else
@@ -6278,7 +6357,7 @@ async def prop_calculate(req: PropRequest):
                         _gc = project_total_games(
                             p1_s, p2_s, req.surface, h2h_games_avg,
                             h2h_games_n=h2h_games_n,
-                            tour=req.tour, court=court_for_calc,
+                            tour=req.tour, court=court_for_calc, cpr_override=cpr,
                             match_format=match_fmt,
                             player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                             p1_win_prob_override=_spread_wp,
@@ -6379,7 +6458,7 @@ async def prop_calculate(req: PropRequest):
                     if tg is None:
                         tg = project_total_games(
                             c1, c2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                            tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                            tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
                             player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                             p1_win_prob_override=wpc)
                     rule_sets = tg.get("expected_sets")
@@ -6441,7 +6520,7 @@ async def prop_calculate(req: PropRequest):
                         if isinstance(es, (int, float)):
                             tg2 = project_total_games(
                                 c1, c2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
-                                tour=req.tour, court=court_for_calc, match_format=match_fmt,
+                                tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
                                 player_ta=player_ta_props, opponent_ta=opponent_ta_props,
                                 p1_win_prob_override=wpc, expected_sets_override=float(es))
                         raw = tg2.get("projection")
@@ -6537,8 +6616,16 @@ async def prop_calculate(req: PropRequest):
                             bp_forward_server_factor=_L.get("bp_forward_factor", 1.0),
                             ta_conversion_blend=False)
                         _a_c6, _a_mom = _a_res.get("base_proj"), _a_res.get("momentum_bonus")
-                        _a_base = (_a_c6 + _a_mom if isinstance(_a_c6, (int, float))
+                        # Same mixture input as the live path (FREEZE_LOG 26), so the
+                        # ablation differs from the posted number only in the TA blend.
+                        _a_base = (_a_c6 + _a_mom if BP_MIX_WITH_MOMENTUM
+                                   and isinstance(_a_c6, (int, float))
                                    and isinstance(_a_mom, (int, float)) else _a_c6)
+                        if isinstance(_a_base, (int, float)) and _a_base > 0:
+                            if is_indoor_hard:
+                                _a_base *= 0.96
+                            if h2h_psych_mult != 1.0:
+                                _a_base *= h2h_psych_mult
                         _a_pw = _L.get("_bp_pw")
                         _a_raw, _a_pover = _a_res.get("projection"), None
                         if (isinstance(_a_base, (int, float)) and _a_base > 0
@@ -7230,6 +7317,7 @@ async def prop_calculate(req: PropRequest):
             "ptgw_scenario_probs":  result.get("ptgw_scenario_probs"),
             "ptgw_implied_claim":   _ptgw_implied_claim,
             "ptgw_knife_edge":      _ptgw_knife_edge,
+            "ptgw_coin_flip":       result.get("ptgw_coin_flip"),
             "ptgw_guard_note":      _ptgw_guard_note,
             # Win-prob anchor (model / de-vigged market / blended) + anchored flag.
             "ptgw_model_wp":        result.get("ptgw_model_wp"),

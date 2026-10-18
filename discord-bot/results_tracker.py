@@ -107,6 +107,8 @@ def resolve_pick(pick: dict) -> dict:
             "prop_type": pick.get("prop_type", ""),
             "line": pick.get("line"),
             "lean": pick.get("lean", ""),
+            # Ties the grade to a match played AFTER the pick (FREEZE_LOG 25).
+            "generated_at": pick.get("generated_at"),
         }
         r = requests.post(f"{API_BASE}/api/results/resolve", json=payload, timeout=RESOLVE_TIMEOUT,
                           headers=_svc())
