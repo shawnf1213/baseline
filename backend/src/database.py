@@ -46,7 +46,12 @@ DATABASE_URL = _RAW_URL
 # flip; Fantasy Score divergence below the board floor; PTGW scenario
 # probabilities without the Total Games coupling; Total Games on the resolved
 # court pace.
-MODEL_VERSION = "2026.10.18-audit"
+# 2026-10-18 (FREEZE_LOG 29): aces rebuilt on ratings fitted to every match
+# with statistics (server aces per service game x returner aces allowed x
+# pace / altitude / indoor), Fantasy Score on the same aces; the game-spread
+# factor no longer counts the player's own hold twice; H2H per set on the
+# match's length; Slam per-point service points; bias from every priced play.
+MODEL_VERSION = "2026.10.18-aces"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
@@ -2200,6 +2205,20 @@ def prop_bias(days: int = 90, min_n: int = 25, clamp: float = None) -> dict:
     """
     if clamp is None:
         clamp = _BIAS_CLAMP_DEFAULT
+    # EVERY PRICED PLAY, NOT THE POSTED PICKS (FREEZE_LOG 29 — operator: "bias
+    # correction should come from every priced play"). Posted picks are chosen
+    # far from the line, so their errors measured the selection: the error
+    # flipped sign with the lean (Double Faults OVER -0.94, UNDER +2.35; Aces
+    # -2.81 / +2.05). src/priced_plays grades every board pricing against the
+    # raw projection, one model version at a time. PROP_BIAS_SOURCE=picks
+    # restores the posted-pick measure below.
+    if (os.getenv("PROP_BIAS_SOURCE", "priced") or "priced").strip().lower() == "priced":
+        try:
+            from src import priced_plays as _pp
+            return _pp.bias(days=days, clamp=clamp)
+        except Exception as exc:  # noqa: BLE001 — a projection must never fail on this
+            logger.warning("prop_bias (priced plays) failed: %s", exc)
+            return {}
     import datetime as _dt
     out = {}
     try:

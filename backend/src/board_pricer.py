@@ -194,7 +194,11 @@ async def _context(pid: str, tour: str) -> dict | None:
                    # FREEZE_LOG 26: kept so price_row can check the scheduled
                    # opponent is the row's, and send Sofascore's indoor flag.
                    "opponent_name": nm.get("opponent_name") or "",
-                   "indoor": nm.get("indoor")}
+                   "indoor": nm.get("indoor"),
+                   # FREEZE_LOG 29: the match's start and id, so the pricing is
+                   # recorded as a priced play and graded after the match.
+                   "start_timestamp": nm.get("start_timestamp"),
+                   "event_id": nm.get("event_id")}
     except Exception:  # noqa: BLE001
         ctx = None
     _ctx[pid] = (time.time(), ctx)
@@ -244,7 +248,11 @@ async def price_row(row: dict) -> dict:
                           prop_type=row.get("prop_type", ""), prop_line=float(row.get("line") or 0),
                           # Sofascore's indoor flag, as the bot sends it — the website
                           # priced Brest, Bergamo, Helsinki, Metz... outdoors.
-                          indoor=_indoor)
+                          indoor=_indoor,
+                          # Every board pricing is a priced play (FREEZE_LOG 29):
+                          # recorded and graded for the bias correction.
+                          priced_play=True,
+                          start_timestamp=((ctx or {}).get("start_timestamp") or None))
         data = await prop_calculate(req)
         if not isinstance(data, dict) or data.get("data_unavailable"):
             rec["reason"] = "data unavailable"

@@ -78,6 +78,7 @@ from src.calculations.props import decompress_win_prob as _decompress_wp
 # FREEZE_LOG 18: the match's one shared win probability is estimated once per
 # request with the same estimator every projector calls.
 from src.calculations.props import _estimate_win_prob
+from src.calculations.props import _expected_sets_from_gap
 # Total Games market anchor: weight on the sportsbook's "Total games won" O/U line
 # when blending with the model's total-games projection.
 # blended = w·book_line + (1−w)·model_proj. |model − book| > this many games flags
@@ -103,6 +104,10 @@ CHALLENGER_RANK_CUTOFF = int(os.getenv("CHALLENGER_RANK_CUTOFF", "150") or "150"
 # is a warning, not an edge, so past this threshold confidence is pinned BELOW the
 # 65 board floor. Provisional (n=12) — env-tunable while the sample grows.
 ACE_BIG_EDGE_ACES = float(os.getenv("ACE_BIG_EDGE_ACES", "5") or "5")
+# The WTA's own threshold (FREEZE_LOG 29): a WTA match averages ~2.3 aces against
+# the ATP's ~4.65, so a flat 5-ace edge could never fire on a WTA play. Scaled to
+# the tour's ace level, the same guard is 2.5.
+ACE_BIG_EDGE_ACES_WTA = float(os.getenv("ACE_BIG_EDGE_ACES_WTA", "2.5") or "2.5")
 ACE_BIG_EDGE_CONF_CAP = int(os.getenv("ACE_BIG_EDGE_CONF_CAP", "64") or "64")
 from src.api.tennis_abstract import get_player_ta_stats, build_props_ta_view
 from src.api.sackmann import (
@@ -164,15 +169,19 @@ _bias_cache: dict = {"at": 0.0, "val": {}}
 def _prop_bias_cached() -> dict:
     """The rolling per-prop bias, memoised. Never raises."""
     import time as _t
-    if (_t.time() - _bias_cache["at"]) < _BIAS_TTL and _bias_cache["val"]:
+    # An EMPTY answer is memoised too (FREEZE_LOG 29). It used to be re-read on
+    # every call while empty, which was cheap against the pick log but is a scan
+    # of every priced play now — and "no prop has enough graded plays yet" is
+    # the normal state for the first day of every model version.
+    if (_t.time() - _bias_cache["at"]) < _BIAS_TTL:
         return _bias_cache["val"]
     try:
         from src import database
         _bias_cache["val"] = database.prop_bias(days=_BIAS_DAYS) or {}
-        _bias_cache["at"] = _t.time()
     except Exception as exc:  # noqa: BLE001
         logger.warning("prop bias unavailable: %s", exc)
         _bias_cache["val"] = {}
+    _bias_cache["at"] = _t.time()
     return _bias_cache["val"]
 
 
@@ -253,6 +262,21 @@ async def startup():
         _pr_jobs.start_daily(enabled=(os.getenv("PRESSURE_PREFETCH", "1").strip() not in ("0", "false", "off")))
     except Exception:  # noqa: BLE001
         logger.exception("pressure prefetch thread failed to start (ignored)")
+    # Ace ratings (FREEZE_LOG 29): server aces per service game and returner
+    # aces allowed, replayed from the cached corpus — built at startup when the
+    # stored table is missing or stale, then daily at 06:15 ET. Never fetches.
+    try:
+        from src import ace_ratings as _acer
+        _acer.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("ace ratings thread failed to start (ignored)")
+    # Every priced play graded (FREEZE_LOG 29): 06:45 and 13:15 ET, after the
+    # corpus refresh and well before the board pre-warms.
+    try:
+        from src import priced_plays as _ppj
+        _ppj.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("priced plays grader failed to start (ignored)")
 
     # The live tennis board is priced here, on a schedule, one row at a time
     # (src/board_pricer) — never by the phones. Isolated: failure only leaves
@@ -425,7 +449,10 @@ async def results_bias(days: int = 90):
     already public, and both the app and the bot may want to show it.
     """
     from src import database
-    return {"days": days, "bias": database.prop_bias(days=days)}
+    if days == _BIAS_DAYS:
+        return {"days": days, "bias": _prop_bias_cached(), "source": "priced plays (FREEZE_LOG 29)"}
+    loop = asyncio.get_event_loop()
+    return {"days": days, "bias": await loop.run_in_executor(None, database.prop_bias, days)}
 
 
 @app.get("/api/courts")
@@ -898,6 +925,66 @@ async def signals_evaluation(req: Request):
     except Exception as exc:  # noqa: BLE001
         jobs = {"error": str(exc)[:160]}
     return {"elo_market_running": run, "signals_weekly": weekly, "jobs_7d": jobs}
+
+
+# ── STAT CORPUS EXPORT (FREEZE_LOG 29) — read-only, service or admin token ───
+# Per-match serve statistics from the durable caches only (never a Sofascore
+# request), so the ace model can be measured on EVERY match with statistics
+# rather than on the plays we chose to post.
+@app.get("/api/admin/stat_corpus")
+async def stat_corpus_export(req: Request, since_day: str = "", until_day: str = "",
+                             after_event: int = 0, limit: int = 4000, venues: bool = False):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import stat_corpus as _sc
+    loop = asyncio.get_event_loop()
+    if venues:
+        return {"venues": await loop.run_in_executor(None, _sc.venues)}
+    return await loop.run_in_executor(None, _sc.export, since_day, until_day,
+                                      after_event, limit)
+
+
+@app.get("/api/admin/ace_ratings")
+async def ace_ratings_status(req: Request, server_id: str = "", returner_id: str = "",
+                             surface: str = "Hard", tour: str = "ATP"):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import ace_ratings as _acer
+    out = _acer.status()
+    if server_id or returner_id:
+        out["lookup"] = _acer.lookup(server_id, returner_id, surface, tour)
+    return out
+
+
+@app.get("/api/admin/priced_plays")
+async def priced_plays_status(req: Request):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import priced_plays as _pp
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _pp.summary)
+
+
+@app.post("/api/admin/priced_plays")
+async def priced_plays_grade(req: Request):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import priced_plays as _pp
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _pp.grade_pending)
+
+
+@app.post("/api/admin/ace_ratings")
+async def ace_ratings_build(req: Request):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import ace_ratings as _acer
+    return {"started": _acer.start_build(), **_acer.status()}
 
 
 # ── VENUE TABLE (FREEZE_LOG 17, Signal 4) ────────────────────────────────────
@@ -1725,6 +1812,10 @@ class PropRequest(BaseModel):
     # the shadow signal layer (FREEZE_LOG 17: weather, fatigue) when the
     # moneyline read has no start time; nothing a member sees uses it.
     start_timestamp: Optional[float] = None
+    # A BOARD pricing (the bot's evaluation and the website board pricer), as
+    # opposed to a what-if on the Projections tab: recorded and graded so the
+    # bias correction is measured on every priced play (FREEZE_LOG 29).
+    priced_play: bool = False
     # ADMIN DIAGNOSTIC ONLY — when true the response carries `component_trace`,
     # every step of the calculation chain in order with its inputs, its own value
     # and the running result. Opt-in and off by default: no bot or frontend caller
@@ -2812,6 +2903,77 @@ def _same_event(court: str, tournament: str) -> bool:
     # Consecutive, so a multi-word city is matched as a phrase.
     n = len(cityt)
     return any(ctoks[i:i + n] == cityt for i in range(len(ctoks) - n + 1))
+
+
+# ── RATED ACES (FREEZE_LOG 29) ───────────────────────────────────────────────
+# Operator, 2026-10-18: "aces need a big fix, they're still under projecting at
+# most times, causing fantasy score projections to be off ... mostly look into
+# players average aces and their opponents aces allowed as well as return
+# depth". The projection is now
+#     the server's aces per service game on this surface   (src/ace_ratings)
+#   x this match's expected service games                   (Total Games / 2)
+#   x the returner's aces allowed ^ (0.88 - 0.24 ln strength)
+#   x court pace, altitude, indoor, surface and tour terms
+# with every coefficient fitted on EVERY match with statistics (66,519 server
+# records) — not on the plays we posted. The returner term is return position
+# made measurable: Medvedev allows 0.55 of a server's usual aces, and a big
+# server loses less of his rate to him than an average one does. It replaces
+# the chain's damped opponent factor (exponent 0.30, read almost flat), the
+# shrink fitted on 91 posted picks (0.839, which pulled every big server down),
+# the second surface factor, the hand factor and the game-spread factor —
+# Total Games already sizes games per set from both players' holds.
+# ACE_MODEL=legacy restores the previous chain.
+ACE_MODEL = (os.getenv("ACE_MODEL", "rated") or "rated").strip().lower()
+
+
+def _rated_aces(req, tg_projection, cpr, court_for_calc, indoor, h2h_ace_avg=None,
+                h2h_stat_n=0):
+    """(projection, detail) from the ace ratings, or (None, reason)."""
+    if ACE_MODEL != "rated":
+        return None, "ACE_MODEL=legacy"
+    try:
+        from src import ace_ratings as _acer
+        lk = _acer.lookup(req.player_id, req.opponent_id, req.surface, req.tour)
+    except Exception as exc:  # noqa: BLE001
+        return None, "ratings lookup failed: %s" % str(exc)[:80]
+    if not lk:
+        return None, "ace ratings not built"
+    if not isinstance(tg_projection, (int, float)) or tg_projection <= 0:
+        return None, "no Total Games length"
+    from src.constants import GENERIC_SURFACE_CPR as _GSC
+    _pace_delta = (float(cpr) - float(_GSC.get(req.surface, 36))) if isinstance(cpr, (int, float)) else 0.0
+    try:
+        from src import venues as _ven
+        _elev = _ven.elevation_for(req.court or court_for_calc or "")
+        if _elev is None and court_for_calc and court_for_calc != req.court:
+            _elev = _ven.elevation_for(court_for_calc)
+    except Exception:  # noqa: BLE001
+        _elev = None
+    _sg = float(tg_projection) / 2.0          # each player serves half the games
+    mult, parts = _acer.multiplier(lk, req.surface, req.tour, _pace_delta, _elev, bool(indoor))
+    vs_average = lk["g_surf"] * _sg
+    proj = vs_average * mult
+    # The H2H blend, sample-gated exactly as before (props._h2h_weight, 20% at
+    # five or more meetings), on the per-set H2H scaled to this match.
+    from src.calculations.props import _h2h_weight as _hw
+    _w = _hw(0.20, h2h_stat_n or 0)
+    if isinstance(h2h_ace_avg, (int, float)) and h2h_ace_avg > 0 and _w > 0:
+        proj = proj * (1.0 - _w) + float(h2h_ace_avg) * _w
+    detail = {"ace_model": "rated_v1", "aces_per_service_game": round(lk["g_surf"], 4),
+              "tour_mean_per_service_game": round(lk["mu_sg"], 4),
+              "server_strength": round(lk["strength"], 3),
+              "returner_aces_allowed": round(lk["supp"], 3),
+              "expected_service_games": round(_sg, 2),
+              "vs_average_returner": round(vs_average, 2),
+              "factors": parts, "multiplier": round(mult, 4),
+              "pace_delta": round(_pace_delta, 1), "elevation_m": _elev, "indoor": bool(indoor),
+              "h2h_weight": round(_w, 3) if isinstance(h2h_ace_avg, (int, float)) and h2h_ace_avg > 0 else 0.0,
+              "n_server_matches": lk["n_srv"], "n_returner_matches": lk["n_ret"]}
+    logger.info("ACE_RATED | %s v %s | %.3f/SG x %.1f SG = %.2f vs avg returner | returner %.2f "
+                "strength %.2f | x%.3f %s | elev %s | -> %.2f",
+                req.player_name or req.player_id, req.opponent_name or req.opponent_id,
+                lk["g_surf"], _sg, vs_average, lk["supp"], lk["strength"], mult, parts, _elev, proj)
+    return max(0.0, proj), detail
 
 
 def _in_tournament_blend(s, surf_log, current_tournament, weight=0.35):
@@ -3956,6 +4118,24 @@ _PROJ_CACHE_TTL = int(os.getenv("PROJ_CACHE_TTL", "1800") or 1800)
 _PROJ_CACHE_MAX = int(os.getenv("PROJ_CACHE_MAX", "4000") or 4000)
 
 
+def _record_priced_play(req, payload: dict, raw=None) -> None:
+    """Fire-and-forget: record a board pricing for the priced-play grader
+    (FREEZE_LOG 29). Never blocks or fails the projection."""
+    try:
+        from src import priced_plays as _pp, database as _db
+        fin = payload.get("model_projection")
+        b = payload.get("bias_correction") or 0.0
+        if raw is None and isinstance(fin, (int, float)):
+            raw = float(fin) - float(b)
+        _po = next((payload.get(k) for k in ("bp_p_over", "fs_p_over", "ptgw_p_over", "p_over")
+                    if isinstance(payload.get(k), (int, float))), None)
+        asyncio.get_event_loop().run_in_executor(
+            None, _pp.record, req, raw, b, fin, _db.MODEL_VERSION,
+            payload.get("match_event_id"), req.start_timestamp, _po)
+    except Exception:  # noqa: BLE001
+        logger.debug("priced play record skipped", exc_info=True)
+
+
 def _proj_cache_key(req) -> tuple:
     return (str(req.player_id), str(req.opponent_id), req.prop_type,
             float(req.prop_line or 0), (req.tour or "").upper(),
@@ -4022,6 +4202,8 @@ async def prop_calculate(req: PropRequest):
     if _cached is not None:
         logger.info("PROJ_CACHE_HIT | %s %s @%s", req.player_name,
                     req.prop_type, req.prop_line)
+        if getattr(req, "priced_play", False):
+            _record_priced_play(req, _cached, None)
         return _cached
     try:
         # All Sofascore calls are blocking sync — run in executor so they
@@ -4696,6 +4878,33 @@ async def prop_calculate(req: PropRequest):
                     _mwp_anchored,
                     (_match_ml.get("reason") if isinstance(_match_ml, dict) else "no data") or "ok")
 
+        # ── H2H ON THIS MATCH'S LENGTH (FREEZE_LOG 29) ───────────────────────
+        # Operator: "bo5 projections can use bo3 h2h meetings, the extra set(s)
+        # just need to be accounted for". get_h2h_stat_avg sums every surface
+        # meeting PER SET; here each rate becomes this match's count at its own
+        # expected sets — the length the ace and DF projectors use, from the
+        # match's one shared win probability and its format. A Slam meeting and
+        # a best-of-three one now inform both formats on the same footing. With
+        # no set counts at all, only a best-of-three projection may fall back
+        # to the raw per-meeting means (they are best-of-three-length numbers).
+        if isinstance(h2h_stats, dict):
+            _h2h_es, _ = _expected_sets_from_gap(abs(2.0 * _mwp - 1.0) * 100.0,
+                                                 match_fmt == "best_of_5")
+
+            def _h2h_len(per_set_key, raw):
+                ps = h2h_stats.get(per_set_key)
+                if isinstance(ps, (int, float)):
+                    return round(float(ps) * _h2h_es, 2)
+                return raw if match_fmt != "best_of_5" else None
+
+            h2h_ace_avg   = _h2h_len("ace_per_set", h2h_ace_avg)
+            h2h_df_avg    = _h2h_len("df_per_set", h2h_df_avg)
+            h2h_bp_avg    = _h2h_len("bp_per_set", h2h_bp_avg)
+            h2h_games_avg = _h2h_len("games_per_set", h2h_games_avg)
+            logger.info("H2H_LENGTH | %s | expected sets %.2f (%s) -> ace=%s df=%s bp=%s games=%s",
+                        req.player_name or "player", _h2h_es, match_fmt,
+                        h2h_ace_avg, h2h_df_avg, h2h_bp_avg, h2h_games_avg)
+
         # Run projection
         if req.prop_type == "Aces":
             # MARKET-ANCHORED MATCH LENGTH (2026-07-30). Aces scale one-for-one
@@ -4719,6 +4928,32 @@ async def prop_calculate(req: PropRequest):
                 market_weight=WINPROB_MARKET_WEIGHT,
                 p1_win_prob_override=_mwp,
             )
+            # RATED ACES (FREEZE_LOG 29): the match's own length from Total Games
+            # (one match, one length), then the ratings model. The chain above
+            # stays for its display fields and as the fallback.
+            _ace_tg = project_total_games(
+                p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
+                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                p1_win_prob_override=_mwp)
+            _rated_proj, _rated_detail = _rated_aces(
+                req, (_ace_tg or {}).get("projection"), cpr, court_for_calc, _indoor_known,
+                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+            if isinstance(_rated_proj, (int, float)):
+                result["legacy_projection"] = result.get("projection")
+                result["projection"] = round(_rated_proj, 1)
+                result["ace_rated"] = _rated_detail
+                _trace_ace = (lambda: _ctrace.append({
+                    "step": len(_ctrace) + 1, "name": "rated_aces_v1",
+                    "inputs": _rated_detail, "value": _rated_detail.get("multiplier"),
+                    "running": round(_rated_proj, 3),
+                    "note": "FREEZE_LOG 29: server aces/service game x expected service games x "
+                            "returner aces allowed ^ (0.88 - 0.24 ln strength) x pace, altitude, "
+                            "indoor, surface, tour — fitted on every match with statistics; "
+                            "REPLACES the chain above"}) if _ctrace is not None else None)
+                _trace_ace()
+            else:
+                result["ace_rated"] = {"ace_model": "legacy", "reason": _rated_detail}
         elif req.prop_type == "Break Points Saved":
             # A break point the OPPONENT wins is, by definition, one this player
             # failed to save — and converting a break point ends the game, so the
@@ -4878,6 +5113,31 @@ async def prop_calculate(req: PropRequest):
                             float(_tg_r.get("projection") or 0),
                             float(_tg_anchored_fs.get("projection") or 0), _blended_wp)
                 _tg_r = _tg_anchored_fs
+
+            # ── THE ACES PROP'S OWN NUMBER (FREEZE_LOG 29) ───────────────────
+            # Operator: aces were "under projecting at most times, causing
+            # fantasy score projections to be off". FS read the old chain's
+            # aces, which the Aces prop then moved again (indoor, altitude,
+            # bias) — two ace numbers for one player in one match. FS now takes
+            # the rated ace projection on this match's own length, plus the
+            # Aces prop's bias correction when one has been measured, so the
+            # two props carry the same aces.
+            _fs_rated, _fs_rated_detail = _rated_aces(
+                req, _tg_r.get("projection"), cpr, court_for_calc, _indoor_known,
+                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+            if isinstance(_fs_rated, (int, float)):
+                _fs_ace_bias = 0.0
+                if _BIAS_CORRECTION_ON:
+                    try:
+                        _b = _prop_bias_cached().get("Aces")
+                        _fs_ace_bias = float(_b) if isinstance(_b, (int, float)) else 0.0
+                    except Exception:  # noqa: BLE001
+                        _fs_ace_bias = 0.0
+                logger.info("FS_ACES | %s | chain %.2f -> rated %.2f (+ bias %+.2f)",
+                            req.player_name or "player", float(_ace_r.get("projection") or 0),
+                            _fs_rated, _fs_ace_bias)
+                _ace_r = dict(_ace_r, projection=round(max(0.0, _fs_rated + _fs_ace_bias), 2),
+                              ace_rated=_fs_rated_detail)
 
             # ── FS GAMES-MARGIN from HOLDS + BREAK-POINTS-WON (capper method) ──
             # The FS games swing is who holds and who breaks — not a tour average.
@@ -5414,9 +5674,15 @@ async def prop_calculate(req: PropRequest):
                                      "inputs": inputs, "value": value,
                                      "running": running, "note": note})
                      if _ctrace is not None else None)
+        # The rated ace model carries indoor and altitude itself, fitted on every
+        # match with statistics (FREEZE_LOG 29: indoor +11.6%, +9.4% per 1000 m)
+        # — applying the old +6.5% / +2.5-5% on top would count them twice.
+        _ace_is_rated = (req.prop_type == "Aces"
+                         and isinstance(result.get("ace_rated"), dict)
+                         and result["ace_rated"].get("ace_model") == "rated_v1")
         if isinstance(proj_val, (int, float)):
             # Signal 1 — indoor hard: faster, server-favouring conditions.
-            if is_indoor_hard and req.prop_type == "Aces":
+            if is_indoor_hard and req.prop_type == "Aces" and not _ace_is_rated:
                 _pre = proj_val
                 proj_val = round(proj_val * 1.065, 1)
                 result["_indoor_note"] = "Indoor hard court (faster, no wind) boosts ace projection +6.5%."
@@ -5432,7 +5698,7 @@ async def prop_calculate(req: PropRequest):
                     _trace_pv("post_indoor_hard", {"in": _pre, "is_indoor_hard": True},
                               0.96, proj_val, "indoor hard favours servers, BP -4%")
             # Altitude — thin air boosts aces only (does not change the CPI).
-            if is_altitude and req.prop_type == "Aces":
+            if is_altitude and req.prop_type == "Aces" and not _ace_is_rated:
                 _pre = proj_val
                 proj_val = round(proj_val * alt_factor, 1)
                 result["_altitude_note"] = (
@@ -5474,6 +5740,7 @@ async def prop_calculate(req: PropRequest):
         # rather than from projection-vs-line — so on the props that dominate
         # the board today this shifts the number, not the side.
         bias_correction = 0.0
+        _proj_pre_bias = proj_val      # what a priced play is graded against (FREEZE_LOG 29)
         if _BIAS_CORRECTION_ON and isinstance(proj_val, (int, float)):
             try:
                 _b = _prop_bias_cached().get(req.prop_type)
@@ -6100,7 +6367,9 @@ async def prop_calculate(req: PropRequest):
         _ace_big_edge_reason = None
         if req.prop_type == "Aces" and isinstance(proj_val, (int, float)):
             _ace_edge = abs(proj_val - (req.prop_line or 0))
-            if _ace_edge >= ACE_BIG_EDGE_ACES and confidence > ACE_BIG_EDGE_CONF_CAP:
+            _ace_big = (ACE_BIG_EDGE_ACES_WTA if str(req.tour or "").upper() == "WTA"
+                        else ACE_BIG_EDGE_ACES)
+            if _ace_edge >= _ace_big and confidence > ACE_BIG_EDGE_CONF_CAP:
                 logger.info("ACE_BIG_EDGE_CAP | %s | edge %.1f aces (proj %.1f vs line %s) "
                             "| confidence %s -> %s (5+ edge bucket is 3-9 lifetime)",
                             req.player_name or "player", _ace_edge, proj_val,
@@ -6592,8 +6861,25 @@ async def prop_calculate(req: PropRequest):
                             tour=req.tour, surface=req.surface, match_format=match_fmt,
                             h2h_stat_n=h2h_stat_n, market_wp=wpc, market_weight=1.0,
                             expected_sets_override=(float(es) if isinstance(es, (int, float)) else None))
-                        out.update(raw=r.get("projection"), projector_sets=r.get("expected_sets"),
-                                   note="win probability at full weight; sets from the projector's own buckets unless overridden")
+                        _raw_a = r.get("projection")
+                        _note_a = "win probability at full weight; sets from the projector's own buckets unless overridden"
+                        # The posted Aces number is the RATED model (FREEZE_LOG 29), so
+                        # the shadow re-runs that model on the shadow length — never
+                        # the chain it replaced, which would compare two models.
+                        if _ace_is_rated:
+                            _tg_w = project_total_games(
+                                c1, c2, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                                tour=req.tour, court=court_for_calc, cpr_override=cpr,
+                                match_format=match_fmt, player_ta=player_ta_props,
+                                opponent_ta=opponent_ta_props, p1_win_prob_override=wpc,
+                                expected_sets_override=(float(es) if isinstance(es, (int, float)) else None))
+                            _rp, _rd = _rated_aces(req, (_tg_w or {}).get("projection"), cpr,
+                                                   court_for_calc, _indoor_known,
+                                                   h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+                            if isinstance(_rp, (int, float)):
+                                _raw_a = _rp
+                                _note_a = "rated ace model on the shadow win probability's Total Games length"
+                        out.update(raw=_raw_a, projector_sets=r.get("expected_sets"), note=_note_a)
                     elif req.prop_type == "Total Games":
                         tg2 = tg
                         if isinstance(es, (int, float)):
@@ -7730,6 +8016,14 @@ async def prop_calculate(req: PropRequest):
             "raw_result": result,
             "player_surface_matches": _safe_matches(p1_surf_matches[:5]),
         }
+        # The match's own id, so a priced play can be graded against it
+        # (FREEZE_LOG 29) — only when the moneyline event IS this match.
+        _payload["match_event_id"] = (
+            _match_ml.get("event_id")
+            if isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
+            else None)
+        if getattr(req, "priced_play", False):
+            _record_priced_play(req, _payload, _proj_pre_bias)
         # Cached under the full input signature, LINE INCLUDED — a moved line
         # arrives as a different key and re-prices, so the board a second tab
         # loads is the same board unless the book actually changed.

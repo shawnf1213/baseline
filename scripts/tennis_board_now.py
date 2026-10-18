@@ -58,6 +58,9 @@ async def main() -> int:
     import bot as B
     P = B.pick_of_day
     if not a.post:
+        # A dry run records nothing anywhere (operator 7/26: research scans stay
+        # no-post / no-DB) — including the backend's priced-play log (FREEZE_LOG 29).
+        P.PRICED_PLAY_FLAG = False
         # The same pre-rank filter _post_daily_picks uses (FREEZE_LOG 25): open
         # plays and their matches leave BEFORE the dedupe and caps.
         keys, matches = await B._open_play_filters()

@@ -84,6 +84,11 @@ ASIA_SLATE_CUTOFF_HOUR = int(os.getenv("ASIA_SLATE_CUTOFF_HOUR", "21") or "21")
 # moves. See the card-date block in _price_one.
 CARD_START_LOCAL_HOUR = int(os.getenv("CARD_START_LOCAL_HOUR", "11") or "11")
 
+# Board evaluations are recorded by the backend as priced plays (FREEZE_LOG 29).
+# Off for research dry runs (scripts/tennis_board_now.py sets it False).
+PRICED_PLAY_FLAG = (os.getenv("PRICED_PLAY_FLAG", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+
 MAX_RANKED_PLAYS = int(os.getenv("MAX_RANKED_PLAYS", "10") or "10")
                           # post the top-N ranked plays (2026-09-03: 12 -> 8;
                           # 2026-09-18: 8 -> 5). Default 10 = the production
@@ -1106,6 +1111,11 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
                 "tour": tour, "surface": surface,
                 "court": tournament or "", "qualifying": is_qualifying,
                 "prop_type": prop["prop_type"], "prop_line": prop["line"],
+                # Every board pricing is a priced play (FREEZE_LOG 29 — operator:
+                # "bias correction should come from every priced play"): the
+                # backend records it and grades it after the match. Research
+                # dry runs turn it off (operator 7/26: no-post / no-DB).
+                "priced_play": bool(PRICED_PLAY_FLAG),
             }
             # INDOOR IS ADDITIVE ONLY — sent when Sofascore says TRUE, omitted
             # otherwise so the backend falls back to INDOOR_TOURNAMENTS.

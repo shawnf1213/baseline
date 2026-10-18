@@ -702,6 +702,42 @@ def _surface_view(row: dict, surface: str) -> dict:
     return out
 
 
+_ELEV = {"at": 0.0, "by_city": {}}
+
+
+def elevation_for(court: str):
+    """Elevation in metres for a tournament string, or None (FREEZE_LOG 29: the
+    ace model's altitude term). The venue row first; then ANY venue in the same
+    city — unlike the indoor flag, elevation does not depend on which of a
+    city's tournaments it is; then a venue city named anywhere in the string,
+    longest name wins (the join the ace model's coefficient was fitted on)."""
+    if not court:
+        return None
+    _load()
+    row = _LOOKUP["by_key"].get(tournament_key(court))
+    if row and isinstance(row.get("elevation_m"), (int, float)):
+        return float(row["elevation_m"])
+    city, country = city_country(court)
+    rows = _LOOKUP["by_city"].get((_fold(city), _fold(country))) or []
+    ev = sorted(float(r["elevation_m"]) for r in rows if isinstance(r.get("elevation_m"), (int, float)))
+    if ev:
+        return ev[len(ev) // 2]
+    now = time.time()
+    if now - _ELEV["at"] > _LOOKUP_TTL or not _ELEV["by_city"]:
+        by = {}
+        for r in _LOOKUP["by_key"].values():
+            c = _fold(r.get("city") or "").replace(",", " ").strip()
+            if len(c) >= 4 and isinstance(r.get("elevation_m"), (int, float)):
+                by.setdefault(c, []).append(float(r["elevation_m"]))
+        _ELEV.update({"at": now, "by_city": {c: sorted(v)[len(v) // 2] for c, v in by.items()}})
+    n = " " + _fold(court).replace(",", " ") + " "
+    best = None
+    for c, e in _ELEV["by_city"].items():
+        if (" " + c + " ") in n and (best is None or len(c) > best[0]):
+            best = (len(c), e)
+    return best[1] if best else None
+
+
 def lookup(court: str, surface: str = None) -> dict | None:
     """The venue row for a tournament string (and the request's surface), or
     None. Exact key first; then a city match only when every tournament in

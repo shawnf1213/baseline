@@ -427,6 +427,8 @@ def _confidence(p_matches: int, o_matches: int, has_h2h: bool) -> int:
 # average match is unchanged, bounded ±15%. Missing hold data → factor 1.0 (no-op).
 _ACE_SPREAD_K = 1.0          # games/set fractional sensitivity to effective-hold dominance
 _ACE_SPREAD_MAX = 0.15       # bound on the volume factor (±15%)
+SPREAD_OWN_HOLD_ONCE = (os.getenv("SPREAD_OWN_HOLD_ONCE", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")   # FREEZE_LOG 29 — see _game_spread_factor
 
 
 def _game_spread_factor(player_stats, opponent_stats, tour):
@@ -451,8 +453,23 @@ def _game_spread_factor(player_stats, opponent_stats, tour):
     p_eff = p_hold - (o_ret - ret_ref)      # player's hold, adjusted by opponent's return
     o_eff = o_hold - (p_ret - ret_ref)      # opponent's hold, adjusted by player's return
     mean_eff = ((p_eff + o_eff) / 2.0) / 100.0
+    # MEASURED AGAINST THE PLAYER'S OWN TYPICAL MATCH (FREEZE_LOG 29 — operator:
+    # "fix slam and spread errors"). The per-match ace/DF rate this multiplies is
+    # the player's OWN history, which already carries their own hold and return:
+    # a big server's matches already ran long. Centring on the tour reference
+    # counted that twice. The player's typical match is their hold against an
+    # average returner and an average server's hold against THEIR return; the
+    # difference to this match then holds only THIS opponent's deviations —
+    #     ((o_hold - tour hold) - (o_ret - tour return)) / 2
+    # — the player's own hold and return cancel exactly. SPREAD_OWN_HOLD_ONCE=0
+    # restores the tour-reference centring.
+    if SPREAD_OWN_HOLD_ONCE:
+        mean_typ = ((p_hold + (hold_ref * 100.0 - (p_ret - ret_ref))) / 2.0) / 100.0
+        delta = mean_eff - mean_typ
+    else:
+        delta = mean_eff - hold_ref
     factor = max(1.0 - _ACE_SPREAD_MAX, min(1.0 + _ACE_SPREAD_MAX,
-                 1.0 + _ACE_SPREAD_K * (mean_eff - hold_ref)))
+                 1.0 + _ACE_SPREAD_K * delta))
     return factor, mean_eff
 
 
@@ -1130,9 +1147,14 @@ def project_double_faults(
         else _ACE_AVG_HISTORICAL_SETS.get(tour, 2.35)
     per_set_scale = expected_sets / max(avg_hist_sets, 0.01)
 
-    # Per-set service pts → total service pts for this expected match length
+    # Per-set service pts → total service pts for this expected match length.
+    # A SET HAS THE SAME SERVICE POINTS IN EITHER FORMAT (FREEZE_LOG 29), so the
+    # per-set figure is always the best-of-three one. Dividing by the best-of-
+    # five denominator (3.4) — which exists to undo the Slam history embedded in
+    # per-MATCH counts — gave a Slam set 23.5 service points instead of ~34, and
+    # every Tennis Abstract per-point DF rate at a Slam came out ~30% low.
     _sp_map = _AVG_SERVICE_PTS.get(tour, {"best_of_3": 80, "best_of_5": 80})
-    sp_per_set = _sp_map.get("best_of_3", 80) / avg_hist_sets
+    sp_per_set = _sp_map.get("best_of_3", 80) / _ACE_AVG_HISTORICAL_SETS.get(tour, 2.35)
     avg_service_pts = sp_per_set * expected_sets
 
     ta_used = False

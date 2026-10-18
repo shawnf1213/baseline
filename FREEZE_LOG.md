@@ -3035,6 +3035,173 @@ later:
 - **Names with "Ł"** (Łukasz) miss both the pricer's and the website's name
   rule. The bot's fuzzy resolver handles them.
 
+## Entry 29 — Aces rebuilt on every match with statistics; Slam and spread fixes; bias from every priced play (`2026.10.18-aces`, operator 2026-10-18)
+
+Operator rulings on Entry 28's open items, 2026-10-18 afternoon:
+> "bias correction should come from every priced play"
+> "leave raducanu off lists"
+> "fix slam and spread errors"
+> "aces need a big fix, they're still under projecting at most times, causing
+> fantasy score projections to be off, altitude if that needs a fix then fix
+> it, mostly look into players average aces and their opponents aces allowed
+> as well as return depth, someone like medvedev returns basically all the way
+> at the back wall and rarely gives up aces unless the server is a strong
+> server like zverev or ben shelton, and even they still may not reach their
+> serve averages against him"
+> "bo5 projections can use bo3 h2h meetings, the extra set(s) just need to be
+> accounted for the bo5"
+> "this needs to go live and be deployed before the 5pm board"
+
+Deploys: a read-only stat-corpus export (12:56 ET, no model change), then
+backend 30e71ffb (14:24 ET) and bot adc39533 (14:30 ET).
+
+**Raducanu.** Left off the PrizePicks lists as she has been since 6/28. The
+operator later called her "not a pressing issue", so the exclusion was not
+extended to Underdog in this batch.
+
+**Aces, measured on every match with statistics.**
+- **The sample.** `/api/admin/stat_corpus` (service token, read-only) joins
+  the results corpus to the match statistics the pipeline already caches
+  durably. It never makes a Sofascore request. That gives 101,033 matches with
+  statistics since January 2024, and 117,601 server-side records completed
+  normally.
+- **The method.** Walk-forward: every feature uses only matches before the one
+  being predicted. Fit on 2025-01 to 2026-03 (42,956 board-level records:
+  ATP, WTA, Challenger, WTA 125). Score on 2026-04 to 2026-10 (23,593 records
+  the fit never saw).
+- **What the chain was doing.** It was replayed on the same records (the
+  Sofascore path, actual sets as the length):
+  - The returner barely moved it. The opponent factor was (aces conceded per
+    match ÷ tour) ^ 0.30, clamped ±22%.
+
+    | Returner quintile | Actual | Chain |
+    |---|---|---|
+    | Fewest aces allowed | 2.79 | 3.60 |
+    | 2nd | 3.37 | 3.70 |
+    | 3rd | 3.99 | 4.00 |
+    | 4th | 4.32 | 3.86 |
+    | Most aces allowed | 5.10 | 3.85 |
+
+  - Big servers were pulled down. In the top two server quintiles, actual
+    6.35 / 5.12 against the chain's 5.95 / 4.88. ACE_CALIB_SHRINK (0.839,
+    fitted on 91 POSTED picks) shrank every projection toward the tour mean.
+  - Surface was counted twice. A surface-specific rate was multiplied again by
+    clay ×0.82 / grass ×1.13: clay under, grass over.
+  - The −1.9 bias correction on top (posted-pick selection, Entry 28)
+    published every ace projection about 1.9 below the outcome. That is the
+    "under projecting at most times".
+- **The model** (`src/ace_ratings.py`, `main._rated_aces`):
+  - The server's aces per service game on the surface. Decayed with a 365-day
+    half-life, shrunk toward the player's all-surface rate × the tour's surface
+    ratio, which is in turn shrunk toward the tour mean.
+  - × the match's expected service games: Total Games / 2, the same length
+    every prop uses. This replaces expected-sets buckets × the game-spread
+    factor.
+  - × the returner's aces allowed. This is the sum of aces conceded over the
+    sum of what each server would normally have hit (the server's own rate ×
+    that match's service points), shrunk toward 1. It is return position made
+    measurable:
+
+    | Returner | Aces allowed (× a server's usual) |
+    |---|---|
+    | Daniil Medvedev | 0.57 (0.55 on hard) |
+    | Coco Gauff | 0.53 |
+    | Carlos Alcaraz | 0.61 |
+    | Iga Swiatek | 0.74 |
+    | Alex de Minaur | 0.75 |
+    | Jannik Sinner | 0.79 |
+    | Novak Djokovic | 1.10 |
+  - The returner's exponent is 0.884 − 0.237 × ln(server strength), so a big
+    server loses less of his rate to a good returner but still loses some.
+    Shelton v Medvedev: 8.4 aces against an average returner → 5.1. Zverev v
+    Medvedev: about 9.3 → 5.7.
+  - × court pace: +7.7% per 10 ST points above the surface baseline (the chain
+    used 18%).
+  - × altitude: +9.4% per 1,000 m, from the venue table's elevation. Every
+    venue on record is covered, not only Madrid, Gstaad and Kitzbühel at a
+    fixed 2.5–5%. Bogotá is +27%, Mexico City +23%, Quito +31%.
+  - × indoor: +11.6% (the chain used +6.5%, indoor hard only).
+  - Small surface and tour residuals (clay +3.7%, grass −5.8%, WTA +1.3%).
+- **Fitted coefficients** (Poisson, all board records 2025-01 to 2026-10,
+  n = 66,519):
+
+  | Term | Coefficient |
+  |---|---|
+  | const | +0.0013 |
+  | returner | +0.884 |
+  | returner × strength | −0.237 |
+  | strength | −0.060 |
+  | pace (per 10) | +0.0766 |
+  | elevation (per km) | +0.0942 |
+  | indoor | +0.1094 |
+  | clay | +0.0367 |
+  | grass | −0.0594 |
+  | WTA | +0.0129 |
+- **Holdout.** Poisson deviance 1.626 against the chain's 1.918. MAE 1.85
+  against 2.03. Bias +0.04 aces, slope 1.06. By segment, bias stays within
+  about ±0.2 aces: ATP, WTA, Challenger, WTA 125, hard, clay, best of five,
+  altitude and indoor. Grass ran 0.4 under on the fit-period coefficient; the
+  final fit on all months raises it.
+- **What goes.** The chain's opponent factor, ACE_CALIB_SHRINK, the second
+  surface factor, the CPR factor, the hand factor (unmeasured, ±20%), the
+  matchup-stack cap and the game-spread factor are all replaced. The H2H blend
+  stays, sample-gated (20% at five or more meetings), on the per-set H2H below.
+  main.py no longer applies its own indoor ×1.065 and altitude steps to a
+  rated projection.
+- **Fallback.** The old chain still runs for its display fields and is the
+  fallback when the ratings table is missing (`ACE_MODEL=legacy` forces it).
+- **Ratings refresh.** Rebuilt at startup when missing or older than 36 hours,
+  then daily at 06:15 ET, after the 05:30 corpus refresh. A full replay takes
+  about 1 second of CPU plus the cache read.
+- **Verified locally.** The module reproduces the study exactly: the largest
+  returner-factor difference is 0.0003. Unit checks covered Medvedev and
+  Shelton, Bogotá +27%, indoor +11.6%, length scaling, the H2H gate, the
+  fallbacks and an unknown player.
+- **Fantasy Score takes the Aces prop's own number.** That is the rated
+  projection on Fantasy Score's own anchored Total Games length, plus the Aces
+  bias correction when one exists. It used to read the chain's aces before
+  indoor, altitude or correction, so one player in one match had two ace
+  numbers.
+- **The ace big-edge guard is tour-relative:** 5 aces ATP, 2.5 WTA. At a flat
+  5 it could never fire on a WTA play.
+
+**Slam errors.**
+- **H2H counts every meeting per set and scales to this match's expected
+  sets,** in either format. That is the operator's rule ("bo5 projections can
+  use bo3 h2h meetings, the extra set(s) just need to be accounted for").
+  Entry 28 had dropped best-of-five meetings instead, which suited best of
+  three and was wrong for a Slam.
+- **A set has the same service points in either format.** The per-point
+  Tennis Abstract rates (Double Faults, and the old ace chain) used the
+  best-of-five per-match denominator. A Slam set got 23.5 service points
+  instead of about 34, so best-of-five Double Faults ran about 30% low and the
+  old ace chain about 16% low.
+
+**Spread error.** `_game_spread_factor` multiplies a per-match rate that is the
+player's OWN history, so it already carries their own hold and return. It now
+measures this match against the player's typical match, which leaves only this
+opponent's deviations. A 90%-hold server against an average opponent now
+reads 1.00 instead of 1.05, and a 70% holder 1.00 instead of 0.90
+(`SPREAD_OWN_HOLD_ONCE`). This touches Double Faults and the legacy ace
+fallback.
+
+**Bias correction from every priced play** (`src/priced_plays.py`).
+- **What is recorded.** Every board pricing: the bot's evaluation and the
+  website pricer, sending `priced_play`. Each is one row per (match, player,
+  prop), holding the raw projection before correction and the match's event
+  id. Only the last pre-match price is kept.
+- **Grading.** At 06:45 and 13:15 ET, from the corpus result and the cached
+  statistics, with the pick grader's own value rules (`_history_value`).
+  Retirements are voided.
+- **The bias.** `prop_bias` is now mean(actual − raw) over graded priced plays
+  of the CURRENT model version: Aces, Total Games and Double Faults, at least
+  50 per prop, clamped at 2.5 (`PROP_BIAS_SOURCE=picks` restores the
+  posted-pick measure). Until enough plays grade, the correction is zero.
+- **The memo.** It now holds an empty answer too, so an empty bias is no
+  longer re-scanned on every projection.
+- **Research dry runs record nothing** (`PRICED_PLAY_FLAG`), per the 7/26
+  no-post / no-DB rule.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

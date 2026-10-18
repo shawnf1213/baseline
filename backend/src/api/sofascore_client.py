@@ -3607,6 +3607,9 @@ def get_player_next_match(player_id, tour: str = "ATP") -> dict:
                 "opponent_name": opp.get("name", ""),
                 "opponent_id": opp.get("id"),
                 "start_timestamp": ts,
+                # The match's own id — every priced play is graded against it
+                # (FREEZE_LOG 29, src/priced_plays).
+                "event_id": ev.get("id"),
             }
     except Exception as exc:  # noqa: BLE001
         logger.warning("next-match fetch failed for pid=%s: %s", pid, exc)
@@ -4125,34 +4128,35 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
         _seen_h2h.add(eid)
         h2h.append(e)
 
-    # BEST-OF-THREE MEETINGS ONLY (FREEZE_LOG 28). A Slam meeting runs ~35 games
-    # with ~40% more service games, and its raw counts were averaged into an H2H
-    # that is blended into best-of-three projections (35% of Total Games). Board
-    # matches are best of three outside the four Slams' men's main draws.
-    def _bo5_meeting(e):
-        try:
-            sp, _tb = _count_sets_and_tiebreaks(e)
-        except Exception:  # noqa: BLE001
-            sp = 0
-        if sp and sp >= 4:
-            return True
-        nm = ((e.get("tournament") or {}).get("name") or "").lower()
-        return (str(tour or "").upper() == "ATP" and "qualif" not in nm
-                and any(g in nm for g in ("australian open", "roland garros", "french open",
-                                          "wimbledon", "us open")))
-    h2h = [e for e in h2h if not _bo5_meeting(e)]
     if not h2h:
         return empty
 
+    # EVERY MEETING, PER SET (FREEZE_LOG 29 — operator: "bo5 projections can use
+    # bo3 h2h meetings, the extra set(s) just need to be accounted for"). A
+    # meeting's raw count carries its own length — a Slam meeting ~35 games and
+    # ~40% more service games — so the meetings are summed PER SET (sum/sum over
+    # meetings with a set count) and the caller multiplies by THIS match's
+    # expected sets. Any meeting then informs any format. FREEZE_LOG 28 had
+    # instead dropped best-of-five meetings, which was right for best-of-three
+    # projections and wrong for a Slam. The per-match means stay for display.
     ace_sum = df_sum = bp_sum = n = 0
     ace_n = df_n = bp_n = 0
     games_sum = games_n = 0
+    ace_ps = df_ps = bp_ps = games_ps = 0.0          # per-set numerators
+    ace_ss = df_ss = bp_ss = games_ss = 0            # their summed sets
     for e in h2h:
+        try:
+            sets_e, _tb = _count_sets_and_tiebreaks(e)
+        except Exception:  # noqa: BLE001
+            sets_e = 0
         # Total match games from period scores — no stats request needed
         tmg = _calc_total_match_games(e)
         if tmg is not None and tmg > 0:
             games_sum += tmg
             games_n   += 1
+            if sets_e:
+                games_ps += tmg
+                games_ss += sets_e
 
         stats  = _get_event_statistics(e.get("id", 0))
         parsed = _parse_match_stats(stats, e, p1_id) if stats else None
@@ -4163,28 +4167,37 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
             if parsed.get("aces") is not None:
                 ace_sum += parsed["aces"]
                 ace_n += 1
+                if sets_e:
+                    ace_ps += parsed["aces"]
+                    ace_ss += sets_e
             if parsed.get("double_faults") is not None:
                 df_sum += parsed["double_faults"]
                 df_n += 1
+                if sets_e:
+                    df_ps += parsed["double_faults"]
+                    df_ss += sets_e
             if parsed.get("bp_converted_count") is not None:
                 bp_sum += parsed["bp_converted_count"]
                 bp_n += 1
+                if sets_e:
+                    bp_ps += parsed["bp_converted_count"]
+                    bp_ss += sets_e
             n += 1
 
-    logger.info(
-        "H2H_STAT_AVG | %s vs %s | surface=%s | meetings=%d | stat-rich=%d "
-        "(ace/df/bp basis) | with-games=%d | ace=%s df=%s bp=%s games=%s",
-        p1, p2, surface or "any", len(h2h), n, games_n,
-        round(ace_sum / ace_n, 2) if ace_n else None,
-        round(df_sum / df_n, 2) if df_n else None,
-        round(bp_sum / bp_n, 2) if bp_n else None,
-        round(games_sum / games_n, 1) if games_n else None,
-    )
-    return {
+    def _r(num, den, nd=4):
+        return round(num / den, nd) if den else None
+
+    out = {
         "ace":       round(ace_sum  / ace_n,   2) if ace_n   else None,
         "df":        round(df_sum   / df_n,    2) if df_n    else None,
         "bp":        round(bp_sum   / bp_n,    2) if bp_n    else None,
         "games_avg": round(games_sum / games_n, 1) if games_n else None,
+        # Per-SET rates over every meeting with a set count — the caller turns
+        # them into this match's numbers with its own expected sets.
+        "ace_per_set":   _r(ace_ps, ace_ss),
+        "df_per_set":    _r(df_ps, df_ss),
+        "bp_per_set":    _r(bp_ps, bp_ss),
+        "games_per_set": _r(games_ps, games_ss),
         # Meeting counts behind each average — the sample-gate inputs.
         # stat_n  : meetings with PARSED statistics (ace/df/bp basis)
         # games_n : meetings with a total-games count (score-derived; needs no
@@ -4192,6 +4205,12 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
         "stat_n":    n,
         "games_n":   games_n,
     }
+    logger.info(
+        "H2H_STAT_AVG | %s vs %s | surface=%s | meetings=%d | stat-rich=%d | with-games=%d "
+        "| per set: ace=%s df=%s bp=%s games=%s",
+        p1, p2, surface or "any", len(h2h), n, games_n,
+        out["ace_per_set"], out["df_per_set"], out["bp_per_set"], out["games_per_set"])
+    return out
 
 
 def get_tournament_record_modifier(player_id: str, tournament_id: str,
