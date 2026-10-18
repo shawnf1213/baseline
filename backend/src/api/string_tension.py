@@ -115,6 +115,12 @@ def _parse_calendar(html: str) -> dict:
             continue
         if name and 10.0 <= pace <= 80.0:
             results[name] = pace
+            # The row's SURFACE is kept too (FREEZE_LOG 28): it was parsed and
+            # thrown away, so a fuzzy name match could hand a clay event the
+            # grass event's pace ("Stuttgart WTA" -> "Stuttgart").
+            _surf = (m.group(2) or "").strip().title()
+            _surf = "Hard" if _surf == "Carpet" else _surf
+            _SURFACE_PACES.setdefault(name.lower().strip(), {})[_surf] = pace
     if results:
         logger.info("[ST] parsed %d tournaments from flattened text", len(results))
         return results
@@ -168,7 +174,12 @@ def _get_cache_data(force: bool = False) -> dict:
     return data
 
 
-def lookup_pace_index(tournament_name: str, fallback: Optional[float] = None) -> tuple:
+# {lowercased tournament name: {surface: pace}} from the last calendar parse.
+_SURFACE_PACES: dict = {}
+
+
+def lookup_pace_index(tournament_name: str, fallback: Optional[float] = None,
+                      surface: Optional[str] = None) -> tuple:
     """
     Look up the ST Pace Index for a tournament from the scraped calendar.
 
@@ -188,13 +199,20 @@ def lookup_pace_index(tournament_name: str, fallback: Optional[float] = None) ->
 
         # Try exact match first (case-insensitive), then fuzzy match at ≥0.80
         name_lc = tournament_name.lower().strip()
-        for scraped_name, pace in data.items():
-            if scraped_name.lower().strip() == name_lc:
+        # ON THE REQUEST'S SURFACE ONLY when it is known (FREEZE_LOG 28): an
+        # entry the calendar files under another surface is another event.
+        _surf = (surface or "").strip().title()
+        if _surf in ("Hard", "Clay", "Grass") and _SURFACE_PACES:
+            _cands = {n: sp[_surf] for n, sp in _SURFACE_PACES.items() if _surf in sp}
+        else:
+            _cands = {n.lower().strip(): v for n, v in data.items()}
+        for scraped_name, pace in _cands.items():
+            if scraped_name == name_lc:
                 logger.info("[ST] exact match: %r → %.1f", tournament_name, pace)
                 return pace, "st_live"
 
         best_sim, best_name, best_pace = 0.0, None, None
-        for scraped_name, pace in data.items():
+        for scraped_name, pace in _cands.items():
             sim = _similarity(tournament_name, scraped_name)
             if sim > best_sim:
                 best_sim, best_name, best_pace = sim, scraped_name, pace

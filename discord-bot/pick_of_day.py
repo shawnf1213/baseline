@@ -84,9 +84,10 @@ ASIA_SLATE_CUTOFF_HOUR = int(os.getenv("ASIA_SLATE_CUTOFF_HOUR", "21") or "21")
 # moves. See the card-date block in _price_one.
 CARD_START_LOCAL_HOUR = int(os.getenv("CARD_START_LOCAL_HOUR", "11") or "11")
 
-MAX_RANKED_PLAYS = int(os.getenv("MAX_RANKED_PLAYS", "5") or "5")
-                          # post the top-5 ranked plays (2026-09-03: 12 -> 8;
-                          # 2026-09-18: 8 -> 5).
+MAX_RANKED_PLAYS = int(os.getenv("MAX_RANKED_PLAYS", "10") or "10")
+                          # post the top-N ranked plays (2026-09-03: 12 -> 8;
+                          # 2026-09-18: 8 -> 5). Default 10 = the production
+                          # value, so a lost variable changes nothing (FREEZE_LOG 28).
                           # The bot pages at 6, so a full board is one page of 6
                           # plus a short second page. The 3x still draws its legs
                           # from the full evaluated pool.
@@ -162,7 +163,9 @@ PROP_MIN_CONF = {
 # one most likely to need reverting. It is also identity-constrained and sits in
 # NO_BIAS_PROPS, so no bias correction can reach it. PTGW_ENABLED=false restores
 # the shadow.
-PTGW_ENABLED = os.getenv("PTGW_ENABLED", "false").strip().lower() in (
+# DEFAULT "true" (FREEZE_LOG 28) = production since 10/16 (FREEZE_LOG 21), so a lost
+# variable cannot silently shadow it; Underdog keeps PTGW in SHADOW_PROPS_UNDERDOG.
+PTGW_ENABLED = os.getenv("PTGW_ENABLED", "true").strip().lower() in (
     "1", "true", "yes", "on")
 # Fantasy Score gate. ENABLED (2026-07-16) after the shadow review + fixes: market
 # win-prob anchor, median "fair line" display, derived claim, and the divergence
@@ -253,9 +256,9 @@ BOARD_PROP_CAP_EXEMPT = {"Break Points Won"}
 # ── PER-PROP OVERRIDES OF THE UNIFORM CAP (2026-10-13, user) ─────────────────
 # "Lists limited to one DF prop." Double Faults gets at most ONE play per
 # posted list — the PrizePicks and Underdog boards, their top-ups and the
-# evening rescan all pass through _apply_prop_caps, so one number covers every
-# list. Any prop not named here keeps BOARD_MAX_PER_PROP. Env-overridable the
-# way the shadow set is, so the operator can move it without a deploy.
+# evening rescan all pass through _one_per_match_and_caps, so one number covers
+# every list. Any prop not named here keeps BOARD_MAX_PER_PROP. Env-overridable
+# the way the shadow set is, so the operator can move it without a deploy.
 BOARD_MAX_BY_PROP = {
     "Double Faults": int(os.getenv("BOARD_MAX_DOUBLE_FAULTS", "1") or 1),
 }
@@ -266,29 +269,86 @@ def _prop_cap(prop_type: str) -> int:
     return BOARD_MAX_BY_PROP.get(prop_type, BOARD_MAX_PER_PROP)
 
 
-def _apply_prop_caps(ordered: list) -> list:
-    """At most _prop_cap(prop) plays of each prop type; exempt props unlimited.
+def _one_per_match_and_caps(ordered: list) -> list:
+    """ONE play per match and at most _prop_cap(prop) plays of each prop type
+    (BOARD_PROP_CAP_EXEMPT unlimited), in ONE walk over the rank-ordered list
+    (FREEZE_LOG 28). Returns the kept plays in their input (rank) order.
 
-    `ordered` is already ranked, so walking it in order keeps the best of each
-    prop and drops the tail. Pure, so it is testable without a scan.
+      * A play whose prop is at its cap is skipped WITHOUT claiming its match,
+        so a later play on that match can still be kept. The cap used to run
+        after the one-per-match pass, so a capped play took its match's other
+        play down with it.
+      * Two plays on one match are settled by the per-player tier rule
+        (_dedupe_preferred), not raw confidence: a player kept with FS 85 and
+        BP 82 lost the BP here, and a weaker BP elsewhere took the ⭐.
+      * A play that loses its match frees its prop slot, which goes to the best
+        play of that prop the cap skipped whose match is still open.
+
+    The match key is the UNORDERED {player, opponent} pair; a pick with no
+    opponent keys on its own name and is never merged with another player.
+    Pure, so it is testable without a scan.
     """
-    counts, drop = {}, set()
+    def _mkey(pk):
+        _p, _o = _norm(pk.get("player") or ""), _norm(pk.get("opponent") or "")
+        return tuple(sorted((_p, _o))) if _o else (_p,)
+
+    def _full(pt, counts):
+        return pt not in BOARD_PROP_CAP_EXEMPT and counts.get(pt, 0) >= _prop_cap(pt)
+
+    def _who(pk):
+        return "%s %s(%.0f)" % (pk.get("player"), pk.get("prop_type"), pk.get("confidence") or 0)
+
+    held, counts, capped = {}, {}, []      # match -> kept play; prop -> kept; cap-skipped
     for pk in ordered:
-        pt = pk.get("prop_type")
-        if pt in BOARD_PROP_CAP_EXEMPT:
+        pt, mk = pk.get("prop_type"), _mkey(pk)
+        cur = held.get(mk)
+        if cur is None:
+            if _full(pt, counts):
+                capped.append(pk)          # skipped by the cap — does NOT claim its match
+                continue
+            held[mk] = pk
+            counts[pt] = counts.get(pt, 0) + 1
             continue
+        _vs = "%s vs %s" % ((pk.get("player") or "")[:20], (pk.get("opponent") or "")[:20])
+        cpt = cur.get("prop_type")
+        if not _dedupe_preferred(pk, cur):
+            log.info("POD_DEDUPE_MATCH | %s — dropped %s, kept %s", _vs, _who(pk), _who(cur))
+            continue
+        if pt != cpt and _full(pt, counts):
+            log.info("POD_DEDUPE_MATCH | %s — dropped %s (preferred, but %s is at its cap), "
+                     "kept %s", _vs, _who(pk), pt, _who(cur))
+            continue
+        held[mk] = pk
         counts[pt] = counts.get(pt, 0) + 1
-        if counts[pt] > _prop_cap(pt):
-            drop.add(id(pk))
-    if drop:
-        over = {k: v for k, v in counts.items() if v > _prop_cap(k)}
-        log.info("POD_PROP_CAP | cap %d/prop (%s; exempt: %s) — dropping %d play(s); over cap: %s",
+        counts[cpt] -= 1
+        log.info("POD_DEDUPE_MATCH | %s — dropped %s, kept %s (preferred prop type, "
+                 "_dedupe_preferred)", _vs, _who(cur), _who(pk))
+        if pt != cpt:
+            for i, q in enumerate(capped):
+                if q.get("prop_type") == cpt and _mkey(q) not in held:
+                    held[_mkey(q)] = capped.pop(i)
+                    counts[cpt] += 1
+                    log.info("POD_PROP_CAP | %s back on — the %s slot held by %s is free "
+                             "again", _who(q), cpt, _who(cur))
+                    break
+    kept = {id(pk) for pk in held.values()}
+    out = [pk for pk in ordered if id(pk) in kept]
+    if capped:
+        _by = {}
+        for pk in capped:
+            _by.setdefault(pk.get("prop_type"), []).append(pk.get("player") or "?")
+        log.info("POD_PROP_CAP | cap %d/prop (%s; exempt: %s) — dropped %d play(s) at the cap, "
+                 "none claiming its match: %s",
                  BOARD_MAX_PER_PROP,
                  ", ".join(f"{k} {v}" for k, v in sorted(BOARD_MAX_BY_PROP.items())),
-                 ", ".join(sorted(BOARD_PROP_CAP_EXEMPT)), len(drop),
-                 ", ".join(f"{k} x{v}" for k, v in sorted(over.items())))
-        ordered = [pk for pk in ordered if id(pk) not in drop]
-    return ordered
+                 ", ".join(sorted(BOARD_PROP_CAP_EXEMPT)), len(capped),
+                 "; ".join(f"{k} x{len(v)} ({', '.join(v)})"
+                           for k, v in sorted(_by.items(), key=lambda kv: str(kv[0]))))
+    _n_match = len(ordered) - len(out) - len(capped)
+    if _n_match:
+        log.info("POD_DEDUPE_MATCH | %d plays -> %d after one-per-match (%d dropped) and the "
+                 "prop caps (%d dropped)", len(ordered), len(out), _n_match, len(capped))
+    return out
 
 # (PTGW_MAX_PER_BOARD / TOTAL_GAMES_MAX_PER_BOARD / FS_MAX_PER_BOARD /
 #  DF_MAX_PER_BOARD were retired here — BOARD_MAX_PER_PROP replaces all four,
@@ -354,7 +414,9 @@ THIN_SLATE_NOTE = "⚠️ Play lightly — slate not very full today."
 # record; SKIP_QUALIFYING=1 restores the skip.
 SKIP_QUALIFYING = (os.getenv("SKIP_QUALIFYING", "0") or "0") not in ("0", "false", "False")
 
-BOARD_MIN_CONF = int(os.getenv("BOARD_MIN_CONF", "65") or "65")
+# Default 60 = the production value (FREEZE_LOG 28), so a lost variable cannot
+# silently raise the floor back to 65.
+BOARD_MIN_CONF = int(os.getenv("BOARD_MIN_CONF", "60") or "60")
 
 # The props whose confidence is a calibrated probability rather than an evidence
 # score — see _min_conf_for. MUST match backend/main.py's _prob_base set and the
@@ -471,6 +533,11 @@ def _norm(s: str) -> str:
 # can't see (e.g. an injury "not on record"). POD_EXCLUDE env (comma-separated
 # names) appends more without a code change. Matched as a normalised substring,
 # so a surname is enough.
+# "raducanu" was added 2026-06-28 at the operator's request (commit 037deff:
+# "Raducanu is excluded per request; _parse_board skips any matched player so
+# they can't be chosen"). It is an operator decision, so it stays as it has run
+# since then — off the PrizePicks list, Underdog untouched — until the operator
+# rules on its scope (FREEZE_LOG 27 open item 4; FREEZE_LOG 28).
 _POD_EXCLUDE = {"raducanu"}
 _env_excl = os.getenv("POD_EXCLUDE", "")
 if _env_excl.strip():
@@ -589,6 +656,8 @@ _POD_EXCLUDE_PROPS = {"Total Games"}
 # neither a lost variable nor a stale deploy can put Aces back on a board.
 # Still evaluated and logged as excluded_from_record every day, graded by the
 # resolver, out of every post and the ⭐. An empty variable ("") clears it.
+# Underdog's default also carries Player Total Games Won — the production value
+# since PTGW went live on PrizePicks only (FREEZE_LOG 21); default matched FREEZE_LOG 28.
 SHADOW_PROPS = {
     x.strip() for x in os.getenv("SHADOW_PROPS", "Aces").split(",")
     if x.strip()
@@ -596,13 +665,16 @@ SHADOW_PROPS = {
 SHADOW_PROPS_BY_BOOK = {
     "prizepicks": SHADOW_PROPS,
     "underdog": {
-        x.strip() for x in os.getenv("SHADOW_PROPS_UNDERDOG", "Aces").split(",")
+        x.strip() for x in os.getenv("SHADOW_PROPS_UNDERDOG",
+                                     "Aces,Player Total Games Won").split(",")
         if x.strip()
     },
 }
 # Populated by _rank_board on every run; the caller logs it under pick_group
 # "shadow". Module-level rather than an extra return value because _rank_board
 # has seven callers and none of them should have to care.
+# FREEZE_LOG 28: set as the run returns; each caller that logs it copies it right
+# after its _rank_board call ("shadow" on PrizePicks, "underdog-shadow" on Underdog).
 LAST_SHADOW_PICKS: list = []
 
 
@@ -805,14 +877,24 @@ async def _resolve(name: str, tours: tuple = ("ATP", "WTA")):
     return None
 
 
+NEXT_MATCH_RETRY_SLEEP = 1.5   # seconds before the one retry in _next_match
+
+
 async def _next_match(player_id: str, tour: str) -> dict:
     """The player's next scheduled match (tournament + surface) from Sofascore."""
-    try:
-        nm = await asyncio.to_thread(_get, "/api/player/next-match",
-                                     {"player_id": player_id, "tour": tour}, SEARCH_TIMEOUT)
-        return nm if isinstance(nm, dict) else {}
-    except Exception:  # noqa: BLE001
-        return {}
+    # ONE retry after a short pause on an exception or an empty answer
+    # (FREEZE_LOG 28): one slow reply dropped the play as "no scheduled start".
+    for attempt in range(2):
+        try:
+            nm = await asyncio.to_thread(_get, "/api/player/next-match",
+                                         {"player_id": player_id, "tour": tour}, SEARCH_TIMEOUT)
+            if isinstance(nm, dict) and nm:
+                return nm
+        except Exception:  # noqa: BLE001
+            pass
+        if attempt == 0:
+            await asyncio.sleep(NEXT_MATCH_RETRY_SLEEP)
+    return {}
 
 
 def _scheduled_opponent(nm: dict, name: str, tour: str):
@@ -1074,6 +1156,9 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
 
         proj = data.get("model_projection")
         if proj is None:
+            # Logged like every other skip, now that None no longer prints
+            # EVAL_FAILED (FREEZE_LOG 28).
+            log.info("POD skip (no projection returned): %r %s", p_name, prop.get("prop_type"))
             return None
         conf = data.get("confidence") or 0
         line = prop["line"]
@@ -1724,6 +1809,10 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
     # Reset per run — this list is read by the caller straight after, and a stale
     # entry would be logged twice on the next board.
     LAST_SHADOW_PICKS.clear()
+    # Filled per run and published on return (FREEZE_LOG 28): appending to the
+    # shared list mid-run let an overlapping run (the other book, a pre-warm) mix
+    # its shadow picks into this run's.
+    _run_shadow: list = []
 
     # Shadow set is per BOOK — see SHADOW_PROPS_BY_BOOK. An unknown book falls
     # back to the PrizePicks set, which is the conservative direction: it shadows
@@ -1779,8 +1868,10 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
                  len(scored), THIN_SLATE_SCORED_MAX, THIN_SLATE_MIN_CONF)
 
     for r in results:
+        if r is None:
+            continue   # a deliberate skip, already logged with its reason (FREEZE_LOG 28)
         if not isinstance(r, dict):
-            log.info("POD_CAND | EVAL_FAILED | %s", str(r)[:120])
+            log.info("POD_CAND | EVAL_FAILED | %s", f"{type(r).__name__}: {r}"[:120])
             continue
         ptype = r.get("prop_type")
         by_type_eval[ptype] = by_type_eval.get(ptype, 0) + 1
@@ -1852,7 +1943,7 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
                      100 * PROP_MIN_RATE)
             continue
         if ok and ptype in _shadow_set:
-            LAST_SHADOW_PICKS.append(r)
+            _run_shadow.append(r)
             log.info("POD_SHADOW | %-22s %-18s line=%-5s conf=%-3.0f proj=%-6.2f "
                      "lean=%-5s — QUALIFIED, logged not posted (SHADOW_PROPS)",
                      (r.get("player") or "")[:22], (ptype or "")[:18],
@@ -1950,41 +2041,23 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
     # Honest hit-rate estimate for display — see attach_calibrated_confidence.
     attach_calibrated_confidence(ordered)
 
-    # ── Per-MATCH dedupe (2026-08-05, user) ──────────────────────────────────
+    # ── Per-MATCH dedupe (2026-08-05, user) + PER-PROP CAP ───────────────────
     # The pass above is per-PLAYER, so it cannot see that two survivors are the
     # two sides of ONE match — Bouzkova OVER 4.5 BPS (84) and Townsend OVER 4.5
     # BPS (76) both reached the 8/5 board off the same fixture. That is one match
     # represented twice, and for the mirrored props (BP saved/won, total games)
     # the two sides are close to the same bet stated from opposite ends.
-    #
-    # ONE play per match, keeping the highest-ranked. `ordered` is already
-    # rank-sorted, so the first sighting of a match key is the best of it.
-    # The key is the UNORDERED pair, so it matches whichever side is listed
-    # first. Any pick missing an opponent falls back to its own name and is
-    # therefore never merged with another player.
-    _seen_match: dict = {}
-    _match_kept: list = []
-    for pk in ordered:
-        _p, _o = _norm(pk.get("player") or ""), _norm(pk.get("opponent") or "")
-        _key = tuple(sorted((_p, _o))) if _o else (_p,)
-        _prev = _seen_match.get(_key)
-        if _prev is None:
-            _seen_match[_key] = pk
-            _match_kept.append(pk)
-            continue
-        log.info("POD_DEDUPE_MATCH | %s vs %s — dropped %s %s(%.0f), kept %s %s(%.0f)",
-                 (pk.get("player") or "")[:20], (pk.get("opponent") or "")[:20],
-                 pk.get("player"), pk.get("prop_type"), pk.get("confidence") or 0,
-                 _prev.get("player"), _prev.get("prop_type"), _prev.get("confidence") or 0)
-    if len(_match_kept) != len(ordered):
-        log.info("POD_DEDUPE_MATCH | %d plays -> %d after one-per-match",
-                 len(ordered), len(_match_kept))
-    ordered = _match_kept
+    # So ONE play per match, and at most BOARD_MAX_PER_PROP of any one prop type
+    # (Double Faults: one, see BOARD_MAX_BY_PROP), Break Points Won exempt.
+    # FREEZE_LOG 28: both now run in ONE walk, and same-match plays are settled
+    # by the per-player tier rule — see _one_per_match_and_caps.
+    ordered = _one_per_match_and_caps(ordered)
 
     # ── Part 3 slate-correlation guard (only meaningful once PTGW_ENABLED) ────
     # Flag when the
     # surviving PTGW picks all imply the same match direction (e.g. all "favourite
     # wins in straights") — a correlated cluster that is really one bet repeated.
+    # (Read after the caps now, since match dedupe and caps are one walk.)
     if PTGW_ENABLED:
         _ptgw = [pk for pk in ordered if pk.get("prop_type") == "Player Total Games Won"]
         if len(_ptgw) >= 2:
@@ -1995,11 +2068,7 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
                 log.info("POD_PTGW_CORR | %d PTGW picks ALL %s — correlated cluster flagged",
                          len(_ptgw), next(iter(_dirs)))
 
-    # ── PER-PROP CAP ─────────────────────────────────────────────────────────
-    # At most BOARD_MAX_PER_PROP of any one prop type (Double Faults: one, see
-    # BOARD_MAX_BY_PROP), Break Points Won exempt. One pass replaces the four
-    # per-prop blocks that used to live here.
-    ordered = _apply_prop_caps(ordered)
+    LAST_SHADOW_PICKS[:] = _run_shadow   # this run's shadow picks — see _run_shadow
     return ordered, thin_slate
 
 
@@ -2358,6 +2427,8 @@ STAR_PTGW_MIN_RATE_GAMES = 40    # service games behind the player's hold rate
 # from the headline. 70 created exactly that band, and it cost the 2026-09-20
 # board its Pick of the Day: Kasatkina BP at 69 was one point short, so a six-
 # play card went out with no ⭐ at all.
+# NOTE (FREEZE_LOG 28): production runs BOARD_MIN_CONF=60 with this at 65, now the
+# code defaults too, so the 60-64 band above exists (open ruling, FREEZE_LOG 27 item 8).
 STAR_BP_MIN_CONF = float(os.getenv("STAR_BP_MIN_CONF", "65") or "65")
 
 

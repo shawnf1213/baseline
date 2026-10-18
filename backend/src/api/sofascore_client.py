@@ -1229,6 +1229,20 @@ def infer_indoor_from_event(event: dict):
     _ov = _edition_override(event)
     if _ov is not None:
         return bool(_ov.get("indoor"))
+    # TEAM TIES (FREEZE_LOG 28): Davis Cup publishes no ground type, and the
+    # surface already comes from the tie feed (tie_meta_for_event), which also
+    # carries the tie's indoor flag — read it here too, or an indoor tie prices
+    # outdoors while its surface is right.
+    try:
+        _tn = " ".join(filter(None, [((event.get("tournament") or {}).get("name") or ""),
+                                     (((event.get("tournament") or {}).get("uniqueTournament") or {})
+                                      .get("name") or "")]))
+        if _is_team_event(_tn):
+            _tm = tie_meta_for_event(event) or {}
+            if isinstance(_tm.get("indoor"), bool):
+                return _tm["indoor"]
+    except Exception:  # noqa: BLE001 — never break indoor inference
+        pass
     for gt in _ground_candidates(event):
         if gt is None:
             continue
@@ -4111,10 +4125,27 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
         _seen_h2h.add(eid)
         h2h.append(e)
 
+    # BEST-OF-THREE MEETINGS ONLY (FREEZE_LOG 28). A Slam meeting runs ~35 games
+    # with ~40% more service games, and its raw counts were averaged into an H2H
+    # that is blended into best-of-three projections (35% of Total Games). Board
+    # matches are best of three outside the four Slams' men's main draws.
+    def _bo5_meeting(e):
+        try:
+            sp, _tb = _count_sets_and_tiebreaks(e)
+        except Exception:  # noqa: BLE001
+            sp = 0
+        if sp and sp >= 4:
+            return True
+        nm = ((e.get("tournament") or {}).get("name") or "").lower()
+        return (str(tour or "").upper() == "ATP" and "qualif" not in nm
+                and any(g in nm for g in ("australian open", "roland garros", "french open",
+                                          "wimbledon", "us open")))
+    h2h = [e for e in h2h if not _bo5_meeting(e)]
     if not h2h:
         return empty
 
     ace_sum = df_sum = bp_sum = n = 0
+    ace_n = df_n = bp_n = 0
     games_sum = games_n = 0
     for e in h2h:
         # Total match games from period scores — no stats request needed
@@ -4126,27 +4157,33 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
         stats  = _get_event_statistics(e.get("id", 0))
         parsed = _parse_match_stats(stats, e, p1_id) if stats else None
         if parsed:
+            # EACH STAT ON ITS OWN COUNT (FREEZE_LOG 28): one counter for all
+            # three meant a meeting with no ace figure still divided the ace sum,
+            # dragging the average toward zero.
             if parsed.get("aces") is not None:
                 ace_sum += parsed["aces"]
+                ace_n += 1
             if parsed.get("double_faults") is not None:
                 df_sum += parsed["double_faults"]
+                df_n += 1
             if parsed.get("bp_converted_count") is not None:
                 bp_sum += parsed["bp_converted_count"]
+                bp_n += 1
             n += 1
 
     logger.info(
         "H2H_STAT_AVG | %s vs %s | surface=%s | meetings=%d | stat-rich=%d "
         "(ace/df/bp basis) | with-games=%d | ace=%s df=%s bp=%s games=%s",
         p1, p2, surface or "any", len(h2h), n, games_n,
-        round(ace_sum / n, 2) if n else None,
-        round(df_sum / n, 2) if n else None,
-        round(bp_sum / n, 2) if n else None,
+        round(ace_sum / ace_n, 2) if ace_n else None,
+        round(df_sum / df_n, 2) if df_n else None,
+        round(bp_sum / bp_n, 2) if bp_n else None,
         round(games_sum / games_n, 1) if games_n else None,
     )
     return {
-        "ace":       round(ace_sum  / n,       2) if n       else None,
-        "df":        round(df_sum   / n,       2) if n       else None,
-        "bp":        round(bp_sum   / n,       2) if n       else None,
+        "ace":       round(ace_sum  / ace_n,   2) if ace_n   else None,
+        "df":        round(df_sum   / df_n,    2) if df_n    else None,
+        "bp":        round(bp_sum   / bp_n,    2) if bp_n    else None,
         "games_avg": round(games_sum / games_n, 1) if games_n else None,
         # Meeting counts behind each average — the sample-gate inputs.
         # stat_n  : meetings with PARSED statistics (ace/df/bp basis)

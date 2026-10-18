@@ -2120,6 +2120,10 @@ def potd_month_record(month: str = None, picks: list = None) -> dict:
 # and board RANK but not their lean — untested there, which is the main risk in
 # this change. PROP_BIAS_CLAMP reverts it without a deploy.
 _BIAS_CLAMP_DEFAULT = float(os.getenv("PROP_BIAS_CLAMP", "2.5") or 2.5)
+# Measure the bias on the CURRENT model version's picks only (FREEZE_LOG 28).
+# 0 restores pooling across versions.
+PROP_BIAS_SAME_VERSION = (os.getenv("PROP_BIAS_SAME_VERSION", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
 
 
 # Props whose stored model_projection is a FAIR LINE — the 50/50 point of a
@@ -2218,7 +2222,27 @@ def prop_bias(days: int = 90, min_n: int = 25, clamp: float = None) -> dict:
                 continue
             if str(p.get("resolved_at") or "") < cut:
                 continue
-            buckets.setdefault(p.get("prop_type") or "?", []).append(act - proj)
+            # THE MODEL BEING CORRECTED, AND ITS RAW OUTPUT (FREEZE_LOG 28 —
+            # operator: "if it doesn't make sense ... fix it"):
+            #  * ONE model version — the operator's 10/15 rule: never pool picks
+            #    across model_version in any calibration. A correction measured on
+            #    an older model's picks is not a fact about this one.
+            #  * measured against the RAW projection. The stored projection
+            #    already carries the correction applied when it was made, so
+            #    actual - stored measured only what the last correction left
+            #    over, and the loop settled at HALF the true bias.
+            if PROP_BIAS_SAME_VERSION and (p.get("model_version") or "") != MODEL_VERSION:
+                continue
+            _bc = 0.0
+            try:
+                _mi = p.get("model_inputs")
+                import json as _json
+                _mi = _json.loads(_mi) if isinstance(_mi, str) else (_mi or {})
+                if isinstance(_mi.get("bias_correction"), (int, float)):
+                    _bc = float(_mi["bias_correction"])
+            except Exception:  # noqa: BLE001
+                _bc = 0.0
+            buckets.setdefault(p.get("prop_type") or "?", []).append(act - (proj - _bc))
         for prop, errs in buckets.items():
             if len(errs) < min_n:
                 continue

@@ -2788,6 +2788,253 @@ a documented rule or a product choice):
 - **Grading.** 3x slips are grouped by UTC date while the recap uses the ET
   slate date.
 
+## Entry 28 — Audit, part 4: what did not make sense is fixed (`2026.10.18-audit`, operator 2026-10-18 07:07 ET)
+
+> "if it doesn't make sense to everything i taught you fix it"
+
+Applied to every open ruling and deferred finding in Entry 27. Each was judged
+on the operator's rules, not on wins and losses:
+- the inputs must make sense;
+- tennis logic;
+- a projection is never fitted to the book;
+- no population filter without the operator's words;
+- never pool across model versions;
+- mirror the existing pattern.
+
+Most model changes are env knobs, so the old behaviour comes back without a
+code change. MODEL_VERSION stays `2026.10.18-audit`. Nothing was logged under
+it before these shipped, so today's 16:30 Underdog and 17:00 PrizePicks boards
+are its first picks.
+
+Deploys:
+- backend 107a909f, live 11:52 ET;
+- bot 53c931fb, 11:56 ET;
+- website baseline-b36gc53pw, 12:12 ET (baselineev.com, www and
+  baselineev.vercel.app repointed by hand);
+- bot 2c77b700, 12:34 ET (the Raducanu restore, item 4).
+
+No-post dry run at 12:20 ET, on a Sunday-midday board with 17 props scored:
+one play (Krueger Double Faults OVER 4.5, confidence 74), no ⭐, no 3x. The
+thin-slate rule fired. The Monday card fills in before the boards.
+
+**Entry 27's rulings, settled.**
+1. **The Player Total Games Won guards are line-aware.** Both rest on "a
+   best-of-three winner wins at least 12 games" (18 in best of five). That
+   settles every line BELOW the floor (11.5, 10.5, 9.5) and none above it: on
+   12.5 a 6-4 6-3 winner finishes UNDER. Both guards now apply only below the
+   winner's floor. They used to run on 11.5 and up, where they are false for
+   every line but 11.5, and skip 10.5 and 9.5, where they are strongest.
+2. **The outcome-reliance penalty is off** (`OUTCOME_RELIANCE_ENABLED`).
+   Breaks and games won rise when a player wins, so an OVER's share of
+   P(over) from the win scenarios always runs ahead of P(win), and an UNDER's
+   never does. Every Break Points OVER took −9 to −12 and every UNDER 0. The
+   mixture already weights each scenario by the win probability, so the
+   penalty counted it twice.
+3. **Cross-book precedence stays as Entry 25 left it:** each book's board
+   stands on its own. PrizePicks was losing its best plays because Underdog
+   had posted them first. `CROSS_BOOK_BLOCKS_PRIZEPICKS` restores the
+   blocking.
+4. **Raducanu stays excluded, as requested.** The 6/28 commit (037deff) says
+   "Raducanu is excluded per request". That is an operator decision, not a
+   defect. This batch's first bot deploy emptied the list and moved the check
+   to the ⭐; that was reverted at 12:34 ET. She is off the PrizePicks list,
+   and Underdog is untouched, exactly as since 6/28. The scope is still the
+   operator's to rule (open item 1 below).
+5. **Bias correction, per model version and on the raw projection**
+   (`PROP_BIAS_SAME_VERSION`).
+   - The 10/15 rule applies: a correction measured on another model's picks
+     is not a fact about this one.
+   - The error is measured against the raw projection: the stored value
+     minus the correction applied at the time. It no longer settles at half
+     the bias.
+   - Live effect: no prop is corrected until it has 25 graded picks under
+     `2026.10.18-audit`. The pooled rule would have added +0.48 to Total
+     Games and +0.45 to Double Faults (Aces is shadow).
+   - Nearly all of that history is `2026.07.23-bp-a2` (Total Games 257 of
+     262, Double Faults 133 of 135). That is the model whose Total Games
+     hold-unit mismatch Entry 26 fixed.
+   - The number is mostly selection. The error flips sign with the lean:
+     picks are chosen where the projection is far from the line, and the
+     actuals regress toward it.
+
+     | Prop | OVER picks, actual − projection | UNDER picks | Pooled |
+     |---|---|---|---|
+     | Aces | −2.81 (90) | +2.05 (22) | −1.85 |
+     | Total Games | −1.23 (172) | +3.75 (90) | +0.48 |
+     | Double Faults | −0.94 (78) | +2.35 (57) | +0.45 |
+
+     When the new version reaches 25, its estimate will carry the same
+     selection (open item 2 below).
+6. **Win-probability decompression is off** (`WINPROB_DECOMPRESS`, default 0).
+   - Refit on 311 matches, the model-on-market line is 0.178 + 0.610 ×
+     market (R² 0.60).
+   - Inverting that line is the wrong correction. Regressing a noisy reading
+     on the market shrinks the slope by the noise, and dividing by the slope
+     puts the noise back in.
+   - The right question is what a model reading implies. That is the other
+     regression: market = 0.050 + 0.988 × model, a slope of 1, so the model
+     is already on the market's scale.
+   - The decompression turned 0.60 into 0.736 (the data says 0.644) and 0.70
+     into 0.952 (0.742). It pushed every mixture prop further from a coin
+     flip than the evidence supports.
+   - With no moneyline, the raw model is therefore the right input.
+7. **The Break Points Saved anchor uses the C1–C6 base** (`BPS_ANCHOR_BASE`).
+   - The full chain added C7, which counts break-backs twice, and the C8
+     format scale. Break Points Saved scales by expected sets itself, so
+     match length counted twice too.
+   - Every anchor error is multiplied by save/(1 − save), about 2.6 for a 72%
+     saver. That is how a server whose own history is 2.9 saves projected
+     5.7.
+   - The save law itself is not rebuilt (open, below).
+8. **The Break Points ⭐ floor of 65 against the board floor of 60 is
+   consistent; no change.** The ⭐ is the headline, so its bars sit above the
+   list floor (the Pick of the Day bar is 80; Break Points has its own ⭐
+   floor of 65). Both values are now the code defaults too.
+9. **Underdog picks grade on Underdog's rules.** The grader receives the book.
+   On Underdog, a market that does not reach its natural end is VOID unless it
+   was already decided. PrizePicks' rules are unchanged. Sources: Underdog's
+   "Pick'em Scoring - Tennis"
+   (help.underdogsports.com/en/articles/11071477-pick-em-scoring-tennis) and
+   "Pick'em Scoring"
+   (help.underdogsports.com/en/collections/15347112-pick-em-scoring).
+
+**Deferred items fixed.**
+- **Break Points.**
+  - **Tour break points faced per match, rescaled.**
+    - ATP 9.8/8.2/7.1 → 6.3/5.3/4.6 (clay/hard/grass).
+    - WTA 10.4/9.1/7.8 → 8.0/7.0/6.0.
+
+    The old figures ran about 50% above the model's own all-surface constant
+    (ATP 5.5, WTA 7.2). They set C1's floor and the target thin samples are
+    pulled toward, so a big server facing 3.2 a match was floored to 4.1. The
+    surface ratios are kept, and a 60/30/10 hard/clay/grass mix averages the
+    constant.
+  - **Server-quality cut-offs are tour-relative:** ATP 80/65 as before, WTA
+    68/53. On the ATP cut-offs nearly every WTA server read as weak (×1.10
+    chances, quality weight 0.7).
+  - **Hold, rank and tiebreak rate count as one signal.** They are three
+    proxies for the same server quality and compounded to as much as ×1.31 or
+    ×0.70. Together they now stay inside the hold signal's own range,
+    0.85–1.10.
+  - **Best-of-five base population 3.68** (was 3.2). That is the
+    probability-weighted mean of the refitted best-of-five buckets, the same
+    definition as best of three's 2.01 / 3.96.
+  - **Scenario sd scales with √(matchup scale)** (`BP_SD_SQRT_SCALE`),
+    because a count's variance scales with its mean. Linear scaling collapsed
+    a low-scale matchup to a near-binomial: at base 1.0, a straight-sets win
+    allowed at most 2 breaks, and P(3 or more) came out 1e-16 against about
+    5%.
+  - **The low-volume penalty counts the chances behind the conversion rate**
+    (chances per match × matches, flagged under 50). It used to test chances
+    per match (< 3), which is not a sample size: 40 matches at 2.8 is 112
+    chances.
+- **Fantasy Score.**
+  - **The margin floor applies to any favourite** (`FS_MARGIN_FLOOR_MIN_WP`
+    0.50, was 0.70). The 0.70 gate made a cliff: a win probability of 0.69
+    published P(under 22) 0.920, and 0.70 published 0.749.
+  - **The breakability scale is relative to the tour's reference hold**
+    (`FS_BK_RELATIVE`). An average ATP match keeps the fitted straight-sets
+    margin of 5.38. It used to be shrunk 26% to +4.0, which tilted ATP
+    favourites UNDER.
+- **Player Total Games Won: the straight-sets winner is priced on the real
+  values** (`PTGW_S1_DISCRETE`).
+  - A best-of-three straight-sets winner takes 12, 13 or 14 games.
+  - The Normal(12.53, 0.63) put P(over 12.5) at 0.519, where the same moments
+    on those three values give 0.456. It also read a 12.0 line as 0.80 over
+    when 0.544 of it pushes.
+  - Pushes are priced out: `p_push` is reported, and P(over) is conditioned
+    on a settled result.
+- **Aces and Double Faults.**
+  - WTA sets per match is 2.30 everywhere. The ace and Double Faults
+    denominators used 2.20, about 4% high.
+  - Head-to-head counts each stat on its own meetings. A meeting with no ace
+    figure used to divide the ace sum.
+  - Head-to-head leaves out best-of-five meetings. They ran about 35 games
+    and were blended into best-of-three projections.
+- **Venues.**
+  - Davis Cup ties read the tie's own indoor flag.
+  - The "this event" blend uses the last 14 days, not the calendar year: the
+    May clay Lyon counted as October's indoor Lyon.
+  - The live ST pace lookup only matches entries on the request's surface.
+    "Stuttgart WTA" was taking the grass event's pace.
+- **A projection is never negative after the bias correction.** A WTA clay
+  ace projection of 1.3 with a −2.0 correction published −0.7.
+- **Website.**
+  - The Projections tab sends the bot's venue flags: indoor only when true,
+    qualifying read from the tournament string. It also sends the scheduled
+    start.
+  - A board tap waits for the scheduled-match check before it auto-runs, and
+    an answer is shown only under the question it answered.
+  - Board and player pricing (project.js) now:
+    - takes the scheduled match's tournament before the slate's;
+    - sends indoor and the start;
+    - drops the scheduled match when its opponent is not the row's, using the
+      pricer's `_same_player` rule;
+    - no longer takes the first search hit when no name matches (the same fix
+      as the pricer's in Entry 27).
+  - Harness 57/57. Each new check fails when the old line is put back.
+- **Bot.**
+  - One-per-match and the prop caps now run in ONE walk:
+    - a capped play no longer claims its match;
+    - two plays on one match are settled by the per-player tier rule (the 80+
+      multi-prop exception could hand the ⭐ to a weaker Break Points play);
+    - a freed slot goes to the best capped play whose match is still open.
+  - Logging and monitoring:
+    - the 3x is logged only after it is sent;
+    - the next-match lookup retries once;
+    - Underdog's shadow props are logged, as "underdog-shadow";
+    - each run publishes its own shadow list;
+    - the line monitor includes 3x legs and compares ET card dates;
+    - EVAL_FAILED is printed only for real exceptions.
+  - The code defaults now equal production, so a lost Railway variable cannot
+    silently change the card:
+    - PrizePicks board 17:00, pre-warm 16:45;
+    - Underdog board 16:30, pre-warm 15:45;
+    - board floor 60, maximum 10 plays;
+    - PTGW on;
+    - Underdog shadow props Aces and PTGW;
+    - Late Value daily, 4 plays, 60 and up.
+
+**Open after Entry 28.**
+
+Need the operator:
+1. **Raducanu's scope.** She is off the PrizePicks list as requested on 6/28;
+   Underdog is untouched. Keep it as is, narrow it to the ⭐, extend it to
+   Underdog, or lift it?
+2. **Calibrate the bias correction on an unselected sample.** Grade every
+   priced board row, per version, instead of only the posted picks (see the
+   table above).
+
+Deferred. Each item is real, but needs a measurement or data, or only matters
+later:
+- **Head-to-head at the Slams. Fix before Australian Open qualifying in
+  January.** Leaving out best-of-five meetings is right for every board match
+  until then, but a best-of-five projection needs those meetings. The H2H
+  fetch runs before the match format is set; pass the format to it.
+- **The game-spread factor counts the player's own hold twice:** once in their
+  per-set ace and Double Faults history, and again against the tour
+  reference. Centre it on the player's typical match. The effect is about ±5%
+  (roughly 0.2 Double Faults) and cannot move a side.
+- **Aces (shadow only).**
+  - Surface is counted up to three times.
+  - The per-set aces-conceded path is dead.
+  - The big-edge cap is the same for both tours.
+- **Double Faults at the Slams.** Best-of-five Tennis Abstract DF figures are
+  per set.
+- **Fantasy Score.**
+  - A negative games margin pushes the straight-sets win to +2.
+  - The break term still runs on the old non-BP chain.
+  - Aces and Double Faults stay at full value, per the operator's ruling.
+- **Break Points Saved.** Saves grow as save/(1 − save). The anchor is fixed;
+  the law is not rebuilt. Underdog only.
+- **Altitude.** Bogotá, Quito and Querétaro are missing; this needs data.
+- **The iOS Projections tab** is not yet mirrored to the website's rules.
+- **Grading.** 3x slips are grouped by the UTC date they were logged, while
+  the recap uses the ET slate date. The two agree for the 17:00 board; group
+  by ET date.
+- **Names with "Ł"** (Łukasz) miss both the pricer's and the website's name
+  rule. The bot's fuzzy resolver handles them.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

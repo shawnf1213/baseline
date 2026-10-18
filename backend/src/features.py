@@ -370,7 +370,8 @@ def _ts_of(generated_at) -> float:
 
 
 def resolve_pick(player: str, opponent: str, prop_type: str,
-                 line: float, lean: str, generated_at: str = None) -> dict:
+                 line: float, lean: str, generated_at: str = None,
+                 book: str = None) -> dict:
     """Find the player's most recent COMPLETED match vs ``opponent`` and decide
     whether ``lean`` over/under ``line`` for ``prop_type`` was correct.
     Returns {result: W/L/NEEDS REVIEW, value, opponent_matched, date}.
@@ -556,6 +557,12 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
                     _res = "L"
                 else:
                     _res = None
+            if _res is None and str(book or "").lower() == "underdog":
+                # UNDERDOG'S RULE (FREEZE_LOG 28): a market that does not reach
+                # its natural end is VOID unless it was already determined — no
+                # crediting of remaining games, which is PrizePicks' exception 3.
+                return {"result": "VOID", "value": _early_val, "line": line, "lean": _ln,
+                        "reason": f"{_why} — Underdog voids an undetermined market", **_base}
             if _res is None:
                 return {"result": "NEEDS REVIEW", "value": _early_val, "line": line,
                         "lean": _ln,

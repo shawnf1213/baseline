@@ -195,10 +195,18 @@ _ACE_STACK_MIN, _ACE_STACK_MAX = 0.70, 1.30
 
 # ── Tour-average stats by surface ─────────────────────────────────────────────
 # Used as fallback when opponent has < 3 SS matches on this surface.
+# bp_faced_per_match RESCALED 2026-10-18 (FREEZE_LOG 28). It ran ~50% above the
+# model's own all-surface constant (ATP_TOUR_AVERAGES bp_generated_per_match 5.5,
+# WTA 7.2 — the same events seen from the server's side) and above what the
+# realised 2.02 breaks/match at ~40% conversion implies. It sets Break Points' C1
+# floor and the target thin samples are pulled toward, so a big server facing 3.2
+# a match was floored to 4.1 and a 4-match opponent was dragged toward 8.2. Each
+# tour's surface RATIOS are kept; the level is set so a 60/30/10 hard/clay/grass
+# mix averages the all-surface constant. (Was ATP 9.8/8.2/7.1, WTA 10.4/9.1/7.8.)
 TOUR_AVG_BY_SURFACE = {
     "ATP": {
         "Clay": {
-            "bp_faced_per_match": 9.8,
+            "bp_faced_per_match": 6.3,
             "bp_saved_pct":       62.0,
             "first_serve_pct":    62.0,
             "first_serve_won":    69.0,
@@ -207,7 +215,7 @@ TOUR_AVG_BY_SURFACE = {
             "df_per_match":       2.1,
         },
         "Hard": {
-            "bp_faced_per_match": 8.2,
+            "bp_faced_per_match": 5.3,
             "bp_saved_pct":       64.0,
             "first_serve_pct":    63.0,
             "first_serve_won":    72.0,
@@ -216,7 +224,7 @@ TOUR_AVG_BY_SURFACE = {
             "df_per_match":       1.8,
         },
         "Grass": {
-            "bp_faced_per_match": 7.1,
+            "bp_faced_per_match": 4.6,
             "bp_saved_pct":       68.0,
             "first_serve_pct":    65.0,
             "first_serve_won":    76.0,
@@ -227,7 +235,7 @@ TOUR_AVG_BY_SURFACE = {
     },
     "WTA": {
         "Clay": {
-            "bp_faced_per_match": 10.4,
+            "bp_faced_per_match": 8.0,
             "bp_saved_pct":       58.0,
             "first_serve_pct":    60.0,
             "first_serve_won":    65.0,
@@ -236,7 +244,7 @@ TOUR_AVG_BY_SURFACE = {
             "df_per_match":       2.8,
         },
         "Hard": {
-            "bp_faced_per_match": 9.1,
+            "bp_faced_per_match": 7.0,
             "bp_saved_pct":       60.0,
             "first_serve_pct":    61.0,
             "first_serve_won":    67.0,
@@ -245,7 +253,7 @@ TOUR_AVG_BY_SURFACE = {
             "df_per_match":       2.5,
         },
         "Grass": {
-            "bp_faced_per_match": 7.8,
+            "bp_faced_per_match": 6.0,
             "bp_saved_pct":       63.0,
             "first_serve_pct":    63.0,
             "first_serve_won":    70.0,
@@ -1670,7 +1678,9 @@ _AVG_HISTORICAL_SETS = {"WTA": 2.30, "ATP": 2.60}
 # Borrowing 2.60 here divided every per-match ace average by too large a number,
 # systematically suppressing ace projections (worst for heavy favorites whose
 # expected_sets is low — exactly the big-server over-bet case).
-_ACE_AVG_HISTORICAL_SETS = {"WTA": 2.20, "ATP": 2.35}
+# WTA 2.30, the file's own WTA figure (_AVG_HISTORICAL_SETS): 2.20 divided the
+# per-match counts by too little and ran WTA Aces/DF ~5% high (FREEZE_LOG 28).
+_ACE_AVG_HISTORICAL_SETS = {"WTA": 2.30, "ATP": 2.35}
 
 # BO5 (ATP Grand Slam) ace/DF denominator. The per-match ace average already
 # contains the player's Grand Slam BO5 matches, so for a BO5 projection the
@@ -1680,7 +1690,7 @@ _ACE_AVG_HISTORICAL_SETS = {"WTA": 2.20, "ATP": 2.35}
 # 3.4 lands Grand Slam big-server projections at book-realistic levels
 # (e.g. Mensik RG BO5 ~12-13 vs the 12.5 line). WTA never plays BO5 but the
 # key is kept for symmetry. (Used by the DF model.)
-_ACE_BO5_HISTORICAL_SETS = {"WTA": 2.20, "ATP": 3.40}
+_ACE_BO5_HISTORICAL_SETS = {"WTA": 2.30, "ATP": 3.40}
 
 # Aces-specific BO5 denominator. 3.4 (above) over-suppressed grass big servers:
 # a best-of-5 plays ~40% more service games than the BO3-dominated per-match
@@ -1688,7 +1698,7 @@ _ACE_BO5_HISTORICAL_SETS = {"WTA": 2.20, "ATP": 3.40}
 # grass Wimbledon BO5 projected ~9-10 while the market sat ~14 (10+ @ -300,
 # 15+ @ +125). 2.8 restores the volume lift; the surface ace factor below keeps
 # clay BO5 (e.g. Mensik) controlled so both ends match the book.
-_ACE_BO5_SETS = {"WTA": 2.20, "ATP": 2.80}
+_ACE_BO5_SETS = {"WTA": 2.30, "ATP": 2.80}
 
 # Surface ace multiplier — grass yields the most aces per service game, clay the
 # fewest, hard in between (neutral baseline). Applied on top of the within-
@@ -1825,7 +1835,21 @@ def surface_affinity(stats: dict, held_out: bool = True):
 #
 # PROVISIONAL -- fitted on n=10 from a single slate. Refit on a larger sample
 # before trusting the exact slope. WINPROB_DECOMPRESS=0 disables it entirely.
-WINPROB_DECOMPRESS = os.getenv("WINPROB_DECOMPRESS", "1").strip() not in ("0", "false", "False")
+#
+# REFIT 2026-10-18 ON 311 MATCHES, AND OFF BY DEFAULT (FREEZE_LOG 28 — operator:
+# "if it doesn't make sense ... fix it"). The model-on-market line refits at
+# 0.178 + 0.610 x market (R2 0.60) — compressed, as above. But INVERTING that
+# line is the wrong correction: when the model is a noisy reading of the
+# market, regressing model on market shrinks the slope by the noise (regression
+# dilution), and dividing by it re-inflates the noise along with the signal.
+# The question this function answers is "what probability does this model
+# reading imply", which is the OTHER regression, market on model:
+#     market = 0.050 + 0.988 x model      (311 matches)
+# — a slope of 1. The model is already on the market's scale. The decompression
+# turned a model 0.60 into 0.736 (data: 0.644) and 0.70 into 0.952 (data: 0.742),
+# so the shared 0.7/0.3 win probability pushed every mixture prop further from
+# a coin flip than the evidence supports. WINPROB_DECOMPRESS=1 restores it.
+WINPROB_DECOMPRESS = os.getenv("WINPROB_DECOMPRESS", "0").strip() not in ("0", "false", "False")
 _WP_SLOPE  = float(os.getenv("WINPROB_SLOPE", "0.462") or "0.462")
 _WP_CENTER = float(os.getenv("WINPROB_CENTER", "0.491") or "0.491")
 _WP_CLAMP_LO, _WP_CLAMP_HI = 0.03, 0.97
@@ -2517,6 +2541,28 @@ def _ptgw_base_pop(tour="ATP", is_bo5=False) -> float:
     return 2.0 * per_player
 
 
+# PTGW_S1_DISCRETE (FREEZE_LOG 28): price the straight-sets winner's games on
+#   their real values {floor, floor+1, floor+2}, moment-matched to the fit.
+PTGW_S1_DISCRETE = (os.getenv("PTGW_S1_DISCRETE", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+
+
+def _straight_win_points(mu: float, sd: float, floor: float) -> dict:
+    """{games: probability} on floor, floor+1, floor+2, matching the fitted mean
+    and sd exactly where that is possible (FREEZE_LOG 28). With d = mu - floor:
+    P(+2) = (sd^2 + d^2 - d) / 2, P(+1) = d - 2·P(+2), P(+0) = the rest; clamped
+    to a valid law when the moments cannot be met on three points."""
+    d = max(0.0, float(mu) - float(floor))
+    c = max(0.0, (float(sd) ** 2 + d * d - d) / 2.0)
+    b = max(0.0, d - 2.0 * c)
+    a = 1.0 - b - c
+    if a < 0.0:
+        tot = b + c
+        b, c, a = (b / tot, c / tot, 0.0) if tot > 0 else (0.0, 0.0, 1.0)
+    f = float(floor)
+    return {f: a, f + 1.0: b, f + 2.0: c}
+
+
 def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3",
                           mean_hold=None, games_combined=None, level="main",
                           hold_gap=None):
@@ -2625,6 +2671,7 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
     uncond_pop = base_pop if base_pop > 0 else 1.0
 
     p_over = 0.0
+    p_push = 0.0
     mix_mean = 0.0
     contrib = {}
     scaled_mu = {}
@@ -2658,17 +2705,35 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
             # expected to win seven. The floor stops it collapsing to a spike.
             cv_pop = (sd / mu) if mu > 0 else 0.0
             sd_s = max(0.35, mu_s * cv_pop)
+        push_s = 0.0
         if s in ("S1", "S2") and prop_line < winner_floor:
             po_s = 1.0                       # winner always clears a sub-floor line
+        elif s == "S1" and PTGW_S1_DISCRETE:
+            # THE STRAIGHT-SETS WINNER TAKES floor, floor+1 OR floor+2 GAMES
+            # (6-x 6-y = 12, one 7-x set = 13, two = 14 in best of three) —
+            # FREEZE_LOG 28. A Normal(12.53, 0.63) put P(over 12.5) at 0.519 where
+            # the same moments on the real values give 0.456, and read a 12.0
+            # line as 0.80 over when 0.544 of it is a PUSH.
+            po_s = 0.0
+            for _k, _pr in _straight_win_points(mu_s, sd_s, winner_floor).items():
+                if _k > prop_line:
+                    po_s += _pr
+                elif _k == prop_line:
+                    push_s += _pr
         else:
             po_s = _norm_sf(prop_line, mu_s, sd_s)   # P(games > line | scenario)
         scaled_mu[s] = round(mu_s, 2)
         contrib[s] = round(p[s] * po_s, 4)
         p_over += p[s] * po_s
+        p_push += p[s] * push_s
         mix_mean += p[s] * mu_s
     p_over = max(0.0, min(1.0, p_over))
+    # A push is a refund, so the side is priced on the SETTLED outcomes only.
+    if p_push > 1e-9 and p_push < 1.0:
+        p_over = max(0.0, min(1.0, p_over / (1.0 - p_push)))
     return {
         "p_over": p_over,
+        "p_push": round(p_push, 4),
         "p_under": 1.0 - p_over,
         "mixture_mean": mix_mean,
         "scenario_probs": {k: round(v, 4) for k, v in p.items()},
@@ -2893,7 +2958,11 @@ _BP_SCEN_BO5 = {"scen": {"S1": (4.80, 1.52), "S2": (5.21, 1.93),
 # over-serves clay. Making it surface-specific requires surface-specific _BP_SCEN_FIT
 # buckets too — a real fit, not a constant edit. Logged, not attempted here.
 _BP_BASE_POP = {"ATP": 2.01, "WTA": 3.96}
-_BP_BASE_POP_BO5 = 3.2
+# 3.68, the probability-weighted mean of _BP_SCEN_BO5 at p_sel 0.5 — the same
+# definition _BP_BASE_POP uses (ATP 1.996 / WTA 3.992 reproduce 2.01 / 3.96).
+# It stayed at 3.2 when the 9/2 refit raised the best-of-five buckets, so every
+# Grand Slam matchup was scaled up against a too-small denominator (FREEZE_LOG 28).
+_BP_BASE_POP_BO5 = 3.68
 
 
 def bp_contradiction_line(tour="ATP", match_format="best_of_3") -> float:
@@ -2914,6 +2983,11 @@ def bp_contradiction_line(tour="ATP", match_format="best_of_3") -> float:
 # Initial 0.35; the backtest sweep picks the final value. The bp_scenario_mixture
 # `loss_weight` arg overrides it (the sweep passes 0.0 / 0.25 / 0.35 / 0.5 / 1.0).
 BP_LOSS_MATCHUP_WEIGHT = 0.35
+
+# BP_SD_SQRT_SCALE (FREEZE_LOG 28): scenario sd scales with sqrt(matchup scale),
+#   holding each scenario's fitted dispersion; off = sd scaled linearly.
+BP_SD_SQRT_SCALE = (os.getenv("BP_SD_SQRT_SCALE", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
 
 # How much of C2 (the returner-creation multiplier) still applies now that C1
 # carries the returner's own chance creation. See the measurement at the
@@ -2998,7 +3072,14 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
     for s in ("S1", "S2", "S3", "S4"):
         mu, sd = bfit[s]
         f = win_scale if s in ("S1", "S2") else loss_scale
-        mu_s, sd_s = mu * f, sd * f
+        # A COUNT'S VARIANCE SCALES WITH ITS MEAN (FREEZE_LOG 28). Scaling the sd
+        # by f shrank the variance by f^2 while the mean shrank by f, so a low-
+        # scale matchup's count law collapsed to a binomial with a tiny n: at
+        # base 1.0 (ATP) a straight-sets win allowed at most 2 breaks and
+        # P(>= 3) came out 1e-16 against ~5%. sd x sqrt(f) keeps the fitted
+        # dispersion (var/mean) at every scale. BP_SD_SQRT_SCALE=0 restores it.
+        mu_s = mu * f
+        sd_s = sd * (math.sqrt(f) if BP_SD_SQRT_SCALE else f)
         scaled_mu[s] = round(mu_s, 2)
         # Break counts are non-negative integers and right-skewed — see
         # _count_sf. The Normal this replaced overstated P(over) by 7.1 pp in
@@ -3077,7 +3158,16 @@ _FS_MARGIN_BOUNDS = {
 # at the win-prob-conditioned fit. See the floor itself for the reasoning; 0.70
 # keeps this to clear favourites, where the failure was demonstrated. Set to 1.1
 # to disable.
-FS_MARGIN_FLOOR_MIN_WP = float(os.getenv("FS_MARGIN_FLOOR_MIN_WP", "0.70") or "0.70")
+# 0.50 since FREEZE_LOG 28 (was 0.70): the floor's own reasoning — "a player the
+# market makes a favourite should not be projected below the average margin for
+# their own win probability" — holds for ANY favourite, and the 0.70 gate made a
+# cliff: p 0.69 published P(under 22) 0.920 where p 0.70 published 0.749. Still
+# never applied to underdogs (it would lift a legitimate blowout-loss margin).
+FS_MARGIN_FLOOR_MIN_WP = float(os.getenv("FS_MARGIN_FLOOR_MIN_WP", "0.50") or "0.50")
+
+# FS_BK_RELATIVE (FREEZE_LOG 28): the breakability scale measured against the
+#   tour's reference hold, so an average match keeps the fitted margin shape.
+FS_BK_RELATIVE = (os.getenv("FS_BK_RELATIVE", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
 
 FS_CONF_CEILING = 80   # composite high-variance prop — ceiling until the ledger says more
 FS_DIVERGENCE_CONF_CAP = 70   # cap when model & book disagree on the OUTCOME (point 4)
@@ -3232,8 +3322,19 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
             center = m_tour
     bk_scale = 1.0
     if isinstance(mean_hold, (int, float)) and fitted_margin["S1"] > 1e-6:
-        tgt = max(float(need), min(5.0 * need, 10.0 * need * (1.0 - float(mean_hold))))
-        bk_scale = max(0.30, min(2.0, tgt / fitted_margin["S1"]))
+        # RELATIVE TO THE TOUR'S OWN REFERENCE HOLD (FREEZE_LOG 28). The absolute
+        # target 10·sets·(1 − hold) puts an exactly average ATP match (hold 0.80)
+        # at a +4.0 straight-sets margin against the FITTED 5.38, so every ATP
+        # spread was shrunk 26% — straight-set wins scored too low and the
+        # straight-set-loss band too high, tilting ATP favourites UNDER. At the
+        # tour reference the fitted shape now stands (scale 1.0); more breakable
+        # matches widen it and tighter ones narrow it, in proportion.
+        _ref_hold = _P3_HOLD_REF.get(str(tour or "ATP").upper(), 0.75)
+        if FS_BK_RELATIVE and 0.0 < _ref_hold < 1.0:
+            bk_scale = max(0.30, min(2.0, (1.0 - float(mean_hold)) / (1.0 - _ref_hold)))
+        else:
+            tgt = max(float(need), min(5.0 * need, 10.0 * need * (1.0 - float(mean_hold))))
+            bk_scale = max(0.30, min(2.0, tgt / fitted_margin["S1"]))
 
     p_over = 0.0
     fs_mean = 0.0

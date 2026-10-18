@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { T } from './theme'
 import { Card, Chip, Spinner, Empty, SectionLabel, PageTitle,
          GlassTabs } from './bits'
@@ -1768,6 +1768,11 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
   // surface-specific, so switching surface must clear it or the request
   // carries a clay venue on a hard-court projection.
   const [court, setCourt] = useState('')
+  // The raw tournament string a handed-over or scheduled court was resolved
+  // FROM (FREEZE_LOG 28). The picker shows the venue name, and the name drops
+  // the draw: a qualifying event's "…, Qualifying" resolves to the main
+  // event's venue, while the bot reads `qualifying` off the raw string.
+  const [courtFrom, setCourtFrom] = useState({ value: '', raw: '' })
 
   const tournamentConfig = useTournamentConfig()
   // Declared after `court` because the options include it: a handoff can carry
@@ -1799,6 +1804,9 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
   const [spread, setSpread] = useState('')
   // set when a board tap has populated the form; cleared once it runs
   const [autoRun, setAutoRun] = useState(false)
+  // Which board tap filled the form (its _at stamp). Each tap re-checks the
+  // scheduled match, and its auto-run waits for that check (FREEZE_LOG 28).
+  const [handoff, setHandoff] = useState(0)
   // Names the ONE thing still missing, in the order a reader fills them.
   const missingLabel = !player ? 'Add a player'
     : !opponent ? 'Add an opponent'
@@ -1806,9 +1814,12 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     : mode === 'spread' && !spread ? 'Enter the game spread'
     : 'Run projection'
   const [busy, setBusy] = useState(false)
-  const [res, setRes] = useState(null)
-  const [hist, setHist] = useState(null)
-  const [err, setErr] = useState(null)
+  // Held raw, and shown as `res` / `err` / `hist` only while the form still
+  // asks the question they answer — see askKey below (FREEZE_LOG 28).
+  const [resRaw, setRes] = useState(null)
+  const [histRaw, setHist] = useState(null)
+  const [errRaw, setErr] = useState(null)
+  const [answeredFor, setAnsweredFor] = useState(null)
 
   // Clearing a selection must clear the ANSWER TOO. A verdict card is built
   // entirely from the two players it was run for — it prints their names and
@@ -1858,9 +1869,11 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     // and recognises the player's matches at that event from it, which an
     // empty court throws away. The picker shows the string as a transient
     // option (see courtOptions) so what is sent is what is shown.
-    setCourt(resolveCourtName(prefill.court, tournamentConfig,
-                              prefill.tour || tour, prefill.surface || surface)
-             || prefill.court || '')
+    const handed = resolveCourtName(prefill.court, tournamentConfig,
+                                    prefill.tour || tour, prefill.surface || surface)
+                   || prefill.court || ''
+    setCourt(handed)
+    setCourtFrom({ value: handed, raw: prefill.court || '' })
     if (prefill.prop) setProp(prefill.prop)
     if (prefill.line != null) setLine(String(prefill.line))
     setPlayer(prefill.playerId
@@ -1874,6 +1887,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     // arrives filled, the reader picks the players, and nothing fires a
     // projection against someone we guessed at.
     setAutoRun(Boolean(prefill.playerId && prefill.opponentId))
+    setHandoff(prefill._at)
   }, [prefill?._at])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── THE SURFACE COMES FROM THE MATCH, NOT FROM THE PICKER ────────────────
@@ -1886,36 +1900,86 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
   //
   // So take it from the same place. The chips stay, because asking "what would
   // this be on clay" is a real question, but they start at reality instead of
-  // at whatever the last question happened to be. Runs once per matchup, so a
-  // deliberate change afterwards sticks.
+  // at whatever the last question happened to be. Runs once per matchup per
+  // board tap (a new tap is a new question), so a deliberate change afterwards
+  // sticks.
   const [scheduled, setScheduled] = useState(null)
-  const alignedFor = useRef(null)
+  // The last check (pair + tap) that FINISHED, found or not (FREEZE_LOG 28).
+  const [checkedFor, setCheckedFor] = useState(null)
+  const pairKey = player?.id && opponent?.id ? `${player.id}|${opponent.id}` : ''
+  const checkKey = pairKey ? `${pairKey}|${handoff}` : ''
+  // A scheduled match only ever describes the pair it was fetched for.
+  const sched = scheduled?.pair === pairKey ? scheduled : null
+
+  // ── PRICED THE BOT'S WAY (FREEZE_LOG 28) ─────────────────────────────────
+  // pick_of_day._evaluate sends the scheduled match's surface and tournament,
+  // `qualifying` read off that tournament string, and `indoor` ONLY when the
+  // scheduled match says TRUE — omitted otherwise, so the backend falls back
+  // to its hand-checked indoor list. This screen sent neither flag. The
+  // indoor flag holds only while the form still prices the scheduled surface
+  // and venue: a what-if at another court is not that court's roof.
+  const courtRaw = court && court === courtFrom.value ? courtFrom.raw : court
+  const qualifying = /qualif/i.test(courtRaw)
+  const indoor = sched?.indoor === true && court === sched.court
+    && (!sched.surface || sched.surface === surface)
+
+  // ── AN ANSWER IS SHOWN ONLY UNDER ITS OWN QUESTION (FREEZE_LOG 28) ────────
+  // A board tap used to auto-run before the check below finished, so a number
+  // priced on the handed-over surface could land after the check had
+  // corrected it and sit under the corrected surface. An answer, error or
+  // game log whose matchup, surface, court or venue flags no longer match the
+  // form is dropped rather than displayed.
+  const askKey = JSON.stringify([pairKey, player?.tour || tour, surface, court,
+                                 indoor, qualifying])
+  const res = answeredFor === askKey ? resRaw : null
+  const err = answeredFor === askKey ? errRaw : null
+  const hist = histRaw?.asked === askKey ? histRaw : null
+
   useEffect(() => {
-    if (sport !== 'tennis' || !player?.id || !opponent?.id) { setScheduled(null); return undefined }
-    const pairKey = `${player.id}|${opponent.id}`
-    if (alignedFor.current === pairKey) return undefined
+    if (sport !== 'tennis' || !checkKey) return undefined
+    // Already aligned for this pair and tap (e.g. back from the NFL tab).
+    if (scheduled?.key === checkKey) return undefined
     let alive = true
     fetchNextMatch(String(player.id), player.tour || tour)
       .then((nm) => {
+        if (!alive) return
         // Only trust it when it is THIS matchup — the endpoint answers with the
         // player's next match, which after a withdrawal may be someone else.
-        if (!alive || !nm || String(nm.opponent_id || '') !== String(opponent.id)) return
-        alignedFor.current = pairKey
-        setScheduled({ surface: nm.surface || '', tournament: nm.tournament || '' })
-        if (nm.surface && nm.surface !== surface) {
-          setSurface(nm.surface)
-          clearResult()   // whatever is on screen was computed on the wrong court
+        if (nm && String(nm.opponent_id || '') === String(opponent.id)) {
+          const t = player.tour || tour
+          const sf = nm.surface || surface
+          // THE SCHEDULED MATCH'S OWN VENUE, resolved for its own surface and
+          // sent AS GIVEN when the picker does not list it — the backend
+          // resolves Sofascore's names itself (FREEZE_LOG 28). This kept the
+          // court on screen whenever nothing resolved, so a Challenger went
+          // out on the handed-over court, or as Generic. With no venue named
+          // at all, a changed surface re-resolves the court on screen for the
+          // new surface (cleared if nothing resolves there) — never a court
+          // left over from the other surface.
+          let venue = resolveCourtName(nm.tournament, tournamentConfig, t, sf)
+                      || nm.tournament || ''
+          let raw = nm.tournament || ''
+          if (!venue) {
+            venue = sf === surface ? court
+              : resolveCourtName(courtRaw, tournamentConfig, t, sf)
+            raw = courtRaw
+          }
+          setScheduled({ key: checkKey, pair: pairKey, surface: nm.surface || '',
+                         tournament: nm.tournament || '', indoor: nm.indoor,
+                         court: venue, start: nm.start_timestamp })
+          if (sf !== surface) {
+            setSurface(sf)
+            clearResult()   // whatever is on screen was computed on the wrong court
+          }
+          setCourt(venue)
+          setCourtFrom({ value: venue, raw })
         }
-        // Only when the scheduled match names a venue the picker knows. An
-        // empty answer used to overwrite a court the handoff had just set
-        // with Generic.
-        const rc = resolveCourtName(nm.tournament, tournamentConfig,
-                                    player.tour || tour, nm.surface || surface)
-        if (rc) setCourt(rc)
+        setCheckedFor(checkKey)
       })
-      .catch(() => { /* leave the picker as the reader left it */ })
+      // Leave the picker as the reader left it, but the check is over.
+      .catch(() => { if (alive) setCheckedFor(checkKey) })
     return () => { alive = false }
-  }, [player?.id, opponent?.id, sport])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sport, checkKey])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const ready = !!player && !!opponent && (
     mode === 'prop' ? (!!prop && num(line))
@@ -1924,6 +1988,10 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
 
   const run = async () => {
     if (!ready || busy) return
+    // A tap answers a pending board hand-off too; left set, the auto-run would
+    // fire again once the scheduled-match check finished (FREEZE_LOG 28).
+    setAutoRun(false)
+    const asked = askKey
     setBusy(true); setErr(null); setRes(null); setHist(null)
     const ln = Number(line)
     try {
@@ -1931,6 +1999,13 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
         player_id: String(player.id), opponent_id: String(opponent.id),
         player_name: player.name, opponent_name: opponent.name,
         tour: player.tour || tour, surface, court,
+        // The bot's two venue flags, derived above (FREEZE_LOG 28).
+        qualifying,
+        ...(indoor ? { indoor: true } : {}),
+        // The scheduled start of THIS pair's match, as the bot sends it — the
+        // backend reads it for its schedule and weather readings only.
+        ...(typeof sched?.start === 'number' && sched.start
+          ? { start_timestamp: sched.start } : {}),
         // Total Games is the family the match and spread answers settle on, so
         // those modes ask for it and read the match-level fields off the same
         // response rather than inventing a second call.
@@ -1939,6 +2014,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
         ...(mode === 'spread' ? { spread: Number(spread) } : {}),
       })
       setRes(data)
+      setAnsweredFor(asked)
       // The game log is what turns a number into something you can argue with,
       // so it is fetched alongside rather than behind another tap.
       // Only some props have an over/under log — PROP_TYPES.history says which.
@@ -1951,11 +2027,13 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
             games: Array.isArray(h?.last10) ? h.last10 : [],
             season: { over: h?.over, under: h?.under, push: h?.push,
                       n: h?.player_matches },
+            asked,   // shown only beside the answer it belongs to (FREEZE_LOG 28)
           }))
           .catch(() => {})
       }
     } catch (e) {
       setErr(e?.response?.data?.detail || e?.message || 'Projection failed')
+      setAnsweredFor(asked)
     } finally {
       setBusy(false)
     }
@@ -1974,9 +2052,16 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
   // same shape as the 'w' before initialization crash, which is why
   // no-use-before-define is enabled. It happens to work because effects run
   // after render, and that is exactly the kind of accident that breaks later.
+  //
+  // AND NOT BEFORE THE SCHEDULED-MATCH CHECK FOR THIS PAIR AND TAP HAS
+  // FINISHED, found or not (FREEZE_LOG 28), so the number a tap opens on is
+  // priced on the scheduled surface and court, as the bot prices it. `busy`
+  // is watched too, so a tap that lands mid-run still runs once it ends.
+  const checkDone = !!checkKey
+    && (checkedFor === checkKey || scheduled?.key === checkKey)
   useEffect(() => {
-    if (autoRun && ready && !busy) { setAutoRun(false); run() }
-  }, [autoRun, ready])   // eslint-disable-line react-hooks/exhaustive-deps
+    if (autoRun && ready && !busy && checkDone) { setAutoRun(false); run() }
+  }, [autoRun, ready, busy, checkDone])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const leanTone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
   const leanRgb = lean === 'OVER' ? '0,230,118'
@@ -2101,13 +2186,13 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
               harder than anything else on this screen, and a chip that silently
               disagrees with the scheduled court produces a confident number for
               a match that is not being played. */}
-          {scheduled?.surface && (
+          {sched?.surface && (
             <div style={{ marginTop: 6, fontSize: 11.5, lineHeight: 1.45,
-                          color: scheduled.surface === surface ? T.muted2 : T.amber }}>
-              {scheduled.surface === surface
-                ? <>Scheduled: {scheduled.surface}{scheduled.tournament ? ` · ${scheduled.tournament}` : ''}</>
-                : <>⚠ This match is scheduled on <strong>{scheduled.surface}</strong>
-                    {scheduled.tournament ? ` · ${scheduled.tournament}` : ''} — you are
+                          color: sched.surface === surface ? T.muted2 : T.amber }}>
+              {sched.surface === surface
+                ? <>Scheduled: {sched.surface}{sched.tournament ? ` · ${sched.tournament}` : ''}</>
+                : <>⚠ This match is scheduled on <strong>{sched.surface}</strong>
+                    {sched.tournament ? ` · ${sched.tournament}` : ''} — you are
                     projecting it on {surface}.</>}
             </div>
           )}

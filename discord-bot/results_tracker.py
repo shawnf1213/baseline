@@ -109,6 +109,10 @@ def resolve_pick(pick: dict) -> dict:
             "lean": pick.get("lean", ""),
             # Ties the grade to a match played AFTER the pick (FREEZE_LOG 25).
             "generated_at": pick.get("generated_at"),
+            # The book, so Underdog picks grade on Underdog's rules (FREEZE_LOG 28);
+            # same "underdog" prefix rule as database.pick_source.
+            "book": ("underdog" if str(pick.get("pick_group") or "").lower().startswith("underdog")
+                     else "prizepicks"),
         }
         r = requests.post(f"{API_BASE}/api/results/resolve", json=payload, timeout=RESOLVE_TIMEOUT,
                           headers=_svc())

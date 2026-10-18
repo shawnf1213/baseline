@@ -1837,7 +1837,9 @@ AUTOPOST_ENABLED = os.getenv("AUTOPOST_ENABLED", "true").strip().lower() in (
 # Gated in ONE place rather than by deleting four schedulers, so re-enabling is
 # SECOND_SCANS_ENABLED=true and the measurement above stays attached to the
 # decision.
-SECOND_SCANS_ENABLED = os.getenv("SECOND_SCANS_ENABLED", "false").strip().lower() in (
+# DEFAULT "true" (FREEZE_LOG 28) = production (the 8 PM Late Value runs), so a lost
+# variable cannot silently stop it; SECOND_SCANS_ENABLED=false turns them off.
+SECOND_SCANS_ENABLED = os.getenv("SECOND_SCANS_ENABLED", "true").strip().lower() in (
     "1", "true", "yes", "on")
 # Daily auto-post local time. Defaults to midnight (00:00) US Eastern, which
 # auto-handles EST/EDT via the zoneinfo database (no manual DST adjustment).
@@ -1858,7 +1860,7 @@ POD_MINUTE = int(os.getenv("POD_MINUTE", "50") or "50")
 # ranked list → 3x. (Env override PICKS_GEN_HOUR/MINUTE.)
 # POTD trigger — the board eval starts here and the ranked list + 3x post when it
 # finishes (~10 min later). Independent of the recap, which posts earlier.
-PICKS_GEN_HOUR = int(os.getenv("PICKS_GEN_HOUR", "22") or "22")     # 10:00 PM POTD (2026-07-29 user: 8 PM -> 10 PM)
+PICKS_GEN_HOUR = int(os.getenv("PICKS_GEN_HOUR", "17") or "17")     # 5:00 PM POTD (FREEZE_LOG 21; default = production, FREEZE_LOG 28)
 PICKS_GEN_MINUTE = int(os.getenv("PICKS_GEN_MINUTE", "0") or "0")
 # THE SEPARATE "SECOND WAVE" SCAN IS GONE (2026-09-21, user: "not needed any
 # more with the new schedule"). It began as an 11 PM run, moved to 8 AM, then to
@@ -1981,8 +1983,8 @@ ONEOFF_PREWARM_HM = (23, 0)     # dormant
 ONEOFF_EXT_HM     = (12, 0)     # parked (no extension today)
 
 # ── Cache pre-warm ───────────────────────────────────────────────────────────
-# Runs 30 minutes before the POTD generation and throws its results away. The
-# ONLY thing it produces is a warm cache.
+# Runs 15 minutes before the POTD generation (16:45 for 17:00) and throws its
+# results away. The ONLY thing it produces is a warm cache.
 #
 # Why it exists: the BP opponent-hold quality adjustment is CACHE-ONLY (see
 # _bp_quality_adjusted_generated) — it never awaits a fetch, so its value is a
@@ -1998,8 +2000,8 @@ ONEOFF_EXT_HM     = (12, 0)     # parked (no extension today)
 #
 # Proxy cost is ~neutral: these fetches already happened as background warming
 # during the generation run. They are moved earlier, not added.
-PREWARM_HOUR   = int(os.getenv("PREWARM_HOUR", "21") or "21")     # 9:30 PM — 30 min
-PREWARM_MINUTE = int(os.getenv("PREWARM_MINUTE", "30") or "30")   # before the 10 PM POTD
+PREWARM_HOUR   = int(os.getenv("PREWARM_HOUR", "16") or "16")     # 4:45 PM — 15 min
+PREWARM_MINUTE = int(os.getenv("PREWARM_MINUTE", "45") or "45")   # before the 5 PM POTD (FREEZE_LOG 28)
 
 
 def _sched_times(oneoff_hm: tuple, hour: int, minute: int) -> list:
@@ -2582,7 +2584,10 @@ def _start_line_monitor(channel, picks: list):
                 cutoff = (datetime.datetime.now(datetime.timezone.utc)
                           - datetime.timedelta(hours=18))
                 out = set()
-                for q in (rec or {}).get("picks", []):
+                # The 3x legs live in threex_legs, not `picks`; reading only `picks`
+                # dropped every 3x leg from the monitor on its first pass (FREEZE_LOG 28).
+                for q in (list((rec or {}).get("picks") or [])
+                          + list(((rec or {}).get("threex_legs") or {}).get("picks") or [])):
                     if q.get("result") not in (None, "", "PENDING"):
                         continue
                     try:
@@ -2630,7 +2635,10 @@ async def _resume_line_monitor_on_startup():
         today = datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d")
         picks = []
         for p in pending:
-            if not str(p.get("generated_at") or "").startswith(today):
+            # Like with like (FREEZE_LOG 28): the pick's ET CARD date (_slate_date_of)
+            # against today's ET date. Matching the UTC generated_at string missed
+            # every play posted after 20:00 ET and, the next morning, the 17:00 board.
+            if (_slate_date_of(p) or "") < today:
                 continue   # only today's board — don't resurrect stale picks
             orig = p.get("original_line")
             orig = orig if orig is not None else p.get("line")
@@ -3148,6 +3156,9 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     _pre_keys, _pre_matches = await _open_play_filters()
     bundle = await pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
                                                         exclude_matches=_pre_matches)
+    # This run's shadow picks, copied before any await so a later or overlapping
+    # _rank_board cannot clear or extend them underneath (FREEZE_LOG 28).
+    _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
     ranked = bundle.get("ranked") or []
     slip = bundle.get("slip") or []
     thin_slate = bool(bundle.get("thin_slate"))
@@ -3285,7 +3296,7 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     # ignores them; after ~40-50 graded picks each, Aces and Double Faults can be
     # judged on out-of-sample evidence instead of the in-sample point estimate
     # that today's walk-forward produced. See SHADOW_PROPS in pick_of_day.
-    _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
+    # (`_shadow` is the copy taken right after the board was ranked, above.)
     if _shadow:
         log.info("SHADOW | logging %d qualified play(s) not posted: %s",
                  len(_shadow),
@@ -3301,11 +3312,13 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     if len(slip) < 2:
         slip = []
     if slip:
-        if track:
-            await _log_picks_pending(slip, group="3x")
         await channel.send(
             content=("@everyone" if track else None),
             embed=threex_embed(slip), allowed_mentions=EVERYONE_MENTION)
+        # Logged only AFTER a successful send, like the ranked board (FREEZE_LOG 28):
+        # it used to be logged first, so an unsent 3x still entered the record.
+        if track:
+            await _log_picks_pending(slip, group="3x")
 
     if track:
         _start_line_monitor(channel, ranked + slip)   # monitor every play + both legs
@@ -3337,25 +3350,26 @@ async def _todays_posted_keys() -> set:
 
 
 # ── Underdog board ──────────────────────────────────────────────────────────
-# A SECOND book, scanned and posted on its own schedule at 10:30 PM ET and
+# A SECOND book, scanned and posted on its own schedule at 4:30 PM ET and
 # scored separately (pick_group "underdog" -> its own record block). It runs
-# 30 minutes after the PrizePicks board so the two posts don't land together.
+# 30 minutes before the PrizePicks board so the two posts don't land together.
 #
 # It reuses pick_of_day._rank_board(props=...) rather than a parallel pipeline,
 # so every gate — per-prop confidence bars, thin-slate handling, per-prop board
 # caps, tier-aware per-player dedupe, the ranking rule, star eligibility — is
 # literally the same code the PrizePicks board runs. The two cannot drift.
-UNDERDOG_HOUR = int(os.getenv("UNDERDOG_HOUR", "22") or "22")     # 10:30 PM ET
+UNDERDOG_HOUR = int(os.getenv("UNDERDOG_HOUR", "16") or "16")     # 4:30 PM ET (default = production, FREEZE_LOG 28)
 UNDERDOG_MINUTE = int(os.getenv("UNDERDOG_MINUTE", "30") or "30")
 
-# Underdog pre-warm — 10:15 PM ET, 15 minutes before its board (2026-08-05, user).
-# The 9:30 PM daily_cache_prewarm walks the PRIZEPICKS board only, so the Underdog
+# Underdog pre-warm — 3:45 PM ET, 45 minutes before its board (2026-08-05, user;
+# times = production, FREEZE_LOG 28).
+# The daily_cache_prewarm walks the PRIZEPICKS board only, so the Underdog
 # board was the one scan that always ran cold: its own prop mix (Break Points
 # Saved especially) and any player PrizePicks doesn't list were uncached, so
 # generation took the full walk and the post straggled well past 10:30 instead of
 # landing with the main drop. This warms the same board it is about to build.
-UNDERDOG_PREWARM_HOUR = int(os.getenv("UNDERDOG_PREWARM_HOUR", "22") or "22")
-UNDERDOG_PREWARM_MINUTE = int(os.getenv("UNDERDOG_PREWARM_MINUTE", "15") or "15")
+UNDERDOG_PREWARM_HOUR = int(os.getenv("UNDERDOG_PREWARM_HOUR", "15") or "15")
+UNDERDOG_PREWARM_MINUTE = int(os.getenv("UNDERDOG_PREWARM_MINUTE", "45") or "45")
 
 # ── Underdog gets its OWN channel (2026-08-09, user) ─────────────────────────
 # PrizePicks keeps POD_CHANNEL_ID; Underdog posts here. Hardcoded with an env
@@ -3402,6 +3416,8 @@ async def _post_underdog_board(channel, track: bool = True,
     ordered, thin = await pick_of_day._rank_board(props=props, book="underdog",
                                                   exclude=_pre_keys,
                                                   exclude_matches=_pre_matches)
+    # This run's shadow picks, copied before any await (FREEZE_LOG 28) — logged below.
+    _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
     if not ordered:
         log.info("underdog board: nothing cleared the gating")
         return "no qualifying plays"
@@ -3457,6 +3473,15 @@ async def _post_underdog_board(channel, track: bool = True,
         if has_star and ranked:
             ranked[0]["is_potd"] = True
         await _log_picks_pending(ranked, group="underdog")
+    # SHADOW PROPS on Underdog (Aces, PTGW) — logged, never posted, exactly as the
+    # PrizePicks board does; they were never logged at all (FREEZE_LOG 28). The
+    # "underdog" prefix keeps the rows on Underdog's record (database.pick_source)
+    # and its grading rules; full boards only, as PrizePicks' top-ups log none.
+    if track and not additional and _shadow:
+        log.info("SHADOW | underdog | logging %d qualified play(s) not posted: %s",
+                 len(_shadow), ", ".join("%s %s" % (s.get("player"), s.get("prop_type"))
+                                         for s in _shadow[:6]))
+        await _log_picks_pending(_shadow, group="underdog-shadow", excluded=True)
     return "posted %d underdog %s%s" % (
         len(ranked), "additional plays" if additional else "plays",
         " (with ⭐)" if has_star else "")
@@ -6032,7 +6057,9 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
             today = datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d")
             mon = []
             for p in pending:
-                if not str(p.get("generated_at") or "").startswith(today):
+                # ET card date vs ET today (FREEZE_LOG 28) — the UTC generated_at of
+                # an 8 PM ET Late Value play is already tomorrow, so it was never watched.
+                if (_slate_date_of(p) or "") < today:
                     continue
                 orig = p.get("original_line")
                 orig = orig if orig is not None else p.get("line")
@@ -6302,8 +6329,8 @@ async def _before_extra_pod_run():
 # it one day is to make the code enforce that rather than rely on someone
 # remembering to take it out again. EVENING_RESCAN_DATE is a single ET date; on
 # any other day the loop wakes, sees the date does not match and returns. Empty
-# — the default — means it never runs at all, so a redeploy cannot silently
-# revive it. Same shape as POD_EXTRA_RUN_DATE.
+# means it never runs at all (the default until FREEZE_LOG 28; see below). Same
+# shape as POD_EXTRA_RUN_DATE.
 #
 # WHY IT WAS REMOVED, kept here because it is the reason to be careful about
 # leaving it on. Across 710 graded plays the additional-plays scans ran 100-97
@@ -6312,18 +6339,20 @@ async def _before_extra_pod_run():
 # never pointed the other way.
 # STANDING MODE (operator, 2026-10-03: "add a rescan at 5pm"). Set
 # EVENING_RESCAN_DATE=daily and it runs EVERY day instead of one. A real date
-# still means that date only, and empty still means never — so the cautious
-# default is unchanged and the one-day form it was written for still works.
+# still means that date only, and empty still means never — so the one-day form
+# it was written for still works.
 #
 # The sentinel is explicit rather than a separate boolean because the date field
 # is already the thing that decides whether this runs; adding a second switch
 # would create a state where the two disagree and the loop has to pick a winner.
-EVENING_RESCAN_DATE = os.getenv("EVENING_RESCAN_DATE", "").strip()
+# DEFAULTS = PRODUCTION (FREEZE_LOG 28): "daily", max 4, 60%+, so a lost variable
+# cannot silently stop or reshape the Late Value. An explicit "" still means never.
+EVENING_RESCAN_DATE = os.getenv("EVENING_RESCAN_DATE", "daily").strip()
 EVENING_RESCAN_DAILY = EVENING_RESCAN_DATE.lower() in ("daily", "*", "every")
 EVENING_RESCAN_HOUR = int(os.getenv("EVENING_RESCAN_HOUR", "20") or "20")
 EVENING_RESCAN_MINUTE = int(os.getenv("EVENING_RESCAN_MINUTE", "0") or "0")
-EVENING_RESCAN_MAX = int(os.getenv("EVENING_RESCAN_MAX", "3") or "3")
-EVENING_RESCAN_MIN_CONF = int(os.getenv("EVENING_RESCAN_MIN_CONF", "70") or "70")
+EVENING_RESCAN_MAX = int(os.getenv("EVENING_RESCAN_MAX", "4") or "4")
+EVENING_RESCAN_MIN_CONF = int(os.getenv("EVENING_RESCAN_MIN_CONF", "60") or "60")
 
 
 @tasks.loop(time=[

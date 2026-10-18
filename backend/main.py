@@ -1547,6 +1547,8 @@ class ResolveRequest(BaseModel):
     # The pick's own timestamp — ties the grade to a match played after it
     # (FREEZE_LOG 25). Optional so an older bot still grades as before.
     generated_at: Optional[str] = None
+    # "prizepicks" | "underdog" — the book's own retirement rules (FREEZE_LOG 28).
+    book: Optional[str] = None
 
 
 # ── THE RESOLVE BUDGET ───────────────────────────────────────────────────────
@@ -1573,7 +1575,7 @@ async def results_resolve(req: ResolveRequest):
     try:
         return await asyncio.wait_for(loop.run_in_executor(
             None, features.resolve_pick, req.player, req.opponent,
-            req.prop_type, req.line, req.lean, req.generated_at), timeout=RESOLVE_TIMEOUT_S)
+            req.prop_type, req.line, req.lean, req.generated_at, req.book), timeout=RESOLVE_TIMEOUT_S)
     except asyncio.TimeoutError:
         # Named separately because it is the one failure that says nothing about
         # the pick: the grade may well have been computable with more time, and
@@ -2211,8 +2213,13 @@ async def _bp_quality_adjusted_generated(surface_matches, surface, tour, budget=
     num = den = 0.0
     for oid, bg in pairs:
         h = holds.get(oid)
-        w = 1.3 if (h is not None and h > 80.0) else \
-            0.7 if (h is not None and h < 65.0) else 1.0
+        # TOUR-RELATIVE CUT-OFFS (FREEZE_LOG 28): 80/65 are the ATP average hold
+        # and 15 below it. On the WTA (average 68) nearly every opponent sat under
+        # 65 and read as a "weak server". The same offsets from each tour's own
+        # average: ATP 80/65, WTA 68/53.
+        _ref = _BP_TOUR_HOLD_REF.get(str(tour or "ATP").upper(), 80.0)
+        w = 1.3 if (h is not None and h > _ref) else \
+            0.7 if (h is not None and h < _ref - 15.0) else 1.0
         num += w * bg
         den += w
     qadj = round(num / den, 4) if den > 0 else raw_avg
@@ -2356,6 +2363,13 @@ UNDERDOG_UNDER_PENALTY_MAX   = 12
 # composite (pre-A2 behaviour), 1.0 = pure probability (what A2 shipped, which
 # crowded BP off the board). See the blend site for the measured reasoning.
 BP_PROB_CONF_WEIGHT = 0.5
+# Break Points Saved anchors its volume on the opponent's C1–C6 break base, not
+# the full chain (FREEZE_LOG 28). 0 restores the full-chain anchor.
+BPS_ANCHOR_BASE = (os.getenv("BPS_ANCHOR_BASE", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
+# Each tour's average service-games-held % — the reference the Break Points
+# server-quality cut-offs are measured from (FREEZE_LOG 28). Matches
+# ATP_TOUR_AVERAGES / WTA_TOUR_AVERAGES service_games_won.
+_BP_TOUR_HOLD_REF = {"ATP": 80.0, "WTA": 68.0}
 # Confidence subtracted when the Break Points mixture itself reads a coin flip
 # (0.45 <= P(over) <= 0.55). FREEZE_LOG 23 (2026-10-17) — the same -10 Player
 # Total Games Won takes in its coin-flip zone (pick_of_day
@@ -2445,6 +2459,8 @@ def _calibrate_side_prob(p: float) -> float:
 # taking that play from 70 to 60. A 75% favourite's OVER is untouched (it leans
 # on winning, but no further than the model already leans), and UNDERs never
 # trigger it because they do not need the win.
+OUTCOME_RELIANCE_ENABLED = (os.getenv("OUTCOME_RELIANCE_ENABLED", "0") or "0").strip().lower() in (
+    "1", "true", "yes", "on")   # off since FREEZE_LOG 28 — see the penalty site
 OUTCOME_RELIANCE_MIN_GAP     = 0.10
 OUTCOME_RELIANCE_PENALTY_K   = 60
 OUTCOME_RELIANCE_PENALTY_MAX = 12
@@ -2805,11 +2821,15 @@ def _in_tournament_blend(s, surf_log, current_tournament, weight=0.35):
     into the stat at 35%. Returns True if applied."""
     if not current_tournament:
         return False
-    cyear = str(datetime.datetime.now().year)
+    # THIS EDITION, NOT THIS YEAR (FREEZE_LOG 28): "same city, same year" let a
+    # May clay Lyon count as this week's October indoor Lyon, and Nottingham 2 as
+    # Nottingham 3. An event — qualifying through the final — spans under two
+    # weeks, so only matches from the last 14 days are this event's.
+    _since = (datetime.datetime.now() - datetime.timedelta(days=14)).strftime("%Y-%m-%d")
     it = [m for m in (surf_log or [])
           if isinstance(m, dict)
           and _same_event(current_tournament, m.get("tournament", ""))
-          and str(m.get("date", ""))[:4] == cyear]
+          and str(m.get("date", ""))[:10] >= _since]
     if len(it) < 2:
         return False
     for key, fld in _QW_COUNT_STATS.items():
@@ -4052,7 +4072,7 @@ async def prop_calculate(req: PropRequest):
         # lookup_pace_index is blocking; run in executor so it doesn't stall the loop
         _loop_cpr = asyncio.get_event_loop()
         _st_live_val, _st_source = await _loop_cpr.run_in_executor(
-            None, lookup_pace_index, court_for_calc, _fallback_cpr
+            None, lookup_pace_index, court_for_calc, _fallback_cpr, req.surface
         )
         cpr = _st_live_val if _st_live_val is not None else _fallback_cpr
         _st_source_label = "st_live" if _st_source == "st_live" else "hardcoded"
@@ -4716,7 +4736,19 @@ async def prop_calculate(req: PropRequest):
                 match_format=match_fmt, court=court_for_calc,
                 p1_win_prob_override=(1.0 - _mwp),          # FREEZE_LOG 18: the opponent's side of the same number
             )
-            _breaks = _bpw_opp.get("projection") if isinstance(_bpw_opp, dict) else None
+            # The C1–C6 BASE, not the full chain (FREEZE_LOG 28): "projection" adds
+            # the C7 momentum bonus (break-backs counted twice — FREEZE_LOG 26) and
+            # the C8 format scale, and project_break_points_saved scales by
+            # expected sets itself, so the full chain counted length twice too.
+            # Every error in this anchor is multiplied by save/(1 - save) — about
+            # 2.6 for a 72% saver — which is how a server whose own history is
+            # 2.9 saves projected 5.7.
+            _breaks = None
+            if isinstance(_bpw_opp, dict):
+                _breaks = (_bpw_opp.get("base_proj") if BPS_ANCHOR_BASE
+                           else _bpw_opp.get("projection"))
+                if not isinstance(_breaks, (int, float)):
+                    _breaks = _bpw_opp.get("projection")
             logger.info("BPS_ANCHOR | %s | opponent %s projected BP won = %s "
                         "(= breaks conceded)", req.player_name or "player",
                         req.opponent_name or "opp", _breaks)
@@ -5037,9 +5069,13 @@ async def prop_calculate(req: PropRequest):
                 _opp_sgw = (p2_s or {}).get("service_games_won_pct")
                 if _opp_sgw is None:
                     _opp_sgw = (p2_data.get("All") or {}).get("service_games_won_pct")
-                if _opp_sgw is not None and _opp_sgw > 80.0:
+                # Tour-relative (FREEZE_LOG 28): strong = above the tour's average
+                # hold, weak = 15 below it — ATP 80/65 as before, WTA 68/53. The
+                # ATP cut-offs read most WTA servers as weak (x1.10).
+                _hold_ref = _BP_TOUR_HOLD_REF.get(str(req.tour or "ATP").upper(), 80.0)
+                if _opp_sgw is not None and _opp_sgw > _hold_ref:
                     bp_forward_factor = 0.85    # strong server → fewer chances created
-                elif _opp_sgw is not None and _opp_sgw < 65.0:
+                elif _opp_sgw is not None and _opp_sgw < _hold_ref - 15.0:
                     bp_forward_factor = 1.10    # weak server → more chances created
                 # Imp 1 forward factor: harder to create chances vs elite
                 # opponents. Prefer the request rank; fall back to current rankings.
@@ -5060,12 +5096,17 @@ async def prop_calculate(req: PropRequest):
                 # dominant. Low TB + low hold → broken often → more chances;
                 # low TB + high hold → crushing on serve → fewer chances.
                 if p2_tb_rate is not None and p2_tb_rate < 15.0 and _opp_sgw is not None:
-                    if _opp_sgw < 65.0:
+                    if _opp_sgw < _hold_ref - 15.0:
                         bp_forward_factor *= 1.08
                         logger.info("SIGNAL3_BP_OPP | opp tb=%.0f%% + low hold %.0f%% -> vulnerable, +8%% opps", p2_tb_rate, _opp_sgw)
-                    elif _opp_sgw > 80.0:
+                    elif _opp_sgw > _hold_ref:
                         bp_forward_factor *= 0.92
                         logger.info("SIGNAL3_BP_OPP | opp tb=%.0f%% + high hold %.0f%% -> dominant, -8%% opps", p2_tb_rate, _opp_sgw)
+                # ONE SIGNAL, ONE RANGE (FREEZE_LOG 28): hold, rank and tiebreak
+                # rate are three proxies for the same thing — this server's quality
+                # — and they multiplied to as much as x1.31 / x0.70. Together they
+                # may say no more than the hold signal alone can (0.85 - 1.10).
+                bp_forward_factor = max(0.85, min(1.10, bp_forward_factor))
 
             bp_result = project_break_points(
                 p1_s, p2_s,
@@ -5439,7 +5480,9 @@ async def prop_calculate(req: PropRequest):
                 if isinstance(_b, (int, float)) and _b:
                     bias_correction = float(_b)
                     _pre = proj_val
-                    proj_val = round(proj_val + bias_correction, 1)
+                    # A count is never negative (FREEZE_LOG 28): a WTA clay ace
+                    # projection of 1.3 with a -2.0 correction published -0.7.
+                    proj_val = round(max(0.0, proj_val + bias_correction), 1)
                     logger.info("PROP_BIAS | %s | %.2f -> %.2f (%+.2f)",
                                 req.prop_type, _pre, proj_val, bias_correction)
                     _trace_pv("post_bias_correction",
@@ -5748,11 +5791,19 @@ async def prop_calculate(req: PropRequest):
                             if isinstance(_cons_bd, dict) else None)
 
         # ── BP opportunity-volume penalty (Part 1) ───────────────────────────
-        # A conversion rate built on a thin opportunity sample is unreliable:
-        # <3 BP generated/match → −10 and a disclosure note; ≥6 is a solid signal.
+        # A conversion rate built on a thin opportunity sample is unreliable.
+        # THE SAMPLE, NOT THE RATE (FREEZE_LOG 28): this tested chances PER MATCH
+        # (< 3.0), which is not a sample size — 40 matches at 2.8 chances is 112
+        # observed chances and a sound conversion rate, while 4 matches at 6.0 is
+        # 24. It now counts the chances behind the rate (per match x matches) and
+        # flags fewer than 50, where the rate's standard error passes ~7 points.
         if req.prop_type == "Break Points Won":
             _bp_gen = result.get("bp_generated_per_match")
-            if _bp_gen is not None and _bp_gen < 3.0:
+            _bp_n = result.get("surf_conv_sample") or result.get("overall_conv_sample")
+            _bp_chances = (float(_bp_gen) * float(_bp_n)
+                           if isinstance(_bp_gen, (int, float)) and isinstance(_bp_n, (int, float))
+                           else None)
+            if _bp_chances is not None and _bp_chances < 50.0:
                 confidence -= 10
                 _bd = conf_result.get("breakdown")
                 if isinstance(_bd, list):
@@ -5961,7 +6012,17 @@ async def prop_calculate(req: PropRequest):
         _owp = result.get("ptgw_blended_wp") or result.get("bp_blended_wp")
         if _owp is None and isinstance(result.get("p1_win_prob"), (int, float)):
             _owp = result["p1_win_prob"] / 100.0
-        if (req.prop_type in ("Break Points Won", "Player Total Games Won")
+        # OFF since 2026-10-18 (FREEZE_LOG 28 — operator: "if it doesn't make sense
+        # ... fix it"). For these props reliance on winning is STRUCTURAL: breaks
+        # and games won rise when a player wins, so an OVER's share of P(over)
+        # from the win scenarios always runs ahead of P(win) and an UNDER's never
+        # does. Measured: every Break Points OVER tried took -9 to -12, every
+        # UNDER 0 — a standing tilt toward UNDERs. The mixture already weights
+        # each scenario by the match's win probability; docking the OVER again
+        # counts that probability twice. (For PTGW it never fired at all: it read
+        # bp_over_contrib.) OUTCOME_RELIANCE_ENABLED=1 restores it.
+        if (OUTCOME_RELIANCE_ENABLED
+                and req.prop_type in ("Break Points Won", "Player Total Games Won")
                 and isinstance(_oc, dict) and isinstance(_owp, (int, float))
                 and (lean or "").upper() in ("OVER", "UNDER")):
             _tot = sum(v for v in _oc.values() if isinstance(v, (int, float)))
@@ -6057,23 +6118,32 @@ async def prop_calculate(req: PropRequest):
             _is_bo5 = result.get("is_bo5") or (match_fmt == "best_of_5")
             _line = req.prop_line or 0
             _p_lose = 1.0 - (_ptgw_p_win if isinstance(_ptgw_p_win, (int, float)) else 0.5)
-            # Guard 1 — an UNDER on a game-total line at/above the winner's floor+ can
-            # only win when the player LOSES: cap UNDER confidence at 100·P(lose).
-            #   BO3 line ≥ 11.5  ·  BO5 line ≥ 17.5
-            _guard_line = 17.5 if _is_bo5 else 11.5
-            if lean == "UNDER" and _line >= _guard_line:
+            # Guard 1 — an UNDER on a line BELOW the winner's floor can only win when
+            # the player LOSES: cap UNDER confidence at 100·P(lose).
+            # LINE-AWARE (2026-10-18, FREEZE_LOG 28 — operator: "if it doesn't make
+            # sense ... fix it"). A best-of-three winner always wins at least 12
+            # games (18 in best of five), so the premise holds for EVERY line under
+            # 12 — 11.5, 10.5, 9.5 — and for none above it: on 12.5 a 6-4 6-3
+            # winner finishes UNDER. The guard used to run on lines >= 11.5 (12.5
+            # and 13.5 included, where it is false) and skip 10.5 and 9.5 (where it
+            # is strongest). On 10/18 it forced seven 12.5 UNDERs to 25.
+            _winner_floor = 18.0 if _is_bo5 else 12.0
+            if lean == "UNDER" and _line < _winner_floor:
                 _cap = 100.0 * _p_lose
                 if confidence > _cap:
                     _ptgw_guard_note = (
-                        "UNDER capped at 100·P(lose)=%.0f (line %.1f ≥ %.1f: this "
-                        "wins only if the player loses)" % (_cap, _line, _guard_line))
+                        "UNDER capped at 100·P(lose)=%.0f (line %.1f is below the "
+                        "winner's floor of %.0f: this wins only if the player loses)"
+                        % (_cap, _line, _winner_floor))
                     logger.info("PTGW_GUARD_1 | conf %.1f -> %.1f | %s",
                                 confidence, _cap, _ptgw_guard_note)
                     confidence = min(confidence, _cap)
-            # Guard 2 — block ANY PTGW UNDER when the model's own win prob for the
-            # player exceeds 40%. Such a player clears the winner's-floor line the
-            # majority of the time; an UNDER is structurally a bad bet.
-            if lean == "UNDER" and isinstance(_ptgw_p_win, (int, float)) and _ptgw_p_win > 0.40:
+            # Guard 2 — block a PTGW UNDER when the player is over 40% to win. Its
+            # premise is the same ("such a player clears the winner's-floor line the
+            # majority of the time"), so it applies on the same lines — below the
+            # winner's floor — and nowhere else (FREEZE_LOG 28).
+            if (lean == "UNDER" and _line < _winner_floor
+                    and isinstance(_ptgw_p_win, (int, float)) and _ptgw_p_win > 0.40):
                 _ptgw_guard_note = (
                     "UNDER BLOCKED — model win prob %.0f%% > 40%%; player clears the "
                     "line more often than not" % (_ptgw_p_win * 100))

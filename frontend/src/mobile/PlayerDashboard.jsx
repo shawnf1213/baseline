@@ -210,7 +210,9 @@ export default function PlayerDashboard({ player, boards, onClose, onOpenPlayer,
                     opponentId: cached.opponentId,
                     tour: cached.tour || resolvedTour,
                     surface: cached.surface || r.surface,
-                    court: r.tournament || '',
+                    // The court this card was priced on (the scheduled
+                    // match's tournament), then the slate's — FREEZE_LOG 28.
+                    court: cached.court || r.tournament || '',
                     prop: r.propType,
                     line: r.line,
                   }) : undefined
