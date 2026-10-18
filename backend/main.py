@@ -2468,7 +2468,17 @@ _BP_TOUR_HOLD_REF = {"ATP": 80.0, "WTA": 68.0}
 BP_KNIFE_PENALTY = float(os.getenv("BP_KNIFE_PENALTY", "10") or 10)
 # Fantasy Score whose model and book disagree on the OUTCOME BAND — the guard's
 # own "verify inputs" case — is held below the board floor (FREEZE_LOG 26).
-FS_DIVERGENT_CONF_CAP = int(os.getenv("FS_DIVERGENT_CONF_CAP", "55") or 55)
+# OFF since 2026-10-18 evening (FREEZE_LOG 31 — operator: "lines around 14 have
+# a +4 edge with 55 confidence. taking an over at 14 means someone merely has to
+# win the match"; "a 21 line someone can still clear in 3 sets if that player
+# tends to generate a lot of aces with a low double fault count"). The cap
+# labelled the line and the fair line with their NEAREST scenario MEAN and capped
+# when the labels differed — so it fired between two WIN scenarios (2-0 v 2-1),
+# and ignored that scenarios overlap (aces / DF move every one of them). The
+# confidence it overrode is the exact mixture probability, which already counts
+# every scenario that clears the line. 100 = no cap; the no-moneyline cap (70)
+# and FS_CONF_CEILING (80) still apply. Set 55 or 70 to restore a cap.
+FS_DIVERGENT_CONF_CAP = int(os.getenv("FS_DIVERGENT_CONF_CAP", "100") or 100)
 
 
 def coin_flip_penalty(p_over) -> float:
@@ -7490,7 +7500,13 @@ async def prop_calculate(req: PropRequest):
                     if req.prop_type == "Fantasy Score" and isinstance(_po_c, (int, float)) \
                             and isinstance(_pcap, (int, float)) and isinstance(result.get("fs_p_over"), (int, float)):
                         _fp = float(result["fs_p_over"])
-                        _lim = 70.0 if (not result.get("fs_anchored", True) or result.get("fs_divergent")) else 100.0
+                        # The posted number's caps, exactly (FREEZE_LOG 31): no moneyline
+                        # 70; a divergent play FS_DIVERGENT_CONF_CAP (100 = none).
+                        _lim = 100.0
+                        if not result.get("fs_anchored", True):
+                            _lim = min(_lim, float(FS_DIVERGENCE_CONF_CAP))
+                        if result.get("fs_divergent"):
+                            _lim = min(_lim, float(FS_DIVERGENT_CONF_CAP))
                         _bp_ = min(100.0 * max(_fp, 1.0 - _fp), _lim)
                         _bn_ = min(100.0 * max(_po_c, 1.0 - _po_c), _lim)
                         _cb["confidence_only"] = finalize_confidence(float(_pcap) - _bp_ + _bn_, req.prop_type, _dcl)

@@ -3319,6 +3319,81 @@ Krueger 5.48, Boulter Aces 1.9 against a 3.5 line.
 - Bot tests: 38 / 48 / 21 OK. Two fixtures that used Aces as their shadow
   example were updated to the new defaults.
 
+## Entry 31 — Fantasy Score's divergence cap removed (`2026.10.18-fs`, operator 2026-10-18 evening)
+
+> "fantasy score confidence has dropped drastically why is that"
+> "explain divergance cap, for example, lines around 14 have a +4 edge with 55
+> confidence. taking an over at 14 means someone merely has to win the match"
+> "a 21 line someone can still clear in 3 sets if that player tends to
+> generate a lot of aces with a low double fault count"
+
+**Why confidence dropped.** Measured on 14 of today's Fantasy Score rows
+(live backend, debug trace).
+- **The cause is the divergence cap.** FREEZE_LOG 26 had moved it from 70 to
+  55, below the 60 board floor.
+- **Five of the 14 rows are "divergent".** Three of them carry 65–82% on
+  their side and showed 55:
+
+  | Play | Probability of its side |
+  |---|---|
+  | Sakellaridis UNDER 21.0 | 0.82 |
+  | Bouzkova UNDER 20.5 | 0.79 |
+  | Eala UNDER 20.5 | 0.65 |
+
+  Two rows cleared 60 against five under the old cap. In the last 30 days, 16
+  of 51 posted Fantasy Score picks sat at exactly 70, the old divergence and
+  no-moneyline cap.
+- **The win-probability change is not the cause.** Dropping the decompression
+  (FREEZE_LOG 28) was neutral on these rows: mean confidence 58.5 either way.
+  Krueger would have read 61 against 57, Cirstea 57 against 61.
+
+**What the cap did, and why it was wrong.**
+- **The probability is already exact.** Confidence is the mixture probability:
+  Σ P(scenario) × P(score clears the line | scenario), over win 2-0, win 2-1,
+  lose 1-2 and lose 0-2. Each scenario's score carries the player's projected
+  aces and double faults.
+- **The cap used labels.** It labelled the line and the fair line (the 50/50
+  point) with the scenario whose MEAN is nearest, and capped when the labels
+  differed.
+- **It fired between two winning scenarios** (2-0 against 2-1), though the
+  match outcome is the same.
+- **It ignored that scenarios overlap.** The operator's 21 line can be cleared
+  in a three-set win by a big server with few double faults, and the
+  probability already counts that route; the label did not.
+- **The 14-line example.** An OVER at 14 mostly needs a win, and the
+  probability is the win chance plus a small loss tail. The "+4 edge" is the
+  fair line of a two-humped score landing in the win hump: Sasnovich read 18.0
+  at 53% at 15:12, then 9.0 and UNDER 55% once her win probability slipped
+  from about 0.50 to 0.45. Her 55 was the honest probability, not the cap.
+
+**Change.**
+- `FS_DIVERGENT_CONF_CAP` defaults to 100 (no cap). Setting 55 or 70 restores
+  one.
+- The divergence flag and note are still reported.
+- The no-moneyline cap (70) and the ceiling (80) still apply.
+- The shadow-signal copy of the confidence uses the same caps.
+
+**Effect on today's rows:**
+
+| Play | Before | After |
+|---|---|---|
+| Sakellaridis UNDER 21.0 | 55 | 70 (no-moneyline cap) |
+| Bouzkova UNDER 20.5 | 55 | 70 (no-moneyline cap) |
+| Eala UNDER 20.5 | 55 | 65 |
+
+**Deploy.** 17:20 ET, after the 5 PM board, so it applies from the 8 PM Late
+Value. The 4:30 and 5:00 boards ran under `2026.10.18-aces-oq` with the cap
+at 55.
+
+**Open.**
+- **Fantasy Score's displayed edge** (fair line − line) is misleading when the
+  player is near 50/50: the fair line jumps between the win and loss humps.
+  The board's edge-based tie-breaks and the 3x's 0.60σ edge floor read that
+  edge. For this prop the probability should drive them.
+- **Calibration check.** Every Fantasy Score priced play is graded from
+  tomorrow (FREEZE_LOG 29), so its probability calibration can be checked
+  against outcomes on an unselected sample.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

@@ -53,7 +53,9 @@ DATABASE_URL = _RAW_URL
 # match's length; Slam per-point service points; bias from every priced play.
 # 2026-10-18 (FREEZE_LOG 30): the ace ratings rate servers and returners
 # against each other's quality on one scale (ITF to tour level).
-MODEL_VERSION = "2026.10.18-aces-oq"
+# 2026-10-18 evening (FREEZE_LOG 31): Fantasy Score's divergence cap removed —
+# its confidence is the mixture probability (no-moneyline cap 70, ceiling 80).
+MODEL_VERSION = "2026.10.18-fs"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
