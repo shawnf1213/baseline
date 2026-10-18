@@ -2607,7 +2607,9 @@ OUTCOME BAND, the guard writes "verify inputs" and calls the large P(over)
 exactly the 3x floor. On 10/18 it was right: Virtanen's FS U22.0 diverged
 because Lyon was priced as clay (Entry 24), and the 70 put it on the board
 and in the 3x. The no-moneyline cap (70) is a separate rule and is
-unchanged.
+unchanged. Fantasy Score's break-points term also now gets the match's
+shared win probability (`_mwp`, FREEZE_LOG 18). It was the one call left on
+the model's own read.
 
 **Player Total Games Won.**
 - **Its scenario probabilities no longer take their 3-set LEVEL from the
@@ -2655,6 +2657,136 @@ so it moves with it. That is how the 72% favourite Dino Prizmic displayed
   Brest, Bergamo, Helsinki, Metz and similar events outdoors.
 - Saved rows from an older MODEL_VERSION are re-priced for every prop, not
   just Break Points.
+
+## Entry 27 — Audit, part 3: data plumbing (operator, 2026-10-18; data fixes, MODEL_VERSION unchanged)
+
+Same ruling as Entry 25.
+
+- **Moneyline cache, per opponent.** `opponent_matches` was cached from the
+  first caller's opponent, so one /prop against the wrong opponent cached
+  False and every board projection for that player lost its market anchor for
+  the hour. The event's real opponent is cached and the match is recomputed on
+  every call.
+- **H2H surface filter on the event's ground type.** It used the tournament
+  NAME keyword guess, which is wrong for hundreds of real venues (Queen's is
+  "London, Great Britain", Guadalajara WTA is hard). A hard-court H2H took in
+  grass and clay meetings, and H2H carries 35% of Total Games, 30% of Double
+  Faults and 20% of Aces.
+- **Surface keywords match whole words.** "halle" is inside "challenger", and
+  grass is checked first, so every Challenger without a ground type read as
+  GRASS. "rio" matched Centurion, "lima" Limassol, "porto" Portorož, "fes"
+  "professional". Fixed in both the live client and the older fallback module.
+- **Court names.**
+  - "French Open, Paris, France" resolves to Roland Garros (it was generic
+    clay 26 and outside GRAND_SLAMS, so ATP main draws priced best of three).
+  - The Tour Finals in Turin and Riyadh resolve to their pace keys (they fell
+    to generic 36).
+  - A wildcard or playoff event is no longer resolved to the Slam it is named
+    after.
+  - A canonical court key filed under another surface falls to the generic
+    surface pace instead of skipping the surface rule.
+- **Projection cache key.** It now includes the player ranks, which feed the
+  win probability, and `debug`, so a member can never be served a cached
+  answer carrying the admin-only component trace.
+- **The grader resolves compound surnames.** `features.resolve_player`
+  searched only the last word, the bot's old bug (Entry 23). The 10/18 star,
+  Ariana Geerlings Martinez BP U4.5 (id 1649), returned "player not resolved"
+  and would never have graded itself. It now searches the last word first,
+  then the full name and the other surname words, and accepts the same words
+  in any order.
+- **The resolver stops refetching matches that have not been played.** Every
+  pending pick on a match still to come forced a full-career Sofascore refetch
+  on every 2-hour pass, several rows per player. That is the burst pattern
+  behind the 403 waves. When the player's scheduled match against that
+  opponent has not started, or started under 2h ago (the hourly-cached
+  schedule says so), it now returns "match not finished yet" without
+  refetching.
+- **Website pricer name lookup.** It no longer takes the first search hit when
+  no name matches exactly ("Zhang Zhizhen" took an unrelated WTA id). It
+  needs the same words, or the same surname and first initial. A failed lookup
+  is retried after 6h, not held for 7 days.
+
+### Audit 10/18 — open items (not changed)
+
+**Need an operator ruling** (each contradicts tennis logic or the data, but is
+a documented rule or a product choice):
+1. **PTGW structural guards.** Guard 1 caps an UNDER at P(lose) for lines of
+   11.5 and above. Guard 2 blocks ANY UNDER for a player over 40% to win. Both
+   rest on "a BO3 winner wins at least 12 games", which only settles an 11.5
+   line. On 12.5 and above, a 6-4 6-3 winner is UNDER. On 10/18, Guard 2 forced
+   seven 12.5 UNDERs to 25 and Guard 1 held three below their probability
+   (Bertola 77 → 71). Recommended: apply both only at the winner's-floor line
+   (11.5 best of three, 17.5 best of five).
+2. **BP outcome-reliance penalty.** It docks nearly every OVER (−9 to −12) and
+   never an UNDER, because breaks naturally rise when a player wins.
+   Recommended: remove it for Break Points Won or make it symmetric. (It never
+   fires for PTGW: it reads `bp_over_contrib`.)
+3. **Cross-book precedence** (`CROSS_BOOK_BLOCKS_PRIZEPICKS`, Entry 25).
+   Should the same play be allowed on both books' boards?
+4. **Raducanu.** She has been hard-coded out of every PrizePicks list since
+   6/28 (`_POD_EXCLUDE`), with no FREEZE_LOG ruling. The comment says star
+   only, and it is not applied on Underdog. Keep, narrow or remove?
+5. **Bias correction** (`database.prop_bias`).
+   - It measures against the CORRECTED projection, so it settles at half the
+     true bias.
+   - It pools model versions, against the 10/15 rule.
+   - It is measured only on posted picks, which are selected for edge, so
+     regression to the mean overstates the bias.
+   - Fixing only the first point would double Double Faults' correction to the
+     2.5 clamp.
+   Recommended: recalibrate on every priced board row, per version.
+6. **No-moneyline win probability.** It uses the raw (compressed) model. The
+   decompression fit behind the alternative is 10 matches.
+7. **Break Points Saved ranks savers backwards.** Saves grow as save% / (1 −
+   save%), and the chain it starts from is the old non-BP-mode one. It is not
+   on today's boards. Shadow it until rebuilt?
+8. **BP ⭐ floor 65 against the board floor 60** leaves a 60–64 band of plays
+   that are on the card but barred from the ⭐.
+9. **Underdog picks are graded on PrizePicks' retirement rules.** The grader
+   receives no book.
+
+**Deferred** (real, ranked roughly by live impact):
+- **Break Points.** `TOUR_AVG_BY_SURFACE` break points faced run about 50% high
+  and set C1's floor and small-sample target. The forward factor and the
+  quality weights use ATP hold cut-offs for the WTA too, stacking up to 1.31.
+  The best-of-five base population needs a refit (3.2 against 3.68).
+  `_count_sf` cuts the low-scale tail. The low-volume penalty is on the ATP
+  scale.
+- **Fantasy Score.**
+  - A negative games margin pushes the straight-sets win to +2, and the
+    favourite floor has a cliff at 0.70.
+  - The breakability scale targets +4.0 against a fitted 5.38.
+  - The break term still runs on the old non-BP chain.
+  - Aces and DF are at full value in every scenario.
+  - The display is the median.
+- **PTGW.** The straight-sets winner's games use a Normal; the exact
+  three-point law is needed for 12.5 and pushes.
+- **Aces and Double Faults** (Aces shadow-only).
+  - Surface is counted up to three times.
+  - The per-set aces-conceded path is dead.
+  - The game-spread factor double-counts hold.
+  - H2H counts meetings with no stat and mixes best-of-five.
+  - Best-of-five Tennis Abstract DF points are per set.
+  - WTA sets per match is 2.20 in one place and 2.30 elsewhere.
+  - The ace big-edge cap is the same for both tours.
+- **Venues.** Davis Cup indoor ties price outdoors. Bogotá, Quito and
+  Querétaro altitude are missing. The "this event" blend has no date window.
+  The live ST pace lookup drops surface and tour.
+- **Website and iOS** (not the website pricer, which is fixed). The Project
+  tabs send no indoor or qualifying flag. project.js takes the court from the
+  slate join. The court pickers lack the fall venues. The tab auto-runs before
+  the surface check lands.
+- **Bot.**
+  - The 80+ multi-prop exception can hand the ⭐ to a weaker BP.
+  - Caps run after the one-per-match pass.
+  - The 3x is logged before it is sent.
+  - The next-match lookup has no retry.
+  - The Underdog PTGW shadow is never logged.
+  - The line monitor drops 3x legs and compares UTC with ET dates.
+  - Several code defaults (board 22:00, floor 65, PTGW off, Underdog shadow
+    set) would silently take over if a Railway variable were lost.
+- **Grading.** 3x slips are grouped by UTC date while the recap uses the ET
+  slate date.
 
 ### Entry 20, item 9 — combos (2026-10-16)
 

@@ -3944,7 +3944,13 @@ def _proj_cache_key(req) -> tuple:
             # The spread changes the answer and was missing from the key, so a
             # second spread on the same matchup inside the TTL was served the
             # first one's cover probability (2026-10-09).
-            float(req.spread) if isinstance(req.spread, (int, float)) else None)
+            float(req.spread) if isinstance(req.spread, (int, float)) else None,
+            # FREEZE_LOG 27: the ranks feed the win probability, and `debug`
+            # carries the admin-only component trace — a request without it
+            # must never be served a cached answer that has it, or the reverse.
+            req.player_rank if isinstance(req.player_rank, int) else None,
+            req.opponent_rank if isinstance(req.opponent_rank, int) else None,
+            bool(getattr(req, "debug", False)))
 
 
 def _proj_cache_get(req):
@@ -4852,7 +4858,10 @@ async def prop_calculate(req: PropRequest):
             _fs_bp_r = project_break_points(
                 p1_s, p2_s, cpr_override=cpr, tour=req.tour, surface=req.surface,
                 match_format=match_fmt, court=court_for_calc,
-                player_ta=player_ta_props, opponent_ta=opponent_ta_props)
+                player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                # The match's ONE shared win probability (FREEZE_LOG 18) — this
+                # call was the one left on the model's own read (FREEZE_LOG 27).
+                p1_win_prob_override=_mwp)
             _fs_total = _tg_r.get("projection")
             # ── HOLD RATES ADJUSTED FOR THIS OPPONENT, NOT THE FIELD ─────────
             # These were raw season hold rates, i.e. each player measured against

@@ -570,19 +570,43 @@ def resolve_court_name(raw: str, tour: str = "ATP", surface: str = None) -> str:
     """
     if not raw or raw in ("None",):
         return ""
+    surf = (surface or "").strip().title()
     if raw in COURT_CPR:            # already canonical
+        # ...but on the right SURFACE (FREEZE_LOG 27): a canonical key used to
+        # skip the surface rule, so "Lyon Open" sent with Hard (Lyon's October
+        # indoor edition) still priced at the May clay pace. A canonical court
+        # filed under another surface now falls to the generic surface pace.
+        if surf in ("Hard", "Clay", "Grass"):
+            _filed = _court_surface_map().get(raw)
+            if _filed and _filed != surf:
+                return ""
         return raw
     core = _norm_court(raw.split(",")[0])
     if not core:
         return raw
     is_wta = (tour or "").upper() == "WTA"
+    # Sofascore names that no table key spells (FREEZE_LOG 27). "French Open,
+    # Paris, France" left Roland Garros on the generic clay pace AND outside
+    # GRAND_SLAMS (ATP main draws priced best of three); the Tour Finals in
+    # Turin and Riyadh fell to the generic hard pace.
+    _alias = {"french open": "Roland Garros",
+              "tour finals turin": "ATP Finals", "atp finals turin": "ATP Finals",
+              "nitto atp finals": "ATP Finals", "finals turin": "ATP Finals",
+              "tour finals": "WTA Finals" if is_wta else "ATP Finals",
+              "tour finals riyadh": "WTA Finals", "finals riyadh": "WTA Finals"}.get(core)
+    if _alias and _alias in COURT_CPR:
+        return _alias
+    # A playoff or wildcard event is not the Slam it is named after: the
+    # "Australian Open Asia-Pacific Wildcard Playoff" resolved to the Australian
+    # Open (pace 40, ATP best of five). It keeps the generic pace.
+    if "playoff" in core or "wildcard" in core or "wild card" in core:
+        return raw
     matches = []
     for key in COURT_CPR:
         kcore = _norm_court(key)
         if kcore and (kcore == core or core.startswith(kcore + " ")
                       or kcore.startswith(core + " ") or core == kcore):
             matches.append(key)
-    surf = (surface or "").strip().title()
     if matches and surf in ("Hard", "Clay", "Grass"):
         smap = _court_surface_map()
         same = [k for k in matches if smap.get(k) == surf]

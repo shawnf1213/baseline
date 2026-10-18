@@ -67,7 +67,10 @@ def _same_player(a: str, b: str) -> bool:
         return True
     _p = {"van", "von", "der", "den", "de", "da", "di", "del", "la", "le", "dos", "das", "du"}
     wa, wb = na.replace("-", " ").split(), nb.replace("-", " ").split()
-    if {t for t in wa[1:] if len(t) >= 3 and t not in _p} & {t for t in wb[1:] if len(t) >= 3 and t not in _p}:
+    # A shared surname word AND the same first initial — "Xinyu Wang" is not
+    # "Aoran Wang", while "Aleksandr"/"Alexander" spellings still agree.
+    if ({t for t in wa[1:] if len(t) >= 3 and t not in _p}
+            & {t for t in wb[1:] if len(t) >= 3 and t not in _p}) and wa[0][:1] == wb[0][:1]:
         return True
     sa, sb = {t for t in wa if len(t) > 1}, {t for t in wb if len(t) > 1}
     short, long_ = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
@@ -138,7 +141,9 @@ async def _resolve(name: str, tour_hint: str, tours=None) -> dict | None:
     tour searched first; a WTA name never locks onto a fuzzy ATP match."""
     nk = _norm(name)
     hit = _players.get(nk)
-    if hit and (time.time() - hit[0]) < 7 * 24 * 3600:
+    # A FAILED lookup is retried after 6h, not held for a week (FREEZE_LOG 27):
+    # a transient search miss used to price nothing for that player for 7 days.
+    if hit and (time.time() - hit[0]) < (7 * 24 * 3600 if hit[1] else 6 * 3600):
         return hit[1]
     from .api.sofascore_client import search_players
     loop = asyncio.get_event_loop()
@@ -161,7 +166,11 @@ async def _resolve(name: str, tour_hint: str, tours=None) -> dict | None:
                 break
         if any(_norm(r.get("name")) == nk for r in all_rows):
             break
-    m = next((r for r in all_rows if _norm(r.get("name")) == nk), None) or (all_rows[0] if all_rows else None)
+    # The exact name, or a search hit that is plausibly the SAME PLAYER — never
+    # just the first result (FREEZE_LOG 27: "Zhang Zhizhen" took an unrelated
+    # WTA id from all_rows[0]).
+    m = (next((r for r in all_rows if _norm(r.get("name")) == nk), None)
+         or next((r for r in all_rows if _same_player(name, r.get("name"))), None))
     if m and m.get("id"):
         g = (m.get("gender") or "").upper()
         tour = "WTA" if g == "F" else "ATP" if g == "M" else m.get("_tour") or tour_hint or "ATP"

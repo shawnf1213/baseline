@@ -137,20 +137,34 @@ def resolve_player(name: str, tour: str = "") -> dict:
         return {}
     tours = (tour.upper(),) if tour else ("ATP", "WTA")
     nnorm = _norm(name)
-    last = nnorm.split()[-1] if nnorm.split() else nnorm
+    parts = nnorm.split()
+    last = parts[-1] if parts else nnorm
+    # COMPOUND SURNAMES (FREEZE_LOG 27) — the same fix the bot got in Entry 23:
+    # the last word alone ("martinez") never found "Ariana Geerlings Martinez",
+    # so the 10/18 star could not grade itself ("player not resolved"). The
+    # last word is still tried first; only when nothing clears the bar does
+    # the search widen to the full name and the other surname words.
+    queries = [last if len(last) >= 3 else nnorm]
+    for q in [nnorm] + [t for t in parts[:-1] if len(t) >= 4]:
+        if q not in queries:
+            queries.append(q)
     best, best_score = None, 0.0
-    for t in tours:
-        try:
-            res = search_players(last if len(last) >= 3 else nnorm, t) or []
-        except Exception:  # noqa: BLE001
-            res = []
-        for p in res:
-            cn = _norm(p.get("name", ""))
-            score = 0.75 * _ratio(nnorm, cn) + 0.25 * _ratio(last, cn.split()[-1] if cn.split() else cn)
-            if score > best_score:
-                best_score, best = score, {**p, "tour": t}
-    if best and best_score >= 0.80:
-        return {"id": str(best["id"]), "tour": best.get("tour", "ATP"), "name": best.get("name", "")}
+    for q in queries:
+        for t in tours:
+            try:
+                res = search_players(q, t) or []
+            except Exception:  # noqa: BLE001
+                res = []
+            for p in res:
+                cn = _norm(p.get("name", ""))
+                score = 0.75 * _ratio(nnorm, cn) + 0.25 * _ratio(last, cn.split()[-1] if cn.split() else cn)
+                # Same words in any order / with a suffix or an extra surname.
+                if _same_opponent(nnorm, cn) and len(set(nnorm.split()) & set(cn.split())) >= 2:
+                    score = max(score, 0.95)
+                if score > best_score:
+                    best_score, best = score, {**p, "tour": t}
+        if best and best_score >= 0.80:
+            return {"id": str(best["id"]), "tour": best.get("tour", "ATP"), "name": best.get("name", "")}
     return {}
 
 
@@ -428,6 +442,23 @@ def resolve_pick(player: str, opponent: str, prop_type: str,
         return {"result": "NEEDS REVIEW", "reason": f"stats error: {exc}"}
     best = _find_match(data)
     if best is None:
+        # NOT PLAYED YET? Ask the cheap, hourly-cached schedule first (FREEZE_LOG
+        # 27). Every pending pick on a match still to come used to force a full-
+        # career refetch on every 2-hour pass — several rows per player — the
+        # burst pattern behind the Sofascore 403 waves. When the scheduled match
+        # against this opponent has not started, or started under 2h ago, there
+        # is nothing to grade yet and nothing to refetch.
+        try:
+            from src.api.sofascore_client import get_player_next_match as _gnm
+            _nm = _gnm(p["id"], p["tour"]) or {}
+            _st = float(_nm.get("start_timestamp") or 0)
+            if (_nm.get("opponent_name") and _same_opponent(opp_norm, _norm(_nm["opponent_name"]))
+                    and _st and _st > now - 2 * 3600):
+                return {"result": "NEEDS REVIEW",
+                        "reason": "match not finished yet (scheduled %s UTC)"
+                                  % datetime.fromtimestamp(_st, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")}
+        except Exception:  # noqa: BLE001 — fall through to the refetch, as before
+            pass
         logger.info("RESOLVE_REFETCH | %s vs %s | not in the cached snapshot — "
                     "forcing a fresh fetch", player, opponent)
         try:

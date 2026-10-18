@@ -75,15 +75,20 @@ def _event_surface(event: dict) -> str:
 
 
 def _infer_surface(tournament_name: str) -> str:
-    name = tournament_name.lower()
+    # Whole words only (FREEZE_LOG 27): "halle" is inside "challenger".
+    import re as _re
+    name = (tournament_name or "").lower()
+
+    def _hit(kw):
+        return _re.search(r"(?<![a-z])" + _re.escape(kw) + r"(?![a-z])", name) is not None
     for kw in GRASS_KEYWORDS:
-        if kw in name:
+        if _hit(kw):
             return "Grass"
     for kw in CLAY_KEYWORDS:
-        if kw in name:
+        if _hit(kw):
             return "Clay"
     for kw in HARD_KEYWORDS:
-        if kw in name:
+        if _hit(kw):
             return "Hard"
     # Check groundType in slug
     return "Hard"  # default to hard (most common)

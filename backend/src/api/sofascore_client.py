@@ -990,16 +990,24 @@ GRASS_KEYWORDS = [
 ]
 
 
+def _kw_hit(kw: str, name: str) -> bool:
+    """A keyword as a WHOLE WORD of the name (FREEZE_LOG 27). Substrings hit
+    unrelated names: "halle" is inside "challenger" (grass is checked first, so
+    every Challenger without a ground type read as GRASS), "rio" in Centurion,
+    "lima" in Limassol, "porto" in Portoroz, "fes" in "professional"."""
+    return re.search(r"(?<![a-z])" + re.escape(kw) + r"(?![a-z])", name) is not None
+
+
 def _infer_surface(tournament_name: str) -> str:
-    name = tournament_name.lower()
+    name = (tournament_name or "").lower()
     for kw in GRASS_KEYWORDS:
-        if kw in name:
+        if _kw_hit(kw, name):
             return "Grass"
     for kw in CLAY_KEYWORDS:
-        if kw in name:
+        if _kw_hit(kw, name):
             return "Clay"
     for kw in HARD_KEYWORDS:
-        if kw in name:
+        if _kw_hit(kw, name):
             return "Hard"
     return "Hard"
 
@@ -3616,7 +3624,15 @@ def _sofascore_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP") ->
     pid = int(player_id)
     ck = f"ss_ml_{pid}_{int(time.time()) // 3600}"
     if ck in st.session_state:
-        return st.session_state[ck]
+        # opponent_matches is recomputed for THIS caller (FREEZE_LOG 27). It was
+        # cached from the first caller's opponent, so one /prop against the wrong
+        # opponent cached False and every board projection for the player lost
+        # its market anchor for the rest of the hour.
+        hit = dict(st.session_state[ck])
+        if "_event_opp_id" in hit:
+            hit["opponent_matches"] = ((opponent_id is None)
+                                       or (str(hit["_event_opp_id"]) == str(opponent_id)))
+        return hit
     out = {"market_p1": None, "reason": "no moneyline"}
     try:
         ne = _get(f"{BASE_URL}/team/{pid}/near-events")
@@ -3659,6 +3675,7 @@ def _sofascore_moneyline_prob(player_id, opponent_id=None, tour: str = "ATP") ->
         out = {"market_p1": round(mp1, 4), "market_p2": round(mp2, 4),
                "overround": round(tot - 1.0, 4), "event_id": eid,
                "opponent_matches": opp_matches, "reason": None,
+               "_event_opp_id": opp_id,
                # Additive, for the shadow market signal (FREEZE_LOG 17): the
                # raw decimal prices the probability came from and the match's
                # scheduled start, so a capture after the start can be refused.
@@ -4016,7 +4033,7 @@ def get_h2h_summary(tour: str, p1: str, p2: str,
         rows.append({
             "Match Date":  dt,
             "Tournament":  e.get("tournament", {}).get("name", ""),
-            "Surface":     _infer_surface(e.get("tournament", {}).get("name", "")),
+            "Surface":     _infer_surface_from_event(e),   # ground type first (FREEZE_LOG 27)
             "Result":      "W" if p1w else "L",
             "Opponent":    opp.get("name", "Unknown"),
             "Score":       _build_score_str(e),
@@ -4085,7 +4102,11 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
             continue
         if e.get("status", {}).get("type", "") not in ("finished", "ended"):
             continue
-        if surface and _infer_surface(e.get("tournament", {}).get("name", "")) != surface:
+        # The event's own ground type first (FREEZE_LOG 27): the keyword guess
+        # is wrong for hundreds of real venue names (Queen's is "London, Great
+        # Britain", Guadalajara WTA is hard), so a hard-court H2H absorbed grass
+        # and clay meetings.
+        if surface and _infer_surface_from_event(e) != surface:
             continue
         _seen_h2h.add(eid)
         h2h.append(e)
