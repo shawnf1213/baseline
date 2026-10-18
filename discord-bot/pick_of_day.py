@@ -663,16 +663,24 @@ _POD_EXCLUDE_PROPS = {"Total Games"}
 # resolver, out of every post and the ⭐. An empty variable ("") clears it.
 # Underdog's default also carries Player Total Games Won — the production value
 # since PTGW went live on PrizePicks only (FREEZE_LOG 21); default matched FREEZE_LOG 28.
+#
+# ACES BACK ON THE BOARD, BOTH BOOKS (operator, 2026-10-18: "make sure that aces
+# are able to populate the board as well, they were disabled at one point"),
+# with the ace model rebuilt on every match with statistics the same day
+# (FREEZE_LOG 29/30). The defaults below carry no Aces, and the Railway
+# variables were set to match, so a lost variable cannot re-shadow them.
+# Underdog keeps Player Total Games Won in shadow (FREEZE_LOG 21). Aces stay out
+# of the 3x (SLIP_PROP_EXCLUDED) — a separate rule this ruling did not touch.
 SHADOW_PROPS = {
-    x.strip() for x in os.getenv("SHADOW_PROPS", "Aces").split(",")
-    if x.strip()
+    x.strip() for x in os.getenv("SHADOW_PROPS", "").split(",")
+    if x.strip() and x.strip() != "-"
 }
 SHADOW_PROPS_BY_BOOK = {
     "prizepicks": SHADOW_PROPS,
     "underdog": {
         x.strip() for x in os.getenv("SHADOW_PROPS_UNDERDOG",
-                                     "Aces,Player Total Games Won").split(",")
-        if x.strip()
+                                     "Player Total Games Won").split(",")
+        if x.strip() and x.strip() != "-"
     },
 }
 # Populated by _rank_board on every run; the caller logs it under pick_group

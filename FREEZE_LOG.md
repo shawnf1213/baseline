@@ -3224,6 +3224,101 @@ fallback.
   fit is calibrated by level on the holdout (WTA 125 bias −0.07), but an
   ITF-heavy player's rating carries that data quality.
 
+## Entry 30 — Ace ratings on opponent quality, both sides; Aces back on the boards (`2026.10.18-aces-oq`, operator 2026-10-18)
+
+> "opponents quality should be looked at as well, obviously an itf player will
+> not face as many aces as if they were facing a tour level player whether atp
+> or wta"
+> "deploy before the 5pm board"
+> "make sure that aces are able to populate the board as well, they were
+> disabled at one point"
+
+**What Entry 29 left open.** The returner factor was already measured against
+each server's own expected aces. The server rate was not adjusted at all: it
+was raw aces per service game. A player whose history ran against ITF
+returners carried a rate that does not hold against tour returners, and every
+returner's expectation inherited it.
+
+**The zeros are genuine.** A match where both sides show 0 aces AND 0 double
+faults is rare at every level (0.0–0.4%). The real ITF data gap is missing
+totals: 69% of ITF women's and 79% of ITF men's matches have no service-point
+totals. Those matches never entered the ratings.
+
+**The joint replay** (`src/ace_ratings.replay`, ratings key `ace_ratings_v2`):
+- Each service game a server plays counts as the RETURNER's factor at the
+  time, so the server's rate is aces against an AVERAGE returner.
+- Each returner's expectation is the server's rate on that same scale × the
+  games.
+- Both are updated together, match by match, so ITF, Challenger, WTA 125 and
+  tour players sit on one scale.
+
+**Holdout** (same walk-forward split, Poisson deviance, the Entry 29 ratings
+against the joint ratings):
+
+| Segment | Entry 29 | Joint |
+|---|---|---|
+| All board levels | 1.6280 | 1.6193 |
+| ATP | 1.6605 | 1.6501 |
+| WTA | 1.5454 | 1.5423 |
+| Challenger | 1.6730 | 1.6638 |
+| WTA 125 | 1.5287 | 1.5160 |
+| Either side's history over half ITF | 1.6123 | 1.5998 |
+
+MAE 1.850 → 1.840. Bias on ITF-heavy servers −0.13 → −0.08.
+
+**No level terms.** Separate level terms (Challenger −4.4%, WTA 125 −6.9% in
+the fit window) did not hold out of sample: holdout bias by level stayed within
+±0.2 aces without them. So none were added; the tournament string cannot carry
+level reliably anyway (FREEZE_LOG, rank-band memory).
+
+**Final coefficients** (all months, n = 66,652):
+
+| Term | Coefficient |
+|---|---|
+| const | −0.0189 |
+| returner | +0.900 |
+| returner × strength | −0.229 |
+| strength | −0.055 |
+| pace (per 10) | +0.0692 |
+| elevation (per km) | +0.0987 |
+| indoor | +0.1077 |
+| clay | +0.0431 |
+| grass | −0.0845 |
+| WTA | −0.003 |
+
+The startup build now waits 15 s instead of 90 s, so fewer early projections
+fall back.
+
+**Deploys.** Backend 4e76b870 (14:58 ET). Ratings v2 built at 15:01 ET:
+108,895 matches, 6,491 players, 99 s. Live lookups after the build:
+
+| Matchup | Server rate (aces per service game) | Returner allows (× usual) |
+|---|---|---|
+| Shelton v Medvedev | 0.758 | 0.58 |
+| Rybakina v Gauff | 0.724 | 0.48 |
+| Rybakina v Han Shi | 0.724 | 0.34 |
+
+Fresh live projections all run `rated_v1`. Example: Samsonova FS aces 3.28,
+Krueger 5.48, Boulter Aces 1.9 against a 3.5 line.
+
+**Aces back on both boards.**
+- Code defaults: `SHADOW_PROPS` empty; `SHADOW_PROPS_UNDERDOG` is "Player Total
+  Games Won" only (PTGW stays shadow on Underdog, FREEZE_LOG 21).
+- Bot Railway variables, set with `--skip-deploys`:
+  - `SHADOW_PROPS=-` — Railway refuses an empty value, and the parser reads
+    "-" as empty;
+  - `SHADOW_PROPS_UNDERDOG=Player Total Games Won`.
+- Bot 9bb7b3f8 (15:10 ET).
+- This supersedes the 10/11 ruling "remove aces from posting on lists".
+- Aces stay out of the 3x (`SLIP_PROP_EXCLUDED`), which this ruling did not
+  touch. The ⭐ has no Aces exclusion, and Aces use the uniform board floor
+  (60).
+- Neither book listed any Aces line at 15:15 ET: PrizePicks had 106 rows (FS,
+  BP, DF, PTGW, TG), Underdog 21. Today's board can only carry Aces if a book
+  posts them.
+- Bot tests: 38 / 48 / 21 OK. Two fixtures that used Aces as their shadow
+  example were updated to the new defaults.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

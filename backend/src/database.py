@@ -51,7 +51,9 @@ DATABASE_URL = _RAW_URL
 # pace / altitude / indoor), Fantasy Score on the same aces; the game-spread
 # factor no longer counts the player's own hold twice; H2H per set on the
 # match's length; Slam per-point service points; bias from every priced play.
-MODEL_VERSION = "2026.10.18-aces"
+# 2026-10-18 (FREEZE_LOG 30): the ace ratings rate servers and returners
+# against each other's quality on one scale (ITF to tour level).
+MODEL_VERSION = "2026.10.18-aces-oq"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

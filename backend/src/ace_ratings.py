@@ -54,22 +54,26 @@ _SURFACES = ("Hard", "Clay", "Grass")
 _MU_SP_FALLBACK = {"ATP": 0.07, "WTA": 0.035}
 _MU_SG_FALLBACK = {"ATP": 0.45, "WTA": 0.25}
 
-# Fitted on all board-level server records 2025-01 -> 2026-10 (n = 66,519),
-# Poisson, offset log(rate per service game x service games). FREEZE_LOG 29.
+# Fitted on all board-level server records 2025-01 -> 2026-10 (n = 66,652),
+# Poisson, offset log(rate per service game x service games), on the JOINT
+# opponent-quality ratings (FREEZE_LOG 30; the per-side ratings of FREEZE_LOG
+# 29 had const +0.0013, returner 0.884, x strength -0.237).
 COEF = {
-    "const": 0.0013,
-    "log_ret": 0.8840,        # returner factor exponent for an average server
-    "ret_x_strength": -0.2371,  # ...smaller for a strong server
-    "log_strength": -0.0599,  # mild pull of extreme server rates toward the mean
-    "pace": 0.0766,           # per 10 points of court pace above the surface baseline
-    "elev_km": 0.0942,        # per 1000 m of elevation
-    "indoor": 0.1094,
-    "clay": 0.0367,
-    "grass": -0.0594,
-    "wta": 0.0129,
+    "const": -0.0189,
+    "log_ret": 0.9001,        # returner factor exponent for an average server
+    "ret_x_strength": -0.2291,  # ...smaller for a strong server
+    "log_strength": -0.0548,  # mild pull of extreme server rates toward the mean
+    "pace": 0.0692,           # per 10 points of court pace above the surface baseline
+    "elev_km": 0.0987,        # per 1000 m of elevation
+    "indoor": 0.1077,
+    "clay": 0.0431,
+    "grass": -0.0845,
+    "wta": -0.0030,
 }
 
-CACHE_KEY = "ace_ratings_v1"
+# v2 = the joint opponent-quality replay (FREEZE_LOG 30). A new key, so a deploy
+# never reads the v1 table with the v2 coefficients.
+CACHE_KEY = "ace_ratings_v2"
 _state = {"ratings": None, "loaded_at": 0.0, "building": False, "last_build": None,
           "last_error": None, "daily": {"next_at": None, "last_run": None}}
 _lock = threading.Lock()
@@ -87,17 +91,49 @@ def _stat(cs: dict, name: str, i: int):
     return v[i] if v and v[i] is not None else None
 
 
+def _mu_sg(pop_sg: dict, tour: str, surf: str) -> tuple:
+    pa = pop_sg.get((tour, "All"), [0.0, 0.0])
+    ps = pop_sg.get((tour, surf), [0.0, 0.0])
+    m_all = pa[0] / pa[1] if pa[1] > 2000 else _MU_SG_FALLBACK[tour]
+    m_s = ps[0] / ps[1] if ps[1] > 2000 else m_all
+    return m_all, m_s
+
+
+def _server_rate(va: list, vs: list, m_all: float, m_s: float) -> float:
+    """Shrunk aces per service game against an AVERAGE returner: the player's
+    all-surface rate shrunk to the tour mean, the surface rate shrunk to that
+    x the tour's surface ratio. va / vs = [aces, returner-weighted games, n]."""
+    g_all = (va[0] + K_SG * m_all) / (va[1] + K_SG)
+    return (vs[0] + K_SG * g_all * (m_s / m_all)) / (vs[1] + K_SG)
+
+
+def _returner_factor(va: list, vs: list) -> float:
+    """Aces allowed / aces the servers would hit against an average returner,
+    all-surface shrunk to 1, surface shrunk to the all-surface factor."""
+    f_all = (va[0] + K_RET) / (va[1] + K_RET)
+    return (vs[0] + K_RET * f_all) / (vs[1] + K_RET)
+
+
 def replay(rows) -> dict:
     """Replay (event_id, ts, tour, surface, status_code, home_id, away_id,
     home_name, away_name, compact_stats) rows IN DATE ORDER into the rating
-    sums. Pure: the database build and the local verification share it."""
-    srv_sp: dict = {}     # (pid, surf|"All") -> [A, SP, n, t]
-    srv_sg: dict = {}     # (pid, surf|"All") -> [A, SG, n, t]
-    ret: dict = {}        # (pid, surf|"All") -> [act, exp, n, t]
-    pop_sp: dict = {}     # (tour, surf|"All") -> [A, SP]
+    sums. Pure: the database build and the local verification share it.
+
+    OPPONENT QUALITY ON BOTH SIDES (FREEZE_LOG 30 — operator: "opponents
+    quality should be looked at as well, obviously an itf player will not face
+    as many aces as if they were facing a tour level player"). Each service
+    game a server plays counts as the RETURNER's factor at the time, so his
+    rate is aces against an average returner — an ITF server's rate built
+    against weak returners is deflated to the common scale. Each returner's
+    expectation is the server's rate on that same scale x the games played. The
+    two are updated together, match by match, so both ratings sit on one scale
+    across ITF, Challenger, WTA 125 and tour level."""
+    srv: dict = {}        # (pid, surf|"All") -> [A, sum(SG x returner factor), n, t]
+    ret: dict = {}        # (pid, surf|"All") -> [aces allowed, expected, n, t]
     pop_sg: dict = {}     # (tour, surf|"All") -> [A, SG]
     names: dict = {}
     n_matches = n_sides = 0
+    _zero = [0.0, 0.0, 0.0]
     for (eid, ts, tour, surf, sc, hid, aid, hn, an, cs) in rows:
         if not cs or sc != 100 or surf not in _SURFACES or tour not in ("ATP", "WTA"):
             continue
@@ -107,43 +143,31 @@ def replay(rows) -> dict:
             A = _stat(cs, "aces", si)
             SP = _stat(cs, "first serve", si + 1)
             SG = _stat(cs, "service games played", si)
-            if A is None or not SP or SP < 15:
+            if A is None or not SP or SP < 15 or not SG:
                 continue
             n_sides += 1
-            # ── the server's per-POINT surface rate BEFORE this match ──
-            pa = pop_sp.get((tour, "All"), [0.0, 0.0])
-            ps = pop_sp.get((tour, surf), [0.0, 0.0])
-            mu_all = pa[0] / pa[1] if pa[1] > 5000 else _MU_SP_FALLBACK[tour]
-            mu_s = ps[0] / ps[1] if ps[1] > 5000 else mu_all
-            a_all = srv_sp.get((S, "All"))
-            a_s = srv_sp.get((S, surf))
-            va = _decay(a_all[:3], a_all[3], ts) if a_all else [0.0, 0.0, 0.0]
-            vs = _decay(a_s[:3], a_s[3], ts) if a_s else [0.0, 0.0, 0.0]
-            r_all = (va[0] + K_ALL * mu_all) / (va[1] + K_ALL)
-            r_surf = (vs[0] + K_SURF * r_all * (mu_s / mu_all)) / (vs[1] + K_SURF)
-            exp_a = r_surf * SP              # aces this server would hit vs an average returner
-            # ── update ──
-            for key, store, vals in (((S, "All"), srv_sp, [A, SP, 1.0]),
-                                     ((S, surf), srv_sp, [A, SP, 1.0]),
-                                     ((R, "All"), ret, [A, exp_a, 1.0]),
-                                     ((R, surf), ret, [A, exp_a, 1.0])):
+            m_all, m_s = _mu_sg(pop_sg, tour, surf)
+            # ── both ratings BEFORE this match ──
+            a_all, a_s = srv.get((S, "All")), srv.get((S, surf))
+            g = _server_rate(_decay(a_all[:3], a_all[3], ts) if a_all else _zero,
+                             _decay(a_s[:3], a_s[3], ts) if a_s else _zero, m_all, m_s)
+            b_all, b_s = ret.get((R, "All")), ret.get((R, surf))
+            r = _returner_factor(_decay(b_all[:3], b_all[3], ts) if b_all else _zero,
+                                 _decay(b_s[:3], b_s[3], ts) if b_s else _zero)
+            # ── update: the server's games weighted by THIS returner's factor,
+            #    the returner's expectation from the server's joint rate ──
+            for key, store, vals in (((S, "All"), srv, [A, SG * r, 1.0]),
+                                     ((S, surf), srv, [A, SG * r, 1.0]),
+                                     ((R, "All"), ret, [A, g * SG, 1.0]),
+                                     ((R, surf), ret, [A, g * SG, 1.0])):
                 cur = store.get(key)
                 base = _decay(cur[:3], cur[3], ts) if cur else [0.0, 0.0, 0.0]
                 store[key] = [base[0] + vals[0], base[1] + vals[1], base[2] + vals[2], ts]
             for key in ((tour, "All"), (tour, surf)):
-                p = pop_sp.setdefault(key, [0.0, 0.0])
+                p = pop_sg.setdefault(key, [0.0, 0.0])
                 p[0] += A
-                p[1] += SP
-            if SG and SG > 0:
-                for key in ((S, "All"), (S, surf)):
-                    cur = srv_sg.get(key)
-                    base = _decay(cur[:3], cur[3], ts) if cur else [0.0, 0.0, 0.0]
-                    srv_sg[key] = [base[0] + A, base[1] + SG, base[2] + 1.0, ts]
-                for key in ((tour, "All"), (tour, surf)):
-                    p = pop_sg.setdefault(key, [0.0, 0.0])
-                    p[0] += A
-                    p[1] += SG
-    return {"srv_sg": srv_sg, "ret": ret, "pop_sg": pop_sg, "names": names,
+                p[1] += SG
+    return {"srv_sg": srv, "ret": ret, "pop_sg": pop_sg, "names": names,
             "matches": n_matches, "sides": n_sides}
 
 
@@ -349,7 +373,7 @@ def start_daily() -> None:
         try:
             r = _ratings()
             if not r or (time.time() - float(r.get("built_at") or 0)) > 36 * 3600:
-                time.sleep(90)            # let startup settle first
+                time.sleep(15)            # let startup settle; projections fall back until built
                 _state["last_build"] = build()
         except Exception as exc:  # noqa: BLE001
             logger.exception("ACE_RATINGS startup build failed")
