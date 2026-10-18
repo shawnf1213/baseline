@@ -3202,6 +3202,28 @@ fallback.
 - **Research dry runs record nothing** (`PRICED_PLAY_FLAG`), per the 7/26
   no-post / no-DB rule.
 
+**Live verification, 2026-10-18 14:30–14:50 ET.**
+- **Ratings built in production:** 108,895 matches, 6,510 players, 95.8 s.
+  The lookups match the study (Shelton 0.730 aces per service game, Medvedev
+  0.55, Gauff 0.49).
+- **No-post dry run** (records nothing): 5 ranked plays, ⭐ Boulter Break
+  Points OVER 4.5 at 78. Every Fantasy Score row was priced, with no failures.
+- **The pricer race.** Rows the website pricer priced in the three minutes
+  before the ratings finished building fell back to the old chain and sat in
+  the 30-minute projection cache. Backend d03da27b (14:41 ET) adds
+  `fs_ace_rated` to every Fantasy Score response, so the ace model behind each
+  number is visible. After it, every row checked runs `rated_v1`. Examples:
+  - Samsonova FS: aces 2.80 → 3.03 (Tagger allows 0.83).
+  - Krueger FS: aces 5.79 (Tjen allows 1.22).
+  - Boulter Aces 3.5: 2.0 (Sakatsume allows 0.75).
+  - Cirstea FS: aces 1.8. Han Shi allows 0.35, and that reading is real.
+    Servers hit 0, 0, 0, 1, 2, 3, 0, 1, 1, 1, 1, 0, 0 and 0 aces against her
+    in her last fourteen WTA and WTA 125 matches.
+- **Watch:** the share of server sides recorded at 0 aces by level — ATP
+  5.5%, Challenger 13%, ITF Men 20%, WTA 22%, WTA 125 34%, ITF Women 42%. The
+  fit is calibrated by level on the holdout (WTA 125 bias −0.07), but an
+  ITF-heavy player's rating carries that data quality.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

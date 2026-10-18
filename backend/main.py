@@ -5266,6 +5266,10 @@ async def prop_calculate(req: PropRequest):
             # expected set count. (FS = 10 + games_margin + 3·set_margin + 0.5·(aces−DF),
             # so these three are exactly the visible levers.)
             result["fs_ace_proj"] = _ace_r.get("projection")
+            # Which ace model fed this Fantasy Score (FREEZE_LOG 29) — the
+            # rated detail, or why the old chain was used instead.
+            result["fs_ace_rated"] = (_fs_rated_detail if isinstance(_fs_rated, (int, float))
+                                      else {"ace_model": "legacy", "reason": _fs_rated_detail})
             result["fs_df_proj"] = _df_r.get("projection")
             result.setdefault("expected_sets", _tg_r.get("expected_sets"))
             result.setdefault("competitiveness", _tg_r.get("competitiveness"))
