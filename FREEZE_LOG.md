@@ -3394,6 +3394,119 @@ at 55.
   tomorrow (FREEZE_LOG 29), so its probability calibration can be checked
   against outcomes on an unselected sample.
 
+## Entry 32 — Double Faults rebuilt from the serve level, in SHADOW (`df-serve-1`, operator 2026-10-19)
+
+> "Double Faults over-trust a player's long-run average (Krueger was projected
+> 5.7, OVER 4.5, while her last matches went 1, 3, 2). Rebuild Double Faults
+> from the serve-level data, not from per-match totals or career averages. ...
+> Ship it in shadow as a new model version. Fix the forward test now ... Make
+> it live only if it wins on that test. Free data only, no Match Charting, no
+> burst fetching, data must make sense, never pool model versions."
+
+**Raw material.** The stored match statistics (FREEZE_LOG 29's corpus, cached
+durably, never fetched again). Per side: first serves landed and attempted,
+second serves, double faults and service games. The decomposition is exact:
+- double faults = second serves attempted − landed on 99.98% of lines;
+- second serves = first-serve misses on 99.62%.
+
+**Data rules (part of the model).**
+- **Small mismatches are kept.** Second serves = first-serve misses.
+  Sofascore's own second-serve total disagrees by 1–3 on about 1% of WTA
+  lines; the exact-match check had dropped two of Krueger's last five matches
+  (Zhang 2, Tararudee 3).
+- **Impossible lines are excluded.** Rules: more double faults than second
+  serves; half or more of 8+ second serves double-faulted; or no second-serve
+  point won of 6+. This is 0.9% of WTA and 1.3% of WTA 125 lines. Krueger v
+  Preston on 10/10 read 87.9% first serves and 10 double faults from 12
+  seconds, with BOTH players on 0% of second-serve points.
+
+**Model:** service points × (1 − first-serve %) × double-fault rate per second
+serve.
+- **Recency, from the data.** One-step-ahead likelihood on 46,843
+  board-level records (2025-01 to 2026-03) chooses both settings, and both
+  optima are interior. Recent form matters on a three-to-four-month memory,
+  not a career average, but shrinkage is strong:
+
+  | Rate | Half-life | Shrunk by |
+  |---|---|---|
+  | First-serve % | 90 days | 400 service points |
+  | Second-serve miss rate | 120 days | 160 second serves |
+
+- **Returner and conditions** (Poisson, every match). Returner second-serve
+  pressure is measured against each server's own expectation:
+
+  | Term | Coefficient |
+  |---|---|
+  | Returner second-serve pressure | +0.136 |
+  | Returner first-serve effect | +0.191 |
+  | Indoor | −0.150 |
+  | Elevation (per km) | +0.107 |
+  | Grass | +0.067 |
+  | Pace (per 10) | −0.040 |
+  | Clay | ~0 |
+  | WTA | −0.014 |
+
+  Rating returners jointly with servers added nothing here, unlike aces, so
+  the ratings are per side.
+- **Length and price.** Expected service points = Total Games / 2 × the
+  server's points per service game (the same match length as every prop).
+  The count is a negative binomial with alpha 0.162, and P(over) is reported.
+
+**Walk-forward holdout** (2026-04 to 2026-10, 24,552 board-level records,
+every match, never posted picks). Count log-likelihood / ranked Brier:
+
+| Model | Length known | Pre-match length |
+|---|---|---|
+| **New serve-level** | **−1.987 / 0.130** | **−2.092 / 0.146** |
+| Season average | −2.043 / 0.133 | −2.146 / 0.150 |
+| Last-5 average | −2.062 / 0.137 | −2.165 / 0.155 |
+| Current chain (Sofascore path) | −2.146 / 0.143 | −2.202 / 0.152 |
+
+The current chain is WORSE than a plain season average. The last-5 average is
+worse than the season average too: recent form alone is noise. The gain comes
+from the estimated memory with shrinkage.
+
+**Krueger.**
+- **First-serve %.** Two of her last three matches had 85% and 78% first
+  serves in, against her 67%. That left 9 and 10 second serves, so few
+  double-fault chances.
+- **Second-serve misses.** 10–22% in those three matches, against her usual
+  21%.
+- **So the run is mostly fewer second serves.** Short bursts like this mostly
+  do not persist across players, which is why the estimated memory moves her
+  modestly.
+- **How likely the run was.** 1, 3, 2 has about a 1 in 43 chance at the posted
+  5.7 and about 1 in 21 under the new model.
+- **What the new model said.** About 4.7, with roughly 47% to go over 4.5 — a
+  coin flip, not the 74-confidence OVER that was posted.
+
+**Shipped in shadow (backend cb0dfaca, 03:33 ET).**
+- **The module.** `src/df_ratings.py` replays the corpus at startup and daily
+  at 06:25 ET. It never fetches.
+- **Verified.** It reproduces the study exactly: Krueger's three pre-match
+  states agree to 0.000003.
+- **On every Double Faults pricing** it writes `df_shadow` (mean, P(over the
+  line), first-serve %, miss rate, expected second serves, returner terms).
+  The priced-play row stores `shadow_model`, `shadow_mean` and
+  `shadow_p_over`, plus the FIRST pricing's line and both numbers. NO posted
+  number moves.
+- **Endpoint.** `/api/admin/df_shadow` (status, lookup,
+  `forward_test=true`).
+
+**Forward test, pre-registered now** (`df_ratings.forward_test`, written before
+any result):
+- **Sample:** every graded Double Faults priced play (both books, bot and
+  website), match start 2026-10-19 to 11-02 ET.
+- **Scores:** (1) count log-likelihood, with the old model at NB alpha 0.217
+  (the chain's fitted dispersion) and the new at 0.162; (2) Brier score of
+  P(over the posted line). Calibration by deciles is reported for both.
+- **Check, never a target:** the share of line moves each model's first number
+  anticipated.
+- **Decision:** the new model goes live only if it beats the posted chain on
+  BOTH (1) and (2) over at least 100 graded plays. Under 100 by 11/02, the
+  window extends once by a week.
+- **Versions:** reported per posted model_version, never pooled.
+
 ### Entry 20, item 9 — combos (2026-10-16)
 
 Reported by type in the Monday NBA section (combos against singles and by

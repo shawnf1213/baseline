@@ -270,6 +270,12 @@ async def startup():
         _acer.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("ace ratings thread failed to start (ignored)")
+    # Double Faults serve-level ratings, SHADOW (FREEZE_LOG 32): 06:25 ET daily.
+    try:
+        from src import df_ratings as _dfr_jobs
+        _dfr_jobs.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("df ratings thread failed to start (ignored)")
     # Every priced play graded (FREEZE_LOG 29): 06:45 and 13:15 ET, after the
     # corpus refresh and well before the board pre-warms.
     try:
@@ -955,6 +961,24 @@ async def ace_ratings_status(req: Request, server_id: str = "", returner_id: str
     out = _acer.status()
     if server_id or returner_id:
         out["lookup"] = _acer.lookup(server_id, returner_id, surface, tour)
+    return out
+
+
+@app.get("/api/admin/df_shadow")
+async def df_shadow_status(req: Request, server_id: str = "", returner_id: str = "",
+                           surface: str = "Hard", tour: str = "ATP", forward_test: bool = False):
+    """The Double Faults serve-level shadow model (FREEZE_LOG 32): ratings
+    status, a lookup, or the pre-registered forward test."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import df_ratings as _dfr
+    loop = asyncio.get_event_loop()
+    out = _dfr.status()
+    if server_id or returner_id:
+        out["lookup"] = _dfr.lookup(server_id, returner_id, surface, tour)
+    if forward_test:
+        out["forward_test"] = await loop.run_in_executor(None, _dfr.forward_test)
     return out
 
 
@@ -4139,9 +4163,16 @@ def _record_priced_play(req, payload: dict, raw=None) -> None:
             raw = float(fin) - float(b)
         _po = next((payload.get(k) for k in ("bp_p_over", "fs_p_over", "ptgw_p_over", "p_over")
                     if isinstance(payload.get(k), (int, float))), None)
+        # The Double Faults shadow model's numbers ride along (FREEZE_LOG 32).
+        _extra = None
+        _dfs = ((payload.get("raw_result") or {}).get("df_shadow")
+                if req.prop_type == "Double Faults" else None)
+        if isinstance(_dfs, dict) and isinstance(_dfs.get("mean"), (int, float)):
+            _extra = {"shadow_model": _dfs.get("model"), "shadow_mean": _dfs.get("mean"),
+                      "shadow_p_over": _dfs.get("p_over")}
         asyncio.get_event_loop().run_in_executor(
             None, _pp.record, req, raw, b, fin, _db.MODEL_VERSION,
-            payload.get("match_event_id"), req.start_timestamp, _po)
+            payload.get("match_event_id"), req.start_timestamp, _po, _extra)
     except Exception:  # noqa: BLE001
         logger.debug("priced play record skipped", exc_info=True)
 
@@ -5012,6 +5043,29 @@ async def prop_calculate(req: PropRequest):
                 court=court_for_calc,
                 p1_win_prob_override=_mwp,                   # FREEZE_LOG 18
             )
+            # ── SHADOW: the serve-level model `df-serve-1` (FREEZE_LOG 32) ───
+            # Computed on every pricing, on the match's own Total Games length,
+            # and recorded with the priced play for the pre-registered forward
+            # test. It moves NO posted number: the projection, lean and
+            # confidence above stay the current chain's until the test is won.
+            try:
+                from src import df_ratings as _dfr
+                _df_tg = project_total_games(
+                    p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                    tour=req.tour, court=court_for_calc, cpr_override=cpr, match_format=match_fmt,
+                    player_ta=player_ta_props, opponent_ta=opponent_ta_props,
+                    p1_win_prob_override=_mwp)
+                _dfs, _dfs_why = _dfr.project(req, (_df_tg or {}).get("projection"), cpr,
+                                              court_for_calc, _indoor_known, req.prop_line)
+                result["df_shadow"] = _dfs if _dfs else {"model": _dfr.MODEL, "reason": _dfs_why}
+                if _dfs:
+                    logger.info("DF_SHADOW | %s v %s | %s | mean %.2f P(over %s) %s | first %.1f%% "
+                                "miss/2nd %.1f%% | chain %s",
+                                req.player_name or "player", req.opponent_name or "opp", _dfr.MODEL,
+                                _dfs["mean"], req.prop_line, _dfs["p_over"], _dfs["first_serve_pct"],
+                                _dfs["second_serve_miss_pct"], result.get("projection"))
+            except Exception:  # noqa: BLE001 — a shadow must never cost a projection
+                logger.exception("DF_SHADOW failed (ignored)")
         elif req.prop_type == "Total Games":
             result = project_total_games(
                 p1_s, p2_s, req.surface, h2h_games_avg,

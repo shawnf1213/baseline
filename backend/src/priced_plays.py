@@ -41,8 +41,10 @@ def _key(event_id, player_id, prop):
 
 
 def record(req, raw_projection, bias_applied, final_projection, model_version,
-           event_id=None, start_timestamp=None, p_over=None) -> bool:
-    """Upsert the play's latest pricing BEFORE its match starts."""
+           event_id=None, start_timestamp=None, p_over=None, extra: dict = None) -> bool:
+    """Upsert the play's latest pricing BEFORE its match starts. The FIRST
+    pricing's line and numbers are kept beside the latest (FREEZE_LOG 32): the
+    forward test asks whether our number anticipated the book's line move."""
     try:
         if not isinstance(raw_projection, (int, float)) or not req.player_id or not req.opponent_id:
             return False
@@ -69,7 +71,18 @@ def record(req, raw_projection, bias_applied, final_projection, model_version,
                "model_version": model_version, "tour": req.tour, "surface": req.surface,
                "court": req.court or "", "start_ts": start_timestamp, "priced_at": now,
                "status": "pending"}
-        ok = db.cache_set(_key(event_id, req.player_id, req.prop_type), row, ttl_seconds=TTL_S)
+        if isinstance(extra, dict):
+            row.update(extra)
+        key = _key(event_id, req.player_id, req.prop_type)
+        prev = db.cache_get(key)
+        if isinstance(prev, dict) and prev.get("first_priced_at"):
+            for k in ("first_priced_at", "first_line", "first_final", "first_shadow_mean"):
+                row[k] = prev.get(k)
+        else:
+            row.update({"first_priced_at": now, "first_line": req.prop_line,
+                        "first_final": row["final"],
+                        "first_shadow_mean": (extra or {}).get("shadow_mean")})
+        ok = db.cache_set(key, row, ttl_seconds=TTL_S)
         if ok:
             _state["recorded"] += 1
         return ok
