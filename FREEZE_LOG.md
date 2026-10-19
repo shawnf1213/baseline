@@ -3515,3 +3515,169 @@ season. PRA's preseason 18-24 is an exhibition result on exhibition
 minutes; the combo bar (p ≥ 0.56, edge ≥ 0.20 sd, confidence ≥ 68) is not
 changed until regular-season combos have graded, and the fitted confidence
 above already carries a combo term.
+
+## Entry 33 — Confidence as the chance a play hits, edge as value against break-even, in SHADOW (operator 2026-10-19)
+
+> "Break Points and Player Total Games Won plays show a ±0.5 edge and 68–78
+> confidence when their real chance is 55–61%, and hits feel like luck. Make
+> confidence mean the chance a play hits, and edge mean value against
+> break-even. ... Fit a walk-forward calibration map (isotonic or logistic)
+> from raw P(side) to realized hit rate on unselected priced plays, per prop.
+> Keep the evidence score as a separate minimum-data requirement, not part of
+> the number. ... Fix a forward test now ... Show both numbers in shadow until
+> it passes. Free data only, never pool model versions, data must make sense,
+> never fit to the book."
+
+**What the posted numbers meant.**
+- **Break Points confidence** = ½ P(side) + ½ the evidence composite (sample
+  size, H2H, recency, source agreement). The composite says how well the
+  inputs are measured, not how likely the side is.
+- **Fantasy Score and PTGW confidence** = 100 × the mixture's P(side), with
+  caps and guard penalties.
+- **The edge shown** is median − line. On a .5 line it is ±0.5 by
+  construction and says nothing about value.
+
+**Measured — the posted picks** (the SELECTED subset; 2026.07.23-bp-a2, the
+only version with a sample). Break Points stored `bp_p_over`. Fantasy Score and
+PTGW stored no probability, so their confidence (= P(side); cap values left
+out) stands in:
+
+| Prop | n | Shown | P(side) | Hit (95% CI) |
+|---|---|---|---|---|
+| Break Points Won | 179 | 70.8 | 64.0 | 54.2 (46.9–61.3) |
+| Fantasy Score | 76 | 69.2 | 69.2 | 53.9 (42.8–64.7) |
+| Player Total Games Won | 113 | 70.3 | 70.3 | 52.2 (43.1–61.2) |
+
+- **Break-even.** It is 57.7% per leg, and none of the three cleared it.
+- **Break Points' 16.6-point gap.** The evidence blend accounts for +6.8 and
+  P(side) above the hit rate for +9.8.
+- **Brier decomposition (reliability / resolution).**
+
+  | Prop | Reliability | Resolution |
+  |---|---|---|
+  | Break Points Won | 0.028 | 0.008 |
+  | Fantasy Score | 0.074 | 0.057 |
+  | Player Total Games Won | 0.072 | 0.037 |
+
+  Break Points' resolution is near zero: among posted plays, a higher P(side)
+  did not hit more often.
+- **What the posted picks cannot split.** The +9.8 is miscalibration and
+  selection together. Only unselected plays can separate them. The
+  priced-play log (FREEZE_LOG 29) began 10/18, and the first 16 mixture plays
+  graded 10/19 at 06:45 ET.
+
+**The board's volume chose the method.** A day carries about 30 PTGW, 7
+Fantasy Score and 1–5 Break Points lines, so two weeks is about 400 / 100 / 30
+graded plays. An isotonic map needs hundreds per prop before its steps mean
+anything; it was built first and would never have switched on for Break
+Points.
+
+**The map: Platt scaling of the model's own P(over).**
+- **Form.** logit P(over) = c + b × logit(raw P(over)), with the prior
+  c ~ N(0, 0.25²) and b ~ N(1, 0.5²). The prior is centred on the identity, so
+  the map is the model's own number until graded plays move it.
+- **Scope.** Per prop and per model version, fitted on UNSELECTED graded
+  priced plays (posted plays are left out).
+- **Why P(over), not P(side).** A directional bias then moves OVER and UNDER
+  leans in opposite directions.
+- **Prior widths, chosen by simulation** at the board's sample sizes: 12
+  plausible miscalibrations × 60 replications. RMSE of P(over) against the
+  truth, in points:
+
+  | n | Raw number | b sd 0.25 | **b sd 0.5 (chosen)** | b sd 1.0 | Flat |
+  |---|---|---|---|---|---|
+  | 30 | 6.07 | 6.00 | **5.78** | 7.11 | 12.93 |
+  | 60 | 6.07 | 5.71 | **5.35** | 6.10 | 8.91 |
+  | 120 | 6.07 | 5.01 | **4.58** | 4.97 | 6.27 |
+  | 250 | 6.07 | 4.00 | **3.63** | 3.80 | 4.27 |
+  | 500 | 6.07 | 3.09 | **2.82** | 2.87 | 3.09 |
+
+- **Refits.** A prop is fitted from its 30th graded play. Maps refit at 07:05
+  and 13:35 ET, after each grading, on everything graded so far. This is
+  walk-forward: what has graded calibrates what is priced next.
+
+**Shadow numbers on every BP / PTGW / FS pricing.** They are in the API's
+`conf_shadow` and stored on the priced-play row. NOTHING posted moves.
+- **`p_side_raw`** — the mixture's P(lean side), with no evidence blend.
+- **`shadow_conf`** — 100 × the mapped P(side): the confidence that means the
+  chance it hits.
+- **`ev_pts`** — 100 × (mapped P(side) − the format's break-even).
+  - Standard lines: 0.5774, the two-pick power play at 3x on both books.
+  - Demons: the payout is boosted per pick and is not on the board feed, so
+    the play is held to the standard bar, flagged, and left out of the
+    break-even test.
+  - Every priced play now records its `odds_type`.
+- **`evidence_ok`** — the minimum-data requirement, kept OUT of the number:
+  the confidence engine's data ceiling ≥ 75 (not tour-average or very thin).
+- **Live on 10/19 (identity map, no fit yet).**
+
+  | Play | Posted | Shadow | EV |
+  |---|---|---|---|
+  | Hanfmann Break Points O1.5 | 73 | 57.0 | −0.8 |
+  | Michelsen Fantasy Score U23.0 | 71 | 71.2 | +13.5 |
+  | Mmoh PTGW U11.5 | 53 | 52.6 | −5.2 |
+
+**Endpoint: `/api/admin/calibration`.**
+- **Status** — the default.
+- **`measure=true`** — steps 1–2 on every graded priced play: reliability
+  curve, log loss, Brier decomposition, with the unselected and posted plays
+  apart. Once there are 30 unselected and 10 posted plays, it splits the gap
+  three ways:
+  - **Evidence blend and caps:** shown − P(side).
+  - **Miscalibration:** P(side) − m(P(side)), where m is the map of the
+    unselected plays.
+  - **Selection:** m(P(side)) − hit.
+- **`board=true`** — upcoming plays with both numbers, EV first.
+- **`forward_test=true`** and **`fit=true`.**
+
+**Forward test, pre-registered now** (`calibration.forward_test`, written
+before any result):
+- **Sample.**
+  - Every graded priced play of the three props: both books, bot and
+    website, match start 2026-10-20 to 11-02 ET, pushes excluded.
+  - Per model version, never pooled.
+  - The three props are scored TOGETHER per version, because it is one board
+    and Break Points alone prices 1–5 lines a day. Each prop is reported on
+    its own.
+  - Only plays priced with a fitted map count. Earlier plays are reported as
+    the raw read.
+- **Test A — calibration of the shadow confidence.**
+  - Bands: 50–55, 55–60, 60–65, 65–70 and 70+.
+  - Every band with ≥ 30 plays must have its mean stated probability inside
+    the FAMILY-WISE 95% Wilson interval of its hit rate (Bonferroni over the
+    tested bands).
+  - At least two bands must be tested.
+  - Why family-wise: with a plain 95% interval on each of 4–5 bands, a
+    perfectly calibrated number fails about one time in five.
+  - The posted confidence's bands are reported beside it.
+- **Test B — break-even.**
+  - The set: standard-line plays meeting the data requirement with EV > 0.
+    This is what the EV floor admits; the EV ranking picks the board from it
+    on the calibrated number itself, so the map's promise carries to whatever
+    it picks.
+  - The bar: at least 100 plays, a hit rate above 57.74%, and their mean
+    stated probability inside the 95% Wilson interval. That is, they clear
+    break-even by the predicted margin.
+  - Reported beside it:
+    - the like-for-like shadow board (each day's posted mixture slots
+      refilled by EV, one per match, two per prop);
+    - the board actually posted, predicted against realized margin.
+- **Decision.**
+  - Both tests pass for a version → its mixture props move to the shadow
+    numbers (calibrated confidence, EV ranking and floor). A prop whose own
+    tested band fails Test A is the exception and stays in shadow.
+  - Under-sampled at 11/02 → extended once, to 11/09.
+  - Still under-sampled then → reported, and nothing moves.
+
+**Unchanged.**
+- Posted confidence, ranking, floors and caps.
+- The bot, the website and Discord.
+- MODEL_VERSION stays 2026.10.18-fs, because no posted number moves.
+
+**Deploys.** All three are backend.
+
+| Deploy | Time (ET) | Change |
+|---|---|---|
+| 7cb6e095 | 05:59 | the shadow |
+| 7efb23f6 | 07:44 | `odds_type` on every priced play |
+| 39abdfa7 | 08:23 | the logistic map and the family-wise test |

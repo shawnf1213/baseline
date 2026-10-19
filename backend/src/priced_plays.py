@@ -70,6 +70,10 @@ def record(req, raw_projection, bias_applied, final_projection, model_version,
                "p_over": (round(float(p_over), 4) if isinstance(p_over, (int, float)) else None),
                "model_version": model_version, "tour": req.tour, "surface": req.surface,
                "court": req.court or "", "start_ts": start_timestamp, "priced_at": now,
+               # The pick format (FREEZE_LOG 33): a demon pays its own multiple,
+               # so its break-even is not the standard line's. One row per
+               # (match, player, prop) still — the latest pricing, whichever.
+               "odds_type": (getattr(req, "odds_type", None) or "standard").lower(),
                "status": "pending"}
         if isinstance(extra, dict):
             row.update(extra)

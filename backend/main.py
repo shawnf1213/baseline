@@ -270,6 +270,13 @@ async def startup():
         _acer.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("ace ratings thread failed to start (ignored)")
+    # Calibration maps for the mixture props, SHADOW (FREEZE_LOG 33): refit at
+    # 07:05 and 13:35 ET, after each priced-play grading.
+    try:
+        from src import calibration as _calib_jobs
+        _calib_jobs.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("calibration thread failed to start (ignored)")
     # Double Faults serve-level ratings, SHADOW (FREEZE_LOG 32): 06:25 ET daily.
     try:
         from src import df_ratings as _dfr_jobs
@@ -961,6 +968,30 @@ async def ace_ratings_status(req: Request, server_id: str = "", returner_id: str
     out = _acer.status()
     if server_id or returner_id:
         out["lookup"] = _acer.lookup(server_id, returner_id, surface, tour)
+    return out
+
+
+@app.get("/api/admin/calibration")
+async def calibration_status(req: Request, forward_test: bool = False, measure: bool = False,
+                             board: bool = False, fit: bool = False, version: str = ""):
+    """Calibrated confidence for the mixture props, SHADOW (FREEZE_LOG 33): map
+    status; `measure` — raw P(side) calibration on every graded priced play and
+    the posted subset (per prop and version); `board` — upcoming plays with both
+    numbers; `forward_test` — the pre-registered test; `fit` — refit the maps now."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import calibration as _calib
+    loop = asyncio.get_event_loop()
+    if fit:
+        await loop.run_in_executor(None, _calib.fit_maps)
+    out = _calib.status()
+    if measure:
+        out["measure"] = await loop.run_in_executor(None, _calib.measure, version or None)
+    if board:
+        out["board"] = await loop.run_in_executor(None, _calib.board)
+    if forward_test:
+        out["forward_test"] = await loop.run_in_executor(None, _calib.forward_test)
     return out
 
 
@@ -4170,6 +4201,13 @@ def _record_priced_play(req, payload: dict, raw=None) -> None:
         if isinstance(_dfs, dict) and isinstance(_dfs.get("mean"), (int, float)):
             _extra = {"shadow_model": _dfs.get("model"), "shadow_mean": _dfs.get("mean"),
                       "shadow_p_over": _dfs.get("p_over")}
+        # The mixture props' calibrated-confidence shadow (FREEZE_LOG 33).
+        _cs = payload.get("conf_shadow")
+        if isinstance(_cs, dict):
+            _extra = dict(_extra or {}, side=payload.get("lean"),
+                          **{k: _cs.get(k) for k in ("p_side_raw", "p_side_cal", "shadow_conf",
+                                                     "ev_pts", "evidence_ok", "posted_conf", "map_n",
+                                                     "odds_type")})
         asyncio.get_event_loop().run_in_executor(
             None, _pp.record, req, raw, b, fin, _db.MODEL_VERSION,
             payload.get("match_event_id"), req.start_timestamp, _po, _extra)
@@ -7667,7 +7705,23 @@ async def prop_calculate(req: PropRequest):
             logger.exception("MATCH CONTEXT | failed for %s %s (ignored)",
                              req.player_name, req.prop_type)
 
+        # ── CONFIDENCE AS THE CHANCE IT HITS, EDGE AS VALUE — SHADOW (FREEZE_LOG 33)
+        # The mixture props' probability of the lean side, its walk-forward
+        # calibrated value, the per-leg edge against break-even and the data
+        # requirement, kept apart from the number. Nothing posted moves.
+        _conf_shadow = None
+        try:
+            from src import calibration as _calib
+            _conf_shadow = _calib.shadow(
+                req.prop_type, lean,
+                {"Break Points Won": result.get("bp_p_over"),
+                 "Player Total Games Won": _ptgw_p_over,
+                 "Fantasy Score": _fs_p_over}.get(req.prop_type),
+                _data_ceiling, confidence, getattr(req, "odds_type", "standard"))
+        except Exception:  # noqa: BLE001 — a shadow must never cost a projection
+            logger.exception("calibration shadow failed (ignored)")
         _payload = {
+            "conf_shadow":          _conf_shadow,
             "model_projection":     proj_val,
             # What the bias correction moved this number by (0.0 when off or
             # when the prop has too little graded history to estimate it).
