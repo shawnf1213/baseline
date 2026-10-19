@@ -3681,3 +3681,150 @@ before any result):
 | 7cb6e095 | 05:59 | the shadow |
 | 7efb23f6 | 07:44 | `odds_type` on every priced play |
 | 39abdfa7 | 08:23 | the logistic map and the family-wise test |
+
+## Entry 34 — Break Points' match-up level trusted only as far as its data, in SHADOW (`bp-rel-1`, operator 2026-10-19)
+
+> "why isnt confidence based on strength of the data and numbers supporting
+> the projection?" — then "yes" to building the projection's own uncertainty
+> (sample size, recency, how well the sources agree) into it, in shadow, with
+> the forward test checking it. Mid-build: "with an EV model it should be the
+> opposite" — more confident the further a number sits from the line.
+
+**Measured first.** The study is walk-forward on the stored match statistics:
+- **Sample:** 67,890 board-level returner-matches; fit on 2025-01 to 2026-03,
+  holdout 2026-04 to 10-18.
+- **What it replays:** the live chain's core level. That is 0.5 × the server's
+  break points faced + 0.5 × the returner's chances created, each with the
+  chain's step shrinkage, × the returner's conversion.
+- **Scoring:** the live scenario law, on the realised scenario, so only the
+  level and its spread differ between the models.
+
+**Findings.**
+- **The spread was not the problem.** The scenario law already carries the
+  whole population's spread.
+- **The level is.** It is used at full strength, yet most of its distance from
+  average is noise. The chain's own step shrinkage stops at 10 matches.
+
+  Measured share that is real (Poisson slope by sample-size bin):
+
+  | Surface matches (fewer side) | ≤2 | 3–5 | 6–9 | 10–15 | 16–24 | 25–50 |
+  |---|---|---|---|---|---|---|
+  | ATP | 0.19 | 0.25 | 0.39 | 0.33 | 0.32 | 0.46 |
+  | WTA | 0.05 | 0.23 | 0.37 | 0.31 | 0.38 | 0.64 |
+
+- **Part of the distance is real structure: surface and tour level.** Realised
+  level against the scenario fits:
+
+  | Cell | Realised level |
+  |---|---|
+  | ATP tour, hard | −11% |
+  | ATP Challenger, hard | +8% |
+  | ATP tour, clay | −5% |
+  | ATP Challenger, clay | +16% |
+  | ATP grass | −22 to −23% |
+  | WTA (every cell) | within ±13% |
+
+  Shrinking toward one tour-wide centre treated that structure as noise, and
+  the implied true spread then grew with sample size. That was the
+  misspecification signal.
+- **Rejected refinements.** Source agreement (the server-side and
+  returner-side estimates disagreeing) added nothing out of sample. A
+  heavy-tailed prior found no separate group of extreme players: for ATP the
+  two components merged, and for WTA extreme estimates keep barely more.
+
+**Holdout scores.** Calibration error is measured at a line that knows only
+surface and level.
+
+| Model | Log score | RPS | Calibration error |
+|---|---|---|---|
+| Live plug-in | −1.6989 | 0.7578 | 4.68 pts |
+| One tour-wide centre | −1.6805 | — | — |
+| Cell centre, normal prior, population spread | −1.6791 | 0.7458 | 3.71 |
+| **Cell centre, per-side data, coherent spread (shipped)** | **−1.6749** | **0.7460** | **3.60** |
+| Cell centre, heavy-tailed prior | −1.6750 | 0.7457 | 3.65 |
+
+**On the EV question.**
+- **The ordering holds.** Far-from-line plays do hit more often: where the
+  live model said 70%+, the side hit 70.7%, against about 52% for the plays it
+  rated 55–60.
+- **The size does not.** It stated 77.9, projecting 4.39 breaks where they
+  averaged 4.02.
+- **The shipped model under-states that subset** against a surface-and-level
+  line (63.4).
+- **Against a book line the correction is closer to right.** The book prices
+  the real part of a player's record, so what remains of a big disagreement is
+  mostly our noise: posted BP far plays hit 48%.
+- **The calibration layer (FREEZE_LOG 33)** learns the rest from graded
+  book-line plays.
+
+**The model (`src/bp_reliability.py`).**
+- **Reliability.** R = 1 / (1 + 5.67 / n_server + 24.52 / n_returner), counting
+  each side's surface matches. At 5 matches a side R is 0.14; at 10, 0.25; at
+  25, 0.45; at 40, 0.57. The returner's record — conversion and chance
+  creation — is the noisy half.
+- **Level.** log level ~ N(c + R (x − c), (1 − R) τ²), with τ² = 0.0043 (ATP)
+  and 0.0233 (WTA).
+- **Centre c.** It comes from the cell: tour × surface × level, the level from
+  `props._match_level`. Best-of-five uses 0, because its fit is the Slams' own.
+- **Per scenario.** The fitted mean and the live dispersion rule are kept. The
+  between-match-up share μ²τ² is taken out of the variance and returned by
+  integrating over the level (9-point Gauss–Hermite).
+- **Identity check.** With R = 1 and τ² = 0 it reproduces the live mixture
+  exactly (tested).
+- **Sample-size cap.** The live count is the CAREER surface record
+  (`blended_stats`: `surface_matches` = `ss_career_matches`), while the
+  estimate is a tiered blend: career 25%, three-year 35%, last 20 25%,
+  last 5 15%. The study measured surface matches inside the last 50, so the
+  count is capped at 50. Past that is extrapolation the evidence does not
+  cover: under those weights an 80-match career's effective sample is about 42.
+- **Live behaviour.** Thin data now pulls a level toward its cell's real
+  centre. On ATP tour-level hard courts that leans the shadow UNDER. The
+  board's regulars have 46–80 career surface matches, so R is about 0.61–0.62
+  and their numbers move a little. The large corrections land on thin data.
+- **Live on 10/19** (standard lines on board match-ups, mechanics check):
+
+  | Play | P(side) live → shadow | EV |
+  |---|---|---|
+  | Ann Li U4.5 (level 0.82 → 0.89) | 0.666 → 0.590 | +8.9 → +1.3 |
+  | Putintseva U4.5 | 0.728 → 0.711 | — |
+  | Kukushkin U2.5 | 0.735 → 0.729 | — |
+
+**Shadow fields. Nothing posted moves.**
+- **`raw_result.bp_rel_shadow`:** P(over), mean, level live → shadow,
+  reliability, centre, cell, and both sample sizes.
+- **`conf_shadow`:** `p_side_rel`, `p_side_cal_rel`, `shadow_conf_rel`,
+  `ev_pts_rel`, `map_n_rel` and `rel_reliability`, all stored on the priced
+  play.
+- **Calibration map.** It has its own: "Break Points Won|rel", fitted 07:05 and
+  13:35 ET like the others.
+
+**Forward test, pre-registered now** (`calibration._paired_rel`):
+- **Sample.** Every graded Break Points priced play carrying both numbers,
+  match start 2026-10-20 to 11-02 ET, pushes excluded, per model version.
+- **Test.** Paired, on the same plays: the reliability-weighted P(side) must
+  beat the raw P(side) on BOTH log loss and Brier score, over at least 50
+  plays.
+- **Decision.** If it wins, it becomes the input of Break Points' calibrated
+  shadow number. That is still shadow: the posted number moves only under
+  FREEZE_LOG 33's test.
+  - Under 50 plays at 11/02 → extended once, to 11/16.
+  - Still under 50 then → reported with its intervals, and nothing moves.
+
+**Not built, and why.**
+- **Player Total Games Won.** Its per-scenario game distributions are
+  population-wide, and its probability is set by the win and decider
+  probabilities. Those enter close to linearly, so integrating their
+  uncertainty barely moves P(over).
+- **Fantasy Score.** Its player-specific aces already come from the shrunk ace
+  ratings (FREEZE_LOG 29/30).
+- **For both,** the error is in the scenario probabilities, which is what the
+  FREEZE_LOG 33 calibration targets.
+
+**Unchanged.** Everything posted. MODEL_VERSION stays 2026.10.18-fs.
+
+**Deploys.** Both are backend.
+
+| Deploy | Time (ET) | Change |
+|---|---|---|
+| 826e7a44 | 10:16 | the shadow |
+| 27bb0583 | 10:25 | the 50-match cap |

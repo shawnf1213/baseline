@@ -108,23 +108,29 @@ def _map_side(m: dict, p_side_raw: float, side: str) -> float:
     return pc if side == "OVER" else 1.0 - pc
 
 
-def apply(prop: str, p_side_raw: float, side: str = "OVER", version: str = None):
+def _map_name(prop: str, variant: str = "") -> str:
+    """A variant (e.g. "rel", Break Points' reliability-weighted probability,
+    FREEZE_LOG 34) has its own map: a different raw number, a different law."""
+    return f"{prop}|{variant}" if variant else prop
+
+
+def apply(prop: str, p_side_raw: float, side: str = "OVER", version: str = None, variant: str = ""):
     """(p_side_cal, map_n): the calibrated probability; identity without a map."""
-    m = _load_map(prop, version or _version())
+    m = _load_map(_map_name(prop, variant), version or _version())
     if not m:
         return p_side_raw, 0
     return _map_side(m, p_side_raw, side), m.get("n", 0)
 
 
 def shadow(prop_type: str, lean: str, p_over, data_ceiling, posted_conf,
-           odds_type: str = "standard") -> dict | None:
+           odds_type: str = "standard", variant: str = "") -> dict | None:
     if prop_type not in MIX_PROPS or not isinstance(p_over, (int, float)):
         return None
     lean = (lean or "").upper()
     if lean not in ("OVER", "UNDER"):
         return None
     p_raw = float(p_over) if lean == "OVER" else 1.0 - float(p_over)
-    p_cal, n = apply(prop_type, p_raw, lean)
+    p_cal, n = apply(prop_type, p_raw, lean, variant=variant)
     fmt = (odds_type or "standard").lower()
     be = BREAK_EVENS.get(fmt, BREAK_EVEN)
     return {"p_side_raw": round(p_raw, 4), "p_side_cal": round(p_cal, 4),
@@ -171,9 +177,9 @@ def _platt_fit(pairs, sd_c: float = PRIOR_SD_BIAS, sd_b: float = PRIOR_SD_SLOPE)
             "sd_b": round(math.sqrt(icc / det), 4), "n": len(xs)}
 
 
-def _over_pairs(rows):
+def _over_pairs(rows, key: str = "p_side_raw"):
     """(raw P(over), over hit) from side-folded rows."""
-    return [((r["p_side_raw"] if r["side"] == "OVER" else 1.0 - r["p_side_raw"]),
+    return [((float(r[key]) if r["side"] == "OVER" else 1.0 - float(r[key])),
              (r["hit"] if r["side"] == "OVER" else 1.0 - r["hit"])) for r in rows]
 
 
@@ -270,6 +276,18 @@ def fit_maps() -> dict:
         db.cache_set(MAP_KEY.format(prop=prop, version=ver), m, ttl_seconds=None)
         res[prop] = {"n": m["n"], "map": "logit P(over) = %.3f + %.3f x raw (sd %.3f, %.3f)"
                      % (m["c"], m["b"], m["sd_c"], m["sd_b"])}
+    # Break Points' reliability-weighted probability (FREEZE_LOG 34): its own map.
+    name = _map_name("Break Points Won", "rel")
+    un = [r for r in rows if r["prop_type"] == "Break Points Won" and not r.get("posted")
+          and isinstance(r.get("p_side_rel"), (int, float))]
+    if len(un) < MIN_FIT_N:
+        res[name] = {"n": len(un), "map": "identity (fewer than %d graded)" % MIN_FIT_N}
+    else:
+        m = _platt_fit(_over_pairs(un, "p_side_rel"))
+        m.update(kind="platt", fitted_at=time.time(), version=ver)
+        db.cache_set(MAP_KEY.format(prop=name, version=ver), m, ttl_seconds=None)
+        res[name] = {"n": m["n"], "map": "logit P(over) = %.3f + %.3f x raw (sd %.3f, %.3f)"
+                     % (m["c"], m["b"], m["sd_c"], m["sd_b"])}
     _maps["by"].clear()
     _state["last_fit"] = dict(res, at=datetime.now(timezone.utc).isoformat(timespec="seconds"), version=ver)
     logger.info("CALIBRATION | maps fitted | %s", _state["last_fit"])
@@ -310,6 +328,21 @@ def fit_maps() -> dict:
 #          a week; still under-sampled at 11/09 -> reported, nothing moves.
 FT_START, FT_END = "2026-10-20", "2026-11-02"
 BANDS = [(50, 55), (55, 60), (60, 65), (65, 70), (70, 101)]
+
+# ── BREAK POINTS' RELIABILITY-WEIGHTED PROBABILITY, PRE-REGISTERED 2026-10-19 ──
+# (FREEZE_LOG 34, bp-rel-1; written before any live result.) Evidence before
+# the test: the corpus walk-forward holdout (log score -1.6749 vs -1.6989 live,
+# RPS 0.7460 vs 0.7578, calibration error 3.60 vs 4.68 points).
+# Sample   every graded Break Points Won priced play carrying both numbers,
+#          match start 2026-10-20 .. 11-02 ET, pushes excluded, per model version.
+# Test     paired, on the same plays: the reliability-weighted P(side) must beat
+#          the raw mixture P(side) on BOTH log loss and Brier score, over at
+#          least 50 plays (Break Points prices 1-5 lines a day).
+# Decision it wins -> it becomes the input of Break Points' calibrated shadow
+#          number (still shadow: the posted number moves only under FREEZE_LOG
+#          33's test). Under 50 at 11/02 -> extended once, to 11/16; still under
+#          50 then -> reported with its intervals, nothing moves.
+REL_MIN_N = 50
 
 
 def wilson(k, n, z=1.96):
@@ -440,8 +473,37 @@ def forward_test(start: str = FT_START, end: str = FT_END) -> dict:
                 picked.append(r)
                 took += 1
         res["shadow_board_by_ev"] = _public(_set_stats(picked, "shadow_conf"))
+        res["bp_reliability_paired"] = _paired_rel([r for r in rv if r["prop_type"] == "Break Points Won"])
         out["by_version"][ver] = res
     return out
+
+
+def _paired_rel(rows) -> dict:
+    """FREEZE_LOG 34's paired test: raw vs reliability-weighted P(side), same plays."""
+    rs = [r for r in rows if isinstance(r.get("p_side_rel"), (int, float))]
+    n = len(rs)
+    if not n:
+        return {"n": 0, "verdict": "no graded plays with both numbers yet"}
+
+    def scores(key):
+        ll = br = 0.0
+        for r in rs:
+            p = min(1 - 1e-6, max(1e-6, float(r[key])))
+            h = r["hit"]
+            ll -= h * math.log(p) + (1 - h) * math.log(1 - p)
+            br += (p - h) ** 2
+        return ll / n, br / n
+    ll_raw, br_raw = scores("p_side_raw")
+    ll_rel, br_rel = scores("p_side_rel")
+    wins = ll_rel < ll_raw and br_rel < br_raw
+    return {"n": n, "log_loss": {"raw": round(ll_raw, 4), "rel": round(ll_rel, 4)},
+            "brier": {"raw": round(br_raw, 4), "rel": round(br_rel, 4)},
+            "hit": round(sum(r["hit"] for r in rs) / n, 3),
+            "mean_p_side": {"raw": round(sum(r["p_side_raw"] for r in rs) / n, 3),
+                            "rel": round(sum(r["p_side_rel"] for r in rs) / n, 3)},
+            "verdict": (("WINS — becomes the input of Break Points' calibrated shadow number" if wins
+                         else "DOES NOT WIN — the raw number stays the input")
+                        if n >= REL_MIN_N else f"under-sampled (n {n} < {REL_MIN_N}) — extend once, to 11/16")}
 
 
 def _calib_stats(rows) -> dict:
@@ -531,6 +593,7 @@ def board(limit: int = 80) -> list:
             continue
         out.append({k: r.get(k) for k in ("player", "opponent", "prop_type", "line", "side", "posted_conf",
                                           "shadow_conf", "ev_pts", "evidence_ok", "p_side_raw", "map_n",
+                                          "p_side_rel", "shadow_conf_rel", "ev_pts_rel", "rel_reliability",
                                           "odds_type", "model_version", "start_ts")})
     out.sort(key=lambda x: -float(x.get("ev_pts") if isinstance(x.get("ev_pts"), (int, float)) else -999))
     return out[:limit]
@@ -539,7 +602,7 @@ def board(limit: int = 80) -> list:
 def status() -> dict:
     ver = _version()
     maps = {}
-    for p in MIX_PROPS:
+    for p in MIX_PROPS + (_map_name("Break Points Won", "rel"),):
         m = _load_map(p, ver)
         maps[p] = ({k: m.get(k) for k in ("c", "b", "sd_c", "sd_b", "n")} if m else None)
     return {"version": ver, "maps": maps, "min_fit_n": MIN_FIT_N,

@@ -4207,7 +4207,9 @@ def _record_priced_play(req, payload: dict, raw=None) -> None:
             _extra = dict(_extra or {}, side=payload.get("lean"),
                           **{k: _cs.get(k) for k in ("p_side_raw", "p_side_cal", "shadow_conf",
                                                      "ev_pts", "evidence_ok", "posted_conf", "map_n",
-                                                     "odds_type")})
+                                                     "odds_type", "p_side_rel", "shadow_conf_rel",
+                                                     "ev_pts_rel", "map_n_rel", "rel_reliability",
+                                                     "rel_level_live", "rel_level") if k in _cs})
         asyncio.get_event_loop().run_in_executor(
             None, _pp.record, req, raw, b, fin, _db.MODEL_VERSION,
             payload.get("match_event_id"), req.start_timestamp, _po, _extra)
@@ -5648,6 +5650,22 @@ async def prop_calculate(req: PropRequest):
                     # from scenarios where the player WINS the match.
                     result["bp_over_contrib"] = _bp_mix.get("over_contrib")
                     result["bp_fair_line"] = round(_bp_fair, 2)
+                    # ── THE LEVEL TRUSTED BY ITS DATA — SHADOW (FREEZE_LOG 34) ──────
+                    # The same mixture with the match-up level shrunk toward its
+                    # cell's realised centre by how much data stands behind it
+                    # (each side's surface matches), and its remaining uncertainty
+                    # integrated in. Shown nowhere; nothing posted moves.
+                    try:
+                        from src import bp_reliability as _bprel
+                        from src.calculations.props import _match_level as _bp_lvl_of
+                        result["bp_rel_shadow"] = _bprel.mixture(
+                            _bp_pw, req.prop_line, _bp_base, req.tour, match_fmt,
+                            mean_hold=_bp_mean_hold, hold_gap=_bp_hold_gap,
+                            surface=req.surface, level=_bp_lvl_of(p1_s, p2_s),
+                            n_server=(p2_s.get("surface_matches") or p2_s.get("matches_played") or 0),
+                            n_returner=(p1_s.get("surface_matches") or p1_s.get("matches_played") or 0))
+                    except Exception:  # noqa: BLE001 — a shadow must never cost a projection
+                        logger.exception("BP reliability shadow failed (ignored)")
                     # NB: this key is later shadowed in the response dict by
                     # "bp_base_proj": result.get("base_proj"), so what ships is
                     # the C1–C6 sub-total — which is what the frontend breakdown
@@ -7718,6 +7736,19 @@ async def prop_calculate(req: PropRequest):
                  "Player Total Games Won": _ptgw_p_over,
                  "Fantasy Score": _fs_p_over}.get(req.prop_type),
                 _data_ceiling, confidence, getattr(req, "odds_type", "standard"))
+            # Break Points' level trusted by its data (FREEZE_LOG 34): the same
+            # shadow on the reliability-weighted probability, with its own map.
+            _rel = result.get("bp_rel_shadow") if req.prop_type == "Break Points Won" else None
+            if isinstance(_conf_shadow, dict) and isinstance(_rel, dict):
+                _cs_rel = _calib.shadow(req.prop_type, lean, _rel.get("p_over"), _data_ceiling,
+                                        confidence, getattr(req, "odds_type", "standard"), variant="rel")
+                if isinstance(_cs_rel, dict):
+                    _conf_shadow.update({
+                        "p_side_rel": _cs_rel["p_side_raw"], "p_side_cal_rel": _cs_rel["p_side_cal"],
+                        "shadow_conf_rel": _cs_rel["shadow_conf"], "ev_pts_rel": _cs_rel["ev_pts"],
+                        "map_n_rel": _cs_rel["map_n"], "rel_reliability": _rel.get("reliability"),
+                        "rel_level_live": _rel.get("level_live"), "rel_level": _rel.get("level_rel"),
+                        "rel_cell": _rel.get("cell")})
         except Exception:  # noqa: BLE001 — a shadow must never cost a projection
             logger.exception("calibration shadow failed (ignored)")
         _payload = {
