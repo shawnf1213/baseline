@@ -282,7 +282,8 @@ def scan_board(book: str = "prizepicks", season: int = None,
     from . import availability as _avail, versions as _v
     LAST_SCAN[book] = {"ok": False, "lines": 0, "games": 0, "priced": 0,
                        "qualified": 0, "pre_thin": 0, "unavailable": [],
-                       "questionable": [], "injuries": {}, "injuries_at": None}
+                       "questionable": [], "injuries": {}, "injuries_at": None,
+                       "all_rows": [], "slate": None}
     try:
         posted = _lines.fetch_lines(book)
         if not posted:
@@ -298,6 +299,7 @@ def scan_board(book: str = "prizepicks", season: int = None,
         _win = (int(os.getenv("NBA_SLATE_WINDOW_DAYS", "0") or 0)
                 if window_days is None else window_days)
         _day = day or slate_date()
+        LAST_SCAN[book]["slate"] = str(_day)
         allg = games
         games = games_on(games, _day, _win)
         log.info("nba board (%s): slate %s (+%dd) -> %d of %d upcoming game(s)",
@@ -438,6 +440,13 @@ def scan_board(book: str = "prizepicks", season: int = None,
                                 "unavailable": unavailable,
                                 "questionable": sorted(set(questionable)),
                                 "ok": True})
+        # EVERY PRICED LINE, before any filter (operator, 2026-10-19: "grade
+        # every priced line nightly"). The scheduled callers hand these to
+        # nba.pricedlines.record; a research scan reads LAST_SCAN and records
+        # nothing. Each row is flagged with whether it cleared the bar.
+        LAST_SCAN[book]["all_rows"] = list(rows)
+        for r in rows:
+            r["qualified"] = False
 
         # Filters applied AFTER pricing so the log above reports true coverage.
         stale = [r for r in rows if r.get("prior_season_only")]
@@ -455,6 +464,8 @@ def scan_board(book: str = "prizepicks", season: int = None,
                             book, len(stale))
 
         keep = [r for r in rows if _passes(r)]
+        for r in keep:
+            r["qualified"] = True
         _combo_kept = sum(1 for r in keep if r.get("prop") in COMBO_PROPS)
         log.info("nba board (%s): %d play(s) qualified — singles need p>=%.2f / "
                  "edge>=%.2f sd / conf>=%.0f, combos need %.2f / %.2f / %.0f "

@@ -4632,12 +4632,16 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
     One book failing must not stop the other, and neither may stop tennis —
     the same isolation every sport module here is held to.
 
-    `rescan` is the afternoon pass over a slate already posted that morning:
-    the board is posted again as it stands now, plays that were not on the
-    morning board are marked 🆕 and logged to the record at their current
-    line, and morning plays that no longer clear the bar are listed as off
-    the board. Morning plays still on it keep their morning line in the
-    record (the backend dedupes on book, slate, player, prop).
+    THE TENNIS / NFL SHAPE (operator, 2026-10-19). The board is one @everyone
+    message: the ⭐ Pick of the Day in its own embed, then the board from #2
+    (no ⭐ earned -> the board from #1 under the no-POTD line).
+
+    `rescan` is the afternoon pass over a slate already posted that morning,
+    and it is tennis's Additional Plays: ONLY the plays that were not on the
+    morning board are posted (from #1, no ⭐) and logged at their current line.
+    Morning plays that no longer clear the bar are logged, not announced; a
+    posted player now Out/Doubtful still reaches the operator. Morning plays
+    keep their morning line in the record and stay on the line watch.
 
     A PRESEASON SLATE IS DISCORD-ONLY (operator, 2026-10-08): posted to the
     NBA channels and logged to the record with preseason=1 — graded, recapped
@@ -4657,6 +4661,15 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         what = "rescan" if rescan else "board"
         rows = await asyncio.to_thread(nb.scan_board, book, None, True,
                                        slate, window_days)
+        # EVERY PRICED LINE, graded later (operator, 2026-10-19) — not just
+        # what posts. Never costs the board; see nba/pricedlines.py.
+        try:
+            npl = _nba_import("nba.pricedlines")
+            await asyncio.to_thread(npl.record,
+                                    (nb.LAST_SCAN.get(book) or {}).get("all_rows") or [],
+                                    book, slate)
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NBA priced lines (%s): record failed", book)
         prev = await _nba_posted_before(nstore, book, slate) if rescan else {}
         if rescan and prev and (nb.LAST_SCAN.get(book) or {}).get("ok"):
             # The morning's posted plays against the report this scan just
@@ -4667,20 +4680,37 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             preseason = all(r.get("preseason") for r in rows)
         else:
             preseason = bool(await asyncio.to_thread(nb.slate_is_preseason, slate))
-        star = None if preseason else nb.pick_star(rows)
+        # ── THE TENNIS / NFL SHAPE (operator, 2026-10-19: "the formatting of the
+        # rescan and initial post for nba does not match tennis or nfl at all
+        # in discord") ──────────────────────────────────────────────────────
+        # Board: ONE @everyone message — the ⭐ Pick of the Day in its own embed,
+        # then the board from #2 (tennis _post_daily_picks, NFL _nfl_post_board).
+        # No ⭐ earned -> the board from #1 with the same no-POTD line tennis uses.
+        # Rescan: ONLY the plays not already posted, as "Additional Plays", from
+        # #1, no ⭐ — tennis's _post_second_wave. Earlier plays that fell off are
+        # logged, not announced (Out/Doubtful still reach the operator, above).
+        star = None if (preseason or rescan) else nb.pick_star(rows)
         top = rows[:NBA_MAX_PLAYS]
+        if star is not None:
+            top = [star] + [r for r in top if r is not star][:max(0, NBA_MAX_PLAYS - 1)]
         keys_now = {npost._play_key(r) for r in top}
-        new_keys = {k for k in keys_now if k not in prev} if rescan else set()
+        adds = [r for r in top if npost._play_key(r) not in prev] if rescan else top
         dropped = [f"{p} {nprops.PROP_LABEL.get(pr, pr)}"
                    for (p, pr) in prev if (p, pr) not in keys_now]
-        if not rows and not (rescan and prev):
-            log.info("NBA %s (%s): nothing qualified for %s", what, book, slate)
-            return
+        if dropped:
+            log.info("NBA rescan (%s): %d earlier play(s) no longer clear the bar "
+                     "for %s (logged, not announced): %s", book, len(dropped),
+                     slate, ", ".join(dropped)[:600])
         if not rows and not (nb.LAST_SCAN.get(book) or {}).get("ok"):
-            # The feed failed, not the plays. Announcing the morning board as
-            # "off the board" over a dead fetch would be a false alarm.
             log.warning("NBA %s (%s): scan did not complete for %s — the "
                         "earlier board stands, nothing posted", what, book, slate)
+            return
+        if not adds:
+            log.info("NBA %s (%s): %s for %s", what, book,
+                     "no additional plays beyond the board already posted"
+                     if rescan else "nothing qualified", slate)
+            if rows and not preseason:
+                await asyncio.to_thread(npub.publish, rows, book, slate)
             return
         cid = npost.channel_for("board", book)
         if not cid:
@@ -4691,52 +4721,62 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         if ch is None:
             log.warning("NBA %s (%s): channel %s not found", what, book, cid)
             return
-        label = (f"{_nba_clock_label(NBA_RESCAN_HOUR, NBA_RESCAN_MINUTE)} Rescan"
-                 if rescan else None)
-        await ch.send(embed=npost.build_board_embed(
-            top, book, shadow=_nba_pkg.SHADOW, slate=slate, star=star,
-            preseason=preseason, rescan=label, new_keys=new_keys,
-            dropped=dropped))
-        log.warning("NBA %s (%s): posted %d play(s) for %s%s%s%s", what, book,
-                    len(top), slate,
+        _sh = _nba_pkg.SHADOW
+        if rescan:
+            embeds = [npost.build_board_embed(adds, book, shadow=_sh, slate=slate,
+                                              preseason=preseason, start_rank=1,
+                                              title_override=npost.additional_title(book))]
+            _content = None if preseason else "@everyone"
+        elif star is not None:
+            embeds = [npost.build_potd_embed(star, slate),
+                      npost.build_board_embed(top[1:], book, shadow=_sh, slate=slate,
+                                              preseason=preseason, start_rank=2)]
+            _content = "@everyone"
+        else:
+            embeds = [npost.build_board_embed(top, book, shadow=_sh, slate=slate,
+                                              preseason=preseason, start_rank=1)]
+            # A preseason board was tracking, not a drop: no ping, no ⭐ line.
+            _content = None if preseason else f"@everyone\n{MSG_NO_POTD_HAS_BOARD}"
+        embeds = [e for e in embeds if e is not None]
+        await ch.send(content=_content, embeds=embeds,
+                      allowed_mentions=EVERYONE_MENTION)
+        log.warning("NBA %s (%s): posted %d play(s) for %s%s%s", what, book,
+                    len(adds), slate,
                     " [PRESEASON — Discord-only]" if preseason else "",
-                    f" (star: {star['player']})" if star else " (no star)",
-                    (f" | new {len(new_keys)}, off the board {len(dropped)}"
-                     if rescan else ""))
-        if not top:
-            # The earlier board's plays are all gone and the channel has been
-            # told; nothing to record, watch or publish.
-            _NBA_POSTED[(book, slate)] = prev
-            return
+                    (f" (star: {star['player']})" if star else " (no star)")
+                    if not rescan else " as Additional Plays")
         if preseason:
             log.info("NBA %s (%s): preseason slate — no push notification, "
                      "website board not published", what, book)
         else:
             push_notify.notify(
                 "board", "nba",
-                "NBA board is up" if not rescan else "NBA board rescanned",
-                f"{len(top)} play{'s' if len(top) != 1 else ''} on "
+                "NBA board is up" if not rescan else "NBA additional plays",
+                f"{len(adds)} play{'s' if len(adds) != 1 else ''} on "
                 f"{'Underdog' if book == 'underdog' else 'PrizePicks'} for "
                 f"{slate} — tap to see the board.")
         # Persist the POSTED plays to the record, and the WHOLE board to the
         # website table. Two different things in two different tables — see
         # nba/publish.py. A preseason board never reaches the website table.
         await asyncio.to_thread(
-            lambda: nstore.log_board(top, book, slate,
+            lambda: nstore.log_board(adds, book, slate,
                                      star_player=(star or {}).get("player"),
-                                     shadow=_nba_pkg.SHADOW,
-                                     preseason=preseason))
+                                     shadow=_sh, preseason=preseason))
         if not preseason:
             await asyncio.to_thread(npub.publish, rows, book, slate)
-        # WATCH WHAT WE POSTED. Started per board and per book, on the plays
-        # that actually went out — not the whole scan, because a line moving on
-        # a play nobody was shown is not news.
-        _start_nba_line_watch(top, book)
-        posted = dict(prev)
-        posted.update({npost._play_key(r): r.get("line") for r in top})
-        _NBA_POSTED[(book, slate)] = posted
+        # WATCH WHAT WE POSTED — every play shown on this slate today: the
+        # rescan's additions AND the morning board at its POSTED line, because
+        # the watcher is replaced per book (tennis re-arms over all pending).
         _rows = _NBA_POSTED_ROWS.setdefault((book, slate), {})
-        for r in top:
+        _watch = list(adds)
+        if rescan:
+            _have = {npost._play_key(r) for r in adds}
+            _watch += [d for k, d in _rows.items() if k not in _have]
+        _start_nba_line_watch(_watch, book)
+        posted = dict(prev)
+        posted.update({npost._play_key(r): r.get("line") for r in adds})
+        _NBA_POSTED[(book, slate)] = posted
+        for r in adds:
             _rows[npost._play_key(r)] = {
                 "player": r.get("player"), "team": r.get("team"),
                 "prop": r.get("prop"), "line": r.get("line"),
@@ -4836,6 +4876,14 @@ async def nba_resolve_loop():
                         res.get("pending", 0))
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NBA resolve failed (other sports unaffected)")
+    # Every priced line, settled by the same rules (operator, 2026-10-19:
+    # "grade every priced line nightly"). After the posted picks, so the
+    # record's own grading is never delayed by it.
+    try:
+        npl = _nba_import("nba.pricedlines")
+        await asyncio.to_thread(npl.grade)
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("NBA priced-line grading failed (other sports unaffected)")
     # Grade first, then announce whatever that completed. Posting from the same
     # pass means a settled day goes out within the resolve interval instead of
     # waiting for a separate clock, which is how the NFL recap works and why it

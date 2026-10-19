@@ -106,6 +106,13 @@ def publish_scan(book: str = "prizepicks", day=None,
         slate = str(day or _b.slate_date())
         rows = _b.scan_board(book=book, season=season, one_per_player=False,
                              day=slate, window_days=window_days)
+        # Every priced line from this scheduled refresh, for nightly grading
+        # (operator, 2026-10-19) — the latest pre-tip pricing wins.
+        try:
+            from . import pricedlines as _pl
+            _pl.record((_b.LAST_SCAN.get(book) or {}).get("all_rows") or [], book, slate)
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("nba publish_scan: priced-line record failed")
         return publish(rows, book, slate)
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba publish_scan failed: %s", exc)

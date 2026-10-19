@@ -187,78 +187,112 @@ def _play_key(row: dict):
     return (row.get("player"), row.get("prop") or row.get("prop_type"))
 
 
+def additional_title(book: str) -> str:
+    """The rescan's title — tennis's, with the NBA ball (bot._post_second_wave:
+    "🎾 Additional Plays" on PrizePicks, "🎾 Underdog Additional Plays")."""
+    return "🏀 Underdog Additional Plays" if book == "underdog" else "🏀 Additional Plays"
+
+
 def build_board_embed(rows: list, book: str, shadow: bool = True,
-                      slate: str = None, star=None, preseason: bool = False,
-                      rescan: str = None, new_keys=None, dropped: list = None):
-    """The ranked NBA board for one book — the tennis board's shape.
+                      slate: str = None, preseason: bool = False,
+                      start_rank: int = 1, title_override: str = None):
+    """The ranked NBA board for one book — tennis's and NFL's board, exactly.
 
-    TITLE IS M/D, NOT AN ISO DATE. It read "2026-10-05 PrizePicks NBA Board"
-    against tennis's "10/5 PrizePicks Board". Same information, four times the
-    width, and it made the two sports look like different products in the same
-    server. _md() is shared by the board, the recap and the footer so the three
-    cannot drift.
-
-    The footer carries the slate too, matching tennis's trailing "• 10/5" —
-    without it a board scrolled past in a channel has no date on it at all.
-
-    `preseason` names the board as one and adds the one-line note above; an
-    exhibition board is otherwise the same shape. `rescan` is the label of a
-    later scan of the same slate ("3pm Rescan"): plays in `new_keys` (a set of
-    (player, prop)) were not on the earlier board and are marked 🆕, and
-    `dropped` lists the earlier plays that no longer clear the bar, so a
-    reader can see what moved without diffing two posts.
+    Operator, 2026-10-19: "the formatting of the rescan and initial post for
+    nba does not match tennis or nfl at all in discord". What now matches
+    (bot.ranked_embeds, nfl.post.build_board_embed):
+      - title "🏀 M/D PrizePicks Board" — the sport's ball, the date, the book,
+        "Board" (the extra "NBA" word went; the channel already says NBA);
+      - the ⭐ is NOT on the list: it has its own embed (build_potd_embed),
+        posted first in the same message, and the list starts at #2;
+      - no 🆕, no "off the board" list, no banner — a rescan posts only the
+        plays that are new, under additional_title(), like tennis's;
+      - the conviction divider, the two-line plays and the dated footer, as
+        before.
+    Returns None for an empty board, like NFL's: an empty board is not posted.
     """
     import discord
+    if not rows:
+        return None
     label = "PrizePicks" if book == "prizepicks" else "Underdog"
     md = _md(slate)
-    kind = "NBA Preseason Board" if preseason else "NBA Board"
-    title = (f"🏀 {md} {label} {kind}" + (f" · {rescan}" if rescan else "")
-             ).replace("  ", " ").strip()
-    foot = (FOOTER_GENERIC + (f" • {md}" if md else "")
-            + (" · preseason" if preseason else "")
-            + (" · shadow" if shadow else ""))
-    e = discord.Embed(title=title,
+    title = title_override or (f"🏀 {md} {label} " + ("Preseason Board" if preseason else "Board"))
+    foot = FOOTER_GENERIC + (f" • {md}" if md else "")
+    e = discord.Embed(title=title.replace("  ", " ").strip(),
                       colour=COLOR_SHADOW if shadow else COLOR)
-    new_keys = set(new_keys or ())
-    if not rows:
-        e.description = "No plays cleared the bar on this slate."
-        if dropped:
-            e.description += ("\n\n**Off the board since the earlier scan:** "
-                              + " · ".join(dropped)[:800])
-        if preseason:
-            e.description = PRESEASON_NOTE + "\n\n" + e.description
-        e.set_footer(text=foot)
-        return e
-
     # THE SAME CONVICTION DIVIDER THE TENNIS BOARD DRAWS, at the first sub-80
-    # play, and only when the board actually spans both tiers. Lets a reader
-    # separate conviction from coverage at a glance rather than reading ten
-    # percentages and working it out.
+    # play, and only when the board actually spans both tiers.
     blocks, divided = [], False
     has_conviction = any(isinstance(r.get("confidence"), (int, float))
                          and r["confidence"] >= 80 for r in rows)
-    for i, r in enumerate(rows, 1):
+    for i, r in enumerate(rows, start_rank):
         c = r.get("confidence")
         if (has_conviction and not divided
                 and isinstance(c, (int, float)) and c < 80):
             blocks.append("**— Volume plays (60–79%) —**")
             divided = True
-        line = _ranked_line(r, i)
-        if star is not None and r is star:
-            line = "⭐ " + line
-        elif rescan and _play_key(r) in new_keys:
-            line = "🆕 " + line
-        blocks.append(line)
-    if dropped:
-        blocks.append("**Off the board since the earlier scan:** "
-                      + " · ".join(dropped)[:800])
+        blocks.append(_ranked_line(r, i))
     e.description = "\n\n".join(blocks)[:4000]
     if preseason:
         e.description = (PRESEASON_NOTE + "\n\n" + e.description)[:4000]
-    if shadow:
-        e.description = ("⚠️ **SHADOW** — NBA is in testing. This board is not "
-                         "part of the public record.\n\n" + e.description)[:4000]
     e.set_footer(text=foot)
+    return e
+
+
+def _key_stats(row: dict) -> str:
+    """What this number is made of, on one line — the POTD's Key Stats, in the
+    shape NFL's carries (volume and efficiency, the projection's own terms):
+    minutes, the opponent's defence against the position, the team's total."""
+    import re
+    out = []
+    if isinstance(row.get("minutes"), (int, float)):
+        out.append(f"Minutes {row['minutes']:.1f}")
+    m = re.search(r"rank (\d+) of 30 vs (\w+)", str(row.get("def_basis") or ""))
+    if m:
+        out.append(f"Opp D #{m.group(1)} vs {m.group(2)}")
+    m = re.search(r"team implied ([\d.]+)", str(row.get("market_basis") or ""))
+    if m:
+        out.append(f"Team total {float(m.group(1)):.1f}")
+    gc, pg = row.get("games_current"), row.get("prior_games")
+    if isinstance(gc, (int, float)):
+        out.append(f"Games {int(gc)}" + (f" (+{int(pg)} last season)" if row.get("early_season") and pg else ""))
+    return " · ".join(out)
+
+
+def build_potd_embed(row: dict, slate: str = None):
+    """⭐ NBA Pick of the Day — the NFL card's shape (nfl.post.build_potd_embed),
+    which is tennis's: the player and prop, the play in bold behind its lean dot,
+    Proj · Edge · Conf, the matchup, then one Key Stats line. The only place on
+    the board with depth. Returns None for an empty row."""
+    import discord
+    if not row:
+        return None
+    md = _md(slate)
+    side = _side(row)
+    head = [f"**{row.get('player')}** — {row.get('label') or row.get('prop') or ''}",
+            f"{'🟢' if side == 'OVER' else '🔴'} **{side} {_fmt(row.get('line'))}**"]
+    bits = []
+    if isinstance(row.get("projection"), (int, float)):
+        bits.append(f"Proj {_fmt(row.get('projection'))}")
+    if isinstance(row.get("edge"), (int, float)):
+        bits.append(f"Edge {row['edge']:+.1f}")
+    if isinstance(row.get("confidence"), (int, float)):
+        bits.append(f"Conf {row['confidence']:.0f}%")
+    if bits:
+        head.append(" · ".join(bits))
+    if row.get("matchup"):
+        head.append(str(row["matchup"]))
+    elif row.get("team") and row.get("opponent"):
+        head.append(f"{row['team']} vs {row['opponent']}")
+    if str(row.get("availability") or "").lower() == "questionable":
+        _d = row.get("availability_detail")
+        head.append("❓ Questionable" + (f" ({str(_d).lower()})" if _d else ""))
+    e = discord.Embed(title="⭐ NBA PICK OF THE DAY" + (f" — {md}" if md else ""),
+                      colour=COLOR, description="\n".join(head))
+    ks = _key_stats(row)
+    if ks:
+        e.add_field(name="Key Stats", value=ks[:1024], inline=False)
+    e.set_footer(text=FOOTER_GENERIC + (f" • {md}" if md else ""))
     return e
 
 

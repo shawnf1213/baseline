@@ -73,6 +73,69 @@ def grade(lean: str, line, actual) -> str:
     return "W" if over == (str(lean).upper() == "OVER") else "L"
 
 
+def load_frame(season: int = None):
+    """The season's box scores (preseason included), keyed for settle().
+    Returns (frame, season); an empty frame when nothing is published yet."""
+    from . import client as _c
+    import pandas as pd
+    season = season or _c.current_season()
+    df = _c.load("player_game_logs", season)
+    pre = _c.load("player_game_logs", season, pre=True)
+    if len(pre):
+        df = pd.concat([df, pre], ignore_index=True) if len(df) else pre
+    if not len(df):
+        return df, season
+    df = df.copy()
+    df["_key"] = df["player_name"].astype(str).map(_c._norm_name)
+    try:
+        df["_day"] = df["game_date"].dt.strftime("%Y-%m-%d")
+    except Exception:  # noqa: BLE001
+        df["_day"] = df["game_date"].astype(str).str[:10]
+    df["_team"] = (df["team_abbreviation"].astype(str).map(_c.normalize_team)
+                   if "team_abbreviation" in df.columns else "")
+    return df, season
+
+
+def settle(p: dict, df, today: str = None):
+    """One play against the box scores, by resolve()'s rules exactly:
+    (result, actual, minutes) with result W / L / PUSH / VOID, or None while
+    the game is not published. p carries player, prop_type (or prop), line,
+    lean, slate_date and team. A DNP is a VOID, never a zero."""
+    from . import client as _c
+    cols = RESULT_COL.get(p.get("prop_type") or p.get("prop"))
+    if not cols or any(c not in df.columns for c in cols):
+        return None, None, None
+    today = today or et_today()
+    sd = str(p.get("slate_date") or "")
+    m = df[(df["_key"] == _c._norm_name(p.get("player") or ""))]
+    if sd:
+        m = m[m["_day"] == sd]
+    if not len(m):
+        _tm = _c.normalize_team(str(p.get("team") or ""))
+        _day_rows = df[df["_day"] == sd] if sd else df.iloc[0:0]
+        if _tm:
+            _published = bool(len(_day_rows[_day_rows["_team"] == _tm]))
+        else:
+            _cutoff = str(_dt.date.fromisoformat(today) - _dt.timedelta(days=2))
+            _published = bool(len(_day_rows)) and bool(sd) and sd <= _cutoff
+        return ("VOID", None, None) if _published else (None, None, None)
+    row = m.iloc[0].to_dict()
+    if not _played(row):
+        return "VOID", None, None
+    try:
+        actual = float(sum(float(row.get(c) or 0) for c in cols))
+    except (TypeError, ValueError):
+        return None, None, None
+    res = grade(p.get("lean"), p.get("line"), actual)
+    if res == "PENDING":
+        return None, None, None
+    try:
+        mins = float(row.get("min"))
+    except (TypeError, ValueError):
+        mins = None
+    return res, actual, mins
+
+
 def resolve(slate_date: str = None, book: str = None, season: int = None,
             commit: bool = True) -> dict:
     """Grade every PENDING pick whose game has finished.

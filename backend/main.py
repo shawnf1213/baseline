@@ -1164,6 +1164,52 @@ async def nba_calibration_get():
             "preseason_fit": database.cache_get("nba_calibration:preseason") or {}}
 
 
+@app.post("/api/nba/priced")
+async def nba_priced_record(req: Request, payload: dict = Body(...)):
+    """Every priced NBA line from a scheduled scan (bot only, service token):
+    {"book", "slate_date", "rows": [...]}. Operator 2026-10-19: "grade every
+    priced line nightly" — see src/nba_priced.py and nba/pricedlines.py."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    n = await loop.run_in_executor(None, _np.record, str(payload.get("book") or "prizepicks"),
+                                   str(payload.get("slate_date") or ""), payload.get("rows") or [])
+    return {"written": n}
+
+
+@app.get("/api/nba/priced/pending")
+async def nba_priced_pending(req: Request):
+    """Priced lines awaiting a box score (bot only, service token)."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    return {"rows": await loop.run_in_executor(None, _np.pending)}
+
+
+@app.post("/api/nba/priced/grade")
+async def nba_priced_grade(req: Request, payload: dict = Body(...)):
+    """Settled priced lines from the bot's resolve loop (service token)."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    return {"written": await loop.run_in_executor(None, _np.apply_grades, payload.get("results") or [])}
+
+
+@app.get("/api/admin/nba_priced")
+async def nba_priced_summary(req: Request, version: str = ""):
+    """Every graded priced NBA line, per model version: bias, error, the lean's
+    hit rate by confidence band, cleared-the-bar vs not, posted vs not."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _np.summary, version or None)
+
+
 @app.post("/api/nba/calibration")
 async def nba_calibration_set(payload: dict = Body(...)):
     """Store a fit (bot only, service token). Body: {"fit": {...},

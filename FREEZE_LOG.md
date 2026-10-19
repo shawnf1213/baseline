@@ -3828,3 +3828,68 @@ surface and level.
 |---|---|---|
 | 826e7a44 | 10:16 | the shadow |
 | 27bb0583 | 10:25 | the 50-match cap |
+
+## Entry 35 — NBA: every priced line graded nightly; the board and rescan in the tennis/NFL shape (operator 2026-10-19)
+
+> "grade every priced line nightly, but the formatting of the rescan and
+> initial post for nba does not match tennis or nfl at all in discord"
+
+**Every priced line, graded.**
+- **Why.** NBA graded only POSTED picks. `nba_board` held every priced line,
+  but it was replaced each run and never graded. So the item-8 confidence fit
+  (gated at 150 picks) would have learned from the selected few — the
+  contamination tennis moved away from in FREEZE_LOG 29 and 33.
+- **Recording.** The scheduled scans hand every priced row, before any filter,
+  to `/api/nba/priced`, each with whether it cleared the bar:
+  - the 11:00 board;
+  - the 15:00 rescan;
+  - the 45-minute website refresh.
+
+  A research scan records nothing.
+- **Storage.** The backend (`src/nba_priced.py`) keeps the LATEST pricing
+  before tip-off per (slate, book, player, prop), with the first pricing beside
+  it, in the durable cache: `nbapp:`, 120 days. A started game's line is
+  refused. A settled line is never reopened.
+- **Grading.** The bot's resolve loop (every 3 hours) settles pending lines
+  with `nba.recap.settle`, the posted record's own rules:
+  - W / L / PUSH on the row's own lean;
+  - a DNP is a VOID — no row while the team's box is published, or zero
+    minutes;
+  - combos sum their parts.
+
+  `resolve()` itself is unchanged; `settle()` reproduces its rules (tested).
+- **Read.** `/api/admin/nba_priced`, per model version and never pooled:
+  - bias and MAE against the projection's mean;
+  - the lean's hit rate by confidence band;
+  - cleared-the-bar against not;
+  - posted against unposted;
+  - P(side) against the hit rate.
+- **First data.** Opening night, 10/20.
+
+**The board and rescan, in the tennis/NFL shape.**
+
+| | Before | Now |
+|---|---|---|
+| Board message | One embed, no content | ONE `@everyone` message (tennis `_post_daily_picks`, NFL `_nfl_post_board`) |
+| ⭐ | Marked inside the list | Its own embed, "⭐ NBA PICK OF THE DAY — M/D": player — prop, the play behind its lean dot, Proj · Edge · Conf, the matchup, one Key Stats line (minutes, opponent defence rank vs the position, team total, games). The board follows from #2. |
+| No ⭐ earned | — | The board from #1 under tennis's no-POTD line |
+| Title | "🏀 M/D PrizePicks NBA Board" | "🏀 M/D PrizePicks Board" |
+| Rescan | The whole board again, titled "· 3pm Rescan", with 🆕 and a public "off the board" list | Tennis's Additional Plays: ONLY the plays not already posted, from #1, no ⭐, titled "🏀 Additional Plays" / "🏀 Underdog Additional Plays", one `@everyone` |
+
+- **Dropped plays.** Earlier plays that fall off are logged, not announced. A
+  posted player now Out/Doubtful still reaches the operator.
+- **Line watch.** It now covers the morning board at its POSTED lines plus the
+  additions. Before, the rescan replaced it with the whole current board.
+
+**Unchanged.**
+- Selection, confidence and caps.
+- The record's rules and the recap.
+- The NBA model_version (2026.10.16-early-season), because no projection
+  moved.
+
+**Deploys.**
+
+| Service | Deploy | Time (ET) |
+|---|---|---|
+| Backend | 0e3655b0 | 12:53 |
+| Bot | adae6947 | 12:57 |
