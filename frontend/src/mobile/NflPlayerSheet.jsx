@@ -4,7 +4,7 @@ import { Card, SectionLabel, Empty, Spinner, sideTone, tier, TierBadge,
          SideRail, ConfBar, BigStat, tierCardStyle } from './bits'
 import { team, TeamMark, PlayerHead, DefenseMeter } from './nflviz'
 import { GameLogChart, HitRing, FormStrip, StatPill, ShareBars } from './viz'
-import { fetchNflPlayer, fetchNflHistory } from '../utils/api'
+import { fetchNflPlayer, fetchNflHistory, fetchNflBoard } from '../utils/api'
 import { MATCHUP_LABEL, toughness } from './data'
 import { H2HBlock, VsOpponentBlock } from './H2H'
 
@@ -470,7 +470,7 @@ function ProfileBlock({ prof, props, teamAbbr }) {
           refers to silently changes every September. */}
       <Card style={{ padding: '13px 14px', marginBottom: 9,
                      display: 'flex', alignItems: 'center', gap: 13 }}>
-        <PlayerHead espnId={p.espn_id} abbr={teamAbbr} size={58} />
+        <PlayerHead name={p.player || p.name} abbr={teamAbbr} size={58} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7,
                         flexWrap: 'wrap' }}>
@@ -600,8 +600,19 @@ function ProfileBlock({ prof, props, teamAbbr }) {
 }
 
 
-export default function NflPlayerSheet({ player, rows, posted, focusProp,
+export default function NflPlayerSheet({ player, rows: shellRows, posted, focusProp,
                                          onClose, onProject }) {
+  // THE BOARD AS IT STANDS NOW — the same fix as the NBA sheet (2026-10-19):
+  // the shell's copy is read once at launch, so a sheet opened after a newer
+  // publish showed fewer props than the board it was opened from.
+  const [freshRows, setFreshRows] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetchNflBoard().then(d => { if (alive && Array.isArray(d?.rows)) setFreshRows(d.rows) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const rows = freshRows || shellRows
   const [prof, setProf] = useState(null)
   const [loadingProf, setLoadingProf] = useState(true)
   // A player with no published profile (opened from Search rather than from
@@ -745,7 +756,7 @@ export default function NflPlayerSheet({ player, rows, posted, focusProp,
           border: `1px solid ${myTeam.c1}44`,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
-            <PlayerHead espnId={prof && prof.profile && prof.profile.espn_id}
+            <PlayerHead name={player.player}
                         abbr={myAbbr} size={54} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 31,

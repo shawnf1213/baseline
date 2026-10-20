@@ -545,8 +545,14 @@ export function hitStrip(history, refLine) {
 // the picture from Wikimedia instead and verifies the article is a tennis
 // player before returning one. Same-origin, so it works on any host without a
 // CORS allowlist entry.
-export const playerImg = (name) =>
-  name ? `/api/player/image?name=${encodeURIComponent(name)}` : null
+// THE SPORT RIDES ALONG (2026-10-19). The backend only trusts a photo whose
+// article names a player of the requested sport ("basketball" for NBA), and
+// without the parameter it checked every NBA player as a TENNIS player — so
+// no NBA face ever came back. Tennis keeps the bare URL its cache is keyed on.
+export const playerImg = (name, sport = 'tennis') =>
+  name ? `/api/player/image?name=${encodeURIComponent(name)}`
+         + (sport && sport !== 'tennis' ? `&sport=${encodeURIComponent(sport)}` : '')
+       : null
 
 export const initials = (name) => {
   const t = (name || '').trim().split(/\s+/)

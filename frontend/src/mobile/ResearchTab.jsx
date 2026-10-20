@@ -70,7 +70,8 @@ export default function ResearchTab({ onOpenPlayer, onProject }) {
                            ...tierCardStyle(p.confidence, rgb) }}>
               <SideRail rgb={rgb} weight={tier(p.confidence).weight || 1} />
               <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                <PlayerPhoto name={b.player} size={38} ring={false} />
+                <PlayerPhoto name={b.player} size={38} ring={false}
+                             sport={b.sport === 'nba' || b.sport === 'nfl' ? b.sport : 'tennis'} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontFamily: T.cond, fontWeight: 800,
                                 fontSize: 18, color: T.white,

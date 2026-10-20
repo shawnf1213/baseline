@@ -7,11 +7,20 @@ const SORTS = [
   { key: 'confidence', label: 'Confidence' },
   { key: 'start', label: 'Start Time' },
 ]
+const TENNIS_DEFAULT = { prop: 'All', tour: 'All', surface: 'All', sort: 'edge' }
 
-export default function FilterSheet({ open, onClose, filters, setFilters }) {
+// ONE FILTER SHEET FOR EVERY SPORT (2026-10-19: "NBA and NFL also do not carry
+// a prop filter search like tennis does"). Tennis passes nothing and gets the
+// sheet it always had; the NBA and NFL boards pass their own props, a Game
+// group in place of Tour and Surface, and their defaults for Reset.
+export default function FilterSheet({ open, onClose, filters, setFilters,
+                                      propTypes = PROP_TYPES,
+                                      groups = ['tour', 'surface'],
+                                      games = [], sorts = SORTS,
+                                      defaults = TENNIS_DEFAULT }) {
   if (!open) return null
   const set = (patch) => setFilters({ ...filters, ...patch })
-  const reset = () => setFilters({ prop: 'All', tour: 'All', surface: 'All', sort: 'edge' })
+  const reset = () => setFilters({ ...defaults })
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1400, display: 'flex', alignItems: 'flex-end' }}>
@@ -29,23 +38,34 @@ export default function FilterSheet({ open, onClose, filters, setFilters }) {
         </div>
 
         <Group label="Sort by">
-          {SORTS.map(s => <Chip key={s.key} active={filters.sort === s.key} onClick={() => set({ sort: s.key })}>{s.label}</Chip>)}
+          {sorts.map(s => <Chip key={s.key} active={filters.sort === s.key} onClick={() => set({ sort: s.key })}>{s.label}</Chip>)}
         </Group>
 
         <Group label="Prop Type">
           <Chip active={filters.prop === 'All'} onClick={() => set({ prop: 'All' })}>All</Chip>
-          {PROP_TYPES.map(p => <Chip key={p.key} active={filters.prop === p.key} onClick={() => set({ prop: p.key })}>{p.short}</Chip>)}
+          {propTypes.map(p => <Chip key={p.key} active={filters.prop === p.key} onClick={() => set({ prop: p.key })}>{p.short}</Chip>)}
         </Group>
 
-        <Group label="Tour">
-          <Chip active={filters.tour === 'All'} onClick={() => set({ tour: 'All' })}>All</Chip>
-          {TOURS.map(t => <Chip key={t} active={filters.tour === t} onClick={() => set({ tour: t })}>{t}</Chip>)}
-        </Group>
+        {groups.includes('game') && games.length > 0 && (
+          <Group label="Game">
+            <Chip active={filters.game === 'All'} onClick={() => set({ game: 'All' })}>All</Chip>
+            {games.map(g => <Chip key={g} active={filters.game === g} onClick={() => set({ game: g })}>{g}</Chip>)}
+          </Group>
+        )}
 
-        <Group label="Surface">
-          <Chip active={filters.surface === 'All'} onClick={() => set({ surface: 'All' })}>All</Chip>
-          {SURFACES.map(s => <Chip key={s} active={filters.surface === s} onClick={() => set({ surface: s })}>{s}</Chip>)}
-        </Group>
+        {groups.includes('tour') && (
+          <Group label="Tour">
+            <Chip active={filters.tour === 'All'} onClick={() => set({ tour: 'All' })}>All</Chip>
+            {TOURS.map(t => <Chip key={t} active={filters.tour === t} onClick={() => set({ tour: t })}>{t}</Chip>)}
+          </Group>
+        )}
+
+        {groups.includes('surface') && (
+          <Group label="Surface">
+            <Chip active={filters.surface === 'All'} onClick={() => set({ surface: 'All' })}>All</Chip>
+            {SURFACES.map(s => <Chip key={s} active={filters.surface === s} onClick={() => set({ surface: s })}>{s}</Chip>)}
+          </Group>
+        )}
 
         <button onClick={onClose} style={{
           marginTop: 22, width: '100%', minHeight: 52, background: T.green, color: '#000',

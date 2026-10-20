@@ -125,7 +125,7 @@ function TeamPlayerRow({ p, sport, onClick, index = 0 }) {
     <PersonRow index={index} onClick={onClick} name={p.name}
       photo={sport === 'nfl'
         ? <TeamMark abbr={p.team} size={44} />
-        : <PlayerPhoto id={null} name={p.name} size={44} />}
+        : <PlayerPhoto id={null} name={p.name} size={44} sport="nba" />}
       meta={[p.position, p.team,
              p.games != null ? `${p.games} games` : ''].filter(Boolean).join(' · ')} />
   )

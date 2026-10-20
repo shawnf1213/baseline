@@ -1366,7 +1366,7 @@ function NbaProjections({ prefill }) {
                 lineHeight: 1, padding: 4,
               }}>×</button>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <PlayerPhoto name={player.name} size={52} />
+                <PlayerPhoto name={player.name} size={52} sport="nba" />
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: T.white,
                             marginTop: 8, lineHeight: 1.25 }}>{player.name}</div>
@@ -1466,7 +1466,7 @@ function NbaProjections({ prefill }) {
         <>
           <Verdict rgb={rgb}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-              <PlayerPhoto name={player.name} size={44} />
+              <PlayerPhoto name={player.name} size={44} sport="nba" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19,
                               color: T.white, lineHeight: 1.1 }}>
@@ -1647,7 +1647,7 @@ function NbaSearchPanel({ onPick, onCancel }) {
           border: `1px solid ${T.glassLine}`, fontFamily: T.font,
           textAlign: 'left',
         }}>
-          <PlayerPhoto name={p.name} size={32} ring={false} />
+          <PlayerPhoto name={p.name} size={32} ring={false} sport="nba" />
           <span style={{ flex: 1, fontSize: 14, color: T.white }}>{p.name}</span>
           <span style={{ fontSize: 11, color: T.muted2 }}>
             {[p.team, p.games != null ? `${p.games} games` : ''].filter(Boolean).join(' · ')}

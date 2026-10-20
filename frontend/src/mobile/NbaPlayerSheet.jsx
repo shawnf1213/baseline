@@ -5,7 +5,7 @@ import { Card, SectionLabel, Empty, Spinner, sideTone, tier, TierBadge,
 import { TeamMark } from './nflviz'
 import { GameLogChart, HitRing, FormStrip, StatPill } from './viz'
 import PlayerPhoto from './PlayerPhoto'
-import { fetchNbaPlayer } from '../utils/api'
+import { fetchNbaPlayer, fetchNbaBoard } from '../utils/api'
 import { NBA_PROP_LABEL, nbaValue, startLabel } from './teamdata'
 import { H2HBlock, VsOpponentBlock } from './H2H'
 
@@ -187,10 +187,23 @@ function AveragesBlock({ games, usage }) {
   )
 }
 
-export default function NbaPlayerSheet({ player, rows, posted, focusProp,
+export default function NbaPlayerSheet({ player, rows: shellRows, posted, focusProp,
                                          onClose, onProject }) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  // THE BOARD AS IT STANDS NOW (2026-10-19). The shell reads /api/nba/board
+  // once, at launch; the board tab reads its own copy when it mounts. Opened
+  // before the bot published a slate, the board showed Tyrese Maxey's nine
+  // props while this sheet — on the launch copy — said "0 priced". It reads
+  // the board itself on open, and the shell's copy is only the first paint.
+  const [freshRows, setFreshRows] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetchNbaBoard().then(d => { if (alive && Array.isArray(d?.rows)) setFreshRows(d.rows) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const rows = freshRows || shellRows
 
   useEffect(() => {
     let alive = true
@@ -275,7 +288,7 @@ export default function NbaPlayerSheet({ player, rows, posted, focusProp,
         <Card style={{ padding: '15px 16px', marginBottom: 11, position: 'relative',
                        overflow: 'hidden' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
-            <PlayerPhoto name={player.player} size={54} />
+            <PlayerPhoto name={player.player} size={54} sport="nba" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 31,
                             color: T.white, letterSpacing: 0.3, lineHeight: 1.02 }}>

@@ -13,6 +13,7 @@ import { Num, Reveal, Tap, EdgeScale } from './motion'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
 import { SPORT_TABS } from './teamdata'
+import { TEAM_DEFAULT, TEAM_SORTS, activeTeamFilters } from './teamFilters'
 
 const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start' }
 
@@ -94,6 +95,11 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
   const setSport = setSportProp ?? setSportLocal
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [sheet, setSheet] = useState(false)
+  // THE NBA AND NFL BOARDS GET THE SAME SHEET (2026-10-19): prop, game, sort.
+  // Reset whenever the sport changes — an NBA prop key means nothing to NFL.
+  const [teamFilters, setTeamFilters] = useState(TEAM_DEFAULT)
+  const [teamSheet, setTeamSheet] = useState(false)
+  useEffect(() => { setTeamFilters(TEAM_DEFAULT); setTeamSheet(false) }, [sport])
   // Counts for the NFL header, reported up by NflBoard so the two sports
   // present the same title block rather than one being bare.
   const [nflMeta, setNflMeta] = useState({})
@@ -235,6 +241,33 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
     </div>
   )
 
+  // THE FILTER BUTTON, one for every sport.
+  const filterButton = (count, onClick) => (
+    <button onClick={onClick} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44,
+      padding: '0 16px', borderRadius: T.r2, cursor: 'pointer',
+      background: count
+        ? `linear-gradient(160deg, ${T.green}24, ${T.green}0D)` : T.glass,
+      color: count ? T.green : T.white,
+      border: `1px solid ${count ? `${T.green}55` : T.glassLine}`,
+      fontFamily: T.cond, fontWeight: 700, fontSize: 14,
+      letterSpacing: 0.8, textTransform: 'uppercase',
+    }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M3 5h18M6 12h12M10 19h4" />
+      </svg>
+      Filter{count ? ` · ${count}` : ''}
+    </button>
+  )
+  const teamSheetFor = (meta) => (
+    <FilterSheet open={teamSheet} onClose={() => setTeamSheet(false)}
+                 filters={teamFilters} setFilters={setTeamFilters}
+                 propTypes={meta.props || []} groups={['game']}
+                 games={meta.games || []} sorts={TEAM_SORTS}
+                 defaults={TEAM_DEFAULT} />
+  )
+
   // The NFL board is a DIFFERENT KIND OF VIEW, not the tennis board with other
   // rows in it. Tennis prices the live book board through /api/prop/calculate;
   // NFL has no such endpoint (the model ships with the bot, not the backend),
@@ -251,10 +284,12 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
           {nflMeta.label ? (
             <span style={{ color: T.muted2 }}>{nflMeta.label}</span>
           ) : null}
-        </>}>Board</PageTitle>
+        </>} right={filterButton(activeTeamFilters(teamFilters), () => setTeamSheet(true))}>Board</PageTitle>
         {SportSwitch}
         {BookSwitch}
-        <NflBoard book={book} onMeta={setNflMeta} onProject={onProject} />
+        <NflBoard book={book} onMeta={setNflMeta} onProject={onProject}
+                  filters={teamFilters} />
+        {teamSheetFor(nflMeta)}
       </div>
     )
   }
@@ -273,11 +308,12 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
           {nbaMeta.label ? (
             <span style={{ color: T.muted2 }}>{nbaMeta.label}</span>
           ) : null}
-        </>}>Board</PageTitle>
+        </>} right={filterButton(activeTeamFilters(teamFilters), () => setTeamSheet(true))}>Board</PageTitle>
         {SportSwitch}
         {BookSwitch}
         <NbaBoard book={book} onMeta={setNbaMeta} onProject={onProject}
-                  onOpenPlayer={onOpenPlayer} />
+                  onOpenPlayer={onOpenPlayer} filters={teamFilters} />
+        {teamSheetFor(nbaMeta)}
       </div>
     )
   }
@@ -296,23 +332,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
             <span style={{ color: T.muted2 }}>projecting…</span>
           ) : null}
         </>}
-        right={
-          <button onClick={() => setSheet(true)} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44,
-            padding: '0 16px', borderRadius: T.r2, cursor: 'pointer',
-            background: activeCount
-              ? `linear-gradient(160deg, ${T.green}24, ${T.green}0D)` : T.glass,
-            color: activeCount ? T.green : T.white,
-            border: `1px solid ${activeCount ? `${T.green}55` : T.glassLine}`,
-            fontFamily: T.cond, fontWeight: 700, fontSize: 14,
-            letterSpacing: 0.8, textTransform: 'uppercase',
-          }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M3 5h18M6 12h12M10 19h4" />
-            </svg>
-            Filter{activeCount ? ` · ${activeCount}` : ''}
-          </button>
+        right={filterButton(activeCount, () => setSheet(true))
         }>
         Board
       </PageTitle>
@@ -557,7 +577,8 @@ export function TopPlays({ rows, onOpen, saved, onSave }) {
                         than a card about a person. */}
                     {isNfl
                       ? <TeamMark abbr={r._pick?.team} size={hero ? 46 : 38} />
-                      : <PlayerPhoto name={r.player} size={hero ? 46 : 38} />}
+                      : <PlayerPhoto name={r.player} size={hero ? 46 : 38}
+                                     sport={r.tour === 'NBA' ? 'nba' : 'tennis'} />}
 
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center',
@@ -673,7 +694,8 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
         padding: '11px 12px 11px 17px',
       }}>
         {isNfl ? <TeamMark abbr={best._pick?.team} size={34} />
-               : <PlayerPhoto name={g.player} size={34} ring={false} />}
+               : <PlayerPhoto name={g.player} size={34} ring={false}
+                              sport={best?.tour === 'NBA' ? 'nba' : 'tennis'} />}
 
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

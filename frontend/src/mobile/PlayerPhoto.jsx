@@ -8,9 +8,12 @@ import { playerImg, initials } from './data'
 // Looked up by NAME. Call sites still pass an `id` prop; it is simply
 // ignored via the rest of the props, so nothing had to change at the call
 // sites when the source moved off Sofascore.
-export default function PlayerPhoto({ name, size = 64, ring = true }) {
+// `sport` picks which kind of player the backend verifies the photo against
+// ('tennis' | 'nba' | 'nfl'); every source is a free-licence Wikimedia file
+// (operator, 2026-10-07: "remove and replace with free use images").
+export default function PlayerPhoto({ name, size = 64, ring = true, sport = 'tennis' }) {
   const [failed, setFailed] = useState(false)
-  const src = playerImg(name)
+  const src = playerImg(name, sport)
   const showImg = src && !failed
 
   const box = {

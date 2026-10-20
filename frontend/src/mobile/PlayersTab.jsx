@@ -59,7 +59,8 @@ export default function PlayersTab({ boards, loading, onOpenPlayer,
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   {sport === 'nfl'
                     ? <TeamMark abbr={p.team} size={54} />
-                    : <PlayerPhoto id={p.id} name={p.name} size={54} />}
+                    : <PlayerPhoto id={p.id} name={p.name} size={54}
+                                   sport={sport === 'nba' ? 'nba' : 'tennis'} />}
                 </div>
                 <div style={{ color: T.white, fontSize: 11.5, marginTop: 6, lineHeight: 1.2, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{p.name}</div>
               </div>
@@ -116,7 +117,7 @@ export default function PlayersTab({ boards, loading, onOpenPlayer,
                 name={p.player}
                 photo={sport === 'nfl'
                   ? <TeamMark abbr={p.team} size={44} />
-                  : <PlayerPhoto id={null} name={p.player} size={44} />}
+                  : <PlayerPhoto id={null} name={p.player} size={44} sport="nba" />}
                 meta={[p.team, p.opponent ? `vs ${p.opponent}` : '',
                        day, p.posted ? '⭐' : ''].filter(Boolean).join(' · ')}
                 right={<PropCount n={p.props} />}

@@ -6,6 +6,7 @@ import { BoardSummary, TopPlays, PlayerGroup,
 import { useBookmarks, boardBookmark } from './useBookmarks'
 import { fetchNflBoard, fetchNflRecord } from '../utils/api'
 import NflPlayerSheet from './NflPlayerSheet'
+import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
 
 // ── NFL BOARD ────────────────────────────────────────────────────────────────
 // Renders the SAME cards as the tennis board — PlayerGroup, BoardSummary and
@@ -111,7 +112,8 @@ function footNoteFor(p) {
   return star ? <span style={{ fontSize: 11 }}>{star}Pick of the Day</span> : ''
 }
 
-export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
+export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
+                                   filters = TEAM_DEFAULT }) {
   const [picks, setPicks] = useState(null)
   const [err, setErr] = useState(null)
   const { has, toggle } = useBookmarks()
@@ -126,7 +128,7 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
 
   // Switching books changes how long the board is; a reader on page 4 of
   // PrizePicks would otherwise land past the end of a shorter Underdog board.
-  useEffect(() => { setPage(0) }, [book])
+  useEffect(() => { setPage(0) }, [book, filters])
 
   useEffect(() => {
     let alive = true
@@ -180,17 +182,22 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
   // is instant — but rendering it unfiltered put both books' rows in one list
   // and every player appeared once per book. A row with no book at all is kept
   // rather than dropped, so an older published row cannot silently vanish.
-  const rows = useMemo(
+  const slateRows = useMemo(
     () => (picks || [])
       .filter(p => shown.includes(p.slate_date) && (!p.book || p.book === book))
       .map(p => {
         const hit = byPosted.get(`${p.slate_date}|${p.player}|${p.prop_type}`)
         return hit ? { ...p, result: hit.result, result_value: hit.result_value,
                        is_potd: hit.is_potd } : p
-      })
-      .sort((a, b) => ((b.is_potd || 0) - (a.is_potd || 0))
-        || ((b.confidence || 0) - (a.confidence || 0))),
+      }),
     [picks, shown, byPosted, book])
+
+  // THE FILTER SHEET (2026-10-19) — prop, game and sort, as tennis has.
+  const rows = useMemo(
+    () => applyTeamFilters(slateRows, filters, {
+      starKey: 'is_potd',
+      startOf: (p) => { const t = Date.parse(p.kickoff || ''); return Number.isFinite(t) ? t : null } }),
+    [slateRows, filters])
 
   // The SAME row shape the tennis board uses, built once. The summary, the top
   // plays and the grid all read it, so none of them can describe a different
@@ -222,8 +229,9 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
     onMeta({ count: viewRows.length,
              label: !first ? ''
                : first === last ? `${prettyDate(first)} slate`
-               : `${prettyDate(first)} – ${prettyDate(last)}` })
-  }, [onMeta, viewRows.length, shown])
+               : `${prettyDate(first)} – ${prettyDate(last)}`,
+             props: propChips(slateRows, PROP_LABEL), games: gameChips(slateRows) })
+  }, [onMeta, viewRows.length, shown, slateRows])
 
   if (err) return <Empty icon="⚠️" title="NFL board unavailable" hint={err} />
   if (!picks) {
@@ -234,6 +242,11 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject }) {
   if (!picks.length) {
     return <Empty icon="🏈" title="No NFL lines right now"
                   hint="Lines show up here, priced, as soon as PrizePicks or Underdog list the next games." />
+  }
+
+  if (!rows.length && slateRows.length) {
+    return <Empty icon="🏈" title="No props match these filters"
+                  hint="Try clearing a filter." />
   }
 
   return (

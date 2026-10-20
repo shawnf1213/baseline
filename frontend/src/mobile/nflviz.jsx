@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { T } from './theme'
+import { playerImg } from './data'
 
 // ── NFL VISUAL LANGUAGE ──────────────────────────────────────────────────────
 // The player sheet had turned into a spreadsheet: every fact a label and a
@@ -118,20 +119,19 @@ export function TeamMark({ abbr, size = 42, plain = false, sport = 'nfl' }) {
   )
 }
 
-// The player's face, from ESPN by the id nflverse carries on the depth chart
-// (nfl/queries.py publishes it as `espn_id`). Same resizer as the crest — the
-// full headshot is ~250KB and this needs 120.
+// The player's face — a FREE-LICENCE Wikimedia photo, looked up by name and
+// verified as an American-football player (/api/player/image?sport=nfl).
+// It used to be ESPN's headshot by espn_id, which licensed nothing to us
+// (operator, 2026-10-07: "remove and replace with free use images"); this
+// component was the one place still drawing it. `espnId` is accepted and
+// ignored so the call sites read the same.
 //
 // Falls back to the club crest, never to a generic silhouette: a stand-in face
 // is a claim about who someone is, and the crest at least says something true.
-export function PlayerHead({ espnId, abbr, size = 62 }) {
+export function PlayerHead({ name, abbr, size = 62 }) {
   const [failed, setFailed] = useState(false)
   const t = team(abbr)
-  const px = Math.round(size * 2)
-  const src = espnId
-    ? 'https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/'
-      + `${espnId}.png&h=${px}&w=${px}&scale=crop`
-    : null
+  const src = playerImg(name, 'nfl')
 
   return (
     <div style={{

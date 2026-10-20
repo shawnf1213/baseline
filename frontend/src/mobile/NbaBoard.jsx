@@ -4,6 +4,7 @@ import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup, groupByPlayer } from './BoardTab'
 import { useBookmarks, boardBookmark } from './useBookmarks'
 import { fetchNbaBoard, fetchNbaRecord } from '../utils/api'
+import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
 
 // ── NBA BOARD ────────────────────────────────────────────────────────────────
 // Renders the SAME cards as the tennis and NFL boards — PlayerGroup,
@@ -98,7 +99,8 @@ function footNoteFor(p) {
     : ''
 }
 
-export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpenPlayer }) {
+export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpenPlayer,
+                                   filters = TEAM_DEFAULT }) {
   // A tapped row opens the PLAYER SHEET when the shell offers one — his other
   // props, game log, history against tonight's opponent and the two clubs'
   // meetings, as the NFL board and the tennis board do — and goes straight to
@@ -123,7 +125,7 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
 
   // Switching books changes how long the board is; a reader on page 4 of
   // PrizePicks would otherwise land past the end of a shorter Underdog board.
-  useEffect(() => { setPage(0) }, [book])
+  useEffect(() => { setPage(0) }, [book, filters])
 
   useEffect(() => {
     let alive = true
@@ -166,17 +168,22 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
     return m
   }, [posted])
 
-  const rows = useMemo(
+  const slateRows = useMemo(
     () => (picks || [])
       .filter(p => p.slate_date === active && (!p.book || p.book === book))
       .map(p => {
         const hit = byPosted.get(`${p.slate_date}|${p.player}|${p.prop_type}`)
         return hit ? { ...p, result: hit.result, result_value: hit.result_value,
                        is_star: hit.is_star } : p
-      })
-      .sort((a, b) => ((b.is_star || 0) - (a.is_star || 0))
-        || ((b.confidence || 0) - (a.confidence || 0))),
+      }),
     [picks, active, byPosted, book])
+
+  // THE FILTER SHEET (2026-10-19) — prop, game and sort, as tennis has.
+  const rows = useMemo(
+    () => applyTeamFilters(slateRows, filters, {
+      starKey: 'is_star',
+      startOf: (p) => { const t = Date.parse(p.tipoff || ''); return Number.isFinite(t) ? t : null } }),
+    [slateRows, filters])
 
   const viewRows = useMemo(() => rows.map(toRow), [rows])
   const groups = useMemo(() => groupByPlayer(viewRows), [viewRows])
@@ -194,8 +201,9 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
   useEffect(() => {
     if (!onMeta) return
     onMeta({ count: viewRows.length,
-             label: active ? `${prettyDate(active)} slate` : '' })
-  }, [onMeta, viewRows.length, active])
+             label: active ? `${prettyDate(active)} slate` : '',
+             props: propChips(slateRows, PROP_LABEL), games: gameChips(slateRows) })
+  }, [onMeta, viewRows.length, active, slateRows])
 
   if (err) return <Empty icon="⚠️" title="NBA board unavailable" hint={err} />
   if (!picks) {
@@ -207,6 +215,11 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
     return <Empty icon="🏀" title="No NBA board right now"
                   hint="The board is published in the afternoon and refreshes
                         through the evening. The season opens 21 October." />
+  }
+
+  if (!rows.length && slateRows.length) {
+    return <Empty icon="🏀" title="No props match these filters"
+                  hint="Try clearing a filter." />
   }
 
   return (
