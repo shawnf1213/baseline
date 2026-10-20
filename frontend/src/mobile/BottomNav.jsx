@@ -8,6 +8,9 @@ const TABS = [
   { key: 'players',  label: 'Players',  icon: 'players' },
   { key: 'search',   label: 'Search',   icon: 'search' },
   { key: 'research', label: 'Saved',    icon: 'bookmark' },
+  // The member's own entries (2026-10-19). Last, so no tab a member already
+  // knows moves.
+  { key: 'pl',       label: 'P/L',      icon: 'pl' },
 ]
 
 function Icon({ name, active }) {
@@ -20,6 +23,7 @@ function Icon({ name, active }) {
     case 'players': return (<svg {...p}><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M16 7.5a3 3 0 0 1 0 5.8M20.5 19a5 5 0 0 0-3.5-4.8" /></svg>)
     case 'search': return (<svg {...p}><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>)
     case 'bookmark': return (<svg {...p} fill={active ? T.green : 'none'}><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" /></svg>)
+    case 'pl': return (<svg {...p}><circle cx="12" cy="12" r="9" /><path d="M15 9.3c-.5-.9-1.6-1.4-3-1.4-1.7 0-3 .9-3 2.1 0 2.9 6 1.5 6 4.4 0 1.2-1.3 2.1-3 2.1-1.5 0-2.6-.6-3.1-1.5M12 6.2v11.6" /></svg>)
     default: return null
   }
 }
@@ -97,9 +101,12 @@ export default function BottomNav({ active, onChange }) {
             cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
           }}>
             <Icon name={t.icon} active={on} />
+            {/* Seven across a 375px phone is ~53px a tab, so the labels run a
+                touch smaller and tighter than they did at six. */}
             <span style={{
-              fontFamily: T.cond, fontWeight: 700, fontSize: 10.5, letterSpacing: 0.8,
+              fontFamily: T.cond, fontWeight: 700, fontSize: 10, letterSpacing: 0.5,
               textTransform: 'uppercase', color: on ? T.green : T.muted2,
+              whiteSpace: 'nowrap',
             }}>{t.label}</span>
           </motion.button>
         )

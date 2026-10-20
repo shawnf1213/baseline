@@ -8,6 +8,8 @@ import PicksTab from './PicksTab'
 import PlayersTab from './PlayersTab'
 import SearchTab from './SearchTab'
 import ResearchTab from './ResearchTab'
+import PLTab from './PLTab'
+import SlipSheet, { SlipDock } from './SlipSheet'
 import PlayerDashboard from './PlayerDashboard'
 import NflPlayerSheet from './NflPlayerSheet'
 import NbaPlayerSheet from './NbaPlayerSheet'
@@ -30,6 +32,8 @@ export default function MobileShell() {
   // Players and Search tabs showed tennis only).
   const [sport, setSport] = useState('tennis')
   const [accountOpen, setAccountOpen] = useState(false)
+  // The slip the boards' + buttons fill, logged to the P/L tab.
+  const [slipOpen, setSlipOpen] = useState(false)
   const [openPlayer, setOpenPlayer] = useState(null)
   // A prop tapped on the board, handed to the Projections tab to run straight
   // away. The board is where someone decides they care about a prop; making
@@ -214,11 +218,15 @@ export default function MobileShell() {
             {tab === 'players' && <PlayersTab boards={boards} loading={loading} onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} teamData={teamData} />}
             {tab === 'search' && <SearchTab onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} />}
             {tab === 'research' && <ResearchTab onOpenPlayer={onOpenPlayer} onProject={onProject} />}
+            {tab === 'pl' && <PLTab onGoBoards={() => setTab('board')} />}
           </motion.div>
         </AnimatePresence>
       </main>
 
       <BottomNav active={tab} onChange={setTab} />
+      <SlipDock onOpen={() => setSlipOpen(true)} hidden={slipOpen || !!openPlayer} />
+      <SlipSheet open={slipOpen} onClose={() => setSlipOpen(false)}
+                 onOpenPL={() => setTab('pl')} />
       <InstallPrompt />
 
       {/* The player page, by sport: tennis's dashboard, or the NFL / NBA

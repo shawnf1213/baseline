@@ -1164,6 +1164,55 @@ async def nba_calibration_get():
             "preseason_fit": database.cache_get("nba_calibration:preseason") or {}}
 
 
+# ── A MEMBER'S OWN P/L (operator, 2026-10-19) ────────────────────────────────
+# The plays a member took from the boards, their stake and what it paid. Every
+# route needs a signed-in session and reads or writes only that identity's
+# entries — see src/pl.py.
+def _pl_user(req: Request) -> str:
+    from src import pl as _pl
+    u = _pl.user_key(req)
+    if not u:
+        raise HTTPException(status_code=401, detail="Sign in to track your P/L")
+    return u
+
+
+@app.get("/api/pl/entries")
+def pl_entries(req: Request):
+    from src import pl as _pl
+    return _pl.load(_pl_user(req))
+
+
+@app.post("/api/pl/entries")
+def pl_create(req: Request, payload: dict = Body(...)):
+    from src import pl as _pl
+    user = _pl_user(req)
+    try:
+        return _pl.create(user, payload or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.patch("/api/pl/entries/{entry_id}")
+def pl_update(entry_id: int, req: Request, payload: dict = Body(...)):
+    from src import pl as _pl
+    user = _pl_user(req)
+    try:
+        out = _pl.update(user, entry_id, payload or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if out is None:
+        raise HTTPException(status_code=404, detail="entry not found")
+    return out
+
+
+@app.delete("/api/pl/entries/{entry_id}")
+def pl_delete(entry_id: int, req: Request):
+    from src import pl as _pl
+    if not _pl.delete(_pl_user(req), entry_id):
+        raise HTTPException(status_code=404, detail="entry not found")
+    return {"ok": True}
+
+
 @app.post("/api/nba/priced")
 async def nba_priced_record(req: Request, payload: dict = Body(...)):
     """Every priced NBA line from a scheduled scan (bot only, service token):

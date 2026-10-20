@@ -3,6 +3,7 @@ import { T } from './theme'
 import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup, groupByPlayer } from './BoardTab'
 import { useBookmarks, boardBookmark } from './useBookmarks'
+import { teamLeg } from './useSlip'
 import { fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
 
@@ -230,7 +231,8 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
                 onOpen={openRow}
                 saved={r => has(r.key)}
                 onSave={(r, e) => { e?.stopPropagation?.()
-                                    toggle(boardBookmark(r, 'nba')) }} />
+                                    toggle(boardBookmark(r, 'nba')) }}
+                slipLeg={r => teamLeg(r, 'nba', book)} />
 
       <SectionLabel right={
         tally.w + tally.l > 0
@@ -248,6 +250,7 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
                        onToggle={() => setOpenKey(k => (k === g.key ? null : g.key))}
                        saved={has(g.rows[0].key)}
                        onSave={() => toggle(boardBookmark(g.rows[0], 'nba'))}
+                       slipLeg={r => teamLeg(r, 'nba', book)}
                        onOpen={(r) => openRow(r || g.rows[0])}
                        footNoteFor={r => footNoteFor(r._pick)} />
         ))}

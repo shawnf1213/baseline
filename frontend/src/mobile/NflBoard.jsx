@@ -4,6 +4,7 @@ import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup,
          groupByPlayer } from './BoardTab'
 import { useBookmarks, boardBookmark } from './useBookmarks'
+import { teamLeg } from './useSlip'
 import { fetchNflBoard, fetchNflRecord } from '../utils/api'
 import NflPlayerSheet from './NflPlayerSheet'
 import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
@@ -258,7 +259,8 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
                                setFocusProp(r._pick?.prop_type || null) }}
                 saved={r => has(r.key)}
                 onSave={(r, e) => { e?.stopPropagation?.()
-                                    toggle(boardBookmark(r, 'nfl')) }} />
+                                    toggle(boardBookmark(r, 'nfl')) }}
+                slipLeg={r => teamLeg(r, 'nfl', book)} />
 
       <SectionLabel right={
         tally.w + tally.l > 0
@@ -277,6 +279,7 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
                        onToggle={() => setOpenKey(k => (k === g.key ? null : g.key))}
                        saved={has(g.rows[0].key)}
                        onSave={() => toggle(boardBookmark(g.rows[0], 'nfl'))}
+                       slipLeg={r => teamLeg(r, 'nfl', book)}
                        // The tapped row's prop, not always the group's first.
                        // This hardcoded rows[0], so on a player with several
                        // props every row opened the same one.

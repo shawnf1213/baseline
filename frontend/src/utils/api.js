@@ -152,6 +152,22 @@ export const fetchNbaPropTypes = (signal) =>
 export const fetchNbaPlayer  = (player, signal) =>
   api.get('/api/nba/player', { params: { player }, signal }).then(r => r.data)
 
+// ── A MEMBER'S OWN P/L ───────────────────────────────────────────────────────
+// The entries a member logged from the boards. Private to the session's
+// identity (backend src/pl.py) — the interceptor above carries it — and legs
+// grade themselves from what Baseline already grades.
+export const fetchPL = (signal) =>
+  api.get('/api/pl/entries', { signal }).then(r => r.data)
+
+export const createPLEntry = (body) =>
+  api.post('/api/pl/entries', body).then(r => r.data)
+
+export const updatePLEntry = (id, body) =>
+  api.patch(`/api/pl/entries/${id}`, body).then(r => r.data)
+
+export const deletePLEntry = (id) =>
+  api.delete(`/api/pl/entries/${id}`).then(r => r.data)
+
 export const fetchNbaH2h = (team, opponent, signal) =>
   api.get('/api/nba/h2h', { params: { team, opponent }, signal }).then(r => r.data)
 

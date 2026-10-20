@@ -3893,3 +3893,53 @@ surface and level.
 |---|---|---|
 | Backend | 0e3655b0 | 12:53 |
 | Bot | adae6947 | 12:57 |
+
+
+## Entry 36 — A member's own P/L: the slip on the boards and the P/L tab (operator 2026-10-19)
+
+**The ask.** Operator, 2026-10-19: "I also want a tab that allows users to
+track their P/L based on the plays they take using the optimizer on the
+website".
+
+**What a member does.**
+1. Taps **+** on any play on the Boards (tennis, NBA, NFL — Top plays and every
+   prop row). It goes on the slip at the model's side; the member can flip the
+   side and correct the line to what they actually took.
+2. Opens the slip (the dock above the nav), picks the book and Power / Flex
+   (Single for one leg), enters the stake and the payout their app shows, and
+   logs the entry. The multiplier is prefilled from the usual table (Power
+   2-6: 3 / 6 / 10 / 20 / 37.5x, Flex 3-6: 3 / 6 / 10 / 25x, Single 1.91x) and
+   the slip says to use the app's own number. Baseline places nothing.
+3. Reads the **P/L** tab (seventh tab, last so no tab moves): net P/L, ROI,
+   record, staked, open; the cumulative curve by entry in the order played;
+   by book and by sport; the entries, review first.
+
+**Grading — from what Baseline already grades, nothing fetched for it.**
+- Tennis: the priced play (FREEZE_LOG 29) for that player and prop nearest
+  the leg's start, within 48 hours.
+- NBA: the nightly priced-line grades (FREEZE_LOG 35) for either book, then
+  the posted record.
+- NFL: the posted record only. Unposted NFL lines are graded nowhere, so the
+  member marks those legs.
+- A leg grades at the MEMBER'S line and side: W / L / PUSH on the line, VOID
+  when the player did not play.
+
+**Settlement.**
+- Any lost leg loses a Power or Single entry.
+- Every leg won pays stake × multiplier.
+- Anything the books pay from a table goes to REVIEW for the member's own
+  payout: a void or push inside the entry, or a flex that missed a leg.
+- A member's own settlement always wins over the grader's, until they reopen
+  it.
+
+**Privacy.**
+- Table `pl_entries`, keyed on the session identity (`discord:<id>` /
+  `email:<address>`).
+- Readable and writable only by that identity, behind the member gate
+  (`/api/pl/*` is premium).
+- Erased with the account (`delete_account`).
+
+**Unchanged.**
+- Every model, every selection rule, the posted record and Discord.
+- Nothing a member logs feeds any calibration, bias or evaluation.
+- The NBA and tennis model versions are untouched.

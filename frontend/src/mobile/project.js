@@ -211,6 +211,10 @@ export async function projectRow(row, tourHint, { priority = false } = {}) {
       // `court` rides along so a hand-off to Projections opens on the court
       // this row was priced on (PlayerDashboard).
       tour: p.tour, rank: p.rank, playerId: p.id, opponentId, surface, court,
+      // The scheduled start, for a leg logged to the P/L tab: Challenger and
+      // ITF rows carry no slate start, and the leg is graded against the
+      // priced play nearest that time.
+      start: typeof ctx?.start_timestamp === 'number' ? ctx.start_timestamp : null,
       note: data?.note || null,
     }
   }, priority).then((result) => {

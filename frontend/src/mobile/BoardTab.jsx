@@ -14,6 +14,8 @@ import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
 import { SPORT_TABS } from './teamdata'
 import { TEAM_DEFAULT, TEAM_SORTS, activeTeamFilters } from './teamFilters'
+import { SlipAdd } from './SlipSheet'
+import { tennisLeg } from './useSlip'
 
 const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start' }
 
@@ -354,7 +356,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
           <TopPlays rows={topRows} onOpen={r => onOpenPlayer({ name: r.player, tour: r.tour })}
                     saved={r => has(propBookmarkId(r))}
                     onSave={(r, e) => { e.stopPropagation()
-                      toggle({ id: propBookmarkId(r), kind: 'prop', ...r }) }} />
+                      toggle({ id: propBookmarkId(r), kind: 'prop', ...r }) }}
+                    slipLeg={r => tennisLeg(r, book)} />
           <SectionLabel right={<span style={{ color: T.muted2, fontSize: 11 }}>
             {groups.length} players · {rows.length} lines
           </span>}>Full board</SectionLabel>
@@ -381,6 +384,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
             saved={has(propBookmarkId(g.rows[0]))}
             onSave={() => toggle({ id: propBookmarkId(g.rows[0]),
                                    kind: 'prop', ...g.rows[0] })}
+            slipLeg={r => tennisLeg(r, book)}
             onOpen={(r) => onOpenPlayer({ name: g.player,
                                           tour: (r || g.rows[0]).tour,
                                           // which prop was tapped, so the
@@ -486,7 +490,7 @@ export function BoardSummary({ rows, projecting }) {
 // Ranked by CONVICTION TIER FIRST and edge only within a tier. Sorting by raw
 // edge would put a wild number on a thin projection at the top of the page,
 // which is exactly the play a reader should be least led towards.
-export function TopPlays({ rows, onOpen, saved, onSave }) {
+export function TopPlays({ rows, onOpen, saved, onSave, slipLeg }) {
   // `gate` is the RAW model score and drives ranking, tiering and whether this
   // section appears at all; `confidence` is the calibrated number the card
   // prints, so it matches the board below, the projection screen and Discord.
@@ -594,6 +598,7 @@ export function TopPlays({ rows, onOpen, saved, onSave }) {
                       </div>
                     </div>
 
+                    {slipLeg ? <SlipAdd leg={slipLeg(r)} /> : null}
                     <Heart active={saved(r)} onClick={(e) => onSave(r, e)} />
                   </div>
 
@@ -659,7 +664,7 @@ export function TopPlays({ rows, onOpen, saved, onSave }) {
 // The closed card carries the player's BEST play, because that is what decides
 // whether the card is worth opening. The rest are one tap down.
 export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
-                             open, onToggle, footNoteFor }) {
+                             open, onToggle, footNoteFor, slipLeg }) {
   const wide = useIsWide()
   const best = g.rows[0]
   const { side, tone, rgb } = sideTone(best._state === 'done' ? best.edge : null)
@@ -827,6 +832,14 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
                                    fontVariantNumeric: 'tabular-nums' }}>
                       {fmt(r.line, Number.isInteger(r.line) ? 0 : 1)}
                     </span>
+                    {/* Onto the slip for the P/L tab. Its 40px hit area is
+                        pulled into the row's padding so the line does not
+                        grow taller for it. */}
+                    {slipLeg ? (
+                      <span style={{ margin: '-10px -8px -10px 0', alignSelf: 'center' }}>
+                        <SlipAdd leg={slipLeg(r)} size={26} />
+                      </span>
+                    ) : null}
                   </div>
 
                   {r._state === 'done' ? (

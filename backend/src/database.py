@@ -317,6 +317,29 @@ try:
         model_version     = Column(String, default="")
         scanned_at        = Column(DateTime(timezone=True), server_default=func.now())
 
+    class PlEntry(Base):
+        """A MEMBER'S OWN ENTRY — the plays they took from the boards, what they
+        staked and what it paid (operator, 2026-10-19: "a tab that allows users
+        to track their P/L based on the plays they take"). Private to the
+        identity in `user_key` ("discord:<id>" / "email:<address>"); erased
+        with the account (delete_account). Legs are JSON — see src/pl.py."""
+        __tablename__ = "pl_entries"
+        id          = Column(Integer, primary_key=True, autoincrement=True)
+        user_key    = Column(String, nullable=False, index=True)
+        created_at  = Column(DateTime(timezone=True), server_default=func.now())
+        updated_at  = Column(DateTime(timezone=True), server_default=func.now())
+        book        = Column(String, default="prizepicks")
+        entry_type  = Column(String, default="power")      # power | flex | single
+        stake       = Column(Float, nullable=False)
+        payout_mult = Column(Float, nullable=False)        # gross payout per unit staked
+        legs        = Column(String, default="[]")
+        status      = Column(String, default="open", index=True)
+        payout      = Column(Float)                        # gross, once settled
+        pnl         = Column(Float)                        # payout - stake
+        settled_at  = Column(DateTime(timezone=True))
+        settled_by  = Column(String, default="")           # auto | manual
+        notes       = Column(String, default="")
+
     class Pick(Base):
         __tablename__ = "picks"
         id               = Column(Integer, primary_key=True, autoincrement=True)
@@ -3017,6 +3040,13 @@ def delete_account(discord_id: str = "", email: str = "") -> dict:
                     synchronize_session=False) if subs else 0
             except Exception as exc:  # noqa: BLE001 — never block the deletion on this
                 logger.warning("delete_account: push token cleanup failed: %s", exc)
+            # The member's own P/L entries (src/pl.py) go with the identity too.
+            try:
+                keys = ([f"discord:{did}"] if did else []) + ([f"email:{mail}"] if mail else [])
+                out["pl_entries"] = s.query(PlEntry).filter(PlEntry.user_key.in_(keys)).delete(
+                    synchronize_session=False) if keys else 0
+            except Exception as exc:  # noqa: BLE001 — never block the deletion on this
+                logger.warning("delete_account: P/L entry cleanup failed: %s", exc)
             s.commit()
         out["ok"] = True
         logger.warning("account deleted: subs=%d active_sub=%s",
