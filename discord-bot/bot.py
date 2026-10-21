@@ -5162,6 +5162,19 @@ async def _maybe_post_nba_recap():
                         continue
                     if await _nba_recap_already_posted(dest, slate, book, pre):
                         continue
+                    # Already announced in the BOOK channel under the morning's
+                    # rule (a bot still on it posted the day before this one
+                    # took over)? Then it was posted and pushed once: mark it,
+                    # never a second post.
+                    if not pre:
+                        _bk = client.get_channel(npost.channel_for("board", book))
+                        if _bk is not None and await _nba_recap_already_posted(_bk, slate, book, False):
+                            await asyncio.to_thread(nstore._post, "/api/nba/recap/mark",
+                                                    {"slate": slate, "book": book, "preseason": False,
+                                                     "channel": _bk.id, "message": None})
+                            log.warning("NBA recap %s %s was already posted in the %s board "
+                                        "channel — marked, not reposted", slate, book, book)
+                            continue
                     embed = await asyncio.to_thread(
                         nrecap.build_recap_embed, book, slate, _nba_pkg.SHADOW,
                         pre)

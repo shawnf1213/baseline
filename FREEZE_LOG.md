@@ -4271,6 +4271,8 @@ record".
   posting and written after. The channel read stays as a second guard.
 - `NBA_RECAP_SINCE` (default 2026-10-21) is the first slate the rule posts.
   Nothing earlier, the 10/20 recap included, posts again.
+- A recap already in the book channel (posted under the morning's rule by a
+  bot not yet on this code) is marked and not posted a second time.
 - Preseason recaps keep their rule (book channel, no ping, no push). The
   season has started, so it is dormant.
 
