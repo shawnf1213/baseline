@@ -4279,3 +4279,50 @@ record".
 **Unchanged.** Grading, the readiness hold, the floor (RECAP_MIN_RATE=0) and
 the recap's contents. The old messages stay; Claude does not delete Discord
 messages.
+
+
+## Entry 42 — Break Points Won reads the head-to-head: in the level, and by direction in the confidence (operator 2026-10-21)
+
+**Operator words (2026-10-21).** On Leylah Fernandez U4.5 Break Points Won, posted
+two days running at 80, tonight against Ekaterina Alexandrova: "their h2h she
+has only gone under that line once, look into this as i dont like the way the
+bot is reading that matchup". Of the options tested on this match: "option 3
+seems to make the most sense".
+
+**What was wrong** (live inputs, reproduced exactly offline: P(over 4.5)
+0.3335, fair line 4.0, confidence 80.3).
+- The head-to-head was DIAGNOSTIC ONLY for the projection. Her break points
+  won against Alexandrova (4.62 per meeting at this match's length, 5 meetings,
+  all hard) sat beside a 3.56 level built from season rates and moved nothing.
+- Yet the confidence composite gave +15 for "H2H data exists on this
+  surface", whichever way the meetings pointed. Break Points Won's confidence
+  is 0.5 × P(side) + 0.5 × composite, so that term was worth 7.5 points of the
+  posted number on a play the meetings contradicted.
+
+**Fix (BP_H2H_ON, default on; 0 restores the old read).**
+- The head-to-head level is blended into the mixture's outcome-blind input,
+  sample-gated as aces are (`props._h2h_weight`: 20% at five or more meetings
+  with statistics, 15% at four, 10% at three).
+- The composite's H2H term for Break Points Won is replaced by
+  `props.h2h_directional`: the share of meetings that landed on the lean's
+  side of tonight's line, from +15 (all agree) to −15 (all contradict),
+  scaled by the number of decided meetings like the blends. A meeting exactly
+  on a whole-number line counts for neither side. Under three decided
+  meetings it scores 0: existence alone earns nothing.
+- `get_h2h_stat_avg` returns each meeting's own count (`bp_counts`) from the
+  statistics it already reads; no new requests.
+
+**This match.** Level 3.56 → 3.77; P(over 4.5) 0.334 → 0.371 (still UNDER);
+H2H term +15 → −9 ("1 of 5 meetings on the UNDER side of 4.5"); composite
+94 → 70; posted 80 → 67. Volume tier, not 80, never the ⭐.
+
+**Tested, not changed.**
+- Blending the head-to-head three-set rate (3 of 5) into the decider
+  probability at the same weight moves this match's P(over) 0.371 → 0.387,
+  posted 67 → 66. Match length is not what makes it an UNDER; the season-rate
+  level is. Not built.
+- The same "+15 for existing" is in the shared tennis composite for every
+  other prop. Not changed here; the ruling was for Break Points Won.
+
+**Version.** Rides `2026.10.21-margin` (entry 40), not yet deployed, so no
+pick exists under it without this change.

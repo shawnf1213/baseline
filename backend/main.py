@@ -2717,6 +2717,10 @@ UNDERDOG_UNDER_PENALTY_MAX   = 12
 # composite (pre-A2 behaviour), 1.0 = pure probability (what A2 shipped, which
 # crowded BP off the board). See the blend site for the measured reasoning.
 BP_PROB_CONF_WEIGHT = 0.5
+# Break Points Won reads the head-to-head (FREEZE_LOG 42): the meetings' level
+# blended into the mixture input, and the confidence term by direction against
+# tonight's line instead of +15 for existing. 0 restores the old read.
+BP_H2H_ON = (os.getenv("BP_H2H_ON", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
 # Break Points Saved anchors its volume on the opponent's C1–C6 break base, not
 # the full chain (FREEZE_LOG 28). 0 restores the full-chain anchor.
 BPS_ANCHOR_BASE = (os.getenv("BPS_ANCHOR_BASE", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
@@ -5830,6 +5834,21 @@ async def prop_calculate(req: PropRequest):
                     if h2h_psych_mult != 1.0:
                         _bp_base *= h2h_psych_mult
                         _bp_adj_in_mix = True
+                    # ── THE HEAD-TO-HEAD REACHES THE LEVEL (FREEZE_LOG 42) ───────
+                    # Her break points won against THIS opponent, per set at this
+                    # match's length, blended into the outcome-blind level the
+                    # mixture scales — sample-gated as aces are (20% at five or
+                    # more meetings with statistics). It was diagnostic only, so
+                    # a 4.62 head-to-head sat beside a 3.56 level and moved
+                    # nothing. BP_H2H_ON=0 restores the old read.
+                    if BP_H2H_ON and isinstance(h2h_bp_avg, (int, float)) and h2h_bp_avg > 0:
+                        from src.calculations.props import _h2h_weight as _bp_hw
+                        _bp_h2h_w = _bp_hw(0.20, h2h_stat_n or 0)
+                        if _bp_h2h_w > 0:
+                            result["bp_h2h_level_in"] = round(_bp_base, 3)
+                            _bp_base = _bp_base * (1.0 - _bp_h2h_w) + float(h2h_bp_avg) * _bp_h2h_w
+                            result["bp_h2h_weight"] = round(_bp_h2h_w, 3)
+                            result["bp_h2h_avg"] = round(float(h2h_bp_avg), 2)
                 if isinstance(_bp_base, (int, float)) and _bp_base > 0 and req.prop_line is not None:
                     # FREEZE_LOG 18: the match's one shared win probability. The
                     # names are kept — response fields and the shadow layer read them.
@@ -6292,6 +6311,29 @@ async def prop_calculate(req: PropRequest):
             _bp_lean = "OVER" if _bp_p_over >= 0.5 else "UNDER"
             result["lean"] = _bp_lean
             _bp_side = _bp_p_over if _bp_lean == "OVER" else (1.0 - _bp_p_over)
+            # ── THE HEAD-TO-HEAD BY DIRECTION, NOT BY EXISTENCE (FREEZE_LOG 42) ──
+            # The composite's +15 ("H2H data exists on this surface") went to
+            # every play with a meeting, even one the meetings contradicted —
+            # Fernandez U4.5 against Alexandrova, under the line once in five.
+            # Replaced by what the meetings say about THIS line and THIS lean;
+            # existence alone earns nothing.
+            if BP_H2H_ON:
+                from src.calculations.props import h2h_directional as _h2h_dir
+                _bd = conf_result.get("breakdown") or {}
+                _old_h2h = float(((_bd.get("h2h") or {}).get("score")) or 0)
+                _dir = _h2h_dir((h2h_stats or {}).get("bp_counts"), req.prop_line, _bp_lean)
+                _new_h2h = float(_dir["score"]) if _dir else 0.0
+                if _new_h2h != _old_h2h:
+                    confidence = float(confidence) - _old_h2h + _new_h2h
+                    _bd["h2h"] = {"score": int(_new_h2h), "max": 15,
+                                  "label": (_dir["label"] if _dir else
+                                            "H2H: under three meetings with statistics — no credit")}
+                    if isinstance(conf_result.get("confidence_data_only"), (int, float)):
+                        conf_result["confidence_data_only"] = max(
+                            25, min(95, conf_result["confidence_data_only"] - _old_h2h + _new_h2h))
+                    logger.info("BP_H2H_DIR | %s line=%s lean=%s | %s -> %+.0f (was %+.0f)",
+                                req.player_name or "player", req.prop_line, _bp_lean,
+                                _dir["label"] if _dir else "no directional H2H", _new_h2h, _old_h2h)
             # ── BLEND, DON'T REPLACE (2026-08-26) ────────────────────────────
             # This used to be `confidence = 100 * _bp_side`, which threw the
             # composite away entirely. That silently changed what the number

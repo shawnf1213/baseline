@@ -4100,7 +4100,8 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
     # computed but not returned, so no caller could sample-gate the H2H blends —
     # a single sparse meeting carried the same weight as five (see the H2H gates
     # in props.py). Returning them is what makes gating possible.
-    empty = {"ace": None, "df": None, "games_avg": None, "stat_n": 0, "games_n": 0}
+    empty = {"ace": None, "df": None, "games_avg": None, "stat_n": 0, "games_n": 0,
+             "bp_counts": []}
     p1_id = int(p1)
     p2_id = int(p2)
 
@@ -4141,6 +4142,9 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
     # projections and wrong for a Slam. The per-match means stay for display.
     ace_sum = df_sum = bp_sum = n = 0
     ace_n = df_n = bp_n = 0
+    # Each meeting's own break points won, as played — what Break Points Won's
+    # head-to-head confidence term reads against tonight's line (FREEZE_LOG 42).
+    bp_counts = []
     games_sum = games_n = 0
     ace_ps = df_ps = bp_ps = games_ps = 0.0          # per-set numerators
     ace_ss = df_ss = bp_ss = games_ss = 0            # their summed sets
@@ -4179,6 +4183,7 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
             if parsed.get("bp_converted_count") is not None:
                 bp_sum += parsed["bp_converted_count"]
                 bp_n += 1
+                bp_counts.append(parsed["bp_converted_count"])
                 if sets_e:
                     bp_ps += parsed["bp_converted_count"]
                     bp_ss += sets_e
@@ -4204,6 +4209,7 @@ def get_h2h_stat_avg(tour: str, p1: str, p2: str,
         #           statistics call, so it is usually >= stat_n)
         "stat_n":    n,
         "games_n":   games_n,
+        "bp_counts": bp_counts,
     }
     logger.info(
         "H2H_STAT_AVG | %s vs %s | surface=%s | meetings=%d | stat-rich=%d | with-games=%d "

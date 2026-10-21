@@ -58,8 +58,10 @@ DATABASE_URL = _RAW_URL
 # 2026-10-21 (FREEZE_LOG 40): each scenario's games move with the mismatch —
 # Fantasy Score, Player Total Games Won and the game spread read winner and
 # loser games at the match's win probability instead of one tour-average
-# table (best of five unchanged). Every other prop is unchanged; the marker
-# is model-wide, so nothing on either side of it is pooled with the other.
+# table (best of five unchanged). The same version carries FREEZE_LOG 42:
+# Break Points Won blends the head-to-head into its level and scores it by
+# direction in the confidence. The marker is model-wide, so nothing on
+# either side of it is pooled with the other.
 MODEL_VERSION = "2026.10.21-margin"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,

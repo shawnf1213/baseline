@@ -64,6 +64,38 @@ def _h2h_weight(full_weight: float, n) -> float:
     return full_weight * _H2H_WEIGHT_SCALE.get(int(n), 1.0)
 
 
+# ── THE HEAD-TO-HEAD BY DIRECTION, NOT BY EXISTENCE (FREEZE_LOG 42) ──────────
+# Operator, 2026-10-21, on Leylah Fernandez U4.5 Break Points Won at 80 against
+# Ekaterina Alexandrova ("their h2h she has only gone under that line once"):
+# the confidence composite gave +15 because head-to-head data EXISTED, whichever
+# way it pointed. Here it scores what the meetings say about tonight's line:
+# the share of decided meetings on the lean's side, +15 when all agree, -15
+# when all contradict, scaled by meeting count like the H2H blends (half at
+# three, three quarters at four). A meeting exactly on a whole-number line
+# counts for neither side. Fewer than H2H_MIN_MEETINGS with statistics: None.
+H2H_DIR_MAX = 15
+
+
+def h2h_directional(counts, line, lean) -> dict:
+    """{score, label, n, side, decided} or None — see the block above."""
+    vals = [float(c) for c in (counts or []) if isinstance(c, (int, float))]
+    n = len(vals)
+    if n < H2H_MIN_MEETINGS or not isinstance(line, (int, float)) or lean not in ("OVER", "UNDER"):
+        return None
+    over = sum(1 for v in vals if v > line)
+    under = sum(1 for v in vals if v < line)
+    decided = over + under
+    # The meetings that landed on a side are the sample: a push says nothing.
+    if decided < H2H_MIN_MEETINGS:
+        return None
+    side = over if lean == "OVER" else under
+    score = int(round(H2H_DIR_MAX * (2.0 * side / decided - 1.0)
+                      * _H2H_WEIGHT_SCALE.get(decided, 1.0)))
+    return {"score": score, "n": n, "side": side, "decided": decided,
+            "label": (f"H2H: {side} of {decided} meetings on the {lean} side of {line:g}"
+                      + (f" ({n} with statistics)" if n != decided else ""))}
+
+
 # ── games_per_set: per-tour empirical fit ────────────────────────────────────
 # Fitted 2026-07-15 on 1,233 completed matches (ATP 603 / WTA 630), deduped by
 # event. Each match supplies BOTH variables from itself:
