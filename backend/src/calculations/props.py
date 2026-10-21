@@ -2585,6 +2585,102 @@ def _straight_win_points(mu: float, sd: float, floor: float) -> dict:
     return {f: a, f + 1.0: b, f + 2.0: c}
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# THE SCENARIO GAMES MOVE WITH THE MISMATCH  (2026.10.21-margin, FREEZE_LOG 40)
+# ──────────────────────────────────────────────────────────────────────────────
+# Operator, 2026-10-21, on Machač UNDER 24.5 Fantasy Score (won 6-2 6-0 against
+# an 18-year-old): "some lower ranked players are seen as far too good by the
+# model than they actually are, causing fantasy score overs that sit around
+# 18-20 or even these 'high lines' being looked at improperly".
+#
+# The win probability was right (0.939; market 0.954, our Elo 0.963). The games
+# were not. Every scenario's games came from ONE fitted mean per tour, so a 94%
+# favourite's straight-sets win was scored at the tour-average margin — +5.38 on
+# the ATP, a 6-4 6-3 — exactly as a coin flip's was. Fantasy Score is built on
+# that margin, so heavy favourites projected short (the UNDER on a high line)
+# and their opponents long (the OVER on an underdog's 18-20), and Player Total
+# Games Won gave a heavy underdog the average loser's 7.15 games in a rout.
+#
+# MEASURED, NOT ASSUMED. Our own Elo replayed over the whole corpus in time
+# order, every match read at the ratings BEFORE its result (no leakage), level
+# seeds only; 93,067 completed best-of-three tour and Challenger matches, both
+# players with 20+ rated matches, the replay's first year left out:
+#
+#     ATP straight sets, the WINNER's pre-match q    loser games   margin
+#        0.40-0.50                                       7.04        +5.48
+#        0.70-0.80                                       6.38        +6.02
+#        0.90-0.95                                       5.13        +7.10
+#        0.95+                                           4.31        +7.85
+#
+# Each cell — W2/L2 (winner and loser games in a straight-sets match), W3/L3
+# (the same in three sets) — is the pooled table value moved along a fitted
+# curve in x = logit(q):  mu = table + b*(x - x0) + c*(x^2 - m2),
+# sd = table_sd + d*(x - x0). x0 and m2 are the TOUR-LEVEL population's mean x
+# and x^2, the population the table describes (its tour-level means reproduce
+# the table to 0.05 games), so an average tour matchup is where it was and
+# only the dependence on the mismatch is new. The curvature term is kept only
+# where it is significant (> 3 se: the straight-sets loser, and the ATP
+# straight-sets winner). Elo is a noisier read of the true probability than
+# the market-anchored one the props use, which flattens a fitted slope, so
+# this errs toward the old flat table, not past the data.
+#
+# For the SELECTED player at win probability p, the two sides of one match
+# read the same scoreline:
+#     S1 own W2(p)     opp L2(p)       S2 own W3(p)     opp L3(p)
+#     S3 own L3(1-p)   opp W3(1-p)     S4 own L2(1-p)   opp W2(1-p)
+# Best of five keeps the pooled Slam table (that sample was not cut for this).
+# PTGW_SCEN_BY_WP=0 restores the flat table everywhere, exactly.
+PTGW_SCEN_BY_WP = (os.getenv("PTGW_SCEN_BY_WP", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+
+# (b, c, sd_slope, x0, m2) per cell — analysis/scenario_wp/fit_margin_wp2.py,
+# recorded in FREEZE_LOG 40.
+_SCEN_WP = {
+    "ATP": {"W2": (-0.0712, -0.0129, -0.0655, 0.3671, 0.8447),
+            "L2": (-0.4195, -0.1122, 0.0569, 0.3671, 0.8447),
+            "W3": (0.0819, 0.0, -0.0324, 0.1516, 0.6074),
+            "L3": (-0.2936, 0.0, 0.0174, 0.1516, 0.6074)},
+    "WTA": {"W2": (-0.0716, 0.0, -0.0859, 0.4416, 0.9131),
+            "L2": (-0.4784, -0.0999, 0.0243, 0.4416, 0.9131),
+            "W3": (0.0887, 0.0, -0.0604, 0.1736, 0.6232),
+            "L3": (-0.3032, 0.0, 0.1036, 0.1736, 0.6232)},
+}
+_SCEN_CELL = {"W2": "S1", "W3": "S2", "L3": "S3", "L2": "S4"}
+
+
+def _scen_cell(tour: str, key: str, q: float) -> tuple:
+    """(mean, sd) of one side's games in a best-of-three match WON by a player
+    whose pre-match win probability was q — see the block above."""
+    mu0, sd0 = _PTGW_SCEN_FIT[tour]["scen"][_SCEN_CELL[key]]
+    b, c, d_sd, x0, m2 = _SCEN_WP[tour][key]
+    q = max(0.02, min(0.98, float(q)))
+    x = math.log(q / (1.0 - q))
+    return (mu0 + b * (x - x0) + c * (x * x - m2),
+            max(0.30, sd0 + d_sd * (x - x0)))
+
+
+def scenario_games(p_sel, tour="ATP", match_format="best_of_3") -> dict:
+    """{scenario: ((own_mu, own_sd), (opp_mu, opp_sd))} for the SELECTED player
+    at match-win probability p_sel — the games each side takes in each of the
+    four scenarios. ONE source for PTGW, Fantasy Score and the game spread, so
+    no two props can read the same match differently.
+
+    With PTGW_SCEN_BY_WP off, or in best of five, this is the pooled table
+    with the opponent read from the mirror scenario — exactly the old values."""
+    is_bo5 = match_format == "best_of_5"
+    tk = tour if tour in _PTGW_SCEN_FIT else "ATP"
+    fit = _PTGW_SCEN_BO5 if is_bo5 else _PTGW_SCEN_FIT[tk]
+    scen = fit["scen"]
+    if is_bo5 or not PTGW_SCEN_BY_WP or tk not in _SCEN_WP:
+        mirror = {"S1": "S4", "S2": "S3", "S3": "S2", "S4": "S1"}
+        return {s: (scen[s], scen[mirror[s]]) for s in ("S1", "S2", "S3", "S4")}
+    p = max(0.02, min(0.98, float(p_sel)))
+    return {"S1": (_scen_cell(tk, "W2", p), _scen_cell(tk, "L2", p)),
+            "S2": (_scen_cell(tk, "W3", p), _scen_cell(tk, "L3", p)),
+            "S3": (_scen_cell(tk, "L3", 1.0 - p), _scen_cell(tk, "W3", 1.0 - p)),
+            "S4": (_scen_cell(tk, "L2", 1.0 - p), _scen_cell(tk, "W2", 1.0 - p))}
+
+
 def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3",
                           mean_hold=None, games_combined=None, level="main",
                           hold_gap=None):
@@ -2622,7 +2718,9 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
         "S3": (1.0 - p_sel) * p3_lose,       # lose in a decider
         "S4": (1.0 - p_sel) * (1.0 - p3_lose),  # lose in straights
     }
-    scen = fit["scen"]
+    # Each scenario's games for both sides, at THIS match's win probability
+    # (FREEZE_LOG 40) — the pooled table when PTGW_SCEN_BY_WP is off.
+    sg = scenario_games(p_sel, tour, match_format)
     # HARD STRUCTURAL FLOOR: a match WINNER always wins at least (sets-to-win × 6)
     # games — 18 in BO5, 12 in BO3 — because every set won needs ≥6 games. So for
     # the two win scenarios, P(games > line) is EXACTLY 1.0 whenever the line sits
@@ -2654,8 +2752,9 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
     # Dividing by the total THIS composition implies charges it exactly once, and
     # makes the two players' means sum to games_combined by construction rather
     # than by a correction applied afterwards.
-    _implied_total = ((p["S1"] + p["S4"]) * (scen["S1"][0] + scen["S4"][0])
-                      + (p["S2"] + p["S3"]) * (scen["S2"][0] + scen["S3"][0]))
+    # Both sides' games in each scenario, weighted — the match total this
+    # composition implies (with the flat table, (S1+S4) and (S2+S3) pairs).
+    _implied_total = sum(p[s] * (sg[s][0][0] + sg[s][1][0]) for s in p)
     if (PTGW_LENGTH_RESCALE
             and isinstance(games_combined, (int, float)) and games_combined > 0
             and _implied_total > 0):
@@ -2686,9 +2785,11 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
     # This is what makes a rout representable at all. Oliynykova lost 6-1 6-0 —
     # one game — and the old construction could not return below 4.4 for her at
     # any win probability or any match length.
+    # The paired total of a losing scenario is THIS match's: the player's games
+    # plus the opponent's, who won it (S4: a straight-sets match, S3: three).
     pair_total = {
-        "S4": scen["S1"][0] + scen["S4"][0],     # a straight-sets match
-        "S3": scen["S2"][0] + scen["S3"][0],     # a three-set match
+        "S4": sg["S4"][0][0] + sg["S4"][1][0],
+        "S3": sg["S3"][0][0] + sg["S3"][1][0],
     }
     uncond_pop = base_pop if base_pop > 0 else 1.0
 
@@ -2698,7 +2799,7 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
     contrib = {}
     scaled_mu = {}
     for s in ("S1", "S2", "S3", "S4"):
-        mu, sd = scen[s]
+        mu, sd = sg[s][0]
         mu_s, sd_s = mu * scale, sd * scale
         # PHYSICS OVERRIDES THE SCALE for the two WIN scenarios: a match winner
         # cannot take fewer than (sets-to-win x 6) games however short the match
@@ -2708,9 +2809,9 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
         if s in ("S1", "S2"):
             mu_s = max(mu_s, float(winner_floor))
         else:
-            # Loser = paired total for THIS match minus the winner's mean.
-            partner = "S1" if s == "S4" else "S2"
-            win_mu = max(scen[partner][0] * scale, float(winner_floor))
+            # Loser = paired total for THIS match minus the winner's mean — the
+            # winner being the opponent, who took this scenario.
+            win_mu = max(sg[s][1][0] * scale, float(winner_floor))
             this_total = pair_total[s] * (scale if scale else 1.0)
             mu_s = max(0.0, this_total - win_mu)
             # THE SPREAD MUST FOLLOW THE MEAN. The loser's mean now moves a long
@@ -2810,9 +2911,12 @@ def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_o
         spread = float(spread)
     except (TypeError, ValueError):
         return None
-    is_bo5 = match_format == "best_of_5"
-    fit = _PTGW_SCEN_BO5 if is_bo5 else _PTGW_SCEN_FIT.get(tour, _PTGW_SCEN_FIT["ATP"])
-    scen = fit["scen"]
+    # The selected player's win probability is the two winning scenarios; the
+    # games each side takes are read at it (FREEZE_LOG 40), the same values
+    # PTGW and Fantasy Score use for this match.
+    _p_win = sum(v for k, v in scenario_probs.items()
+                 if k in ("S1", "S2") and isinstance(v, (int, float)))
+    sg = scenario_games(_p_win if _p_win > 0 else 0.5, tour, match_format)
 
     need = -spread                      # covers when margin > need
     p_cover = 0.0
@@ -2822,8 +2926,7 @@ def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_o
         p_s = scenario_probs.get(s)
         if not isinstance(p_s, (int, float)):
             continue
-        mu_p, sd_p = scen[s]
-        mu_o, sd_o = scen[_SPREAD_MIRROR[s]]
+        (mu_p, sd_p), (mu_o, sd_o) = sg[s]
         m_mu = mu_p - mu_o
         m_sd = math.sqrt(sd_p ** 2 + sd_o ** 2)
         pc_s = _norm_sf(need, m_mu, m_sd)
@@ -3279,7 +3382,6 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
     p_sel = max(0.02, min(0.98, float(p_sel)))
     is_bo5 = match_format == "best_of_5"
     fit = _PTGW_SCEN_BO5 if is_bo5 else _PTGW_SCEN_FIT.get(tour, _PTGW_SCEN_FIT["ATP"])
-    scen = fit["scen"]
     set_margin = _FS_SET_MARGIN["best_of_5" if is_bo5 else "best_of_3"]
     margin_bounds = _FS_MARGIN_BOUNDS["best_of_5" if is_bo5 else "best_of_3"]
     need = 3 if is_bo5 else 2
@@ -3293,11 +3395,13 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
     ace_proj = max(0.0, _safe(ace_proj, 0.0))
     df_proj = max(0.0, _safe(df_proj, 0.0))
 
-    # Fitted per-scenario games margin (gw − gl, mirror for games lost) + variance.
+    # Fitted per-scenario games margin (gw − gl) + variance. Games lost are the
+    # opponent's games in the same scenario, read at THIS match's win
+    # probability (FREEZE_LOG 40); with the flat table that is the mirror cell.
     fitted_margin, games_var = {}, {}
+    sg = scenario_games(p_sel, tour, match_format)
     for s in ("S1", "S2", "S3", "S4"):
-        gw_mu, gw_sd = scen[s]
-        gl_mu, gl_sd = scen[_FS_MIRROR[s]]        # games lost = opp games won, mirror scenario
+        (gw_mu, gw_sd), (gl_mu, gl_sd) = sg[s]
         fitted_margin[s] = gw_mu - gl_mu
         games_var[s] = gw_sd ** 2 + gl_sd ** 2
     # Games margin per scenario = CENTER + breakability-scaled SHAPE.

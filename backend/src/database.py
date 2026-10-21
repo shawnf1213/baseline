@@ -55,7 +55,12 @@ DATABASE_URL = _RAW_URL
 # against each other's quality on one scale (ITF to tour level).
 # 2026-10-18 evening (FREEZE_LOG 31): Fantasy Score's divergence cap removed —
 # its confidence is the mixture probability (no-moneyline cap 70, ceiling 80).
-MODEL_VERSION = "2026.10.18-fs"
+# 2026-10-21 (FREEZE_LOG 40): each scenario's games move with the mismatch —
+# Fantasy Score, Player Total Games Won and the game spread read winner and
+# loser games at the match's win probability instead of one tour-average
+# table (best of five unchanged). Every other prop is unchanged; the marker
+# is model-wide, so nothing on either side of it is pooled with the other.
+MODEL_VERSION = "2026.10.21-margin"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

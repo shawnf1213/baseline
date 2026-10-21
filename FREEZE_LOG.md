@@ -4129,3 +4129,118 @@ non-members unchanged.
 
 **Deploy.** Backend waits on Railway's platform-wide deploy pause; the website
 shipped 10/21.
+
+
+## Entry 40 — Each scenario's games move with the mismatch (`2026.10.21-margin`): Fantasy Score, Player Total Games Won, game spread (operator 2026-10-21)
+
+**Operator words (2026-10-21).** On Tomáš Machač UNDER 24.5 Fantasy Score
+(proj 23.5, 63%), who won 6-2 6-0: "machac was going against an 18 year old
+whos hardcourt and indoor hard court elo do not compare to machac in the
+slightest. machac 6-2, 6-0'd him. some lower ranked players are seen as far
+too good by the model than they actually are, causing fantasy score overs
+that sit around 18-20 or even these 'high lines' being looked at improperly".
+Ruling on the fix: "Live, new version".
+
+**What was wrong.**
+- The win probability was right: shared 0.939 (market 0.954, model 0.904);
+  our Elo 0.963.
+- Every scenario's games came from ONE pooled mean per tour. A 94% favourite's
+  straight-sets win was scored at the tour-average margin, +5.38 on the ATP
+  (a 6-4 6-3), the same as a coin flip's. Fair line 23.4, so UNDER 24.5.
+- The player's own holds-plus-breaks center could not lift it: it was floored
+  at the win-probability-weighted tour margin in 23 of 23 Fantasy Score
+  pricings at p ≥ 0.65.
+- The mirror image: underdogs' Fantasy Score and games won came out high. A
+  heavy underdog's straight-sets loss was priced at the average 7.15 games.
+- This is the long-standing residual in the project notes since Fantasy Score
+  went live (entry 6): favourites' fair line sitting 2-4 below the book line,
+  read then as a games-per-scenario fit question.
+
+**Evidence, without leakage.**
+- Our Elo was replayed over all 415,298 corpus results in time order, using
+  level seeds only (no current-ranking look-ahead). Each match was read at the
+  ratings before its result.
+- Sample: 93,067 completed best-of-three tour and Challenger matches with
+  legal set scores. Both players had 20+ rated matches, and the replay's first
+  year was left out.
+
+  | ATP straight sets, winner's pre-match q | loser games | margin |
+  |---|---|---|
+  | 0.40-0.50 | 7.04 | +5.48 |
+  | 0.70-0.80 | 6.38 | +6.02 |
+  | 0.90-0.95 | 5.13 | +7.10 |
+  | 0.95+ | 4.31 | +7.85 |
+
+- WTA has the same shape (+6.10 to +9.07).
+- The loser-games slope is −0.42 ATP / −0.48 WTA per unit of logit(q), about
+  20 standard errors. The straight-sets loser also bends at the extremes
+  (significant curvature).
+- Tour-level matches reproduce the pooled table to 0.05 games: ATP
+  straight-sets loser 7.11 vs 7.15, three-set loser 13.71 vs 13.74; WTA 5.98
+  vs 5.99.
+
+**Fix.**
+- `props.scenario_games(p, tour, format)` gives both sides' games in each
+  scenario at the match's win probability. Winner and loser games in a
+  straight-sets match (W2/L2) or a three-setter (W3/L3) are the pooled table
+  value moved along the fitted curve in logit(q). The curve is anchored on
+  the tour-level population, so an average tour matchup is unchanged.
+- For the selected player at p: S1 is W2(p)/L2(p), S2 is W3(p)/L3(p), S3 is
+  L3(1−p)/W3(1−p), S4 is L2(1−p)/W2(1−p).
+- Player Total Games Won, Fantasy Score and the game spread all read it, so
+  one match has one scoreline.
+- Best of five keeps the pooled Slam table. `PTGW_SCEN_BY_WP=0` restores the
+  flat table exactly.
+- Fitted to how matches play out, never to a book line.
+- Elo is a noisier read of the true probability than the market-anchored one
+  the props use. That flattens a fitted slope, so this errs toward the old
+  flat table.
+
+**Effect** (aces 5.5, DF 2.1, hold 0.75).
+- ATP Fantasy Score fair line: p 0.94 22.6 → 24.1; 0.85 22.1 → 22.8; 0.50
+  unchanged; 0.15 1.3 → 0.6; 0.06 0.8 → −0.7.
+- Player Total Games Won P(over 8.5) at p 0.06: 0.402 → 0.254.
+- A heavy favourite's P(over 12.5 games) falls (p 0.94: 0.515 → 0.358).
+  Measured: winners at q 0.95+ take 12.16 games, against 12.53 on average —
+  more 6-x 6-y with no tiebreak.
+- Machač on his posted inputs: fair line 23.4 → 24.9, P(over 24.5) 0.367 →
+  0.539, so no UNDER. Nurlanuly's games won P(over 6.5) 0.678 → 0.445; he
+  won 2.
+
+**Unchanged.**
+- Every other prop.
+- Win probabilities and the scenario probabilities (p3).
+- The player center and its favourite floor.
+- Confidence mechanics, caps and the board.
+- The breakability spread (bk_scale) still widens or narrows the shape around
+  the center. It now does so around the mismatch-dependent shape; the two
+  overlap a little in a lopsided match, which is accepted and noted.
+
+**The version bump.**
+- `2026.10.21-margin` is model-wide, so nothing on either side is pooled
+  with the other.
+- Bias correction is per version. The only live one, Total Games −0.209,
+  pauses until 50 priced plays are graded under the new version.
+- The calibrated-confidence shadow maps are per version. Break Points Won,
+  Player Total Games Won and Fantasy Score refit after 30 graded plays each
+  (shadow only).
+
+**Verified.** With `PTGW_SCEN_BY_WP=0`, 20,080 of 20,080 mixture outputs are
+identical to the committed code (PTGW, Fantasy Score and the game spread;
+ATP/WTA/ITF; best of three and five). Best of five is identical with it on.
+
+**Not changed (separate findings).**
+- The model part of the win probability gives lower-ranked sides 0.06-0.12
+  more than the market, and Elo agrees with the market. At its 0.3 weight
+  that is about 2 points of p. It belongs to the Elo signal program and its
+  activation rules.
+- The holds-plus-breaks center takes its break term from the Break Points Won
+  chain rather than the opponent's hold. It is inert for favourites while the
+  floor binds.
+- Challenger straight-sets losers take about 0.5 fewer games than tour-level
+  ones at the same q. The table is tour-level, and that level effect is not
+  changed here.
+
+Analysis: `analysis/scenario_wp/` (margin_replay.py runs under `railway run`
+on the Postgres service, read-only; fit_margin_wp.py and fit_margin_wp2.py
+fit it).
