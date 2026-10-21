@@ -1367,9 +1367,16 @@ async def nba_project(payload: dict = Body(...)):
                 game = _b._game_for(team, _b._team_index(games)) or None
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer
             game = None
+        # THE INJURY REPORT, as the board reads it (2026-10-21): without it a
+        # teammate listed out moved the board's number but not this one, so
+        # the website and Discord could disagree on the same prop.
+        try:
+            inj = _c.injuries() or None
+        except Exception:  # noqa: BLE001 — a missing report is a weaker answer
+            inj = None
         return _p.project(player, prop,
                           line=float(line) if isinstance(line, (int, float)) else None,
-                          game=game, position=payload.get("position") or None)
+                          game=game, inj=inj, position=payload.get("position") or None)
 
     loop = asyncio.get_event_loop()
     try:
@@ -1448,6 +1455,62 @@ async def nba_history(player: str = "", opponent: str = "", prop: str = None,
     except Exception as exc:  # noqa: BLE001
         logger.warning("nba history failed: %s", exc)
         return {"ready": False, "games": []}
+
+
+@app.get("/api/nba/matchup")
+async def nba_matchup(opponent: str = "", team: str = "", position: str = ""):
+    """The opponent's defensive picture for the prop page (website revamp,
+    2026-10-21): each stat allowed per game and per 100 possessions with its
+    rank (1 = allows the least), the same against the player's position, the
+    shot-type defence, pace, and the injury report for both clubs. Read-only;
+    the same tables the projection uses, so the page cannot disagree with it."""
+    if not opponent:
+        raise HTTPException(status_code=400, detail="opponent required")
+    if _nba_mod() is None:
+        return {"ready": False}
+    from nba import ratings as _r, client as _c
+
+    def _work():
+        t = _r.defense_table() or {}
+        opp = _c.normalize_team(opponent)
+        tm = _c.normalize_team(team) if team else ""
+        row = t.get(opp) or {}
+        league = t.get("_league") or {}
+        grp = _r.position_group(position)
+        cell = ((_r.defense_vs_position() or {}).get(opp) or {}).get(grp) or {} if grp else {}
+        stats = {}
+        for st in ("pts", "reb", "ast", "fg3m"):
+            f = f"{st}_allowed"
+            stats[st] = {"per_game": row.get(f), "per_100": row.get(f"{f}_p100"),
+                         "rank": row.get(f"{f}_rank"), "league_per_100": league.get(f"{f}_p100"),
+                         "vs_pos": cell.get(st), "vs_pos_rank": cell.get(f"{st}_rank"),
+                         "vs_pos_n": cell.get("n")}
+        shots = {k: {"value": row.get(fld), "rank": row.get(f"{fld}_rank"), "league": league.get(fld)}
+                 for k, (fld, _lbl) in _r.SHOT_FACTOR_KEYS.items()}
+        injuries = {}
+        try:
+            report = _c.injuries() or {}
+            for side, abbr in (("team", tm), ("opponent", opp)):
+                if abbr:
+                    injuries[side] = [
+                        {"player": e.get("name") or k, "status": e.get("status"),
+                         "detail": e.get("detail_text") or e.get("detail") or ""}
+                        for k, e in report.items()
+                        if _c.normalize_team(str(e.get("team") or "")) == abbr]
+        except Exception:  # noqa: BLE001 — the panel shows what it has
+            injuries = {}
+        return {"ready": bool(row), "opponent": opp, "team": tm or None, "position": grp or None,
+                "games": row.get("games"), "season": t.get("_season"),
+                "stats": stats, "shots": shots,
+                "pace": {"pace": row.get("pace"), "rank": row.get("pace_rank"), "league": league.get("pace")},
+                "injuries": injuries}
+
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(None, _work), timeout=120.0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba matchup failed: %s", exc)
+        return {"ready": False}
 
 
 @app.get("/api/nba/diag")

@@ -14,6 +14,7 @@ import PlayersTab from './PlayersTab'
 import SearchTab from './SearchTab'
 import ResearchTab from './ResearchTab'
 import PLTab from './PLTab'
+import PropPage from './PropPage'
 import SlipSheet, { SlipDock } from './SlipSheet'
 import PlayerDashboard from './PlayerDashboard'
 import NflPlayerSheet from './NflPlayerSheet'
@@ -40,6 +41,9 @@ export default function MobileShell() {
   // The slip the boards' + buttons fill, logged to the P/L tab.
   const [slipOpen, setSlipOpen] = useState(false)
   const [openPlayer, setOpenPlayer] = useState(null)
+  // The prop page (website revamp, 2026-10-21) — NBA players open here, in the
+  // page itself, rather than in the overlay sheet.
+  const [openProp, setOpenProp] = useState(null)
   // A prop tapped on the board, handed to the Projections tab to run straight
   // away. The board is where someone decides they care about a prop; making
   // them re-enter the same matchup by hand is where they give up.
@@ -114,12 +118,18 @@ export default function MobileShell() {
 
   // Switching tabs should also start at the top rather than inherit the last
   // tab's offset — a long Boards scroll otherwise carries into a short Picks list.
-  useEffect(() => { window.scrollTo(0, 0) }, [tab])
+  useEffect(() => { window.scrollTo(0, 0); setOpenProp(null) }, [tab])
 
   const wide = useIsWide()
 
   const onOpenPlayer = useCallback((p) => {
-    setOpenPlayer(p)
+    if (p?.sport === 'nba') {
+      setOpenPlayer(null)
+      setOpenProp({ player: p.name, team: p.team, opponent: p.opponent, prop: p.prop,
+                    line: p.line, slate_date: p.slate_date, position: p.position, tipoff: p.tipoff })
+    } else {
+      setOpenPlayer(p)
+    }
     window.scrollTo(0, 0)
   }, [])
 
@@ -140,7 +150,7 @@ export default function MobileShell() {
   // an NBA prop key means nothing to NFL.
   const [tennisFilters, setTennisFilters] = useState(DEFAULT_FILTERS)
   const [teamFilters, setTeamFilters] = useState(TEAM_DEFAULT)
-  useEffect(() => { setTeamFilters(TEAM_DEFAULT) }, [sport])
+  useEffect(() => { setTeamFilters(TEAM_DEFAULT); setOpenProp(null) }, [sport])
   const [searchQ, setSearchQ] = useState('')
   const onQuery = useCallback((q) => { setSearchQ(q); setTab('search') }, [])
 
@@ -160,6 +170,7 @@ export default function MobileShell() {
       setTeamFilters(f => ({ ...f, game: !g || f.game === g.key ? 'All' : g.key }))
     }
     setOpenPlayer(null)
+    setOpenProp(null)
     setTab('board')
   }, [sport])
   const propOptions = useMemo(() => {
@@ -179,7 +190,11 @@ export default function MobileShell() {
   const openSport = openPlayer?.sport || 'tennis'
 
   // The page itself, the same on every layout.
-  const content = (
+  const content = openProp ? (
+    <PropPage ctx={openProp} rows={teamData.nba.rows || []} book={book}
+              onBack={() => setOpenProp(null)}
+              onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />
+  ) : (
     <AnimatePresence initial={false}>
       <motion.div
         key={tab}
@@ -256,7 +271,7 @@ export default function MobileShell() {
         <div style={{ marginLeft: SIDEBAR_W }}>
           <TopBar query={searchQ} onQuery={onQuery} book={book} setBook={setBook}
                   onAccount={() => setAccountOpen(true)} sportLabel={sportLabel} />
-          {tab === 'board' ? <PropTabs options={propOptions} value={propValue} onChange={setProp} /> : null}
+          {tab === 'board' && !openProp ? <PropTabs options={propOptions} value={propValue} onChange={setProp} /> : null}
           <main className="baseline-wide" style={{ padding: '20px 28px 52px', maxWidth: 1640 }}>
             {content}
           </main>
@@ -320,7 +335,7 @@ export default function MobileShell() {
         </div>
       </header>
 
-      {tab === 'board' ? (
+      {tab === 'board' && !openProp ? (
         <PropTabs options={propOptions} value={propValue} onChange={setProp}
                   top="calc(50px + env(safe-area-inset-top, 0px))" pad="8px 16px" />
       ) : null}

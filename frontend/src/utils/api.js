@@ -168,6 +168,18 @@ export const updatePLEntry = (id, body) =>
 export const deletePLEntry = (id) =>
   api.delete(`/api/pl/entries/${id}`).then(r => r.data)
 
+// The prop page (website revamp, 2026-10-21): his last `n` games across this
+// season and last with the prop's value per game, and the opponent's
+// defensive picture.
+export const fetchNbaLog = (player, prop, line, n = 40, signal) =>
+  api.get('/api/nba/history', { params: { player, prop, line: line ?? undefined, n }, signal })
+     .then(r => r.data)
+
+export const fetchNbaMatchup = (opponent, team, position, signal) =>
+  api.get('/api/nba/matchup', { params: { opponent, team: team || undefined,
+                                           position: position || undefined }, signal })
+     .then(r => r.data)
+
 export const fetchNbaH2h = (team, opponent, signal) =>
   api.get('/api/nba/h2h', { params: { team, opponent }, signal }).then(r => r.data)
 
