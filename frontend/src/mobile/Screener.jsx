@@ -21,16 +21,16 @@ const HEAD = { fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, textTransfor
 const pctTone = (p) => (p == null ? T.muted2 : p >= 60 ? T.green : p <= 40 ? T.red : T.white)
 const one = (x) => (typeof x === 'number' ? x.toFixed(1) : '—')
 
-function Bars({ values, line }) {
-  if (!values) return <span style={{ display: 'inline-block', width: 90, height: 2, background: T.glassLine }} />
+function Bars({ values, line, w = 7, h = 26 }) {
+  if (!values) return <span style={{ display: 'inline-block', width: w * 10 + 18, height: 2, background: T.glassLine }} />
   if (!values.length) return <span style={{ color: T.muted2, fontSize: 11 }}>no log</span>
   const v = values.slice(0, 10).slice().reverse()
   const max = Math.max(...v, typeof line === 'number' ? line : 0, 1)
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 26 }} aria-hidden="true">
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: h }} aria-hidden="true">
       {v.map((x, i) => (
         <span key={i} style={{
-          width: 7, height: Math.max(3, (x / max) * 26), borderRadius: '2px 2px 0 0',
+          width: w, height: Math.max(3, (x / max) * h), borderRadius: '2px 2px 0 0',
           background: typeof line !== 'number' ? T.muted : x > line ? T.green : x < line ? T.red : T.muted2,
           opacity: 0.9,
         }} />
@@ -126,6 +126,14 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
       })}
     </div>
   )
+
+  if (!wide) {
+    return (
+      <PhoneScreener title={title} sub={sub} right={right} loading={loading} empty={empty}
+                     rows={rows} pageRows={pageRows} hist={hist} sort={sort} setSort={setSort}
+                     pg={pg} pages={pages} setPage={setPage} total={sorted.length} onOpen={onOpen} />
+    )
+  }
 
   return (
     <div style={{ display: 'grid', gap: 18, alignItems: 'start',
@@ -265,6 +273,132 @@ function Rail({ rows, hist, onOpen }) {
                    sub={<>{r.lean === 'OVER' ? 'Over' : 'Under'} {r.line} {r.propLabel} in {r.lean === 'OVER' ? h.o : h.n - h.o} of 5</>} />
         )) : <div style={{ color: T.muted2, fontSize: 12 }}>Streaks appear as each player's log loads.</div>}
       </RailCard>
+    </div>
+  )
+}
+
+
+// ── THE PHONE SCREENER ───────────────────────────────────────────────────────
+// The same rows, two lines each: who and what on the left with his last ten,
+// our number on the right. Sorting moves to chips; the rail's top plays
+// become a strip to swipe above the list.
+const PHONE_SORTS = [
+  { key: 'confidence', label: 'Conf' }, { key: 'edge', label: 'Edge' },
+  { key: 'l10', label: 'L10 %' }, { key: 'matchup', label: 'Time' },
+]
+
+function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist, sort, setSort,
+                         pg, pages, setPage, total, onOpen }) {
+  const top = rows.filter(r => typeof r.confidence === 'number' && typeof r.edge === 'number')
+    .sort((a, b) => b.confidence - a.confidence).slice(0, 5)
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontFamily: T.font, fontWeight: 800, fontSize: 22, color: T.white, letterSpacing: -0.3 }}>{title}</h1>
+          {sub ? <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3, display: 'flex', alignItems: 'center', gap: 8 }}>{sub}</div> : null}
+        </div>
+        {right}
+      </div>
+
+      {top.length ? (
+        <div className="no-scrollbar" style={{ display: 'flex', gap: 8, overflowX: 'auto', margin: '0 -16px 12px', padding: '0 16px' }}>
+          {top.map(r => {
+            const lt = r.lean === 'OVER' ? T.green : r.lean === 'UNDER' ? T.red : T.muted2
+            return (
+              <button key={r.key} onClick={() => onOpen?.(r)} style={{
+                flexShrink: 0, width: 190, display: 'flex', alignItems: 'center', gap: 9, textAlign: 'left',
+                padding: '9px 10px', borderRadius: 12, cursor: 'pointer', background: '#0f0f0f',
+                border: `1px solid ${T.glassLine}`,
+              }}>
+                <PlayerPhoto name={r.player} size={34} ring={false} sport={r.sport} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'block', color: T.white, fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap',
+                                 overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.player}</span>
+                  <span style={{ display: 'block', color: T.muted, fontSize: 11.5, whiteSpace: 'nowrap', overflow: 'hidden',
+                                 textOverflow: 'ellipsis' }}>
+                    <b style={{ color: lt }}>{r.lean ? r.lean[0] : ''}</b> {r.line} {r.propLabel}</span>
+                </span>
+                <b style={{ color: T.green, fontSize: 14 }}>{Math.round(r.confidence)}</b>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+        <span style={{ ...HEAD, marginRight: 2 }}>Sort</span>
+        {PHONE_SORTS.map(o => {
+          const on = sort.key === o.key
+          return (
+            <button key={o.key}
+                    onClick={() => setSort(s => ({ key: o.key, dir: s.key === o.key ? -s.dir : (o.key === 'matchup' ? 1 : -1) }))}
+                    aria-pressed={on} style={{
+              minHeight: 30, padding: '0 10px', borderRadius: 999, cursor: 'pointer',
+              border: `1px solid ${on ? `${T.green}55` : T.glassLine}`,
+              background: on ? `${T.green}14` : 'transparent', color: on ? T.green : T.muted,
+              fontSize: 12, fontWeight: on ? 700 : 500,
+            }}>{o.label}{on ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}</button>
+          )
+        })}
+      </div>
+
+      <div style={{ background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
+        {loading ? <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}><Spinner /></div>
+          : !pageRows.length ? <div style={{ color: T.muted, padding: 24, textAlign: 'center' }}>{empty || 'No props match.'}</div>
+            : pageRows.map(r => {
+              const values = hist(r)
+              const l10 = hitRate(values, r.line, 10)
+              const l5 = hitRate(values, r.line, 5)
+              const lt = r.lean === 'OVER' ? T.green : r.lean === 'UNDER' ? T.red : T.muted2
+              return (
+                <div key={r.key} onClick={() => onOpen?.(r)} className="tap-press" style={{
+                  display: 'grid', gridTemplateColumns: '40px minmax(0, 1fr) 58px 34px', alignItems: 'center', gap: 9,
+                  padding: '10px 10px 10px 12px', borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer',
+                }}>
+                  <PlayerPhoto name={r.player} size={40} ring={false} sport={r.sport} />
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'flex', alignItems: 'baseline', gap: 5, minWidth: 0 }}>
+                      <span style={{ color: T.white, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden',
+                                     textOverflow: 'ellipsis' }}>{r.player}</span>
+                      {r.star ? <span>⭐</span> : null}
+                      {r.tag ? <span style={{ color: T.muted2, fontSize: 10, whiteSpace: 'nowrap' }}>{r.tag}</span> : null}
+                    </span>
+                    <span style={{ display: 'block', color: T.muted, fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden',
+                                   textOverflow: 'ellipsis' }}>
+                      <b style={{ color: lt }}>{r.lean ? r.lean[0] : '·'}</b> {r.line} {r.propLabel}
+                      <span style={{ color: T.muted2 }}> · {gameTime(r.start)}</span>
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                      <Bars values={values} line={r.line} w={5} h={16} />
+                      <span style={{ fontSize: 11, color: T.muted2, whiteSpace: 'nowrap' }}>
+                        L10 <b style={{ color: pctTone(l10?.pct) }}>{l10 ? `${l10.pct}%` : '—'}</b>
+                        <span> · L5 </span><b style={{ color: pctTone(l5?.pct) }}>{l5 ? `${l5.pct}%` : '—'}</b>
+                      </span>
+                    </span>
+                  </span>
+                  <span style={{ textAlign: 'right' }}>
+                    <span style={{ display: 'block', color: T.white, fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums' }}>
+                      {r.state === 'loading' ? <Spinner size={12} /> : one(r.projection)}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                                   color: typeof r.edge !== 'number' ? T.muted2 : r.edge > 0 ? T.green : T.red }}>
+                      {typeof r.edge === 'number' ? `${r.edge > 0 ? '+' : ''}${r.edge.toFixed(1)}` : '—'}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 11, color: T.muted2 }}>
+                      {typeof r.confidence === 'number'
+                        ? <>conf <b style={{ color: r.confidence >= 72 ? T.green : T.white }}>{Math.round(r.confidence)}</b></>
+                        : null}
+                    </span>
+                  </span>
+                  <span onClick={e => e.stopPropagation()} style={{ justifySelf: 'end' }}>
+                    {r.leg ? <SlipAdd leg={r.leg} size={24} /> : null}
+                  </span>
+                </div>
+              )
+            })}
+      </div>
+      <Pager page={pg} pages={pages} onPage={setPage} total={total} label="props" />
     </div>
   )
 }

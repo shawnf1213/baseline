@@ -2,15 +2,13 @@ import { motion } from 'framer-motion'
 import { T, SAFE_BOTTOM, useIsWide } from './theme'
 
 export const TABS = [
-  { key: 'board',    label: 'Boards',   icon: 'board' },
+  // The sidebar's six, in its order (2026-10-21). Search moved to the header.
+  { key: 'board',    label: 'Props',    icon: 'board' },
   { key: 'project',  label: 'Project',  icon: 'project' },
   { key: 'picks',    label: 'Picks',    icon: 'picks' },
-  { key: 'players',  label: 'Players',  icon: 'players' },
-  { key: 'search',   label: 'Search',   icon: 'search' },
-  { key: 'research', label: 'Saved',    icon: 'bookmark' },
-  // The member's own entries (2026-10-19). Last, so no tab a member already
-  // knows moves.
   { key: 'pl',       label: 'P/L',      icon: 'pl' },
+  { key: 'research', label: 'Saved',    icon: 'bookmark' },
+  { key: 'players',  label: 'Players',  icon: 'players' },
 ]
 
 export function Icon({ name, active }) {

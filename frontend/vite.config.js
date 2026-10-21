@@ -17,7 +17,7 @@ export default defineConfig({
       manifest: {
         name: 'Baseline',
         short_name: 'Baseline',
-        description: 'Tennis prop research — projections, player form and surface splits.',
+        description: 'Prop projections and analysis for tennis, NBA and NFL.',
         theme_color: '#0a0a0a',
         background_color: '#0a0a0a',
         display: 'standalone',
