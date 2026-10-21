@@ -64,6 +64,57 @@ def search_players(query: str, limit: int = 25, season: int = None) -> list:
         return []
 
 
+# The thirty clubs in stats.nba.com's codes — the form every NBA table here is
+# keyed on (client.normalize_team) — for the /nbaprop opponent picker.
+TEAMS = {
+    "ATL": "Atlanta Hawks", "BOS": "Boston Celtics", "BKN": "Brooklyn Nets",
+    "CHA": "Charlotte Hornets", "CHI": "Chicago Bulls", "CLE": "Cleveland Cavaliers",
+    "DAL": "Dallas Mavericks", "DEN": "Denver Nuggets", "DET": "Detroit Pistons",
+    "GSW": "Golden State Warriors", "HOU": "Houston Rockets", "IND": "Indiana Pacers",
+    "LAC": "LA Clippers", "LAL": "Los Angeles Lakers", "MEM": "Memphis Grizzlies",
+    "MIA": "Miami Heat", "MIL": "Milwaukee Bucks", "MIN": "Minnesota Timberwolves",
+    "NOP": "New Orleans Pelicans", "NYK": "New York Knicks", "OKC": "Oklahoma City Thunder",
+    "ORL": "Orlando Magic", "PHI": "Philadelphia 76ers", "PHX": "Phoenix Suns",
+    "POR": "Portland Trail Blazers", "SAC": "Sacramento Kings", "SAS": "San Antonio Spurs",
+    "TOR": "Toronto Raptors", "UTA": "Utah Jazz", "WAS": "Washington Wizards",
+}
+
+
+def search_teams(query: str, limit: int = 25) -> list:
+    """Teams matching an abbreviation OR a club name — nfl.queries.search_teams
+    for the NBA, so "warriors" finds GSW and "gs" does too."""
+    q = (query or "").strip().lower()
+    out = []
+    for abbr, name in sorted(TEAMS.items(), key=lambda kv: kv[1]):
+        if not q or q in abbr.lower() or q in name.lower():
+            out.append({"abbr": abbr, "name": name})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def player_team(player: str, season: int = None) -> str:
+    """Who he plays for now: the team on his latest game-log row, '' when
+    unknown. An opponent picked in /nbaprop is matched against this team's
+    schedule when the book's board does not list him."""
+    from . import client as _c
+    try:
+        key = _c._norm_name(player or "")
+        # This season first, then last: in October a player whose club has
+        # not played yet is only in last season's log.
+        for df in _frames("player_game_logs", 2):
+            if "team_abbreviation" not in df.columns:
+                continue
+            d = df[df["player_name"].astype(str).map(_c._norm_name) == key]
+            if len(d):
+                last = d.sort_values("game_date", ascending=False).iloc[0]
+                return _c.normalize_team(str(last["team_abbreviation"] or ""))
+        return ""
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("nba player_team failed")
+        return ""
+
+
 def recent_games(player: str, n: int = 20, season: int = None) -> list:
     """The player's last `n` games, newest first, as plain dicts."""
     from . import client as _c

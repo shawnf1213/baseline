@@ -5476,6 +5476,20 @@ async def nba_player_autocomplete(interaction: discord.Interaction, current: str
         return []
 
 
+async def nba_team_autocomplete(interaction: discord.Interaction, current: str):
+    """Opponent picker for /nbaprop — nfl_team_autocomplete for the NBA:
+    matches the abbreviation or the club name."""
+    try:
+        q = _nba_import("nba.queries")
+        hits = await asyncio.to_thread(q.search_teams, (current or "").strip(), 25)
+        return [app_commands.Choice(name=f"{h['name']} ({h['abbr']})"[:100],
+                                    value=h["abbr"])
+                for h in hits][:25]
+    except Exception:  # noqa: BLE001
+        log.exception("nba team autocomplete failed")
+        return []
+
+
 async def _nba_guard(interaction) -> bool:
     """Channel check + queue admission, shared by every NBA command."""
     if (NBA_PROJECTIONS_CHANNEL_ID
@@ -5493,38 +5507,63 @@ async def _nba_guard(interaction) -> bool:
 @client.tree.command(name="nbaprop",
                      description="Get a Baseline NBA prop projection")
 @app_commands.describe(player="Player name", prop="Which prop to project",
-                       line="The book line, e.g. 24.5")
+                       line="The book line, e.g. 24.5",
+                       opponent="The team he plays — leave empty for his next game")
 @app_commands.choices(prop=NBA_PROP_CHOICES)
-@app_commands.autocomplete(player=nba_player_autocomplete)
+@app_commands.autocomplete(player=nba_player_autocomplete,
+                           opponent=nba_team_autocomplete)
 @app_commands.checks.cooldown(1, 5.0, key=lambda i: i.user.id)
 async def nbaprop(interaction: discord.Interaction, player: str,
-                  prop: app_commands.Choice[str], line: float = None):
+                  prop: app_commands.Choice[str], line: float = None,
+                  opponent: str = None):
     if not await _nba_guard(interaction):
         return
-    log.info("CMD /nbaprop | user=%s | %s | %s | line=%s",
-             interaction.user.id, player, prop.value, line)
+    log.info("CMD /nbaprop | user=%s | %s | %s | line=%s | opp=%s",
+             interaction.user.id, player, prop.value, line, opponent)
     try:
         nprops = _nba_import("nba.props")
         npost = _nba_import("nba.post")
         nb = _nba_import("nba.board")
         nclient = _nba_import("nba.client")
         nl = _nba_import("nba.lines")
+        q = _nba_import("nba.queries")
         # Attach the game so the matchup applies — without it the answer is a
         # league-neutral estimate and materially weaker. The team comes from the
-        # book's own board entry, which is the only place we learn who a player
-        # currently plays for.
-        game = None
+        # book's own board entry when it lists him (who he plays for NOW), else
+        # his latest game log. A CHOSEN OPPONENT (operator, 2026-10-21) prices
+        # the next meeting of the two clubs, or the matchup alone when the
+        # schedule has none (nba.board.game_vs).
+        game, position, team = None, None, ""
         try:
             posted = await asyncio.to_thread(nl.fetch_lines, "prizepicks")
-            row = posted.get((nl._norm(player), prop.value))
-            team = (row or {}).get("team")
-            games = await asyncio.to_thread(nclient.upcoming, 3)
-            if team:
+            row = posted.get((nl._norm(player), prop.value)) or {}
+            position = row.get("position")
+            team = row.get("team") or await asyncio.to_thread(q.player_team, player)
+        except Exception:  # noqa: BLE001
+            log.warning("/nbaprop: could not read %s's team", player)
+        if (opponent and team and nclient.normalize_team(opponent)
+                == nclient.normalize_team(team)):
+            await _send_error(interaction,
+                              f"**{opponent}** is {player}'s own team — pick the "
+                              f"team he plays against.")
+            return
+        try:
+            games = await asyncio.to_thread(nclient.upcoming, 7 if opponent else 3)
+            if team and opponent:
+                game = nb.game_vs(team, opponent, games) or None
+            elif team:
                 game = nb._game_for(team, nb._team_index(games)) or None
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer, not an error
             log.warning("/nbaprop: could not attach a game for %s", player)
-        r = await asyncio.to_thread(nprops.project, player, prop.value, line,
-                                    game)
+        # THE INJURY REPORT, as the board and the website read it — without it
+        # a teammate listed out moved their number and not this one.
+        try:
+            inj = await asyncio.to_thread(nclient.injuries) or None
+        except Exception:  # noqa: BLE001 — a missing report is a weaker answer
+            inj = None
+        r = await asyncio.to_thread(
+            lambda: nprops.project(player, prop.value, line, game,
+                                   inj=inj, position=position))
         if not r:
             await _send_error(
                 interaction,
@@ -5535,8 +5574,18 @@ async def nbaprop(interaction: discord.Interaction, player: str,
             await _send_error(interaction,
                               f"**{player}**: {r.get('reason')}")
             return
-        await interaction.followup.send(embed=npost.build_prop_embed(r),
-                                        ephemeral=True)
+        # The last ten against the line, read the way the website's L10 tiles
+        # read them: this season and last (queries.player_vs_opponent), combos
+        # summed as the grader sums them.
+        try:
+            pv = await asyncio.to_thread(q.player_vs_opponent, r.get("player") or player,
+                                         None, prop.value, line, 10)
+            hist = {"values": [g["value"] for g in (pv or {}).get("games") or []
+                               if isinstance(g.get("value"), (int, float))]}
+        except Exception:  # noqa: BLE001
+            hist = None
+        await interaction.followup.send(
+            embed=npost.build_prop_embed(r, hist=hist, game=game), ephemeral=True)
     except Exception:  # noqa: BLE001 — never let a command crash the process
         log.exception("UNHANDLED /nbaprop error")
         await _send_error(interaction, MSG_GENERIC)

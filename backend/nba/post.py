@@ -301,8 +301,98 @@ def build_potd_embed(row: dict, slate: str = None):
     return e
 
 
-def build_prop_embed(r: dict, line=None):
-    """A single on-demand projection — what /nbaprop returns."""
+STAT_WORD = {"pts": "Points", "reb": "Rebounds", "ast": "Assists", "fg3m": "3PM",
+             "nba_fantasy_pts": "Fantasy"}
+
+
+def _ordinal(n) -> str:
+    try:
+        v = int(n)
+    except (TypeError, ValueError):
+        return "—"
+    if 11 <= v % 100 <= 13:
+        return f"{v}th"
+    return f"{v}{({1: 'st', 2: 'nd', 3: 'rd'}).get(v % 10, 'th')}"
+
+
+def _fx(f) -> str:
+    """What a term did to the number — the website's badge: ▲ up, ▼ down,
+    — no change (under half a per cent)."""
+    if not isinstance(f, (int, float)) or abs(f - 1) < 0.005:
+        return "—"
+    return f"{'▲' if f > 1 else '▼'} {abs(round((f - 1) * 100))}%"
+
+
+def _pct(x) -> str:
+    return f"{round(x * 100)}%" if isinstance(x, (int, float)) else "—"
+
+
+def _shot_net(sh: dict, st: str) -> float:
+    """The shot-type defence's net effect: on threes made it is the 3PA term
+    alone; on points, each shot type's points against what they would be
+    without its defensive factor (drivers.jsx shotOppNet)."""
+    if st == "fg3m":
+        return sh.get("opp_fg3a_factor") or 1.0
+    parts = [(sh.get("pts_from_2"), (sh.get("opp_fg2a_factor") or 1) * (sh.get("opp_p2_factor") or 1)),
+             (sh.get("pts_from_3"), sh.get("opp_fg3a_factor") or 1),
+             (sh.get("pts_from_ft"), sh.get("opp_fta_factor") or 1)]
+    parts = [(p, f) for p, f in parts if isinstance(p, (int, float)) and f]
+    without = sum(p / f for p, f in parts)
+    return (sum(p for p, _ in parts) / without) if without > 0 else 1.0
+
+
+def _stat_rows(r: dict, st: str, dr: dict) -> list:
+    """One stat's rows, as the website's "What the number is built from"
+    draws them: Form, Shots, Opp D, Venue, Out, Total — label, value, effect."""
+    import re
+    rows = [f"**Form** {_fmt(dr.get('baseline'))}/g · "
+            + (f"{dr['per_minute']:.2f}/min" if isinstance(dr.get("per_minute"), (int, float)) else "—")]
+    sh = dr.get("shots")
+    if sh:
+        rows.append(f"**Shots** 2s {_fmt(sh.get('fg2a'))}·{_pct(sh.get('p2'))} · "
+                    f"3s {_fmt(sh.get('fg3a'))}·{_pct(sh.get('p3'))} · "
+                    f"FT {_fmt(sh.get('fta'))}·{_pct(sh.get('pft'))}")
+        rows.append(f"**Opp D** 3PA {_ordinal(sh.get('opp_fg3a_rank'))} · 2PA {_ordinal(sh.get('opp_fg2a_rank'))} · "
+                    f"FTA {_ordinal(sh.get('opp_fta_rank'))} · 2P% {_ordinal(sh.get('opp_p2_rank'))}"
+                    f"  {_fx(_shot_net(sh, st))}")
+    elif dr.get("opponent_rank"):
+        pos = r.get("position") if dr.get("opponent_by_position") else ""
+        rows.append(f"**Opp D** {_ordinal(dr['opponent_rank'])} of 30"
+                    + (f" vs {pos}" if pos else "") + f"  {_fx(dr.get('opponent_factor'))}")
+    else:
+        rows.append("**Opp D** no opponent")
+    if r.get("home") is None:
+        rows.append("**Venue** unknown  —")
+    else:
+        here, there = ((dr.get("home_avg"), dr.get("away_avg")) if r.get("home")
+                       else (dr.get("away_avg"), dr.get("home_avg")))
+        rows.append(f"**Venue** {'Home' if r.get('home') else 'Away'}"
+                    + (f" · {_fmt(here)} vs {_fmt(there)}"
+                       if isinstance(here, (int, float)) and isinstance(there, (int, float)) else "")
+                    + f"  {_fx(dr.get('home_factor'))}")
+    af = dr.get("absence_factor")
+    if isinstance(af, (int, float)) and abs(af - 1) >= 0.005:
+        rows.append(f"**Out** teammates out  {_fx(af)}")
+    mb = str(dr.get("market_basis") or "")
+    if "does not read the market" not in mb:
+        m = re.search(r"implied ([\d.]+).*?vs ([\d.]+) season avg", mb)
+        rows.append(f"**Total** {m.group(1)} vs {m.group(2)} avg  {_fx(dr.get('market_factor'))}"
+                    if m else "**Total** no line  —")
+    return rows
+
+
+def build_prop_embed(r: dict, line=None, hist: dict = None, game: dict = None):
+    """A single on-demand projection — what /nbaprop returns — in the website
+    prop page's format (operator, 2026-10-21: "projections need to be cleaned
+    up to better reflect how a projection would look on the website").
+
+    The header is the website's tiles: the game, the call, Proj · Edge · Conf,
+    and how the last ten went against the line. Below it, "Built from" with
+    the website's rows for each stat, each with its effect on the number.
+    The old card printed every basis sentence in full ("F pts allowed 8.8/g
+    (rank 4 of 30 vs F, pace-adjusted, n=58) → ×0.93") and the same caveat
+    twice; this keeps the numbers and drops the prose.
+    """
     import discord
     if not r:
         return None
@@ -311,69 +401,140 @@ def build_prop_embed(r: dict, line=None):
     e = discord.Embed(
         title=f"🏀 {r.get('player')} — {r.get('label') or r.get('prop')}",
         colour=colour)
-    body = [f"**Projection** {_fmt(r.get('projection'), 2)}"]
-    if r.get("fair_line") is not None:
-        body.append(f"**Fair line** {_fmt(r.get('fair_line'), 2)}  "
-                    f"_(the 50/50 point — the projection is a mean, and this "
-                    f"stat is right-skewed)_")
-    if r.get("line") is not None:
-        body.append(f"**Book line** {_fmt(r.get('line'))} · "
-                    f"**{side or '—'}** · edge {_fmt(r.get('edge'), 2)} "
-                    f"({_fmt(r.get('edge_sd'), 2)}σ)")
-    if r.get("confidence") is not None:
-        body.append(f"**Confidence** {r['confidence']}%"
-                    + (f" _(capped: {r.get('cap_reason')})_"
-                       if r.get("cap_reason") else ""))
-    e.description = "\n".join(body)
 
-    if r.get("components"):
-        # The components sum to the MEAN; the headline is the fair line.
-        _mean = r.get("projection_mean", r.get("projection"))
-        e.add_field(
-            name="Components",
-            value=" + ".join(f"{k} {v}" for k, v in r["components"].items())
-                  + f" = {_fmt(_mean, 2)} avg"
-                  + (f" · fair line {_fmt(r.get('projection'), 2)}"
-                     if r.get("projection_mean") is not None else ""),
-            inline=False)
+    head = []
+    g = game or {}
+    team, opp = r.get("team") or g.get("player_team"), r.get("opponent")
+    if opp:
+        vs = "vs" if r.get("home") is not False else "@"
+        when = ""
+        if g.get("tipoff"):
+            try:
+                import datetime as _dt
+                from zoneinfo import ZoneInfo
+                t = _dt.datetime.fromisoformat(str(g["tipoff"]).replace("Z", "+00:00"))
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=_dt.timezone.utc)
+                t = t.astimezone(ZoneInfo("America/New_York"))
+                when = f" · {t:%a} {t.hour % 12 or 12}:{t:%M} {t:%p} ET"
+            except Exception:  # noqa: BLE001 — the time is decoration
+                when = ""
+        elif g.get("scheduled") is False:
+            when = " · not on the schedule"
+        head.append(f"{team or ''} {vs} {opp}{when}".strip())
+    else:
+        head.append("No game attached — league-average opponent")
+    if r.get("line") is not None and side:
+        head.append(f"{'🟢' if side == 'OVER' else '🔴'} **{side} {_fmt(r.get('line'))}**")
+    bits = [f"**Proj {_fmt(r.get('projection'))}**"]
+    if isinstance(r.get("edge"), (int, float)):
+        bits.append(f"Edge {r['edge']:+.1f}")
+    if isinstance(r.get("confidence"), (int, float)):
+        bits.append(f"Conf {r['confidence']:.0f}%")
+    head.append(" · ".join(bits))
+    vals = [v for v in ((hist or {}).get("values") or []) if isinstance(v, (int, float))]
+    if vals:
+        l10 = vals[:10]
+        s = f"L10 avg {sum(l10) / len(l10):.1f}"
+        ln = r.get("line")
+        if isinstance(ln, (int, float)):
+            o10 = sum(1 for v in l10 if v > ln)
+            o5 = sum(1 for v in l10[:5] if v > ln)
+            s += f" · over {ln:g} in **{o10}/{len(l10)}** · L5 {o5}/{min(5, len(l10))}"
+        else:
+            s += " · last 5: " + " ".join(f"{v:g}" for v in l10[:5])
+        head.append(s)
+    e.description = "\n".join(head)
 
-    # ── SUPPORTING STATS ─────────────────────────────────────────────────────
-    # Matching the depth the tennis cards give surface stats: the numbers the
-    # adjustments are MADE OF, not just the adjusted result. A reader who cannot
-    # see "28th vs guards" and "24.1 home / 20.8 away" has to take the
-    # projection on trust, which is the opposite of what this product sells.
-    ctx = [f"**Minutes** {_fmt(r.get('minutes'))} ({r.get('rotation')})"
-           + (f" · preseason, {r.get('pre_games') or 0} games"
-              if r.get("preseason") else "")
-           + f" · **Games** {r.get('games_in_window')}"]
-    if r.get("def_basis"):
-        tag = "vs position" if r.get("def_by_position") else "team-level"
-        ctx.append(f"**Defense** {r['def_basis']} → ×{r.get('def_factor')} "
-                   f"_({tag})_")
-    sp = r.get("split") or {}
-    if isinstance(sp.get("home"), (int, float)) or isinstance(sp.get("away"), (int, float)):
-        where = ("HOME" if r.get("home") else "AWAY") if r.get("home") is not None else "—"
-        ctx.append(f"**Home/Away** {_fmt(sp.get('home'))} home / "
-                   f"{_fmt(sp.get('away'))} away "
-                   f"({sp.get('home_games', 0)}/{sp.get('away_games', 0)} games)"
-                   f" · playing **{where}** → ×{r.get('home_factor')}")
-        if r.get("home_used"):
-            ctx.append(f"_{r['home_used']}_")
-    if r.get("pace_basis"):
-        ctx.append(f"**Pace** {r['pace_basis']}")
-    if r.get("market_basis") and isinstance(r.get("market_factor"), (int, float)) \
-            and r.get("market_factor") != 1.0:
-        ctx.append(f"**Market** {r['market_basis']}")
-    if r.get("usage_vacuum_basis"):
-        ctx.append(f"**Usage** {r['usage_vacuum_basis']}")
-    e.add_field(name="Supporting stats", value="\n".join(ctx)[:1024],
-                inline=False)
+    # THE TOP CHIPS: minutes, the opponent's pace, who is out.
+    pace = "—"
+    if r.get("pace_rank") and opp:
+        pr = int(r["pace_rank"])
+        pace = (f"{opp} {_ordinal(31 - pr)}-fastest" if pr > 15 else f"{opp} {_ordinal(pr)}-slowest") \
+            + f"  {_fx(r.get('pace_factor'))}"
+    ab = r.get("absences") or {}
+    out = [x if isinstance(x, str) else (x or {}).get("player") or (x or {}).get("name")
+           for x in (ab.get("absent") or [])]
+    out = [x for x in out if x]
+    chips = [f"**Minutes** {_fmt(r.get('minutes'))}" + (f" · {r['rotation']}" if r.get("rotation") else ""),
+             f"**Pace** {pace}",
+             "**Out** " + (", ".join(out[:3]) + ("" if ab.get("applied") else " (no adj.)") if out else "none")]
+    e.add_field(name="Built from", value="\n".join(chips)[:1024], inline=False)
 
-    cav = _caveats(r)
+    drivers = r.get("drivers") or {}
+    comps = r.get("components") or {}
+    for st, dr in drivers.items():
+        if not isinstance(dr, dict):
+            continue
+        val = comps.get(st)
+        if val is None and len(drivers) == 1:
+            val = r.get("projection_mean", r.get("projection"))
+        e.add_field(name=f"{STAT_WORD.get(st, st)}" + (f" · {_fmt(val)}" if isinstance(val, (int, float)) else ""),
+                    value="\n".join(_stat_rows(r, st, dr))[:1024], inline=False)
+
+    # A short note, two lines at most, each said once. The Minutes and Out
+    # rows above already carry the minutes and absence caveats, and the
+    # confidence cap's reason repeated the early-season caveat word for word.
+    cr = r.get("cap_reason")
+    cav = []
+    for c in _caveats(r):
+        if c.startswith("minutes ") or c.startswith("usage up"):
+            continue
+        if c == cr and r.get("early_season") and str(cr).startswith("early season"):
+            continue
+        if c not in cav:
+            cav.append(c)
     if cav:
-        e.add_field(name="Read this with", value="\n".join(f"• {c}" for c in cav)[:1024],
-                    inline=False)
-    e.set_footer(text=FOOTER_GENERIC)
+        e.add_field(name="Note", value="\n".join(f"⚠️ {c}" for c in cav[:2])[:1024], inline=False)
+    e.set_footer(text="Opp D rank: 1st allows the least · ▲▼ effect on the projection · "
+                      + FOOTER_GENERIC)
+    return e
+
+
+def build_intro_embed():
+    """The 'how this works' post for the NBA projections channel (operator,
+    2026-10-21: "there also needs to be a how to use post sent out as well").
+
+    The SAME SHAPE as the tennis and NFL intros (nfl.post.build_intro_embed):
+    numbered commands, the options under each, one line on what it returns, a
+    rule, then the props and the closing notes. Members already know the
+    layout; a third sport should not make them learn another.
+    """
+    import discord
+    rule = "―" * 24
+    e = discord.Embed(
+        title="🏀 NBA Projections — How To Use",
+        color=COLOR,
+        description=(
+            f"{rule}\n"
+            "**Type `/` in this channel to see every command and its "
+            "options.**\n\n"
+
+            "1️⃣ `/nbaprop` — Project any prop\n"
+            "player · prop · line · opponent\n"
+            "Returns the projection, the lean, a confidence % and the edge vs "
+            "your line, his last 10 against it, and what the number is built "
+            "from. Leave opponent empty for his next game.\n\n"
+
+            "2️⃣ `/nbaform` — Current form\n"
+            "player · stat\n"
+            "His last 10 games, line by line.\n\n"
+
+            "3️⃣ `/nbahistory` — Over/under history\n"
+            "player · prop · line\n"
+            "How often he has cleared that number.\n\n"
+
+            "4️⃣ `/nbaslate` — Tonight's games\n"
+            "Tip-off times, spreads and totals.\n\n"
+
+            f"{rule}\n"
+            "Props: Points · Rebounds · Assists · 3-Pointers Made · "
+            "Pts+Rebs+Asts · Pts+Rebs · Pts+Asts · Rebs+Asts · Fantasy Score\n"
+            "Teams: type the name or the abbreviation — `BOS`, `Lakers`.\n\n"
+
+            "Replies are private — only you see them. Keep this channel for bot "
+            "commands only.\n"
+            "_Model projections, not betting advice._"))
     return e
 
 

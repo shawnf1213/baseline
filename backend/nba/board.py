@@ -186,6 +186,30 @@ def _game_for(team: str, idx: dict) -> dict:
     return idx.get(normalize_team(team or "")) or {}
 
 
+def game_vs(team: str, opponent: str, games: list) -> dict:
+    """The game a player's projection is priced on when the opponent is CHOSEN
+    (operator, 2026-10-21: "nba does not have the option to input the team a
+    player is playing against").
+
+    The next scheduled meeting of the two clubs, in _team_index's shape, when
+    the schedule has one — venue, tip-off, spread and total all apply. When it
+    does not, the matchup alone: the opponent's defence and pace apply, and
+    venue and the market are unknown and say so, exactly as a projection with
+    no game says so. {} without two different teams.
+    """
+    from .client import normalize_team
+    tm, op = normalize_team(team or ""), normalize_team(opponent or "")
+    if not tm or not op or tm == op:
+        return {}
+    for g in sorted(games or [], key=lambda g: str(g.get("tipoff") or "9999")):
+        sides = {normalize_team(g.get("home_abbr") or ""), normalize_team(g.get("away_abbr") or "")}
+        if sides == {tm, op}:
+            return dict(g, player_team=tm, opponent_team=op,
+                        matchup=f"{g.get('away_abbr')} @ {g.get('home_abbr')}")
+    return {"player_team": tm, "opponent_team": op, "matchup": f"{tm} vs {op}",
+            "scheduled": False}
+
+
 def slate_is_preseason(day: str = None, games: list = None):
     """True when every game on the slate is an exhibition, False when none is,
     None when the slate has no games (or the schedule is unavailable).

@@ -69,7 +69,8 @@ const panelTitle = {
 const legend = { color: T.muted2, fontSize: 10.5, marginTop: 8 }
 
 // The net effect of the shot-type defence on his points: each shot type's
-// points against what they would be without its defensive factor.
+// points against what they would be without its defensive factor. Threes
+// made read the 3PA term alone (the caller passes it), as Discord's card does.
 function shotOppNet(sh) {
   const parts = [
     [sh.pts_from_2, (sh.opp_fg2a_factor || 1) * (sh.opp_p2_factor || 1)],
@@ -125,7 +126,7 @@ export function NbaDrivers({ res, opponent }) {
                   <FxRow k="Shots">
                     2s {one(sh.fg2a)}·{pctWord(sh.p2)}{'  '}3s {one(sh.fg3a)}·{pctWord(sh.p3)}{'  '}FT {one(sh.fta)}·{pctWord(sh.pft)}
                   </FxRow>
-                  <FxRow k="Opp D" fx={shotOppNet(sh)}>
+                  <FxRow k="Opp D" fx={st === 'fg3m' ? (sh.opp_fg3a_factor || 1) : shotOppNet(sh)}>
                     3PA <Rk r={sh.opp_fg3a_rank} /> · 2PA <Rk r={sh.opp_fg2a_rank} /> · FTA <Rk r={sh.opp_fta_rank} /> · 2P% <Rk r={sh.opp_p2_rank} />
                   </FxRow>
                 </>

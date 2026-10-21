@@ -159,8 +159,16 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         pace = (_rat.pace_factor(opponent, season, version=version) if opponent
                 else {"factor": 1.0, "basis": "no opponent supplied"})
         vac = _usage.usage_vacuum(team, player, season=season, inj=inj)
-        rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
-                                 preseason=pre, version=version)
+        # A chosen opponent with no game on the schedule (board.game_vs, the
+        # /nbaprop opponent) has no date, so there is no rest state to read:
+        # "today" would flag a back-to-back for a game that does not exist.
+        # Board rows are always scheduled games and never take this branch.
+        if (game or {}).get("scheduled") is False:
+            rest = {"days_rest": None, "back_to_back": False, "games_in_7": None,
+                    "game_date": None}
+        else:
+            rest = _usage.rest_state(team, (game or {}).get("tipoff"), season,
+                                     preseason=pre, version=version)
 
         # ── MINUTES (operator, 2026-10-16, item 3) ───────────────────────────
         # The usage blend is the base; nba/minutes.py moves it for a role
