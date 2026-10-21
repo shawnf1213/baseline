@@ -19,7 +19,8 @@ import { tennisLeg } from './useSlip'
 import { matchKey, nbaSlate, nflSlates } from './games'
 import Screener from './Screener'
 import { applyTeamFilters, propChips, gameChips } from './teamFilters'
-import { NBA_PROP_LABEL, NFL_PROP_LABEL } from './teamdata'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY } from './teamdata'
+import NbaUpdates from './NbaUpdates'
 import { teamLeg } from './useSlip'
 
 export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
@@ -337,6 +338,11 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
   }, [desktopChrome, teamSport, shown, sport, teamData, book, teamFilters])
 
   if (desktopChrome) {
+    // The NBA status-updates sub-tab (operator, 2026-10-21) takes the board's
+    // place while its prop tab is selected.
+    if (sport === 'nba' && teamFilters.prop === NBA_UPDATES_KEY) {
+      return <NbaUpdates onOpenPlayer={onOpenPlayer} />
+    }
     const sportName = sport === 'nba' ? 'NBA' : sport === 'nfl' ? 'NFL' : 'Tennis'
     const games = new Set(screenerRows.map(r => [r.player, r.opponent].sort().join('|'))).size
     const openScreenerRow = (r) => (r.sport === 'tennis'

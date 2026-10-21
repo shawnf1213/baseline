@@ -1149,6 +1149,25 @@ async def nba_tracker_events(payload: dict = Body(...)):
     return {"ok": database.is_ready(), "written": n, "submitted": len(rows)}
 
 
+@app.post("/api/nba/tracker/updates")
+async def nba_tracker_update_post(payload: dict = Body(...)):
+    """Store one tracker update — the same dict the admin alert drew (bot
+    only, service token; the /api/nba/tracker/ prefix is restricted)."""
+    from src import database
+    return {"ok": database.nba_tracker_update_add(payload)}
+
+
+@app.get("/api/nba/updates")
+async def nba_updates(days: int = 3):
+    """The NBA status updates for members (operator, 2026-10-21: the website
+    "shares the same messages" as the admin alerts, in a sub-tab attached to
+    NBA). Newest first; the last `days` slates."""
+    from src import database
+    loop = asyncio.get_event_loop()
+    rows = await loop.run_in_executor(None, database.nba_tracker_updates, days)
+    return {"updates": rows}
+
+
 @app.get("/api/nba/tracker/summary")
 async def nba_tracker_summary(days: int = 30):
     """Alert timing for the Monday log. Read-only."""

@@ -211,45 +211,74 @@ def reprice(play: dict, inj: dict, games: list, season: int = None,
         return {}
 
 
-def alert_text(book: str, slate: str, items: list, repriced: dict, seen_at: float) -> str:
-    """One admin message for a batch of affected plays."""
+def _iso(ts: float) -> str:
+    return _dt.datetime.fromtimestamp(ts, _dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _rerun_view(play: dict, rp: dict):
+    """The re-run, as the card shows it: old and new number, lean, minutes."""
+    if not rp:
+        return None
+    if rp.get("skipped"):
+        return {"skipped": True, "reason": rp.get("reason") or "not priced"}
+    old_lean, new_lean = (play.get("lean") or "").upper(), (rp.get("lean") or "").upper()
+    return {"projection_old": play.get("projection"), "projection": rp.get("projection"),
+            "lean_old": old_lean, "lean": new_lean,
+            "flipped": bool(old_lean and new_lean and old_lean != new_lean),
+            "minutes_old": play.get("minutes"), "minutes": rp.get("minutes"),
+            "confidence": rp.get("confidence")}
+
+
+def build_update(hits_by_book: dict, repriced: dict, slate: str, seen_at: float) -> dict:
+    """ONE update for a read, both books together, GROUPED BY PLAY (operator,
+    2026-10-21: "admin alert needs to be cleaned up"). The old alert was one
+    text message per book with one line per (play, change), so a play read
+    the same way on both books, or touched by four teammates at once, was
+    printed four or eight times over. The same dict feeds the admin card
+    (nba.post.build_tracker_embed) and the website's NBA updates tab."""
     from .props import PROP_LABEL
-    md = slate
-    try:
-        _y, _m, _d = slate.split("-")
-        md = f"{int(_m)}/{int(_d)}"
-    except Exception:  # noqa: BLE001
-        pass
-    t = _dt.datetime.fromtimestamp(seen_at, _dt.timezone.utc).astimezone()
-    try:
-        from zoneinfo import ZoneInfo
-        t = _dt.datetime.fromtimestamp(seen_at, ZoneInfo("America/New_York"))
-    except Exception:  # noqa: BLE001
-        pass
-    label = "PrizePicks" if book == "prizepicks" else "Underdog"
-    clock = f"{t:%I:%M %p}".lstrip("0") + " ET"
-    lines = [f"🏀 **NBA tracker — {label} {md}** · {len(items)} posted play(s) affected "
-             f"at {clock}"]
-    for it in items:
-        p, ch = it["play"], it["change"]
-        prop = PROP_LABEL.get(p.get("prop"), p.get("prop") or "")
-        who = ("his own status" if it["why"] == "own"
-               else f"teammate **{ch['name']}**")
-        old = (ch["old_status"] or "available").upper()
-        new = (ch["new_status"] or "available").upper()
-        line = (f"• **{p.get('player')}** — {prop} {p.get('line')} "
-                f"{(p.get('lean') or '').upper()}: {who} {old} → **{new}**"
-                + (f" ({ch['detail'].lower()})" if ch.get("detail") else ""))
-        rp = repriced.get((p.get("player"), p.get("prop"))) or {}
-        if rp.get("skipped"):
-            line += f"\n  re-run: not priced — {rp.get('reason')}"
-        elif rp:
-            flip = (rp.get("lean") and p.get("lean") and rp["lean"] != p["lean"])
-            line += (f"\n  re-run: proj {p.get('projection')} → **{rp.get('projection')}**, "
-                     f"lean {p.get('lean')} → {rp.get('lean')}{' ⚠️ FLIPPED' if flip else ''}, "
-                     f"minutes {p.get('minutes')} → {rp.get('minutes')}, conf {rp.get('confidence')}")
-        lines.append(line)
-    return "\n".join(lines)[:1900]
+    plays = {}
+    for book, hits in (hits_by_book or {}).items():
+        for it in hits:
+            p, ch = it["play"], it["change"]
+            lean = (p.get("lean") or "").upper()
+            k = (p.get("player"), p.get("prop"), p.get("line"), lean)
+            e = plays.setdefault(k, {
+                "player": p.get("player"), "team": p.get("team"), "prop": p.get("prop"),
+                "label": PROP_LABEL.get(p.get("prop"), p.get("prop") or ""),
+                "line": p.get("line"), "lean": lean, "books": [], "changes": [],
+                "rerun": _rerun_view(p, repriced.get((p.get("player"), p.get("prop"), p.get("line"))))})
+            if book not in e["books"]:
+                e["books"].append(book)
+            c = {"name": ch.get("name"), "why": it["why"],
+                 "old": ch.get("old_status") or "available", "new": ch.get("new_status") or "available",
+                 "detail": ch.get("detail") or ""}
+            if c not in e["changes"]:
+                e["changes"].append(c)
+    # His own status first, then teammates; plays in the order they were posted.
+    for e in plays.values():
+        e["changes"].sort(key=lambda c: c["why"] != "own")
+    return {"kind": "status", "slate": slate, "seen_at": _iso(seen_at),
+            "plays": list(plays.values())}
+
+
+def lineup_update(flagged: list, slate: str, seen_at: float) -> dict:
+    """The confirmed-starters check as an update, in the same shape."""
+    from .props import PROP_LABEL
+    plays = {}
+    for f in flagged or []:
+        p = f["play"]
+        lean = (p.get("lean") or "").upper()
+        k = (p.get("player"), p.get("prop"), p.get("line"), lean)
+        e = plays.setdefault(k, {
+            "player": p.get("player"), "team": p.get("team"), "prop": p.get("prop"),
+            "label": PROP_LABEL.get(p.get("prop"), p.get("prop") or ""),
+            "line": p.get("line"), "lean": lean, "books": [], "rerun": None,
+            "lineup": f["status"]})
+        if p.get("book") and p["book"] not in e["books"]:
+            e["books"].append(p["book"])
+    return {"kind": "lineup", "slate": slate, "seen_at": _iso(seen_at),
+            "plays": list(plays.values())}
 
 
 def starters_for_game(game_id: str) -> dict:
@@ -356,10 +385,11 @@ def record_events(changes: list, slate: str, seen_at: float, affected_keys: set,
 def tick(now: float, slate: str, games: list, posted_by_book: dict,
          fetch_injuries, season: int = None) -> dict:
     """One tracker pass. Pure apart from the injected fetch and the backend
-    writes. Returns {polled, changes, affected, alerts: [(book, text)],
-    starters: [...]} for the bot to post. Never raises.
+    writes. Returns {polled, changes, affected, update, starters} for the
+    bot: `update` is the one grouped update for this read (build_update), or
+    None when no posted play was touched. Never raises.
     """
-    out = {"polled": False, "changes": [], "affected": [], "alerts": [],
+    out = {"polled": False, "changes": [], "affected": [], "update": None,
            "starters": [], "phase": None}
     try:
         tips = [g.get("tipoff") for g in (games or [])]
@@ -401,20 +431,29 @@ def tick(now: float, slate: str, games: list, posted_by_book: dict,
                               for c in _mat)[:800] or "none material")
         affected_keys = set()
         alerted_at = None
+        from . import availability as _av, client as _c
+        hits_by_book, repriced = {}, {}
         for book, posted in (posted_by_book or {}).items():
             hits = affected(changes, posted)
+            # A PLAY WHOSE OWN PLAYER IS ALREADY OUT IS ALREADY OFF. Every
+            # later teammate change re-ran it only to print "listed OUT — not
+            # priced" again (LaMelo Ball, 10/16: four alerts after his own).
+            # His own change still alerts, once, when it happens.
+            hits = [it for it in hits if it["why"] == "own"
+                    or (cur.get(_c._norm_name(it["play"].get("player") or "")) or {}).get("status")
+                    not in _av.UNAVAILABLE]
             if not hits:
                 continue
-            repriced = {}
             for it in hits:
                 p = it["play"]
-                key = (p.get("player"), p.get("prop"))
+                key = (p.get("player"), p.get("prop"), p.get("line"))
                 if key not in repriced:
                     repriced[key] = reprice(p, inj, games, season, slate=slate)
                 affected_keys.add(it["change"]["key"])
-            text = alert_text(book, slate, hits, repriced, now)
-            out["alerts"].append((book, text))
+            hits_by_book[book] = hits
             out["affected"].extend(hits)
+        if hits_by_book:
+            out["update"] = build_update(hits_by_book, repriced, slate, now)
             alerted_at = now
             STATE["alerts_today"] += 1
         first_tip = st.get("first_tip")

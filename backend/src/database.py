@@ -272,6 +272,20 @@ try:
         tip_at          = Column(DateTime(timezone=True), nullable=True)
         created_at      = Column(DateTime(timezone=True), server_default=func.now())
 
+    class NbaTrackerUpdate(Base):
+        """One tracker update as the admin alert showed it (operator,
+        2026-10-21: the website "shares the same messages" in an NBA
+        sub-tab): the posted plays a status change touched, the changes and
+        the re-run, as JSON — the same dict nba.post.build_tracker_embed
+        draws. Append-only."""
+        __tablename__ = "nba_tracker_updates"
+        id         = Column(Integer, primary_key=True, autoincrement=True)
+        slate_date = Column(String, index=True)
+        kind       = Column(String, default="status")     # status / lineup
+        seen_at    = Column(DateTime(timezone=True))
+        payload    = Column(String, nullable=False)       # JSON
+        created_at = Column(DateTime(timezone=True), server_default=func.now())
+
     class PushToken(Base):
         """One row per DEVICE that asked for push notifications (the iOS app).
 
@@ -2884,6 +2898,53 @@ def nba_tracker_log(events: list) -> int:
     except Exception as exc:  # noqa: BLE001
         logger.warning("nba_tracker_log failed: %s", exc)
         return 0
+
+
+def nba_tracker_update_add(update: dict) -> bool:
+    """Store one tracker update (see NbaTrackerUpdate). False when it could
+    not be stored."""
+    if not is_ready() or not isinstance(update, dict) or not update.get("plays"):
+        return False
+    try:
+        import json as _json
+        with _session() as s:
+            s.add(NbaTrackerUpdate(slate_date=str(update.get("slate") or "")[:10],
+                                   kind=str(update.get("kind") or "status")[:16],
+                                   seen_at=_parse_dt(update.get("seen_at")),
+                                   payload=_json.dumps(update, default=str)[:60000]))
+            s.commit()
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba_tracker_update_add failed: %s", exc)
+        return False
+
+
+def nba_tracker_updates(days: int = 3, limit: int = 100) -> list:
+    """The tracker updates of the last `days` slates, newest first."""
+    if not is_ready():
+        return []
+    try:
+        import json as _json
+        import datetime as _d
+        cutoff = (_d.datetime.now(_d.timezone.utc)
+                  - _d.timedelta(days=max(1, min(30, int(days or 3))))).date().isoformat()
+        with _session() as s:
+            rows = (s.query(NbaTrackerUpdate)
+                     .filter(NbaTrackerUpdate.slate_date >= cutoff)
+                     .order_by(NbaTrackerUpdate.id.desc())
+                     .limit(max(1, min(500, int(limit or 100)))).all())
+            out = []
+            for r in rows:
+                try:
+                    d = _json.loads(r.payload)
+                except Exception:  # noqa: BLE001
+                    continue
+                d["id"] = r.id
+                out.append(d)
+            return out
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba_tracker_updates failed: %s", exc)
+        return []
 
 
 def nba_tracker_summary(days: int = 30) -> dict:

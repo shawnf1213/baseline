@@ -4978,7 +4978,6 @@ async def nba_tracker_loop():
         nclient = _nba_import("nba.client")
         ntr = _nba_import("nba.tracker")
         nstore = _nba_import("nba.store")
-        nprops = _nba_import("nba.props")
         slate = str(nb.slate_date())
         games = await _nba_tracker_games(nb, nclient, slate)
         if not games:
@@ -4995,24 +4994,25 @@ async def nba_tracker_loop():
         now = _t.time()
         res = await asyncio.to_thread(
             ntr.tick, now, slate, games, posted_by_book, nclient.injuries, None)
-        for book, text in res.get("alerts") or []:
-            await _admin_alert(text, tag=f"nba tracker {book}")
+        npost = _nba_import("nba.post")
+        # ONE CARD PER READ, both books, grouped by play (operator, 2026-10-21:
+        # "admin alert needs to be cleaned up"), and the same update stored
+        # for the website's NBA updates tab ("shares the same messages").
+        updates = [res.get("update")] if res.get("update") else []
         # Confirmed starters, 30 minutes before each tip-off.
         posted_all = [p for rows in posted_by_book.values() for p in rows]
         if posted_all:
             flagged = await asyncio.to_thread(ntr.starters_check, posted_all, games, now)
             if flagged:
-                lines = []
-                for f in flagged:
-                    p = f["play"]
-                    prop = nprops.PROP_LABEL.get(p.get("prop"), p.get("prop") or "")
-                    lines.append(f"• **{p.get('player')}** — {prop} {p.get('line')} "
-                                 f"{(p.get('lean') or '').upper()} ({p.get('book')}): "
-                                 + ("not in the confirmed starters" if f["status"] == "not_starting"
-                                    else "missing from the published lineup"))
-                await _admin_alert("🏀 **NBA lineup check (30 min to tip)** — "
-                                   f"{len(flagged)} posted play(s):\n" + "\n".join(lines),
-                                   tag="nba starters")
+                updates.append(ntr.lineup_update(flagged, slate, now))
+        for up in updates:
+            emb = npost.build_tracker_embed(up)
+            if emb is not None:
+                await _admin_alert(embed=emb, tag=f"nba tracker {up.get('kind')}")
+            try:
+                await asyncio.to_thread(nstore._post, "/api/nba/tracker/updates", up)
+            except Exception:  # noqa: BLE001 — the website feed must not cost the alert
+                log.warning("NBA tracker: could not store the update for the website")
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NBA tracker tick failed (other sports unaffected)")
 

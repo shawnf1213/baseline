@@ -8,7 +8,7 @@ import TopBar, { PropTabs } from './TopBar'
 import { MobileHeader, SportBar, GameStrip } from './MobileChrome'
 import { nbaGames, nflGames, tennisGames } from './games'
 import { TEAM_DEFAULT, propChips } from './teamFilters'
-import { NBA_PROP_LABEL, NFL_PROP_LABEL } from './teamdata'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY } from './teamdata'
 import ProjectionsTab from './ProjectionsTab'
 import PicksTab from './PicksTab'
 import PlayersTab from './PlayersTab'
@@ -175,7 +175,9 @@ export default function MobileShell() {
     if (sport === 'tennis') {
       setTennisFilters(f => ({ ...f, match: !g || f.match === g.key ? 'All' : g.key }))
     } else {
-      setTeamFilters(f => ({ ...f, game: !g || f.game === g.key ? 'All' : g.key }))
+      // A game picked while the NBA updates tab is open goes back to the props.
+      setTeamFilters(f => ({ ...f, game: !g || f.game === g.key ? 'All' : g.key,
+                             prop: f.prop === NBA_UPDATES_KEY ? 'All' : f.prop }))
     }
     setOpenPlayer(null)
     setOpenProp(null)
@@ -184,9 +186,12 @@ export default function MobileShell() {
   const propOptions = useMemo(() => {
     if (sport === 'tennis') return PROP_TYPES.map(p => ({ key: p.key, label: p.short }))
     const rows = (sport === 'nba' ? teamData.nba.rows : teamData.nfl.rows) || []
-    return propChips(rows.filter(r => !r.book || r.book === book),
-                     sport === 'nba' ? NBA_PROP_LABEL : NFL_PROP_LABEL)
+    const opts = propChips(rows.filter(r => !r.book || r.book === book),
+                           sport === 'nba' ? NBA_PROP_LABEL : NFL_PROP_LABEL)
       .map(p => ({ key: p.key, label: p.short }))
+    // NBA'S STATUS UPDATES, a sub-tab of NBA (operator, 2026-10-21): next to
+    // "All props" so it is in view on a phone without scrolling the row.
+    return sport === 'nba' ? [{ key: NBA_UPDATES_KEY, label: '🔔 Updates' }, ...opts] : opts
   }, [sport, teamData, book])
   const propValue = isTennis ? tennisFilters.prop : teamFilters.prop
   const setProp = useCallback((k) => {

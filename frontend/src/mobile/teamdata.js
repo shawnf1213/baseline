@@ -28,6 +28,10 @@ export const NBA_PROP_LABEL = {
   nba_fantasy_pts: 'Fantasy',
 }
 
+// The NBA prop-tab key that opens the status-updates feed instead of the
+// board (NbaUpdates.jsx, operator 2026-10-21) — a sub-tab of NBA.
+export const NBA_UPDATES_KEY = 'updates'
+
 export const propLabelFor = (sport, key) =>
   (sport === 'nfl' ? NFL_PROP_LABEL : sport === 'nba' ? NBA_PROP_LABEL : {})[key] || key
 

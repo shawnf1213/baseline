@@ -185,6 +185,11 @@ export const fetchNbaLog = (player, prop, line, n = 40, signal) =>
   api.get('/api/nba/history', { params: { player, prop, line: line ?? undefined, n }, signal })
      .then(r => r.data)
 
+// The NBA tracker's updates — the admin alerts' content, for members
+// (operator, 2026-10-21). Newest first, the last `days` slates.
+export const fetchNbaUpdates = (days = 3, signal) =>
+  api.get('/api/nba/updates', { params: { days }, signal }).then(r => r.data)
+
 export const fetchNbaMatchup = (opponent, team, position, signal) =>
   api.get('/api/nba/matchup', { params: { opponent, team: team || undefined,
                                            position: position || undefined }, signal })

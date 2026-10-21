@@ -491,6 +491,79 @@ def build_prop_embed(r: dict, line=None, hist: dict = None, game: dict = None):
     return e
 
 
+STATUS_WORD = {"out": "Out", "doubtful": "Doubtful", "questionable": "Questionable",
+               "probable": "Probable", "available": "Available"}
+BOOK_TAG = {"prizepicks": "PP", "underdog": "UD"}
+
+
+def _status_icon(new: str) -> str:
+    s = (new or "available").lower()
+    return "🔻" if s in ("out", "doubtful") else "❓" if s == "questionable" else "✅"
+
+
+def _et_clock(iso_ts) -> str:
+    try:
+        import datetime as _dt
+        from zoneinfo import ZoneInfo
+        t = _dt.datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=_dt.timezone.utc)
+        t = t.astimezone(ZoneInfo("America/New_York"))
+        return f"{t.hour % 12 or 12}:{t:%M} {t:%p} ET"
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def tracker_play_lines(pl: dict) -> list:
+    """One play of a tracker update, as short lines — shared by the admin
+    card and (in the same words) the website's NBA updates tab."""
+    books = " · ".join(BOOK_TAG.get(b, b) for b in pl.get("books") or [])
+    out = [f"**{pl.get('player')}** · {pl.get('lean') or ''} {_fmt(pl.get('line'))} {pl.get('label') or ''}"
+           + (f" · {books}" if books else "")]
+    for c in pl.get("changes") or []:
+        who = "Own status" if c.get("why") == "own" else f"{c.get('name')} (teammate)"
+        out.append(f"{_status_icon(c.get('new'))} {who}: {STATUS_WORD.get(c.get('old'), c.get('old'))} → "
+                   f"**{STATUS_WORD.get(c.get('new'), c.get('new'))}**"
+                   + (f" · {str(c['detail']).lower()}" if c.get("detail") else ""))
+    if pl.get("lineup"):
+        out.append("🧾 " + ("Not in the confirmed starters" if pl["lineup"] == "not_starting"
+                            else "Missing from the published lineup"))
+    rr = pl.get("rerun")
+    if rr and rr.get("skipped"):
+        out.append(f"⛔ Off the board — {str(rr.get('reason') or 'not priced').split(' — ')[0].lower()}")
+    elif rr:
+        bits = [f"Proj {_fmt(rr.get('projection_old'))} → **{_fmt(rr.get('projection'))}**"]
+        bits.append(f"⚠️ **lean flipped** {rr.get('lean_old')} → {rr.get('lean')}" if rr.get("flipped")
+                    else f"lean holds ({rr.get('lean') or '—'})")
+        mo, mn = rr.get("minutes_old"), rr.get("minutes")
+        if isinstance(mo, (int, float)) and isinstance(mn, (int, float)) and abs(mn - mo) >= 1:
+            bits.append(f"min {mo:.0f} → {mn:.0f}")
+        if isinstance(rr.get("confidence"), (int, float)):
+            bits.append(f"conf {rr['confidence']:.0f}%")
+        out.append(" · ".join(bits))
+    return out
+
+
+def build_tracker_embed(update: dict):
+    """The NBA tracker's admin card (operator, 2026-10-21: "admin alert needs
+    to be cleaned up"): one card per read, both books, one block per posted
+    play — the play, each status change on one line, the re-run on one line.
+    Orange when a lean flipped or a posted player is off the board."""
+    import discord
+    if not update or not update.get("plays"):
+        return None
+    md = _md(update.get("slate"))
+    clock = _et_clock(update.get("seen_at"))
+    head = "NBA lineup check" if update.get("kind") == "lineup" else "NBA status update"
+    urgent = any((pl.get("rerun") or {}).get("flipped") or (pl.get("rerun") or {}).get("skipped")
+                 or pl.get("lineup") for pl in update["plays"])
+    e = discord.Embed(title=" · ".join(x for x in (f"🏀 {head}", md, clock) if x),
+                      colour=0xE67E22 if urgent else COLOR)
+    e.description = "\n\n".join("\n".join(tracker_play_lines(pl)) for pl in update["plays"])[:4000]
+    e.set_footer(text="Baseline · NBA availability tracker")
+    return e
+
+
 def build_intro_embed():
     """The 'how this works' post for the NBA projections channel (operator,
     2026-10-21: "there also needs to be a how to use post sent out as well").
