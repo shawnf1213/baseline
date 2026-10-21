@@ -135,6 +135,52 @@ PRIOR_RATE_WEIGHT = {"pts": 6.0, "reb": 8.0, "ast": 4.0, "fg3m": 8.0,
                      "nba_fantasy_pts": 6.0}
 
 
+# ── SHOTS (2026.10.21-points-by-shot) ────────────────────────────────────────
+# Two-point, three-point and free-throw ATTEMPTS per minute, with the same
+# recency blend and early-season prior as every other rate, plus the makes and
+# attempts behind each percentage (this season and last). nba/shots.py builds
+# points from them. Prior weights in games, as PRIOR_RATE_WEIGHT: threes take
+# the threes weight, twos and free throws the points weight.
+SHOT_STATS = ("fg2a", "fg3a", "fta")
+SHOT_PRIOR_RATE_WEIGHT = {"fg2a": 6.0, "fg3a": 8.0, "fta": 6.0}
+_SHOT_TOTAL_COLS = ("fg2m", "fg2a", "fg3m", "fg3a", "ftm", "fta")
+
+
+def _shot_value(r: dict, col: str):
+    """One game's shot figure; twos are field goals minus threes. None when the
+    row does not carry it."""
+    def _f(k):
+        v = r.get(k)
+        if isinstance(v, (int, float)) and not (isinstance(v, float) and math.isnan(v)):
+            return float(v)
+        return None
+    if col in ("fg2a", "fg2m"):
+        a, b = _f("fga" if col == "fg2a" else "fgm"), _f("fg3a" if col == "fg2a" else "fg3m")
+        return (a - b) if a is not None and b is not None else None
+    return _f(col)
+
+
+def _shot_series(rows: list, col: str) -> list:
+    return [v for v in (_shot_value(r, col) for r in rows) if v is not None]
+
+
+def _shot_totals(rows: list) -> dict:
+    out = {}
+    for col in _SHOT_TOTAL_COLS:
+        s = _shot_series(rows, col)
+        out[col] = float(sum(s)) if s else 0.0
+    return out
+
+
+def _shot_blend_rate(rows: list, col: str, min_mean: float):
+    """The blended per-game attempts over the window's mean minutes — the same
+    construction as per_min for the base stats. None when empty."""
+    s = _shot_series(rows, col)
+    if not s or min_mean <= 0:
+        return None
+    return (RECENT_W * _weighted_recent(s) + (1 - RECENT_W) * (sum(s) / len(s))) / min_mean
+
+
 def _weighted_recent(series: list) -> float:
     """Geometrically-decayed mean of the newest RECENT_N values."""
     vals = [v for v in series[:RECENT_N] if isinstance(v, (int, float))]
@@ -298,6 +344,26 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
                                "prior": (round(prior_rate, 5) if prior_rate is not None else None),
                                "prior_weight": round(k, 2)}
 
+    # Shot attempts per minute, on the same prior rule as the rates above.
+    shot_rate, shot_parts = {}, {}
+    _cur_m10 = (sum(cur_min[:RECENT_N]) / len(cur_min[:RECENT_N])) if cur_min else 0.0
+    for col in SHOT_STATS:
+        prior_rate = (sum(_shot_series(prev, col)) / tot_prev) if tot_prev > 0 else None
+        cur_rate = _shot_blend_rate(cur, col, _cur_m10) if n else None
+        k = SHOT_PRIOR_RATE_WEIGHT[col] * fade
+        num = den = 0.0
+        if cur_rate is not None:
+            num += n * cur_rate
+            den += n
+        if prior_rate is not None and k > 0:
+            num += k * prior_rate
+            den += k
+        if den:
+            shot_rate[col] = num / den
+            shot_parts[col] = {"current": (round(cur_rate, 5) if cur_rate is not None else None),
+                               "prior": (round(prior_rate, 5) if prior_rate is not None else None),
+                               "prior_weight": round(k, 2)}
+
     # Spread and per-game means over his last 20 games across the two seasons.
     combined = cur + prev
     stats, sigma = {}, {}
@@ -394,6 +460,9 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
         "sigma": {k: round(v, 3) for k, v in sigma.items()},
         "per_min": {k: round(v, 5) for k, v in per_min.items()},
         "rate_parts": rate_parts,
+        "shots": {"per_min": {k: round(v, 5) for k, v in shot_rate.items()},
+                  "rate_parts": shot_parts, "cur": _shot_totals(cur),
+                  "prior": _shot_totals(prev), "prior_games": len(prev)},
         "splits": _splits(combined),
         "days_since_last": days_since,
         "stale": stale,
@@ -567,6 +636,18 @@ def player_usage(player: str, season: int = None, as_of=None,
             # cannot describe different windows.
             per_min[col] = (blended / min_mean) if min_mean > 0 else 0.0
 
+        # Shot attempts per minute over the same window and minutes basis,
+        # and the makes behind each percentage: this season's window plus
+        # last season (none when the window IS last season).
+        shot_rate = {}
+        for col in SHOT_STATS:
+            _r = _shot_blend_rate(rows, col, min_mean)
+            if _r is not None:
+                shot_rate[col] = _r
+        shot_prior_rows = ([] if window == "prior season only" else
+                           _player_rows(_c.load("player_game_logs", season - 1),
+                                        key, None, played_only=True))
+
         # Combo sigma from the per-game SUM, carrying the real correlation —
         # see COMBO_PARTS. The combo MEAN is not taken from here: props.py sums
         # the component projections so the card cannot contradict itself.
@@ -664,6 +745,10 @@ def player_usage(player: str, season: int = None, as_of=None,
             "stats": {k: round(v, 3) for k, v in stats.items()},
             "sigma": {k: round(v, 3) for k, v in sigma.items()},
             "per_min": {k: round(v, 5) for k, v in per_min.items()},
+            "shots": {"per_min": {k: round(v, 5) for k, v in shot_rate.items()},
+                      "rate_parts": {}, "cur": _shot_totals(rows),
+                      "prior": _shot_totals(shot_prior_rows),
+                      "prior_games": len(shot_prior_rows)},
             "splits": splits,
             "days_since_last": days_since,
             "stale": stale,

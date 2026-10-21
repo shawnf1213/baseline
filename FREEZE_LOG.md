@@ -3970,3 +3970,117 @@ website".
 - A dry run against production (no writes) graded all 16 picks.
 - Tested: the default path still reuses an 11-minute-old copy; the grader
   refuses it; a finished season stays memoised.
+
+
+## Entry 38 — NBA points by shot type, LIVE (`2026.10.21-points-by-shot`); defence table covers all 30 teams; NBA recaps to the book channels; readable "built from" panel (operator 2026-10-21)
+
+**Operator words (2026-10-21).**
+- Points model: "yes build it, but live not shadow". This follows the NBA
+  standing rule from 10/16 ("NBA rebuild, pushed live"): live as a new model
+  version, with the previous version's projection stored on every pick.
+- Recaps: "the nba recaps need to be posted to the prizepicks and underdog
+  channels as preseason did not the track record channel".
+- Panel: "the what the number is built from isnt clear, it shows flat numbers
+  rather than for example '1st' or opponent ranked 13th against this
+  position etc".
+
+**1. Points by shot type (nba/shots.py, LIVE as `2026.10.21-points-by-shot`).**
+- Points = 2 × two-pointers made + 3 × threes made + free throws made.
+  Made = attempts × make rate.
+- **Attempts.** Per minute, with the same recency blend and early-season
+  prior as every rate (prior weight in games: twos 6, threes 8, free throws
+  6). Scaled by projected minutes, pace, and the opponent's attempts allowed
+  of that type per 100 possessions (the 10/03 rank bands, team-level). Then
+  the terms that moved points before: venue, rest, teammates out and the
+  market total. Threes take the threes versions of the last two.
+- **Make rates.** The player's own makes and attempts this season plus last
+  season, under a beta prior toward the league. Prior weight in attempts:
+  twos 72, threes 281, free throws 25 (method of moments on 2025-26 player
+  totals).
+- **Opponent make rate.** Two-point % takes the opponent's two-point %
+  allowed, with the two-point total held inside ±12%. No opponent
+  three-point % allowed: it worsened the walk-forward.
+- **Distribution, computed exactly** (matches a 400k-draw simulation to
+  0.08pp):
+  - Minutes vary by the measured actual-vs-projected spread for the minutes
+    band (2024-26). That spread pulls toward the middle: a 12-20 minute
+    projection plays about 0.7 more, a 34+ one about 0.7 fewer.
+  - Two-point makes are negative binomial, threes Poisson, free throws come
+    in trips of two.
+  - A small usage shock is shared by all three attempt types.
+- **Scope.**
+  - The points prop and the 3PM prop take their probability, fair line and
+    lean from this distribution.
+  - Combos (PRA, P+R, P+A) take the new points mean as their points
+    component; their shape is unchanged.
+  - Fantasy Score is untouched.
+  - Confidence still reads the player's measured sigma.
+- **Measured before shipping** (analysis/nba_points_by_shot/). Walk-forward
+  on 2025-26 with the live module, parameters fitted on 2024-25 only (14,019
+  player-games, at least 10 earlier games, at least 45 days into the season,
+  12+ projected minutes). Lines = k × the last-10 median, k 0.8-1.2:
+
+  | | old (pooled table) | new |
+  |---|---|---|
+  | Points Brier | 0.23193 | 0.22901 |
+  | Points log loss | 0.65763 | 0.65006 |
+  | Average P(over) − hit rate | 1.24pp | 0.60pp |
+  | Points MAE (mean) | 4.845 | 4.824 |
+  | 3PM Brier (median −1 / 0 / +1) | 0.2215 / 0.2216 / 0.1413 | 0.2179 / 0.2190 / 0.1400 |
+  | Early season, games 1-9: Brier | 0.23155 | 0.23058 |
+
+  - Better in every shot-mix tercile (low threes, mid, high threes).
+  - The gain is the per-player shape: the pooled table on the new mean
+    scores 0.23198.
+  - Centring the minutes spread would cost Brier 0.2290 → 0.2294 and triple
+    the average P(over) error (0.6 → 1.8pp), so it is not centred.
+- **Today's slate** (research scan, no post or DB, same inputs both
+  versions):
+  - Points projections +0.19 on average over 106 lines; 11 leans flip.
+  - 3PM −0.14 over 15 lines; 1 flip.
+  - Combos about 0; roughly 10 flips each.
+  - Checked by hand: Zion Williamson vs IND 22.3 → 23.2 (IND allows the
+    2nd-most twos and the 4th-most free throws). Anthony Edwards at MIA
+    29.9 → 29.1 (MIA allows the 4th-fewest free throws).
+- **Flagged, not changed.** The minutes projection itself carries the pull
+  toward the middle for every stat (rebounds, assists, fantasy). It is the
+  operator's call whether to correct it.
+
+**2. Data bug fix: the defence table covered only the teams that had played.**
+- After opening night `ratings.defense_table` held the six teams with a game.
+- The other 24 were "unknown opponent": no defence, pace or market term.
+  This hit Brandon Miller vs BKN on the website.
+- The six were ranked 1-6 "of 30", so every one counted as an elite defence
+  (−5% to −10%).
+- **Fix.** Every team from last season is in the table; a team with no game
+  yet is n = 0 in the stated early-season rule, i.e. last season's figure.
+  Not version-gated: both the current and previous version read the
+  corrected table, so projection_prev isolates the points change.
+
+**3. NBA recaps go to each book's NBA channel (bot).**
+- Regular season keeps the RECAP_MIN_RATE floor (0) and the phone push;
+  preseason has neither.
+- A day already announced in the track-record channel under the old rule
+  (10/20) is re-posted to its book channel without a second push.
+- The old messages stay; Claude does not delete Discord messages.
+
+**4. Website "What the number is built from" (ProjectionsTab, NBA).**
+- Sentences instead of raw numbers:
+  - minutes and rotation;
+  - the opponent's pace as "the 3rd-slowest";
+  - teammates out;
+  - per stat: form (per game, per minute × minutes);
+  - points: shots, make rates (raw and shrunk, with the sample), and points
+    from twos, threes and free throws;
+  - the defence: "BKN allow the 3rd-fewest threes … (×0.92)", or for the
+    other stats "allow the 15th-fewest rebounds to forwards per 100
+    possessions (15th of 30) — the middle ten, no change";
+  - venue with both averages and game counts;
+  - the game total.
+- Rank 1 = allows the least, said on the card.
+- The header reads "@ BKN" for an away game; it said "vs" for every game.
+
+**Unchanged.**
+- Tennis and NFL.
+- Selection, caps and the board shape.
+- Confidence mechanics and the posted record's rules.

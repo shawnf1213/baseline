@@ -247,9 +247,14 @@ def _key_stats(row: dict) -> str:
     out = []
     if isinstance(row.get("minutes"), (int, float)):
         out.append(f"Minutes {row['minutes']:.1f}")
-    m = re.search(r"rank (\d+) of 30 vs (\w+)", str(row.get("def_basis") or ""))
-    if m:
-        out.append(f"Opp D #{m.group(1)} vs {m.group(2)}")
+    # A points or threes play quotes the shot-type defence its number used
+    # (2026.10.21-points-by-shot); every other prop its stat's rank.
+    if row.get("shot_def") and row.get("prop") in ("pts", "fg3m", "pra", "pr", "pa"):
+        out.append(f"Opp D allows {row['shot_def']}")
+    else:
+        m = re.search(r"rank (\d+) of 30 vs (\w+)", str(row.get("def_basis") or ""))
+        if m:
+            out.append(f"Opp D #{m.group(1)} vs {m.group(2)}")
     m = re.search(r"team implied ([\d.]+)", str(row.get("market_basis") or ""))
     if m:
         out.append(f"Team total {float(m.group(1)):.1f}")

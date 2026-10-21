@@ -164,7 +164,10 @@ PRIOR_TEAM_GAMES = float(os.getenv("NBA_PRIOR_TEAM_GAMES", "10") or 10)
 BLEND_UNTIL_TEAM_GAMES = int(os.getenv("NBA_BLEND_UNTIL_TEAM_GAMES", "30") or 30)
 _BLEND_KEYS = ("pts_allowed", "reb_allowed", "ast_allowed", "fg3m_allowed",
                "pts_for", "pace", "pts_allowed_p100", "reb_allowed_p100",
-               "ast_allowed_p100", "fg3m_allowed_p100")
+               "ast_allowed_p100", "fg3m_allowed_p100",
+               # the shot-type defence (2026.10.21-points-by-shot)
+               "fg2a_allowed_p100", "fg3a_allowed_p100", "fta_allowed_p100",
+               "fg2pct_allowed")
 
 
 def defense_table(season: int = None, blend_prior: bool = True) -> dict:
@@ -202,6 +205,17 @@ def defense_table(season: int = None, blend_prior: bool = True) -> dict:
         blended = 0
         if blend_prior and used == season:
             prior = _team_agg(_c.load("team_game_logs", season - 1))
+            # EVERY TEAM, NOT ONLY THE ONES THAT HAVE PLAYED (data bug fix,
+            # 2026-10-21). This walked the current-season table alone, so after
+            # opening night it held the six teams that had played: the other
+            # 24 became "unknown opponent" (no defence, pace or market term)
+            # and the six were ranked 1-6 "of 30", every one an elite defence.
+            # A team with no game yet is n = 0 in the stated rule, i.e. last
+            # season's figure.
+            for tm, p in prior.items():
+                if tm not in table:
+                    table[tm] = {k: v for k, v in p.items()}
+                    table[tm]["games"] = 0
             for tm, v in table.items():
                 p = prior.get(tm)
                 n = v.get("games") or 0
@@ -252,10 +266,12 @@ def _team_agg(df) -> dict:
                     continue
                 a = agg.setdefault(tm, {"n": 0, "pts": 0.0, "reb": 0.0,
                                         "ast": 0.0, "fg3m": 0.0, "poss": 0.0,
-                                        "pts_for": 0.0})
+                                        "pts_for": 0.0, "fga": 0.0, "fgm": 0.0,
+                                        "fg3a": 0.0, "fta": 0.0})
                 a["n"] += 1
-                # What the OPPONENT recorded = what this team allowed.
-                for k in ("pts", "reb", "ast", "fg3m"):
+                # What the OPPONENT recorded = what this team allowed. The shot
+                # columns feed the shot-type defence (points by shot type).
+                for k in ("pts", "reb", "ast", "fg3m", "fga", "fgm", "fg3a", "fta"):
                     try:
                         a[k] += float(opp.get(k) or 0)
                     except (TypeError, ValueError):
@@ -293,7 +309,19 @@ def _team_agg(df) -> dict:
                 "reb_allowed_p100": a["reb"] / poss * 100.0,
                 "ast_allowed_p100": a["ast"] / poss * 100.0,
                 "fg3m_allowed_p100": a["fg3m"] / poss * 100.0,
+                # ── SHOT-TYPE DEFENCE (2026.10.21-points-by-shot) ───────────
+                # Attempts allowed per 100 possessions by type, and the two-
+                # point percentage allowed. No three-point percentage: what a
+                # defence allows from three is mostly luck, and in the
+                # 2025-26 walk-forward adding it made the projection worse.
+                "fg2a_allowed_p100": (a["fga"] - a["fg3a"]) / poss * 100.0,
+                "fg3a_allowed_p100": a["fg3a"] / poss * 100.0,
+                "fta_allowed_p100": a["fta"] / poss * 100.0,
+                "fg2pct_allowed": ((a["fgm"] - a["fg3m"]) / (a["fga"] - a["fg3a"])
+                                   if (a["fga"] - a["fg3a"]) > 0 else None),
             }
+            if table[tm]["fg2pct_allowed"] is None:
+                del table[tm]["fg2pct_allowed"]
         return table
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba _team_agg failed: %s", exc)
@@ -326,6 +354,16 @@ def _finish_table(table: dict, used: int) -> dict:
     order = sorted(table, key=lambda t: table[t]["pace"])
     for i, tm in enumerate(order, 1):
         table[tm]["pace_rank"] = i
+    # The shot-type defence: league mean and rank (1 = allows the LEAST) for
+    # each attempt type per 100 possessions and the two-point % allowed.
+    for k in SHOT_KEYS:
+        have = [t for t in table if isinstance(table[t].get(k), (int, float))]
+        if len(have) < 2:
+            continue
+        league[k] = sum(table[t][k] for t in have) / len(have)
+        for i, tm in enumerate(sorted(have, key=lambda t: table[t][k]), 1):
+            table[tm][f"{k}_rank"] = i
+            table[tm][f"{k}_rel"] = table[tm][k] / league[k] if league[k] else 1.0
     table["_league"] = league
     table["_season"] = used
     return table
@@ -570,6 +608,55 @@ def opponent_factor(opponent: str, stat: str, season: int = None,
                     str(exc)[:160])
         return {"factor": 1.0, "basis": "error", "rank": None,
                 "by_position": False}
+
+
+SHOT_KEYS = ("fg2a_allowed_p100", "fg3a_allowed_p100", "fta_allowed_p100",
+             "fg2pct_allowed")
+
+# Which shot term each defensive figure moves, and the words the card uses.
+SHOT_FACTOR_KEYS = {
+    "fg2a": ("fg2a_allowed_p100", "two-point attempts"),
+    "fg3a": ("fg3a_allowed_p100", "three-point attempts"),
+    "fta":  ("fta_allowed_p100", "free-throw attempts"),
+    "p2":   ("fg2pct_allowed", "two-point percentage"),
+}
+
+
+def shot_factors(opponent: str, season: int = None, version: str = None) -> dict:
+    """The shot-type defence for points by shot type (2026.10.21-points-by-
+    shot): {fg2a, fg3a, fta, p2: {factor, rank, allowed, league}, basis}.
+
+    THE SAME RANK-BAND SCHEDULE every opponent factor uses (operator,
+    2026-10-03), team-level and per 100 possessions so pace is counted once.
+    The player's shot mix does the positional work: a centre's points are
+    mostly twos, so the two-point terms dominate his number without a
+    position table. An unknown opponent is 1.000 everywhere and says so.
+    """
+    from . import client as _c
+    from . import versions as _v
+    neutral = {k: {"factor": 1.0, "rank": None, "allowed": None, "league": None}
+               for k in SHOT_FACTOR_KEYS}
+    try:
+        t = defense_table(season, blend_prior=_v.applies("early_season", version)) or {}
+        tm = _c.normalize_team(opponent or "")
+        r = t.get(tm) or {}
+        if not r:
+            return {**neutral, "basis": "unknown opponent"}
+        league = t.get("_league") or {}
+        out = {}
+        for key, (field, _label) in SHOT_FACTOR_KEYS.items():
+            rank = r.get(f"{field}_rank")
+            out[key] = {"factor": (round(1.0 + _rank_adjust(rank), 4) if rank else 1.0),
+                        "rank": rank,
+                        "allowed": (round(float(r[field]), 4) if isinstance(r.get(field), (int, float)) else None),
+                        "league": (round(float(league[field]), 4) if isinstance(league.get(field), (int, float)) else None)}
+        out["basis"] = (f"{tm}: 2PA allowed rank {out['fg2a']['rank']}, 3PA {out['fg3a']['rank']}, "
+                        f"FTA {out['fta']['rank']}, 2P% {out['p2']['rank']} of 30 (1 = allows the least, "
+                        f"per 100 possessions)")
+        return out
+    except Exception as exc:  # noqa: BLE001 — Rule 2
+        log.warning("nba shot_factors failed (%s): %s", opponent, str(exc)[:160])
+        return {**neutral, "basis": "error"}
 
 
 def pace_factor(opponent: str, season: int = None, version: str = None) -> dict:

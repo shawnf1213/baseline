@@ -58,6 +58,14 @@ CHANGES = [
      "games; returning same-team players price from opening night, team "
      "changers after their first game; confidence counts last season's "
      "games, capped at 68 on a player's first game and 72 until 10 games"),
+    ("2026.10.21-points-by-shot", "points_by_shot",
+     "points = 2 x two-pointers + 3 x threes + free throws, each attempts per "
+     "minute x the player's own make rate (beta prior toward the league) with "
+     "the opponent's shot-type defence (attempts allowed per 100 possessions "
+     "by type, two-point % allowed; rank bands); each player's points and "
+     "threes distribution computed exactly from those parts (replaces the "
+     "pooled points table and the 3PM negative binomial); combos take the new "
+     "points mean; operator 2026-10-21 'yes build it, but live not shadow'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

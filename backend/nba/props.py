@@ -225,6 +225,27 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         parts = COMBO_PARTS.get(prop)
         stats_for = parts if parts else (SINGLE_PROPS[prop],)
 
+        # ── POINTS BY SHOT TYPE (2026.10.21-points-by-shot) ─────────────────
+        # Points and threes made are built from two-point, three-point and
+        # free-throw attempts x the player's own make rates, with the
+        # opponent's shot-type defence — see nba/shots.py. The terms that
+        # scaled points before (pace, venue, rest, teammates out, market)
+        # scale the attempts. Without shot data the old path runs.
+        shot, sopp = None, {}
+        if _v.applies("points_by_shot", version) and ("pts" in stats_for or "fg3m" in stats_for):
+            from . import shots as _shots
+            sopp = (_rat.shot_factors(opponent, season, version=version) if opponent
+                    else {"basis": "no opponent supplied"})
+            _hf_pts = _usage.home_factor(u, "pts", is_home)
+            _mk_pts = (_market.factor(game, team, "pts", season, version=version)
+                       if game else {"factor": 1.0})
+            _mk_3 = (_market.factor(game, team, "fg3m", season, version=version)
+                     if game else {"factor": 1.0})
+            shot = _shots.expected(u, mins, {
+                "pace": pace.get("factor", 1.0), "home": _hf_pts.get("factor", 1.0),
+                "rest": rest_f, "vac_pts": _vac_for("pts"), "vac_3": _vac_for("fg3m"),
+                "mk_pts": _mk_pts.get("factor", 1.0), "mk_3": _mk_3.get("factor", 1.0)}, sopp)
+
         mu, components, drivers = 0.0, {}, {}
         for st in stats_for:
             base = (u.get("stats") or {}).get(st)
@@ -274,6 +295,15 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 "market_factor": mk.get("factor", 1.0),
                 "market_basis": mk.get("basis"),
             }
+            if shot is not None and st in ("pts", "fg3m"):
+                # The shot model's number replaces minutes x one rate. Its
+                # defence is the shot-type table, so the points rank above is
+                # kept for the record but marked as not applied.
+                v = shot["mean"] if st == "pts" else shot["made3"]
+                components[st] = round(v, 2)
+                drivers[st]["model"] = "points by shot type"
+                drivers[st]["opponent_applied"] = False
+                drivers[st]["shots"] = _shots.drivers(shot, sopp)
             mu += v
 
         # Historical mean on the SAME basis, to rescale the measured spread.
@@ -317,6 +347,9 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "drivers": drivers,
             "pace_factor": pace.get("factor", 1.0),
             "pace_basis": pace.get("basis"),
+            # Structured, for the card's sentence ("BKN play the 3rd-fastest").
+            "pace_rank": pace.get("rank"),
+            "pace_poss": pace.get("pace"),
             "usage_vacuum": vac_out.get("factor", 1.0),
             "usage_vacuum_basis": vac_out.get("basis"),
             "usage_out": vac_out.get("out") or [],
@@ -373,10 +406,38 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "rates_window": u.get("rates_window"),
         }
 
+        # The shot-type defence the points number actually used, for the cards
+        # that quote a defensive rank (the ⭐ embed's Key Stats line). Rank 1
+        # allows the least.
+        _shd = ((drivers.get("pts") or drivers.get("fg3m") or {}).get("shots")
+                if shot is not None else None)
+        if _shd:
+            out["shot_def"] = " · ".join(
+                f"{lbl} #{_shd[k]}" for lbl, k in (("3PA", "opp_fg3a_rank"), ("2PA", "opp_fg2a_rank"),
+                                                   ("FTA", "opp_fta_rank"), ("2P%", "opp_p2_rank"))
+                if _shd.get(k))
+
         if isinstance(line, (int, float)):
             stat_key = prop if parts else SINGLE_PROPS[prop]
-            e = _dist.p_over(stat_key if not parts else "pts",
-                             mu, float(line), mins, sd=sd)
+            e = None
+            if shot is not None and not parts and stat_key in ("pts", "fg3m"):
+                # THE PLAYER'S OWN DISTRIBUTION, exact, for points and threes.
+                _sd = _shots.distribution(shot)
+                if _sd is not None:
+                    _pmf = _sd["pmf"] if stat_key == "pts" else _sd["pmf3"]
+                    _med = _sd["median"] if stat_key == "pts" else _sd["median3"]
+                    e = _shots.p_side(_pmf, float(line))
+                    e["median_ratio"] = (_med / mu) if mu > 0 else None
+                    e["basis"] = ("points by shot type: exact distribution "
+                                  f"(minutes band {_sd['minutes_band']}, sd {_sd['sd']:.2f})"
+                                  if stat_key == "pts" else
+                                  "threes from attempts x make rate: exact distribution")
+                    out["shot_distribution"] = {"mean": round(_sd["mean"] if stat_key == "pts" else _sd["mean3"], 3),
+                                                "median": round(_med, 3),
+                                                "sd": round(_sd["sd"], 3) if stat_key == "pts" else None}
+            if e is None:
+                e = _dist.p_over(stat_key if not parts else "pts",
+                                 mu, float(line), mins, sd=sd)
             if parts:
                 # A combo has no fitted table of its own — its shape is the
                 # convolution of three skewed distributions and is noticeably
