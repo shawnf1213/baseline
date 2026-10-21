@@ -16,7 +16,11 @@ import { SPORT_TABS } from './teamdata'
 import { TEAM_DEFAULT, TEAM_SORTS, activeTeamFilters } from './teamFilters'
 import { SlipAdd } from './SlipSheet'
 import { tennisLeg } from './useSlip'
-import { matchKey } from './games'
+import { matchKey, nbaSlate, nflSlates } from './games'
+import Screener from './Screener'
+import { applyTeamFilters, propChips, gameChips } from './teamFilters'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL } from './teamdata'
+import { teamLeg } from './useSlip'
 
 export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
 
@@ -89,7 +93,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
                                    sport: sportProp, setSport: setSportProp,
                                    filters: filtersProp, setFilters: setFiltersProp,
                                    teamFilters: teamFiltersProp, setTeamFilters: setTeamFiltersProp,
-                                   desktopChrome = false }) {
+                                   desktopChrome = false, teamData = null }) {
   // SPORT LIVES IN THE SHELL, NOT IN THE NAV. Seven bottom-tabs is already a
   // crowded rail, and "which sport" is a filter on the board rather than a
   // different place in the app — the same shape as the PrizePicks/Underdog
@@ -285,6 +289,88 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
                  games={meta.games || []} sorts={TEAM_SORTS}
                  defaults={TEAM_DEFAULT} />
   )
+
+  // ── DESKTOP: THE SCREENER (website revamp, 2026-10-21) ─────────────────────
+  // Every prop as one dense row — see Screener.jsx. The same data the cards
+  // below draw on; phones keep the cards.
+  const teamSport = sport === 'nba' || sport === 'nfl'
+  const screenerRows = useMemo(() => {
+    if (!desktopChrome) return []
+    if (!teamSport) {
+      return shown.map(r => {
+        const done = r._state === 'done'
+        return {
+          key: r.key, sport: 'tennis', player: r.player, tag: r.tour || '', opponent: r.opponent,
+          prop: r.propType, propLabel: shortProp(r.propType), line: r.line,
+          lean: done ? (sideTone(r.edge).side || null) : null,
+          projection: done ? r.projection : null, edge: done ? r.edge : null,
+          confidence: done ? r.confidence : null, start: r.startTs || null, state: r._state,
+          raw: r, leg: tennisLeg(r, book), star: false,
+        }
+      })
+    }
+    const all = (sport === 'nba' ? teamData?.nba?.rows : teamData?.nfl?.rows) || []
+    const posted = (sport === 'nba' ? teamData?.nba?.posted : teamData?.nfl?.posted) || []
+    const slates = sport === 'nba' ? nbaSlate(all) : nflSlates(all)
+    const starOf = new Map(posted.map(p => [`${p.slate_date}|${p.player}|${p.prop_type}`,
+                                           sport === 'nba' ? p.is_star : p.is_potd]))
+    const live = all.filter(p => slates.includes(p.slate_date) && (!p.book || p.book === book))
+    const startKey = sport === 'nba' ? 'tipoff' : 'kickoff'
+    const kept = applyTeamFilters(live, teamFilters, {
+      starKey: '_none', startOf: (p) => { const t = Date.parse(p[startKey] || ''); return Number.isFinite(t) ? t : null } })
+    const labels = sport === 'nba' ? NBA_PROP_LABEL : NFL_PROP_LABEL
+    return kept.map(p => {
+      const conf = typeof p.confidence === 'number' ? (sport === 'nfl' && p.confidence <= 1 ? p.confidence * 100 : p.confidence) : null
+      const t = Date.parse(p[startKey] || '')
+      const view = { player: p.player, propType: labels[p.prop_type] || p.prop_type, line: p.line,
+                     projection: p.model_projection, confidence: conf, edge: p.edge, _pick: p }
+      return {
+        key: `${sport}-${p.id ?? `${p.player}-${p.prop_type}-${p.line}`}`, sport, player: p.player, team: p.team,
+        tag: [p.team, p.position].filter(Boolean).join(' · '), opponent: p.opponent,
+        prop: p.prop_type, propLabel: labels[p.prop_type] || p.prop_type, line: p.line,
+        lean: String(p.lean || '').toUpperCase() || null, projection: p.model_projection,
+        edge: p.edge, confidence: conf, start: Number.isFinite(t) ? Math.floor(t / 1000) : null,
+        state: 'done', raw: p, leg: teamLeg(view, sport, book),
+        star: !!starOf.get(`${p.slate_date}|${p.player}|${p.prop_type}`),
+      }
+    })
+  }, [desktopChrome, teamSport, shown, sport, teamData, book, teamFilters])
+
+  if (desktopChrome) {
+    const sportName = sport === 'nba' ? 'NBA' : sport === 'nfl' ? 'NFL' : 'Tennis'
+    const games = new Set(screenerRows.map(r => [r.player, r.opponent].sort().join('|'))).size
+    const openScreenerRow = (r) => (r.sport === 'tennis'
+      ? onOpenPlayer({ name: r.player, tour: r.raw?.tour, opponent: r.opponent, prop: r.prop, line: r.line })
+      : onOpenPlayer({ sport: r.sport, name: r.player, team: r.team, opponent: r.opponent,
+                       slate_date: r.raw?.slate_date, prop: r.prop, line: r.line,
+                       tipoff: r.raw?.tipoff || r.raw?.kickoff }))
+    const teamLoading = teamSport && !((sport === 'nba' ? teamData?.nba?.rows : teamData?.nfl?.rows))
+    return (
+      <div style={{ paddingBottom: 8 }}>
+        <Screener
+          rows={screenerRows}
+          loading={teamSport ? teamLoading : loading}
+          title={`${sportName} Prop Lines`}
+          sub={<><Pill live>Live</Pill>
+            <span style={{ color: T.muted2 }}>
+              {teamSport ? `${screenerRows.length} lines` : `${priced}${priced < rows.length ? ` of ${rows.length}` : ''} priced`}
+              {games ? ` · ${games} ${teamSport ? 'games' : 'matches'}` : ''}
+              {!teamSport && projecting ? ' · projecting…' : ''}
+            </span></>}
+          right={teamSport ? filterButton(activeTeamFilters(teamFilters), () => setTeamSheet(true))
+                           : filterButton(activeCount, () => setSheet(true))}
+          onOpen={openScreenerRow}
+          empty={teamSport ? 'No lines on this board right now.' : (board?.rows?.length ? 'No props match these filters.' : 'No tennis lines up right now.')} />
+        {teamSport ? teamSheetFor((() => {
+            const all = (sport === 'nba' ? teamData?.nba?.rows : teamData?.nfl?.rows) || []
+            const sl = sport === 'nba' ? nbaSlate(all) : nflSlates(all)
+            const live = all.filter(p => sl.includes(p.slate_date) && (!p.book || p.book === book))
+            return { props: propChips(live, sport === 'nba' ? NBA_PROP_LABEL : NFL_PROP_LABEL), games: gameChips(live) }
+          })())
+          : <FilterSheet open={sheet} onClose={() => setSheet(false)} filters={filters} setFilters={setFilters} />}
+      </div>
+    )
+  }
 
   // The NFL board is a DIFFERENT KIND OF VIEW, not the tennis board with other
   // rows in it. Tennis prices the live book board through /api/prop/calculate;

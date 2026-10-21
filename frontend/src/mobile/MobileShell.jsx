@@ -212,7 +212,7 @@ export default function MobileShell() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
       >
-        {tab === 'board' && <BoardTab boards={boards} book={book} setBook={setBook} loading={loading} error={error} reload={load} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} filters={tennisFilters} setFilters={setTennisFilters} teamFilters={teamFilters} setTeamFilters={setTeamFilters} desktopChrome={wide} />}
+        {tab === 'board' && <BoardTab boards={boards} book={book} setBook={setBook} loading={loading} error={error} reload={load} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} filters={tennisFilters} setFilters={setTennisFilters} teamFilters={teamFilters} setTeamFilters={setTeamFilters} desktopChrome={wide} teamData={teamData} />}
         {tab === 'project' && <ProjectionsTab prefill={projectPrefill} sport={sport} setSport={setSport} />}
         {/* The Picks tab hands a pick to Projections the way the board
             does (operator, 2026-10-08: "it should work for both"). */}

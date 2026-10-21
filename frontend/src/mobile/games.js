@@ -9,7 +9,7 @@ import { gameOf } from './teamFilters'
 
 // The NBA board's live slate — today, else the next one, else the latest —
 // the same choice NbaBoard makes.
-function nbaSlate(rows) {
+export function nbaSlate(rows) {
   const slates = [...new Set((rows || []).map(p => p.slate_date).filter(Boolean))].sort()
   const today = etToday()
   if (slates.includes(today)) return [today]
@@ -18,7 +18,7 @@ function nbaSlate(rows) {
 }
 
 // NFL lists every game day still to come, as NflBoard does.
-function nflSlates(rows) {
+export function nflSlates(rows) {
   const slates = [...new Set((rows || []).map(p => p.slate_date).filter(Boolean))].sort()
   const up = slates.filter(s => s >= etToday())
   return up.length ? up : slates.slice(-1)

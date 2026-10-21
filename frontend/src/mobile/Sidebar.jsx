@@ -2,6 +2,7 @@ import { T } from './theme'
 import { Icon } from './BottomNav'
 import PlayerPhoto from './PlayerPhoto'
 import { gameTime } from './games'
+import { TeamMark } from './nflviz'
 
 // ── THE DESKTOP SIDEBAR ──────────────────────────────────────────────────────
 // Operator, 2026-10-21: the site should read as analysis, like the reference
@@ -106,8 +107,19 @@ export default function Sidebar({ tab, setTab, sport, setSport, counts = {}, gam
               <div style={{ color: T.muted2, fontSize: 10.5, fontWeight: 600 }}>
                 {gameTime(g.start || g.startTs) || (g.slate || '')}
               </div>
-              <div style={{ color: T.white, fontSize: 12.5, fontWeight: 700, marginTop: 2, lineHeight: 1.3,
-                            overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.label}</div>
+              {sport !== 'tennis' && /\s@\s/.test(g.label || '') ? (
+                <div style={{ marginTop: 5 }}>
+                  {String(g.label).split(/\s@\s/).map(abbr => abbr.trim()).map(abbr => (
+                    <div key={abbr} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3 }}>
+                      <TeamMark abbr={abbr} size={20} sport={sport} />
+                      <span style={{ color: T.white, fontSize: 13, fontWeight: 700 }}>{abbr}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div style={{ color: T.white, fontSize: 12.5, fontWeight: 700, marginTop: 2, lineHeight: 1.3,
+                              overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.label}</div>
+              )}
               <div style={{ display: 'flex', alignItems: 'center', marginTop: 6 }}>
                 {g.players.slice(0, 4).map((p, i) => (
                   <span key={p.name} style={{ marginLeft: i ? -6 : 0, borderRadius: 999,
