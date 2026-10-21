@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { T, SAFE_BOTTOM, useIsWide } from './theme'
 
-const TABS = [
+export const TABS = [
   { key: 'board',    label: 'Boards',   icon: 'board' },
   { key: 'project',  label: 'Project',  icon: 'project' },
   { key: 'picks',    label: 'Picks',    icon: 'picks' },
@@ -13,7 +13,7 @@ const TABS = [
   { key: 'pl',       label: 'P/L',      icon: 'pl' },
 ]
 
-function Icon({ name, active }) {
+export function Icon({ name, active }) {
   const c = active ? T.green : T.muted2
   const p = { width: 23, height: 23, viewBox: '0 0 24 24', fill: 'none', stroke: c, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
   switch (name) {

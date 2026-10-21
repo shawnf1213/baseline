@@ -16,8 +16,9 @@ import { SPORT_TABS } from './teamdata'
 import { TEAM_DEFAULT, TEAM_SORTS, activeTeamFilters } from './teamFilters'
 import { SlipAdd } from './SlipSheet'
 import { tennisLeg } from './useSlip'
+import { matchKey } from './games'
 
-const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start' }
+export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
 
 // ── EVERY ROW ON THE BOARD GETS PRICED ───────────────────────────────────────
 // This was 120, and it silently truncated the board. Today's PrizePicks slate
@@ -85,7 +86,10 @@ const BOOKS = [
 ]
 
 export default function BoardTab({ boards, book, setBook, loading, error, onOpenPlayer, onProject,
-                                   sport: sportProp, setSport: setSportProp }) {
+                                   sport: sportProp, setSport: setSportProp,
+                                   filters: filtersProp, setFilters: setFiltersProp,
+                                   teamFilters: teamFiltersProp, setTeamFilters: setTeamFiltersProp,
+                                   desktopChrome = false }) {
   // SPORT LIVES IN THE SHELL, NOT IN THE NAV. Seven bottom-tabs is already a
   // crowded rail, and "which sport" is a filter on the board rather than a
   // different place in the app — the same shape as the PrizePicks/Underdog
@@ -95,13 +99,23 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
   const [sportLocal, setSportLocal] = useState('tennis')
   const sport = sportProp ?? sportLocal
   const setSport = setSportProp ?? setSportLocal
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  // THE FILTERS LIVE IN THE SHELL when it passes them (the new desktop frame,
+  // 2026-10-21): the prop tabs across the top and the games in the sidebar
+  // drive them. Local state is the fallback when mounted alone.
+  const [filtersLocal, setFiltersLocal] = useState(DEFAULT_FILTERS)
+  const filters = filtersProp ?? filtersLocal
+  const setFilters = setFiltersProp ?? setFiltersLocal
   const [sheet, setSheet] = useState(false)
   // THE NBA AND NFL BOARDS GET THE SAME SHEET (2026-10-19): prop, game, sort.
   // Reset whenever the sport changes — an NBA prop key means nothing to NFL.
-  const [teamFilters, setTeamFilters] = useState(TEAM_DEFAULT)
+  const [teamFiltersLocal, setTeamFiltersLocal] = useState(TEAM_DEFAULT)
+  const teamFilters = teamFiltersProp ?? teamFiltersLocal
+  const setTeamFilters = setTeamFiltersProp ?? setTeamFiltersLocal
   const [teamSheet, setTeamSheet] = useState(false)
-  useEffect(() => { setTeamFilters(TEAM_DEFAULT); setTeamSheet(false) }, [sport])
+  useEffect(() => {
+    if (!setTeamFiltersProp) setTeamFiltersLocal(TEAM_DEFAULT)
+    setTeamSheet(false)
+  }, [sport, setTeamFiltersProp])
   // Counts for the NFL header, reported up by NflBoard so the two sports
   // present the same title block rather than one being bare.
   const [nflMeta, setNflMeta] = useState({})
@@ -119,8 +133,10 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
     if (filters.prop !== 'All') r = r.filter(x => x.propType === filters.prop)
     if (filters.tour !== 'All') r = r.filter(x => x.tour === filters.tour || !x.tour)
     if (filters.surface !== 'All') r = r.filter(x => x.surface === filters.surface || !x.surface)
+    // One match, picked from the sidebar.
+    if (filters.match && filters.match !== 'All') r = r.filter(x => matchKey(x.player, x.opponent) === filters.match)
     return r
-  }, [board, filters.prop, filters.tour, filters.surface])
+  }, [board, filters.prop, filters.tour, filters.surface, filters.match])
 
   const proj = useBoardProjections(filtered)
   useEffect(() => { setPage(0) }, [sport, book, filters])
@@ -193,7 +209,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
   // and has no client projection queue, so handing it this is a no-op.
   usePagePriority(pageGroups)
 
-  const activeCount = ['prop', 'tour', 'surface'].filter(k => filters[k] !== 'All').length
+  const activeCount = ['prop', 'tour', 'surface', 'match'].filter(k => filters[k] && filters[k] !== 'All').length
   const projecting = filtered.slice(0, PROJECT_CAP).some(r => proj[r.key]?.loading)
 
   // HOW MANY ARE ACTUALLY PRICED, not how many are on the board. This read
@@ -287,8 +303,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
             <span style={{ color: T.muted2 }}>{nflMeta.label}</span>
           ) : null}
         </>} right={filterButton(activeTeamFilters(teamFilters), () => setTeamSheet(true))}>Board</PageTitle>
-        {SportSwitch}
-        {BookSwitch}
+        {desktopChrome ? null : SportSwitch}
+        {desktopChrome ? null : BookSwitch}
         <NflBoard book={book} onMeta={setNflMeta} onProject={onProject}
                   filters={teamFilters} />
         {teamSheetFor(nflMeta)}
@@ -311,8 +327,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
             <span style={{ color: T.muted2 }}>{nbaMeta.label}</span>
           ) : null}
         </>} right={filterButton(activeTeamFilters(teamFilters), () => setTeamSheet(true))}>Board</PageTitle>
-        {SportSwitch}
-        {BookSwitch}
+        {desktopChrome ? null : SportSwitch}
+        {desktopChrome ? null : BookSwitch}
         <NbaBoard book={book} onMeta={setNbaMeta} onProject={onProject}
                   onOpenPlayer={onOpenPlayer} filters={teamFilters} />
         {teamSheetFor(nbaMeta)}
@@ -339,10 +355,10 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
         Board
       </PageTitle>
 
-      {SportSwitch}
+      {desktopChrome ? null : SportSwitch}
 
       {/* The book, as a quiet secondary choice rather than a second slab. */}
-      {BookSwitch}
+      {desktopChrome ? null : BookSwitch}
 
       {loading && <div style={{ display: 'flex', justifyContent: 'center', padding: 48 }}><Spinner size={28} /></div>}
 

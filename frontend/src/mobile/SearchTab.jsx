@@ -12,7 +12,7 @@ import { useRecentPlayers } from './useRecent'
 // Any player in the selected sport — tennis through the Sofascore search,
 // NFL and NBA through the same indexes the Discord autocompletes use. The
 // search field was tennis-only (operator, 2026-10-12).
-export default function SearchTab({ onOpenPlayer, sport = 'tennis', setSport }) {
+export default function SearchTab({ onOpenPlayer, sport = 'tennis', setSport, initialQuery = '' }) {
   const [tour, setTour] = useState('ATP')
   const tennis = usePlayerSearch(tour)
   const team = useTeamSearch(sport)
@@ -26,6 +26,13 @@ export default function SearchTab({ onOpenPlayer, sport = 'tennis', setSport }) 
   const error = isTennis ? tennis.error : team.error
   const results = isTennis ? tennis.results : team.results
   const minChars = isTennis ? 3 : 2
+
+  // The desktop top bar types here (2026-10-21): its query lands in this
+  // sport's search box.
+  useEffect(() => {
+    if (initialQuery) setQuery(initialQuery)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery, isTennis])
 
   const openTennis = (p) => {
     const t = p.gender === 'F' ? 'WTA' : p.gender === 'M' ? 'ATP' : (p.tour || tour)
