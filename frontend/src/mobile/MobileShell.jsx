@@ -123,9 +123,9 @@ export default function MobileShell() {
   const wide = useIsWide()
 
   const onOpenPlayer = useCallback((p) => {
-    if (p?.sport === 'nba') {
+    if (p?.sport === 'nba' || p?.sport === 'nfl') {
       setOpenPlayer(null)
-      setOpenProp({ player: p.name, team: p.team, opponent: p.opponent, prop: p.prop,
+      setOpenProp({ sport: p.sport, player: p.name, team: p.team, opponent: p.opponent, prop: p.prop,
                     line: p.line, slate_date: p.slate_date, position: p.position, tipoff: p.tipoff })
     } else {
       setOpenPlayer(p)
@@ -191,7 +191,7 @@ export default function MobileShell() {
 
   // The page itself, the same on every layout.
   const content = openProp ? (
-    <PropPage ctx={openProp} rows={teamData.nba.rows || []} book={book}
+    <PropPage ctx={openProp} rows={(openProp.sport === 'nfl' ? teamData.nfl.rows : teamData.nba.rows) || []} book={book}
               onBack={() => setOpenProp(null)}
               onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />
   ) : (

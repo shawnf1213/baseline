@@ -113,8 +113,19 @@ function footNoteFor(p) {
   return star ? <span style={{ fontSize: 11 }}>{star}Pick of the Day</span> : ''
 }
 
-export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
+export default function NflBoard({ book = 'prizepicks', onMeta, onProject, onOpenPlayer,
                                    filters = TEAM_DEFAULT }) {
+  // The prop page when the shell offers one (website revamp, 2026-10-21);
+  // the player sheet otherwise.
+  const openRow = (row) => {
+    const p = row?._pick || {}
+    if (onOpenPlayer) {
+      onOpenPlayer({ sport: 'nfl', name: row.player, team: p.team, opponent: p.opponent,
+                     slate_date: p.slate_date, prop: p.prop_type, line: p.line, tipoff: p.kickoff })
+      return true
+    }
+    return false
+  }
   const [picks, setPicks] = useState(null)
   const [err, setErr] = useState(null)
   const { has, toggle } = useBookmarks()
@@ -255,7 +266,8 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
       <BoardSummary rows={viewRows} />
 
       <TopPlays rows={viewRows}
-                onOpen={r => { setOpen(r._pick)
+                onOpen={r => { if (openRow(r)) return
+                               setOpen(r._pick)
                                setFocusProp(r._pick?.prop_type || null) }}
                 saved={r => has(r.key)}
                 onSave={(r, e) => { e?.stopPropagation?.()
@@ -284,6 +296,7 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject,
                        // This hardcoded rows[0], so on a player with several
                        // props every row opened the same one.
                        onOpen={(r) => { const row = r || g.rows[0]
+                                        if (openRow(row)) return
                                         setOpen(row._pick)
                                         setFocusProp(row._pick?.prop_type || null) }}
                        footNoteFor={r => footNoteFor(r._pick)} />

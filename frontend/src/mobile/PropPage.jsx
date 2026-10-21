@@ -4,10 +4,11 @@ import { Spinner, sideTone } from './bits'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
 import HitChart from './HitChart'
-import { NbaDrivers } from './drivers'
-import { NBA_PROP_LABEL } from './teamdata'
+import { NbaDrivers, NflDrivers } from './drivers'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL } from './teamdata'
 import { ordinal } from './data'
-import { fetchNbaLog, fetchNbaHistory, fetchNbaMatchup, fetchNbaH2h, projectNba } from '../utils/api'
+import { fetchNbaLog, fetchNbaHistory, fetchNbaMatchup, fetchNbaH2h, projectNba,
+         fetchNflHistory, fetchNflH2h, projectNfl } from '../utils/api'
 import { SlipAdd } from './SlipSheet'
 import { teamLeg } from './useSlip'
 import { gameTime } from './games'
@@ -54,14 +55,51 @@ function rate(vals, line) {
   return { o, n: vals.length, pct: Math.round((o / vals.length) * 100) }
 }
 
-const opponentOf = (m) => String(m || '').split(/\s+(?:vs\.?|@)\s+/i).pop() || ''
 const shortDate = (d) => {
   const [, m, dd] = String(d || '').split('-')
   return m ? `${Number(m)}/${Number(dd)}` : ''
 }
 
+
+// ── ONE PAGE, PER-SPORT DATA ─────────────────────────────────────────────────
+// What differs by sport is only where the numbers come from and what a game
+// is called; the page is the same.
+const shortDateOf = (d) => {
+  const [, m, dd] = String(d || '').split('-')
+  return m ? `${Number(m)}/${Number(dd)}` : ''
+}
+const ADAPT = {
+  nba: {
+    labels: NBA_PROP_LABEL, photo: 'nba', startKey: 'tipoff', Drivers: NbaDrivers, of: 30,
+    log: (p, prop, line, sig) => fetchNbaLog(p, prop, line, 40, sig),
+    h2h: (p, opp, prop, line, sig) => fetchNbaHistory(p, opp, prop, line, sig),
+    project: (b) => projectNba(b),
+    matchup: (opp, team, pos, sig) => fetchNbaMatchup(opp, team, pos, sig),
+    meetings: (team, opp, sig) => fetchNbaH2h(team, opp, sig),
+    norm: (g) => ({ value: g.value, min: g.min, wl: g.wl, date: g.game_date, matchup: g.matchup,
+                    label: shortDateOf(g.game_date), season: g.season,
+                    sub: `${g.home === false ? '@' : 'vs'} ${g.opponent || String(g.matchup || '').split(/\s+(?:vs\.?|@)\s+/i).pop()}` }),
+    order: (gs) => gs,
+    seasonLabel: (s) => (s && s.length >= 7 ? `${s.slice(2, 4)}/${s.slice(-2)}` : s || ''),
+  },
+  nfl: {
+    labels: NFL_PROP_LABEL, photo: 'nfl', startKey: 'kickoff', Drivers: NflDrivers, of: 32,
+    log: (p, prop, line, sig) => fetchNflHistory(p, null, prop, line, sig),
+    h2h: (p, opp, prop, line, sig) => fetchNflHistory(p, opp, prop, line, sig),
+    project: (b) => projectNfl(b),
+    matchup: null,
+    meetings: (team, opp, sig) => fetchNflH2h(team, opp, sig),
+    norm: (g) => ({ value: g.value, date: `${g.season} week ${g.week}`, matchup: `${g.team || ''} vs ${g.opponent || ''}`,
+                    label: `W${g.week}`, season: String(g.season || ''), sub: `vs ${g.opponent || ''}` }),
+    order: (gs) => gs.slice().sort((a, b) => ((b.season || 0) - (a.season || 0)) || ((b.week || 0) - (a.week || 0))),
+    seasonLabel: (s) => s || '',
+  },
+}
+
 export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp }) {
   const wide = useIsWide()
+  const sport = ctx.sport === 'nfl' ? 'nfl' : 'nba'
+  const A = ADAPT[sport]
   const player = ctx.player
   // His rows on the board for this slate and book, and the one this page is about.
   const slate = useMemo(() => ctx.slate_date || (rows.filter(r => r.player === player)
@@ -88,22 +126,22 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
   useEffect(() => {
     const c = new AbortController()
     setLog(null); setH2h(null); setRes(null)
-    fetchNbaLog(player, prop, line, 40, c.signal).then(setLog).catch(() => setLog({ games: [] }))
-    if (opponent) fetchNbaHistory(player, opponent, prop, line, c.signal).then(setH2h).catch(() => setH2h({ games: [] }))
-    projectNba({ player, prop, line, team: team || undefined, position: position || undefined })
+    A.log(player, prop, line, c.signal).then(setLog).catch(() => setLog({ games: [] }))
+    if (opponent) A.h2h(player, opponent, prop, line, c.signal).then(setH2h).catch(() => setH2h({ games: [] }))
+    A.project({ player, prop, line, team: team || undefined, position: position || undefined })
       .then(setRes).catch(() => setRes({}))
     return () => c.abort()
-  }, [player, prop, line, opponent, team, position])
+  }, [A, player, prop, line, opponent, team, position])
 
   useEffect(() => {
     if (!opponent) return undefined
     const c = new AbortController()
-    fetchNbaMatchup(opponent, team, position, c.signal).then(setMu).catch(() => setMu({ ready: false }))
-    if (team) fetchNbaH2h(team, opponent, c.signal).then(setMeet).catch(() => setMeet(null))
+    if (A.matchup) A.matchup(opponent, team, position, c.signal).then(setMu).catch(() => setMu({ ready: false }))
+    if (team) A.meetings(team, opponent, c.signal).then(setMeet).catch(() => setMeet(null))
     return () => c.abort()
-  }, [opponent, team, position])
+  }, [A, opponent, team, position])
 
-  const games = useMemo(() => (log?.games || []).filter(g => typeof g.value === 'number'), [log])
+  const games = useMemo(() => A.order(log?.games || []).filter(g => typeof g.value === 'number').map(A.norm), [A, log])
   const seasons = useMemo(() => [...new Set(games.map(g => g.season).filter(Boolean))].sort().reverse(), [games])
   const pick = (key) => {
     if (key === 'L5') return games.slice(0, 5)
@@ -111,13 +149,10 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
     if (key === 'L20') return games.slice(0, 20)
     if (key === 'CUR') return games.filter(g => g.season === seasons[0])
     if (key === 'PREV') return games.filter(g => g.season === seasons[1])
-    return (h2h?.games || []).filter(g => typeof g.value === 'number')
+    return A.order(h2h?.games || []).filter(g => typeof g.value === 'number').map(A.norm)
   }
   const rates = Object.fromEntries(RANGES.map(r => [r.key, rate(pick(r.key).map(g => g.value), line)]))
-  const shown = pick(range).slice().reverse().map(g => ({
-    value: g.value, min: g.min, wl: g.wl, date: g.game_date, matchup: g.matchup,
-    label: shortDate(g.game_date), sub: `${g.home === false ? '@' : 'vs'} ${g.opponent || opponentOf(g.matchup)}`,
-  }))
+  const shown = pick(range).slice().reverse()
   const l10 = games.slice(0, 10).map(g => g.value)
   const avg10 = l10.length ? l10.reduce((a, b) => a + b, 0) / l10.length : null
   const last5 = games.slice(0, 5).map(g => g.value)
@@ -128,23 +163,24 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
     : typeof row?.model_projection === 'number' ? row.model_projection : null
   const lean = String(res?.lean || row?.lean || '').toUpperCase()
   const st = sideTone(lean)
-  const conf = typeof row?.confidence === 'number' ? row.confidence
+  const rawConf = typeof row?.confidence === 'number' ? row.confidence
     : typeof res?.confidence === 'number' ? res.confidence : null
+  const conf = rawConf != null && rawConf <= 1 ? rawConf * 100 : rawConf
   const edge = proj != null && line != null ? proj - line : null
   const pOver = typeof res?.p_over === 'number' ? res.p_over : null
-  const propName = NBA_PROP_LABEL[prop] || prop
+  const propName = A.labels[prop] || prop
   const leg = row ? teamLeg({ player, propType: propName, line: row.line, projection: proj, confidence: conf,
-                              edge, _pick: row }, 'nba', book) : null
+                              edge, _pick: row }, sport, book) : null
 
   const header = (
     <div style={{ ...panel, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: wide ? 'nowrap' : 'wrap' }}>
-        <PlayerPhoto name={player} size={60} sport="nba" />
+        <PlayerPhoto name={player} size={60} sport={A.photo} />
         <div style={{ minWidth: 0, flex: wide ? '0 0 220px' : '1 1 auto' }}>
           <div style={{ fontSize: 22, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
           <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
             {[team, position, opponent ? `${res?.home === false ? '@' : res?.home ? 'vs' : 'vs'} ${opponent}` : '',
-              gameTime(row?.tipoff || ctx.tipoff)].filter(Boolean).join(' · ')}
+              gameTime(row?.[A.startKey] || ctx.tipoff)].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div style={{ flex: 1, display: 'grid', gap: 14,
@@ -175,7 +211,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
             background: on ? 'rgba(0,230,118,0.10)' : 'rgba(255,255,255,0.03)',
             color: on ? T.white : T.muted, fontSize: 12.5, fontWeight: on ? 700 : 500,
           }}>
-            {NBA_PROP_LABEL[r.prop_type] || r.prop_type} <span style={{ color: T.muted2 }}>{r.line}</span>
+            {A.labels[r.prop_type] || r.prop_type} <span style={{ color: T.muted2 }}>{r.line}</span>
           </button>
         )
       })}
@@ -188,7 +224,9 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
         <span style={{ ...label, fontSize: 11 }}>{propName} · last games</span>
         <span style={{ flex: 1 }} />
         <div className="no-scrollbar" style={{ display: 'flex', gap: 4, overflowX: 'auto' }}>
-          {RANGES.map(r => {
+          {RANGES.map(r0 => {
+            const r = r0.key === 'CUR' ? { ...r0, label: A.seasonLabel(seasons[0]) || r0.label }
+              : r0.key === 'PREV' ? { ...r0, label: A.seasonLabel(seasons[1]) || r0.label } : r0
             const rr = rates[r.key]
             const on = range === r.key
             const tone = !rr ? T.muted2 : rr.pct >= 60 ? T.green : rr.pct <= 40 ? T.red : T.white
@@ -252,9 +290,57 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
         </div>
       </div>
       <div>
-        {res && res.drivers ? <NbaDrivers res={res} opponent={opponent} />
+        {res && res.drivers ? <A.Drivers res={res} opponent={opponent} />
           : <div style={panel}><Spinner size={18} /></div>}
       </div>
+    </div>
+  )
+
+  // NFL: the defence's rank on this prop's stat (the projection carries it,
+  // from the same table the board uses) and the clubs' meetings.
+  const orank = res?.opponent_rank || null
+  const nflMatchup = (
+    <div>
+      <div style={panel}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          {opponent ? <TeamMark abbr={opponent} size={34} /> : null}
+          <div style={{ flex: 1 }}>
+            <div style={{ color: T.white, fontWeight: 800, fontSize: 15 }}>{opponent || 'Opponent'} defense</div>
+            <div style={{ color: T.muted2, fontSize: 11 }}>Rank of {orank?.of || 32} · 1st allows the least</div>
+          </div>
+        </div>
+        {!res ? <Spinner size={18} /> : orank?.rank ? (
+          <>
+            <div style={{ display: 'flex', padding: '6px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+              <span style={{ flex: 1, color: T.white }}>{propName} allowed
+                {typeof orank.raw === 'number' ? <span style={{ color: T.muted2 }}> {one(orank.raw)} {orank.raw_label || '/g'}</span> : null}</span>
+              <Rk r={orank.rank} of={orank.of || 32} />
+            </div>
+            <div style={{ display: 'flex', padding: '6px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+              <span style={{ flex: 1, color: T.white }}>Effect on his rate</span>
+              <b style={{ color: (res.opponent_factor || 1) > 1.005 ? T.green : (res.opponent_factor || 1) < 0.995 ? T.red : T.white }}>
+                ×{(res.opponent_factor || 1).toFixed(2)}</b>
+            </div>
+          </>
+        ) : <div style={{ color: T.muted2, fontSize: 12 }}>No defensive rating for this opponent.</div>}
+      </div>
+      {meet?.meetings?.length ? (
+        <div style={panel}>
+          <div style={{ ...label, marginBottom: 6 }}>Past meetings{meet.total ? ` · ${meet.a_wins}-${meet.b_wins}${meet.ties ? `-${meet.ties}` : ''}` : ''}</div>
+          {meet.meetings.slice().reverse().slice(0, 6).map((m, i) => {
+            const won = m.winner === meet.team_a
+            return (
+              <div key={i} style={{ display: 'flex', gap: 8, padding: '5px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+                <span style={{ color: T.muted2, minWidth: 64 }}>{m.season} W{m.week}</span>
+                <span style={{ flex: 1, color: T.white }}>{m.away} @ {m.home}</span>
+                <span style={{ color: m.winner == null ? T.white : won ? T.green : T.red, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                  {m.away_score}-{m.home_score}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
     </div>
   )
 
@@ -354,7 +440,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
           {detail}
         </div>
         <div style={{ minWidth: 0, position: wide ? 'sticky' : 'static', top: 120 }}>
-          {matchup}
+          {sport === 'nfl' ? nflMatchup : matchup}
         </div>
       </div>
     </div>

@@ -306,7 +306,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
         {desktopChrome ? null : SportSwitch}
         {desktopChrome ? null : BookSwitch}
         <NflBoard book={book} onMeta={setNflMeta} onProject={onProject}
-                  filters={teamFilters} />
+                  onOpenPlayer={onOpenPlayer} filters={teamFilters} />
         {teamSheetFor(nflMeta)}
       </div>
     )
