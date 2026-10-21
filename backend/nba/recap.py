@@ -19,8 +19,16 @@ inventing one is how a graded result stops matching the projection's definition.
 
 import datetime as _dt
 import logging
+import os
 
 log = logging.getLogger("baseline.nba.recap")
+
+# GRADING READS BOX SCORES AT MOST THIS OLD (seconds). The board's 3-hour
+# cache is right for pricing and wrong for grading: the grader also runs
+# every 3 hours, so it kept reading the copy its own last pass had taken.
+# Ten minutes still lets the priced-line grader reuse the posted grader's
+# fetch from seconds earlier, so a pass costs one request (see client.load).
+GRADE_MAX_AGE = int(os.getenv("NBA_GRADE_MAX_AGE", "600") or 600)
 
 # Which box-score column settles each prop. Combos list several and are summed.
 RESULT_COL = {
@@ -79,8 +87,8 @@ def load_frame(season: int = None):
     from . import client as _c
     import pandas as pd
     season = season or _c.current_season()
-    df = _c.load("player_game_logs", season)
-    pre = _c.load("player_game_logs", season, pre=True)
+    df = _c.load("player_game_logs", season, max_age=GRADE_MAX_AGE)
+    pre = _c.load("player_game_logs", season, pre=True, max_age=GRADE_MAX_AGE)
     if len(pre):
         df = pd.concat([df, pre], ignore_index=True) if len(df) else pre
     if not len(df):
@@ -157,12 +165,12 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
             return out
         season = season or _c.current_season()
         import pandas as pd
-        df = _c.load("player_game_logs", season)
+        df = _c.load("player_game_logs", season, max_age=GRADE_MAX_AGE)
         # The preseason log too, so an exhibition pick grades. A slate date
         # belongs to one kind of game or the other, so matching on player and
         # date below cannot cross them, and the regular-season frame itself
         # stays untouched (client.load keeps the two apart).
-        pre = _c.load("player_game_logs", season, pre=True)
+        pre = _c.load("player_game_logs", season, pre=True, max_age=GRADE_MAX_AGE)
         if len(pre):
             df = pd.concat([df, pre], ignore_index=True) if len(df) else pre
         if not len(df):

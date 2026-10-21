@@ -167,12 +167,18 @@ def _stats_get(endpoint: str, params: dict):
 
 
 def load(dataset: str = "player_game_logs", season: int = None,
-         pre: bool = False):
+         pre: bool = False, max_age: int = None):
     """Load one NBA dataset as a DataFrame. Empty frame on any failure.
 
     dataset: "player_game_logs"  every player's every game, one row each
              "team_game_logs"    every team's every game (pace / opponent work)
     pre:     the PRESEASON logs of that season instead of the regular season.
+    max_age: for the current season, refuse a cached copy older than this many
+             seconds (default TTL_CURRENT). THE GRADER PASSES A SHORT ONE. It ran
+             every 3 hours against a 3-hour cache, so each pass read the copy
+             its own previous pass had fetched: on 2026-10-20 the 1 AM pass
+             graded opening night against the 10 PM copy, which was taken
+             before two of the three games were in, and both recaps sat.
 
     THE PRESEASON IS A SEPARATE FRAME, NEVER MIXED INTO THIS ONE. With pre=False
     this returns regular-season rows only, exactly as it always has, so every
@@ -194,6 +200,8 @@ def load(dataset: str = "player_game_logs", season: int = None,
     import pandas as pd
     season = season or current_season()
     key = (dataset, season, bool(pre))
+    live_ttl = (min(TTL_CURRENT, int(max_age)) if isinstance(max_age, (int, float))
+                and max_age >= 0 else TTL_CURRENT)
 
     # ── THE IN-PROCESS MEMO EXPIRES FOR THE CURRENT SEASON ───────────────────
     # nfl/client.py has the full account of why this matters: an un-evicted memo
@@ -205,14 +213,14 @@ def load(dataset: str = "player_game_logs", season: int = None,
     if cached is not None:
         if season < current_season():
             return cached
-        if (time.time() - _mem_at.get(key, 0.0)) < TTL_CURRENT:
+        if (time.time() - _mem_at.get(key, 0.0)) < live_ttl:
             return cached
     _missed = _mem_neg.get(key)
     if _missed is not None and (time.time() - _missed) < NEG_TTL:
         return pd.DataFrame()
 
     path = _cache_path(dataset, season, pre)
-    ttl = TTL_CURRENT if season >= current_season() else TTL_FINISHED
+    ttl = live_ttl if season >= current_season() else TTL_FINISHED
     fresh = (os.path.exists(path)
              and (time.time() - os.path.getmtime(path)) <= ttl)
     label = f"{dataset} {'preseason ' if pre else ''}{season}"

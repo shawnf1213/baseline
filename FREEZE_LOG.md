@@ -3943,3 +3943,30 @@ website".
 - Every model, every selection rule, the posted record and Discord.
 - Nothing a member logs feeds any calibration, bias or evaluation.
 - The NBA and tennis model versions are untouched.
+
+
+## Entry 37 — NBA grader reads fresh box scores (data bug fix, 2026-10-21)
+
+**What happened.** The opening-night (10/20) NBA recaps did not post.
+- The posted-pick grader runs every 3 hours. It read the game logs through
+  `client.load`, whose current-season cache also lasts 3 hours.
+- So each pass read the copy its own previous pass had fetched. The 1:00 AM
+  pass graded against the 10:00 PM copy, which held one of the night's three
+  games. All 16 picks stayed pending and both books' recaps were held.
+- Four seconds later the priced-line grader fetched a fresh copy with all
+  three games.
+
+**Fix.**
+- `client.load(..., max_age=)` refuses a current-season copy older than
+  `max_age`.
+- `recap.resolve` and `recap.load_frame` pass `GRADE_MAX_AGE`: 600 seconds,
+  env `NBA_GRADE_MAX_AGE`. `load_frame` is what `nba.pricedlines.grade` reads.
+- One fetch still serves both graders in a pass.
+
+**Unchanged.** Pricing, the board, the website and every model keep the
+3-hour cache. Only the graders read fresh. No grading rule changed.
+
+**Verified.**
+- A dry run against production (no writes) graded all 16 picks.
+- Tested: the default path still reuses an 11-minute-old copy; the grader
+  refuses it; a finished season stays memoised.
