@@ -3927,12 +3927,19 @@ async def preview_status(req: Request):
     from src import database
     out = database.preview_touch(_visitor_key(req), PREVIEW_WINDOW_SECONDS,
                                  reset_hours=PREVIEW_RESET_HOURS)
-    return {
-        "allowed": bool(out.get("allowed")),
-        "remaining_seconds": int(out.get("remaining") or 0),
+    allowed = bool(out.get("allowed"))
+    remaining = int(out.get("remaining") or 0)
+    body = {
+        "allowed": allowed,
+        "remaining_seconds": remaining,
         "window_seconds": PREVIEW_WINDOW_SECONDS,
-        "expired": not bool(out.get("allowed")),
+        "expired": not allowed,
     }
+    # The pass the member routes accept until the window closes (src/gate.py).
+    if allowed and remaining > 0:
+        from src import gate as _gate
+        body["pass"] = _gate.preview_pass(int(time.time()) + remaining)
+    return body
 
 
 @app.post("/api/preview/reset")

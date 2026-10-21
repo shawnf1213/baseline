@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import PasswordGate from './PasswordGate.jsx'
 import Landing from './Landing.jsx'
-import { api } from '../utils/api'
+import { AccessContext } from './access'
+import { api, setPreviewPass } from '../utils/api'
 
 // ── AUTH GATE ────────────────────────────────────────────────────────────────
 // The first thing anyone sees: what Baseline is, and the two ways in — connect
@@ -62,6 +63,9 @@ async function gateOrPreview(fallbackPhase, me) {
   try {
     const p = (await api.get('/api/preview/status')).data || {}
     if (p.allowed && (p.remaining_seconds || 0) > 0) {
+      // The pass the member routes accept until the window closes — without
+      // it the free look opens onto an app whose every call is refused.
+      setPreviewPass(p.pass)
       return { phase: 'preview', me, left: p.remaining_seconds,
                // The window length, so the countdown bar can be drawn against
                // the real one. It was divided by a hardcoded 120 while the
@@ -208,6 +212,7 @@ export default function AuthGate({ children }) {
         if (!p.allowed || (p.remaining_seconds || 0) <= 0) {
           setState(s => ({ phase: s.next || 'landing', me: s.me }))
         } else {
+          if (p.pass) setPreviewPass(p.pass)
           setState(s => (s.phase === 'preview'
             ? { ...s, left: p.remaining_seconds } : s))
         }
@@ -222,6 +227,11 @@ export default function AuthGate({ children }) {
       setState(s => ({ phase: s.next || 'landing', me: s.me }))
     }
   }, [state.phase, state.left])
+
+  // The pass leaves with the window, whichever way the window closed.
+  useEffect(() => {
+    if (state.phase !== 'preview') setPreviewPass('')
+  }, [state.phase])
 
   // Starts the free look ON REQUEST. gateOrPreview is what touches the server's
   // clock, so nothing calls it until the visitor has actually asked to see the
@@ -339,10 +349,13 @@ export default function AuthGate({ children }) {
     // once the window moved to 60 the bar opened half-empty and drained to the
     // middle — reading as "already half gone" the moment the preview started.
     const pct = Math.max(0, Math.min(100, (left / (state.window || 60)) * 100))
+    // NOT STICKY ANY MORE (2026-10-21): pinned at the top it slid over the
+    // app's own sticky header and hid it. It scrolls away now, and the header's
+    // Free trial button carries the same countdown.
     return (
       <div style={{ minHeight: '100vh' }}>
         <div style={{
-          position: 'sticky', top: 0, zIndex: 2000,
+          position: 'relative', zIndex: 2000,
           background: 'linear-gradient(90deg,#0d1a0d,#0a0a0a)',
           borderBottom: '1px solid #1e1e1e', padding: '8px 14px',
           display: 'flex', alignItems: 'center', gap: 12,
@@ -372,7 +385,10 @@ export default function AuthGate({ children }) {
             Subscribe
           </button>
         </div>
-        {children}
+        <AccessContext.Provider value={{ member: false, previewLeft: left, busy,
+                                         startTrial: () => subscribe('weekly') }}>
+          {children}
+        </AccessContext.Provider>
       </div>
     )
   }

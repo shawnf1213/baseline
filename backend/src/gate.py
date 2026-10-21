@@ -51,6 +51,7 @@ PUBLIC_EXACT = {
     "/api/player/image/credit",       # where that picture came from (attribution)
     "/api/admin/enforce",             # admin-token checked in the handler
     "/api/admin/signals",             # admin-token checked in the handler
+    "/api/preview/status",            # the anonymous free-look clock (see below)
 }
 PUBLIC_PREFIX = ("/api/auth/", "/docs", "/openapi", "/redoc")
 
@@ -189,6 +190,41 @@ def forget(tok: str) -> None:
         pass
 
 
+# ── the free look ────────────────────────────────────────────────────────────
+# THE FREE LOOK IS THE WHOLE APP FOR ITS WINDOW (AuthGate's "See today's
+# board"). Once enforcement went on it was dead: /api/preview/status sat under
+# the restricted prefix, so the visitor's own clock request was refused, and
+# every member route would have refused them anyway (operator 2026-10-21: "the
+# see todays board option is not bringing me to see the full board").
+#
+# /api/preview/status now answers anyone and, while the visitor's server-side
+# window is open, hands back a pass signed with the app secret that expires
+# when the window does. The website sends it on every call. It is checked here
+# with no database read, and it is worthless once the window has closed.
+PREVIEW_HEADER = "x-preview-pass"
+PREVIEW_MAX_S = int(os.getenv("PREVIEW_WINDOW_SECONDS", "60") or "60") + 10
+
+
+def _preview_sig(expires_at: int) -> str:
+    secret = (os.getenv("APP_SESSION_SECRET", "") or "baseline").encode()
+    return hmac.new(secret, f"preview|{expires_at}".encode(), hashlib.sha256).hexdigest()[:40]
+
+
+def preview_pass(expires_at: int) -> str:
+    return f"{int(expires_at)}.{_preview_sig(int(expires_at))}"
+
+
+def preview_pass_ok(req: Request) -> bool:
+    exp, _, sig = (req.headers.get(PREVIEW_HEADER) or "").partition(".")
+    if not exp.isdigit() or not sig:
+        return False
+    left = int(exp) - time.time()
+    # Never longer than one window from now, so a pass cannot be minted ahead.
+    if left <= 0 or left > PREVIEW_MAX_S:
+        return False
+    return hmac.compare_digest(sig, _preview_sig(int(exp)))
+
+
 # ── the middleware ───────────────────────────────────────────────────────────
 async def middleware(req: Request, call_next):
     if req.method == "OPTIONS":
@@ -206,8 +242,8 @@ async def middleware(req: Request, call_next):
     if not enforce_on():
         return await call_next(req)
     authed, active = member_active(req)
+    if active or preview_pass_ok(req):
+        return await call_next(req)
     if not authed:
         return JSONResponse({"detail": "sign in required"}, status_code=401)
-    if not active:
-        return JSONResponse({"detail": "membership required"}, status_code=403)
-    return await call_next(req)
+    return JSONResponse({"detail": "membership required"}, status_code=403)

@@ -1,4 +1,6 @@
 import { T } from './theme'
+import { useAccess } from '../components/access'
+import TrialButton from './TrialButton'
 
 // ── THE TOP BAR (desktop) ────────────────────────────────────────────────────
 // Search across the chosen sport, the book, and the account — the controls the
@@ -7,6 +9,7 @@ import { T } from './theme'
 const BOOKS = [{ key: 'prizepicks', label: 'PrizePicks' }, { key: 'underdog', label: 'Underdog' }]
 
 export default function TopBar({ query, onQuery, book, setBook, onAccount, sportLabel }) {
+  const { member } = useAccess()
   return (
     <div style={{
       position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', gap: 12,
@@ -40,15 +43,17 @@ export default function TopBar({ query, onQuery, book, setBook, onAccount, sport
           )
         })}
       </div>
-      <button onClick={onAccount} aria-label="Account and subscription" style={{
-        width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
-        background: 'transparent', border: `1px solid ${T.glassLine}`, color: T.muted, padding: 0,
-      }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-        </svg>
-      </button>
+      {member ? (
+        <button onClick={onAccount} aria-label="Account and subscription" style={{
+          width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
+          background: 'transparent', border: `1px solid ${T.glassLine}`, color: T.muted, padding: 0,
+        }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+          </svg>
+        </button>
+      ) : <TrialButton />}
     </div>
   )
 }

@@ -40,7 +40,8 @@ export default function Sidebar({ tab, setTab, sport, setSport, counts = {}, gam
       display: 'flex', flexDirection: 'column',
     }}>
       <div style={{ padding: '16px 18px 8px' }}>
-        <img src="/baseline-logo.png" alt="Baseline" style={{ height: 22, display: 'block' }} />
+        {/* The wordmark cropped to its letters, as in the phone header. */}
+        <img src="/baseline-wordmark.png" alt="Baseline" style={{ height: 26, display: 'block' }} />
       </div>
 
       <nav style={{ padding: '6px 8px' }}>

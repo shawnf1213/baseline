@@ -34,6 +34,12 @@ export const api = axios.create({ baseURL: BASE, timeout: 60000 })
 // Only this instance (our backend) carries it; the /pp and /ud proxies use
 // the bare axios import and never see it.
 const SESSION_KEY = 'baseline_session'
+// THE FREE LOOK RIDES TOO (2026-10-21). /api/preview/status hands a visitor
+// with an open window a pass that expires with it; the gate lets the member
+// routes through on it until then. Held in memory only — a reload goes back to
+// the landing page, and pressing the button again asks the server's clock.
+let previewPass = ''
+export const setPreviewPass = (p) => { previewPass = p || '' }
 api.interceptors.request.use((cfg) => {
   try {
     const tok = localStorage.getItem(SESSION_KEY) || ''
@@ -42,6 +48,10 @@ api.interceptors.request.use((cfg) => {
       if (!cfg.headers.Authorization) cfg.headers.Authorization = `Bearer ${tok}`
     }
   } catch { /* storage unavailable (private mode) — the request goes out unsigned */ }
+  if (previewPass) {
+    cfg.headers = cfg.headers || {}
+    cfg.headers['X-Preview-Pass'] = previewPass
+  }
   return cfg
 })
 

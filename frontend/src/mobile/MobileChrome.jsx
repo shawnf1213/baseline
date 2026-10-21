@@ -2,6 +2,8 @@ import { T, SAFE_TOP } from './theme'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
 import { gameTime } from './games'
+import { useAccess } from '../components/access'
+import TrialButton from './TrialButton'
 
 // ── THE PHONE FRAME (operator, 2026-10-21: "im happy with the website layout
 // and would like to make the changes for mobile") ───────────────────────────
@@ -9,34 +11,45 @@ import { gameTime } from './games'
 // search and the account, the sports with their counts and the book, and
 // today's games as a strip to swipe — tap one to narrow the board to it.
 
+const iconBtn = {
+  width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
+  background: 'transparent', border: `1px solid ${T.glassLine}`, color: T.muted, padding: 0, flexShrink: 0,
+}
+
 export function MobileHeader({ onSearch, onAccount }) {
+  const { member } = useAccess()
   return (
     <header style={{
       position: 'sticky', top: 0, zIndex: 50, paddingTop: SAFE_TOP,
       background: 'rgba(7,7,7,0.94)', borderBottom: `1px solid ${T.glassLine}`,
       backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', height: 30 }}>
-        <img src="/baseline-logo.png" alt="Baseline" style={{ height: 22, display: 'block' }} />
+      {/* 50px ROW, border-box (index.css), so the 34px buttons sit inside it
+          rather than across the rule: the row was 30px including its padding,
+          and the buttons hung over the line (operator, 2026-10-21). With the
+          1px rule this is the 51px the sticky prop tabs are pinned under. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 14px', height: 50 }}>
+        {/* The wordmark cropped to its letters: the full logo file is mostly
+            transparent margin, so at this height "BASELINE" drew ~6px tall. */}
+        <img src="/baseline-wordmark.png" alt="Baseline"
+             style={{ height: 28, maxWidth: 'calc(100vw - 210px)', objectFit: 'contain',
+                      objectPosition: 'left center', display: 'block' }} />
         <span style={{ flex: 1 }} />
         <button onClick={onSearch} aria-label="Search players" style={iconBtn}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
                strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>
         </button>
-        <button onClick={onAccount} aria-label="Account and subscription" style={iconBtn}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
-          </svg>
-        </button>
+        {member ? (
+          <button onClick={onAccount} aria-label="Account and subscription" style={iconBtn}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                 strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+            </svg>
+          </button>
+        ) : <TrialButton />}
       </div>
     </header>
   )
-}
-
-const iconBtn = {
-  width: 34, height: 34, borderRadius: 999, display: 'grid', placeItems: 'center', cursor: 'pointer',
-  background: 'transparent', border: `1px solid ${T.glassLine}`, color: T.muted, padding: 0,
 }
 
 const SPORTS = [

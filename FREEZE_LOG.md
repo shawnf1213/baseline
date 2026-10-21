@@ -4084,3 +4084,48 @@ website".
 - Tennis and NFL.
 - Selection, caps and the board shape.
 - Confidence mechanics and the posted record's rules.
+
+
+## Entry 39 — The free look works again: the preview clock is public and its window carries a pass (operator 2026-10-21)
+
+**Operator words (2026-10-21).** "the see todays board option is not bringing
+me to see the full board"
+
+**What was wrong.**
+- Since the member gate was switched on, `/api/preview/status` sat under the
+  restricted prefix `/api/preview/`, grouped with the support-only reset. The
+  landing page's request for the visitor's clock was refused (401), the
+  website fell back to the landing page, and the button looked dead.
+- Even with the clock reachable, every member route answers an anonymous
+  visitor 401, so the free look would have opened onto an empty app.
+
+**Fix.**
+- `/api/preview/status` is public. `/api/preview/reset` stays restricted (and
+  token-checked in its handler).
+- While the visitor's window is open, the status answer carries a pass: its
+  expiry plus an HMAC over it with `APP_SESSION_SECRET`, expiring when the
+  window does. The website sends it as `X-Preview-Pass` on every backend call.
+- `gate.preview_pass_ok` accepts it on member routes only, never on
+  restricted ones, with no database read. A pass dated more than one window
+  ahead is refused.
+- The window itself is unchanged: 60 s, once per address
+  (`PREVIEW_WINDOW_SECONDS`, `PREVIEW_RESET_HOURS` = 0).
+
+**Website (same day).**
+- A visitor without an account sees a Free trial button where a member has
+  the account button, on phone and desktop.
+- It starts the same weekly checkout as the landing page, so the 9/21
+  one-trial rule (billing.py) still decides who is handed the trial link.
+- The preview bar no longer pins over the app's header; the countdown rides
+  in the button.
+
+**Unchanged.** Who counts as a member, enforcement, the restricted routes,
+billing and trial rules, and every model.
+
+**Verified.** Scratch gate tests: status public, reset restricted, a fresh
+pass goes through on member routes and is refused on restricted ones;
+expired, forged and far-future passes refused; members and signed-in
+non-members unchanged.
+
+**Deploy.** Backend waits on Railway's platform-wide deploy pause; the website
+shipped 10/21.
