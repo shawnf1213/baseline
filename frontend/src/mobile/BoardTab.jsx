@@ -369,7 +369,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
       {!loading && !error && !!rows.length && (
         <>
           <BoardSummary rows={rows} projecting={projecting} />
-          <TopPlays rows={topRows} onOpen={r => onOpenPlayer({ name: r.player, tour: r.tour })}
+          <TopPlays rows={topRows} onOpen={r => onOpenPlayer({ name: r.player, tour: r.tour, opponent: r.opponent,
+                                                               prop: r.propType, line: r.line })}
                     saved={r => has(propBookmarkId(r))}
                     onSave={(r, e) => { e.stopPropagation()
                       toggle({ id: propBookmarkId(r), kind: 'prop', ...r }) }}
@@ -403,6 +404,7 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
             slipLeg={r => tennisLeg(r, book)}
             onOpen={(r) => onOpenPlayer({ name: g.player,
                                           tour: (r || g.rows[0]).tour,
+                                          opponent: g.opponent,
                                           // which prop was tapped, so the
                                           // dashboard can lead with it
                                           prop: r?.propType,

@@ -14,7 +14,7 @@ import PlayersTab from './PlayersTab'
 import SearchTab from './SearchTab'
 import ResearchTab from './ResearchTab'
 import PLTab from './PLTab'
-import PropPage from './PropPage'
+import PropPage, { TennisPropPage } from './PropPage'
 import SlipSheet, { SlipDock } from './SlipSheet'
 import PlayerDashboard from './PlayerDashboard'
 import NflPlayerSheet from './NflPlayerSheet'
@@ -123,7 +123,13 @@ export default function MobileShell() {
   const wide = useIsWide()
 
   const onOpenPlayer = useCallback((p) => {
-    if (p?.sport === 'nba' || p?.sport === 'nfl') {
+    // A tennis PROP (a tapped line) opens the prop page; a tennis PLAYER
+    // (search, players, "Player →") keeps the full player dashboard.
+    if ((!p?.sport || p?.sport === 'tennis') && p?.prop) {
+      setOpenPlayer(null)
+      setOpenProp({ sport: 'tennis', player: p.name, opponent: p.opponent, prop: p.prop,
+                    line: p.line, tour: p.tour })
+    } else if (p?.sport === 'nba' || p?.sport === 'nfl') {
       setOpenPlayer(null)
       setOpenProp({ sport: p.sport, player: p.name, team: p.team, opponent: p.opponent, prop: p.prop,
                     line: p.line, slate_date: p.slate_date, position: p.position, tipoff: p.tipoff })
@@ -190,7 +196,11 @@ export default function MobileShell() {
   const openSport = openPlayer?.sport || 'tennis'
 
   // The page itself, the same on every layout.
-  const content = openProp ? (
+  const content = openProp?.sport === 'tennis' ? (
+    <TennisPropPage ctx={openProp} rows={boards[book]?.rows || []} book={book}
+                    onBack={() => setOpenProp(null)}
+                    onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />
+  ) : openProp ? (
     <PropPage ctx={openProp} rows={(openProp.sport === 'nfl' ? teamData.nfl.rows : teamData.nba.rows) || []} book={book}
               onBack={() => setOpenProp(null)}
               onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />

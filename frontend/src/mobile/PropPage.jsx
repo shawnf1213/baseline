@@ -6,11 +6,12 @@ import { TeamMark } from './nflviz'
 import HitChart from './HitChart'
 import { NbaDrivers, NflDrivers } from './drivers'
 import { NBA_PROP_LABEL, NFL_PROP_LABEL } from './teamdata'
-import { ordinal } from './data'
+import { ordinal, shortProp } from './data'
+import { projectRow, cachedProjection } from './project'
 import { fetchNbaLog, fetchNbaHistory, fetchNbaMatchup, fetchNbaH2h, projectNba,
-         fetchNflHistory, fetchNflH2h, projectNfl } from '../utils/api'
+         fetchNflHistory, fetchNflH2h, projectNfl, fetchHistory, fetchH2H } from '../utils/api'
 import { SlipAdd } from './SlipSheet'
-import { teamLeg } from './useSlip'
+import { teamLeg, tennisLeg } from './useSlip'
 import { gameTime } from './games'
 
 // ── THE PROP PAGE (website revamp, 2026-10-21) ───────────────────────────────
@@ -442,6 +443,231 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
         <div style={{ minWidth: 0, position: wide ? 'sticky' : 'static', top: 120 }}>
           {sport === 'nfl' ? nflMatchup : matchup}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ── TENNIS ON THE SAME PAGE ──────────────────────────────────────────────────
+// The tennis board is the live book market priced in the browser, so the row
+// and its projection come from the board and project.js rather than from a
+// published table. Ranges are the match surface (his last 5 and 10 there) and
+// every surface; the side column is the opponent and the head-to-head.
+const T_RANGES = [{ key: 'L5', label: 'L5' }, { key: 'L10', label: 'L10' }, { key: 'ALL', label: 'All surf.' }]
+
+export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp }) {
+  const wide = useIsWide()
+  const player = ctx.player
+  const mine = useMemo(() => rows.filter(r => r.player === player
+                                           && (!ctx.opponent || r.opponent === ctx.opponent)),
+                       [rows, player, ctx.opponent])
+  const prop = ctx.prop || mine[0]?.propType
+  const row = mine.find(r => r.propType === prop) || mine[0] || null
+  const line = typeof row?.line === 'number' ? row.line : (typeof ctx.line === 'number' ? ctx.line : null)
+  const opponent = row?.opponent || ctx.opponent || ''
+
+  const [proj, setProj] = useState(() => (row ? cachedProjection(row) : null) || null)
+  const [hs, setHs] = useState(null)
+  const [ha, setHa] = useState(null)
+  const [h2h, setH2h] = useState(null)
+  const [range, setRange] = useState('L10')
+
+  useEffect(() => {
+    let alive = true
+    if (!row) return undefined
+    const c = cachedProjection(row)
+    if (c) setProj(c)
+    else {
+      setProj(null)
+      projectRow(row, row.tour, { priority: true }).then(p => { if (alive) setProj(p || {}) })
+    }
+    return () => { alive = false }
+  }, [row])
+
+  const pid = proj?.playerId
+  const oid = proj?.opponentId
+  const tour = proj?.tour
+  const surface = proj?.surface
+  const propType = row?.propType
+  useEffect(() => {
+    if (!pid || !propType) return undefined
+    const c = new AbortController()
+    setHs(null); setHa(null)
+    fetchHistory(pid, tour, propType, surface || '', line || 0, c.signal).then(setHs).catch(() => setHs({}))
+    fetchHistory(pid, tour, propType, '', line || 0, c.signal).then(setHa).catch(() => setHa({}))
+    if (oid) {
+      fetchH2H({ tour, player1_id: pid, player2_id: oid, surface: '' }).then(setH2h).catch(() => setH2h(null))
+    }
+    return () => c.abort()
+  }, [pid, oid, tour, surface, propType, line])
+
+  const norm = (g) => ({ value: g.value, date: g.date, matchup: `vs ${g.opponent || ''}`,
+                         label: shortDate(g.date), sub: String(g.opponent || '').split(' ').pop() })
+  const surf = (hs?.last10 || []).filter(g => typeof g.value === 'number').map(norm)
+  const all = (ha?.last10 || []).filter(g => typeof g.value === 'number').map(norm)
+  const pickT = (k) => (k === 'L5' ? surf.slice(0, 5) : k === 'L10' ? surf.slice(0, 10) : all.slice(0, 10))
+  const rates = Object.fromEntries(T_RANGES.map(r => [r.key, rate(pickT(r.key).map(g => g.value), line)]))
+  const shown = pickT(range).slice().reverse()
+  const st = sideTone(typeof proj?.edge === 'number' ? proj.edge : null)
+  const lean = st.side || ''
+  const conf = typeof proj?.confidence === 'number' ? proj.confidence : null
+  const edge = typeof proj?.projection === 'number' && line != null ? proj.projection - line : null
+  const l10 = surf.slice(0, 10).map(g => g.value)
+  const avg10 = l10.length ? l10.reduce((a, b) => a + b, 0) / l10.length : null
+  const leg = row ? tennisLeg({ ...row, projection: proj?.projection, edge, confidence: conf }, book) : null
+  if (!row) {
+    return (
+      <div>
+        <button onClick={onBack} style={{ background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer',
+                                          padding: '0 0 10px', fontFamily: T.cond, fontWeight: 700, fontSize: 13,
+                                          letterSpacing: 1, textTransform: 'uppercase' }}>← Back to props</button>
+        <div style={panel}>
+          <div style={{ color: T.white, fontWeight: 700 }}>{player}</div>
+          <div style={{ color: T.muted, fontSize: 13, marginTop: 4 }}>
+            This line is not on the {book === 'underdog' ? 'Underdog' : 'PrizePicks'} board right now.</div>
+        </div>
+      </div>
+    )
+  }
+
+  const header = (
+    <div style={{ ...panel, padding: '14px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: wide ? 'nowrap' : 'wrap' }}>
+        <PlayerPhoto name={player} size={60} sport="tennis" />
+        <div style={{ minWidth: 0, flex: wide ? '0 0 240px' : '1 1 auto' }}>
+          <div style={{ fontSize: 22, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
+          <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
+            {[tour || row?.tour, opponent ? `vs ${opponent}` : '', surface || row?.surface,
+              gameTime(row?.startTs || proj?.start)].filter(Boolean).join(' · ')}
+          </div>
+        </div>
+        <div style={{ flex: 1, display: 'grid', gap: 14,
+                      gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                      width: wide ? 'auto' : '100%' }}>
+          <Tile k="Proj" v={one(proj?.projection)} tone={st.tone} sub={lean || ' '} />
+          <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
+          <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
+          <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} />
+          <Tile k={`L10 ${surface || ''}`} v={one(avg10)} />
+          <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
+                tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
+                sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
+        </div>
+        {leg ? <SlipAdd leg={leg} size={34} /> : null}
+      </div>
+    </div>
+  )
+
+  const tabs = mine.length > 1 ? (
+    <div className="no-scrollbar" style={{ display: 'flex', gap: 4, overflowX: 'auto', marginBottom: T.s2 }}>
+      {mine.map(r => {
+        const on = r.propType === prop
+        return (
+          <button key={r.key} onClick={() => onSwitchProp?.(r.propType)} style={{
+            flexShrink: 0, minHeight: 34, padding: '0 12px', borderRadius: 9, cursor: 'pointer', whiteSpace: 'nowrap',
+            border: `1px solid ${on ? `${T.green}66` : T.glassLine}`,
+            background: on ? 'rgba(0,230,118,0.10)' : 'rgba(255,255,255,0.03)',
+            color: on ? T.white : T.muted, fontSize: 12.5, fontWeight: on ? 700 : 500,
+          }}>{shortProp(r.propType)} <span style={{ color: T.muted2 }}>{r.line}</span></button>
+        )
+      })}
+    </div>
+  ) : null
+
+  const chart = (
+    <div style={panel}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+        <span style={{ ...label, fontSize: 11 }}>{shortProp(prop)} · last matches</span>
+        <span style={{ flex: 1 }} />
+        <div style={{ display: 'flex', gap: 4 }}>
+          {T_RANGES.map(r => {
+            const rr = rates[r.key]
+            const on = range === r.key
+            const tone = !rr ? T.muted2 : rr.pct >= 60 ? T.green : rr.pct <= 40 ? T.red : T.white
+            return (
+              <button key={r.key} onClick={() => setRange(r.key)} disabled={!rr} style={{
+                padding: '4px 9px', borderRadius: 8, cursor: rr ? 'pointer' : 'default', textAlign: 'center',
+                border: `1px solid ${on ? T.glassLineHi : 'transparent'}`,
+                background: on ? 'rgba(255,255,255,0.08)' : 'transparent',
+              }}>
+                <div style={{ fontSize: 10.5, color: T.muted2, fontWeight: 600 }}>
+                  {r.key === 'ALL' ? r.label : `${r.label} ${surface || ''}`}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: tone }}>{rr ? `${rr.pct}%` : '—'}</div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {!proj ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
+        : !pid ? <div style={{ color: T.muted2, fontSize: 13, padding: 20 }}>This player could not be matched to a profile.</div>
+          : !hs ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
+            : <HitChart games={shown} line={line} proj={proj?.projection} projTone={st.tone} />}
+      {hs?.player_matches ? (
+        <div style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
+          Last {hs.player_matches} on {hs.surface || 'all surfaces'}: over {line} in
+          <b style={{ color: T.white }}> {hs.over} of {hs.player_matches}</b> · average {one(hs.average)}
+        </div>
+      ) : null}
+    </div>
+  )
+
+  const h2hRows = (h2h?.matches || []).slice(0, 6)
+  const side = (
+    <div>
+      <div style={panel}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+          <PlayerPhoto name={opponent} size={36} sport="tennis" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ color: T.white, fontWeight: 800, fontSize: 15 }}>{opponent || 'Opponent'}</div>
+            <div style={{ color: T.muted2, fontSize: 11 }}>Head-to-head</div>
+          </div>
+        </div>
+        {!h2h ? (oid ? <Spinner size={18} /> : <div style={{ color: T.muted2, fontSize: 12 }}>No head-to-head data.</div>) : (
+          <>
+            <div style={{ display: 'flex', padding: '6px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+              <span style={{ flex: 1, color: T.white }}>Overall</span>
+              <b style={{ color: T.white }}>{h2h.p1_wins}–{h2h.p2_wins}</b>
+            </div>
+            {h2h.surface_matches ? (
+              <div style={{ display: 'flex', padding: '6px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+                <span style={{ flex: 1, color: T.white }}>On {surface || 'this surface'}</span>
+                <b style={{ color: T.white }}>{h2h.surface_p1_wins}–{h2h.surface_p2_wins}</b>
+              </div>
+            ) : null}
+            {typeof h2h.ace_avg === 'number' || typeof h2h.df_avg === 'number' ? (
+              <div style={{ display: 'flex', padding: '6px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+                <span style={{ flex: 1, color: T.white }}>In their meetings</span>
+                <span style={{ color: T.muted }}>{one(h2h.ace_avg)} aces · {one(h2h.df_avg)} DFs</span>
+              </div>
+            ) : null}
+            {h2hRows.map((m, i) => (
+              <div key={i} style={{ display: 'flex', gap: 8, padding: '5px 0', borderTop: `1px solid ${T.glassLine}`, fontSize: 12 }}>
+                <span style={{ color: T.muted2, minWidth: 64 }}>{m['Match Date']}</span>
+                <span style={{ flex: 1, color: T.white, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {m.Tournament}</span>
+                <span style={{ color: m.Result === 'W' ? T.green : T.red, fontWeight: 800 }}>{m.Result} {m.Score}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+      <div style={panel}>
+        <div style={{ ...label, marginBottom: 6 }}>Priced on</div>
+        <div style={{ color: T.white, fontSize: 13 }}>{[surface, proj?.court].filter(Boolean).join(' · ') || '—'}</div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div>
+      <button onClick={onBack} style={{
+        background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer', padding: '0 0 10px',
+        fontFamily: T.cond, fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
+      }}>← Back to props</button>
+      <div style={{ display: 'grid', gap: T.s3, alignItems: 'start',
+                    gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : '1fr' }}>
+        <div style={{ minWidth: 0 }}>{header}{tabs}{chart}</div>
+        <div style={{ minWidth: 0, position: wide ? 'sticky' : 'static', top: 120 }}>{side}</div>
       </div>
     </div>
   )
