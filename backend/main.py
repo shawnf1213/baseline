@@ -1149,6 +1149,37 @@ async def nba_tracker_events(payload: dict = Body(...)):
     return {"ok": database.is_ready(), "written": n, "submitted": len(rows)}
 
 
+# ── THE NBA RECAP'S POSTED MARK (operator, 2026-10-21) ───────────────────────
+# "nba recaps just posted again and it seems they're stuck in a loop". The bot
+# knew a recap was up only by finding it in the channel, so a deleted recap
+# message was posted — and pushed to phones — again on the next pass. The mark
+# is durable and independent of what is still in the channel. Bot only: the
+# /api/nba/recap/ prefix is restricted (src/gate.py).
+def _nba_recap_key(slate: str, book: str, preseason) -> str:
+    return f"nba_recap_posted:{str(slate)[:10]}:{book}:{1 if preseason else 0}"
+
+
+@app.get("/api/nba/recap/mark")
+async def nba_recap_mark_get(slate: str = "", book: str = "", preseason: int = 0):
+    from src import database
+    if not slate or book not in ("prizepicks", "underdog"):
+        raise HTTPException(status_code=400, detail="slate and book required")
+    v = database.cache_get(_nba_recap_key(slate, book, preseason))
+    return {"ok": database.is_ready(), "posted": bool(v), "mark": v or None}
+
+
+@app.post("/api/nba/recap/mark")
+async def nba_recap_mark_post(payload: dict = Body(...)):
+    from src import database
+    slate, book = str(payload.get("slate") or ""), str(payload.get("book") or "")
+    if not slate or book not in ("prizepicks", "underdog"):
+        raise HTTPException(status_code=400, detail="slate and book required")
+    ok = database.cache_set(_nba_recap_key(slate, book, payload.get("preseason")),
+                            {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                             "channel": payload.get("channel"), "message": payload.get("message")})
+    return {"ok": bool(ok)}
+
+
 @app.post("/api/nba/tracker/updates")
 async def nba_tracker_update_post(payload: dict = Body(...)):
     """Store one tracker update — the same dict the admin alert drew (bot

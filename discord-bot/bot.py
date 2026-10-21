@@ -5080,18 +5080,40 @@ async def _nba_recap_already_posted(channel, slate: str, book: str,
     return False
 
 
+# THE FIRST SLATE THE TRACK-RECORD RULE POSTS (operator, 2026-10-21: "do not
+# post the 10/20 recap again once moved to the track record"). Every slate
+# before it was already announced somewhere; nothing earlier ever posts again.
+NBA_RECAP_SINCE = (os.getenv("NBA_RECAP_SINCE", "2026-10-21") or "2026-10-21").strip()
+
+
+async def _nba_recap_mark(slate: str, book: str, pre: bool):
+    """The durable posted mark: True / False, or None when the backend could
+    not answer (the channel check then decides)."""
+    try:
+        nstore = _nba_import("nba.store")
+        d = await asyncio.to_thread(nstore._get, "/api/nba/recap/mark",
+                                    {"slate": slate, "book": book, "preseason": 1 if pre else 0})
+        return bool(d.get("posted")) if d.get("ok") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 async def _maybe_post_nba_recap():
     """Post an NBA recap for any recent slate whose picks have all settled.
 
-    EVERY NBA RECAP GOES TO THAT BOOK'S OWN NBA CHANNEL (operator, 2026-10-21:
-    "the nba recaps need to be posted to the prizepicks and underdog channels
-    as preseason did not the track record channel"). A regular-season day keeps
-    the RECAP_MIN_RATE floor and the push to phones; a PRESEASON day (operator,
-    2026-10-08: Discord-only, "allowing for stat tracking") has neither.
+    THE TRACK-RECORD CHANNEL WITH @everyone (operator, 2026-10-21: "move nba
+    recaps to post in the track record with @everyone ping"), beside the
+    tennis and NFL recaps, with the push to phones. This reverses the same
+    morning's move to the book channels (FREEZE_LOG 38, item 3).
 
-    The track-record channel is still READ, never written: a day whose recap
-    already went there under the old rule (10/20) is re-posted to its book's
-    channel without a second push.
+    POSTED ONCE, DURABLY (FREEZE_LOG 41). The only guard was finding the
+    recap in the channel, so a deleted recap message was posted — and pushed
+    — again on the next pass ("stuck in a loop"). The backend now keeps a
+    posted mark per slate and book; the channel read stays as a second guard.
+    Nothing before NBA_RECAP_SINCE posts again.
+
+    A PRESEASON day (operator, 2026-10-08: Discord-only, "allowing for stat
+    tracking") still goes to the book's channel with no ping and no push.
     """
     if not AUTOPOST_ENABLED or not NBA_TASKS_ENABLED:
         return
@@ -5099,6 +5121,7 @@ async def _maybe_post_nba_recap():
     try:
         nrecap = _nba_import("nba.recap")
         npost = _nba_import("nba.post")
+        nstore = _nba_import("nba.store")
         import nba as _nba_pkg
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NBA recap: module unavailable")
@@ -5106,6 +5129,8 @@ async def _maybe_post_nba_recap():
     today = datetime.datetime.now(POD_TZINFO).date()
     for back in range(NBA_RECAP_LOOKBACK_DAYS):
         slate = str(today - datetime.timedelta(days=back))
+        if slate < NBA_RECAP_SINCE:
+            continue
         for book in ("prizepicks", "underdog"):
             for pre in (False, True):
                 try:
@@ -5121,9 +5146,9 @@ async def _maybe_post_nba_recap():
                                  book, rec["pending"])
                         continue
                     w, l, pu = rec["wins"], rec["losses"], rec["pushes"]
-                    dest = client.get_channel(npost.channel_for("board", book))
+                    dest = track if not pre else client.get_channel(npost.channel_for("board", book))
                     if dest is None:
-                        log.warning("NBA %srecap %s %s: board channel not found",
+                        log.warning("NBA %srecap %s %s: channel not found",
                                     "preseason " if pre else "", slate, book)
                         continue
                     # THE SAME FLOOR every sport is held to (RECAP_MIN_RATE),
@@ -5132,6 +5157,9 @@ async def _maybe_post_nba_recap():
                     if not pre and not _recap_rate_ok(w + pu, w + l + pu,
                                                       f"NBA {book} {slate}"):
                         continue
+                    mark = await _nba_recap_mark(slate, book, pre)
+                    if mark:
+                        continue
                     if await _nba_recap_already_posted(dest, slate, book, pre):
                         continue
                     embed = await asyncio.to_thread(
@@ -5139,17 +5167,19 @@ async def _maybe_post_nba_recap():
                         pre)
                     if embed is None:
                         continue
-                    # Already announced under the old track-record rule? Then
-                    # this is the same recap moving channels: post it, but do
-                    # not push it to phones a second time.
-                    announced = (not pre and track is not None
-                                 and await _nba_recap_already_posted(track, slate, book, False))
-                    await dest.send(embed=embed)
-                    log.warning("NBA %srecap posted for %s %s (%d-%d%s) -> %s board channel%s",
+                    if pre:
+                        msg = await dest.send(embed=embed)
+                    else:
+                        msg = await dest.send(content="@everyone", embed=embed,
+                                              allowed_mentions=EVERYONE_MENTION)
+                    await asyncio.to_thread(nstore._post, "/api/nba/recap/mark",
+                                            {"slate": slate, "book": book, "preseason": pre,
+                                             "channel": dest.id, "message": getattr(msg, "id", None)})
+                    log.warning("NBA %srecap posted for %s %s (%d-%d%s) -> %s",
                                 "preseason " if pre else "", slate, book, w, l,
-                                f"-{pu} push" if pu else "", book,
-                                " (moved from track-record, no push)" if announced else "")
-                    if not pre and not announced:
+                                f"-{pu} push" if pu else "",
+                                f"{book} board channel" if pre else "track-record (@everyone)")
+                    if not pre:
                         push_notify.notify(
                             "recap", "nba",
                             f"NBA recap: {w}-{l}" + (f"-{pu}" if pu else ""),
@@ -8571,11 +8601,10 @@ async def on_ready():
     try:
         if NBA_TASKS_ENABLED and not nba_resolve_loop.is_running():
             nba_resolve_loop.start()
-            log.warning("NBA resolver every %sh -> recap to each book's NBA "
-                        "channel (pp %s, ud %s)",
+            log.warning("NBA resolver every %sh -> recap to track-record %s with "
+                        "@everyone, slates from %s, durable posted mark",
                         os.getenv("NBA_RESOLVE_EVERY_HOURS", "3"),
-                        os.getenv("NBA_PP_BOARD_CHANNEL_ID", "default"),
-                        os.getenv("NBA_UD_BOARD_CHANNEL_ID", "default"))
+                        TRACK_RECORD_CHANNEL_ID, NBA_RECAP_SINCE)
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA resolver (other sports unaffected)")
     try:

@@ -4244,3 +4244,36 @@ ATP/WTA/ITF; best of three and five). Best of five is identical with it on.
 Analysis: `analysis/scenario_wp/` (margin_replay.py runs under `railway run`
 on the Postgres service, read-only; fit_margin_wp.py and fit_margin_wp2.py
 fit it).
+
+
+## Entry 41 — NBA recaps back to the track-record channel with @everyone; posted once, durably (operator 2026-10-21)
+
+**Operator words (2026-10-21).** "move nba recaps to post in the track record
+with @everyone ping"; "also nba recaps just posted again and it seems they're
+stuck in a loop"; "do not post the 10/20 recap again once moved to the track
+record".
+
+**The repeat, explained.**
+- The 10/20 recaps posted at 2:49 AM ET (the move to the book channels,
+  entry 38, item 3) and again at 8:49 AM ET, each with a phone push.
+- Both were right after a bot restart. Between restarts the three-hourly pass
+  skipped them correctly.
+- The only guard was finding the recap in the channel. At 8:49 each NBA board
+  channel held one message, the new recap: the earlier one was no longer in
+  the channel, so the guard read "not posted" and the recap went out again.
+- Each deletion could cost one repost and push. It was not a timed loop.
+
+**Fix.**
+- Regular-season NBA recaps post to the track-record channel with @everyone
+  and the phone push, beside tennis and NFL. This reverses entry 38, item 3.
+- A durable posted mark per slate and book lives on the backend
+  (`/api/nba/recap/mark`, bot only, restricted prefix). It is checked before
+  posting and written after. The channel read stays as a second guard.
+- `NBA_RECAP_SINCE` (default 2026-10-21) is the first slate the rule posts.
+  Nothing earlier, the 10/20 recap included, posts again.
+- Preseason recaps keep their rule (book channel, no ping, no push). The
+  season has started, so it is dormant.
+
+**Unchanged.** Grading, the readiness hold, the floor (RECAP_MIN_RATE=0) and
+the recap's contents. The old messages stay; Claude does not delete Discord
+messages.
