@@ -50,6 +50,11 @@ export const HEADLINE_FILL = {
   WebkitTextFillColor: 'transparent',
 }
 
+// The revamp's flat panel (2026-10-21): the screener's surface, shared by the
+// prop page and every screen drawn in its format.
+export const FLAT_PANEL = { padding: 14, marginBottom: T.s2, background: '#0f0f0f',
+                            border: `1px solid ${T.glassLine}`, borderRadius: 14, boxShadow: 'none' }
+
 // Surface accent colors (shared with desktop constants).
 export const SURFACE_TINT = { Hard: '#42A5F5', Clay: '#EF6C00', Grass: '#2E7D32' }
 

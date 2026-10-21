@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { T, useIsWide } from './theme'
+import { T, useIsWide, FLAT_PANEL } from './theme'
 import { Spinner, sideTone } from './bits'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
@@ -30,10 +30,9 @@ const POS_WORD = { G: 'guards', F: 'forwards', C: 'centers' }
 
 const label = { fontFamily: T.cond, fontWeight: 700, fontSize: 10, letterSpacing: 1.2,
                 textTransform: 'uppercase', color: T.muted2 }
-const panel = { padding: 14, marginBottom: T.s2, background: '#0f0f0f', border: `1px solid ${T.glassLine}`,
-                borderRadius: 14, boxShadow: 'none' }
+const panel = FLAT_PANEL
 
-function Tile({ k, v, tone, sub }) {
+export function Tile({ k, v, tone, sub }) {
   return (
     <div style={{ minWidth: 0 }}>
       <div style={label}>{k}</div>
@@ -269,7 +268,8 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
         </div>
       </div>
       {!log ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
-        : <HitChart games={shown} line={line} proj={proj} projTone={st.tone} />}
+        : <HitChart games={shown} line={line} proj={proj} projTone={st.tone}
+                     bookName={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />}
       {rates[range] ? (
         <div style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
           Over {line} in <b style={{ color: T.white }}>{rates[range].o} of {rates[range].n}</b>
@@ -295,7 +295,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
           <div style={{ color: T.white, fontSize: 13.5 }}>{trendTxt || 'Not enough games yet.'}</div>
           {minutes5 != null ? <div style={{ color: T.muted, fontSize: 12, marginTop: 4 }}>{one(minutes5)} minutes a game over his last 5.</div> : null}
         </div>
-        <div style={panel}>
+        {row || other ? <div style={panel}>
           <div style={{ ...label, marginBottom: 6 }}>Lines</div>
           {[[book, row], [other?.book, other]].filter(([, r]) => r).map(([b, r]) => {
             const t = sideTone(String(r.lean || '').toUpperCase())
@@ -310,7 +310,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
               </div>
             )
           })}
-        </div>
+        </div> : null}
       </div>
       <div>
         {res && res.drivers ? <A.Drivers res={res} opponent={opponent} />
@@ -450,10 +450,12 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
 
   return (
     <div>
-      <button onClick={onBack} style={{
-        background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer', padding: '0 0 10px',
-        fontFamily: T.cond, fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
-      }}>← Back to props</button>
+      {onBack ? (
+        <button onClick={onBack} style={{
+          background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer', padding: '0 0 10px',
+          fontFamily: T.cond, fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
+        }}>← Back to props</button>
+      ) : null}
       <div style={{ display: 'grid', gap: T.s3, alignItems: 'start',
                     gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : '1fr' }}>
         <div style={{ minWidth: 0 }}>
@@ -634,7 +636,8 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
       {!proj ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
         : !pid ? <div style={{ color: T.muted2, fontSize: 13, padding: 20 }}>This player could not be matched to a profile.</div>
           : !hs ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
-            : <HitChart games={shown} line={line} proj={proj?.projection} projTone={st.tone} />}
+            : <HitChart games={shown} line={line} proj={proj?.projection} projTone={st.tone}
+                       bookName={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />}
       {hs?.player_matches ? (
         <div style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
           Last {hs.player_matches} on {hs.surface || 'all surfaces'}: over {line} in
@@ -693,10 +696,12 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
 
   return (
     <div>
-      <button onClick={onBack} style={{
-        background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer', padding: '0 0 10px',
-        fontFamily: T.cond, fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
-      }}>← Back to props</button>
+      {onBack ? (
+        <button onClick={onBack} style={{
+          background: 'transparent', border: 'none', color: T.muted, cursor: 'pointer', padding: '0 0 10px',
+          fontFamily: T.cond, fontWeight: 700, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
+        }}>← Back to props</button>
+      ) : null}
       <div style={{ display: 'grid', gap: T.s3, alignItems: 'start',
                     gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : '1fr' }}>
         <div style={{ minWidth: 0 }}>{header}{tabs}{chart}</div>

@@ -1,19 +1,18 @@
 import { useState, useMemo, useEffect } from 'react'
-import { T } from './theme'
-import { Card, Chip, Spinner, Empty, SectionLabel, PageTitle,
+import { T, useIsWide, FLAT_PANEL as flatPanel } from './theme'
+import { Card, Chip, Spinner, Empty, SectionLabel,
          GlassTabs } from './bits'
 import PlayerPhoto from './PlayerPhoto'
-import { Reveal, Num, GrowBar, Ring, EdgeScale } from './motion'
+import { Reveal, Num, GrowBar, Ring } from './motion'
 import { TeamMark } from './nflviz'
 import { usePlayerSearch } from '../hooks/usePlayerSearch'
-import { PROP_TYPES, SURFACES, shortProp, hitStrip, fmt,
-         matchupLabel, toughness } from './data'
+import { PROP_TYPES, SURFACES, shortProp, hitStrip } from './data'
 import { calcProp, fetchHistory, searchNflPlayers,
          fetchNflPropTypes, projectNfl, fetchNextMatch,
          searchNbaPlayers, fetchNbaPropTypes, projectNba } from '../utils/api'
 import { useTournamentConfig } from '../utils/tournaments'
-import { H2HBlock, VsOpponentBlock } from './H2H'
-import { NbaDrivers, NflDrivers } from './drivers'
+import PropPage, { Tile } from './PropPage'
+import HitChart from './HitChart'
 import { SPORT_TABS, NBA_PROP_LABEL } from './teamdata'
 
 
@@ -199,7 +198,7 @@ function StatColumn({ name, rows, arch, hd, serve }) {
 function StatBlock({ prop, res, surface, playerName, opponentName }) {
   const [pRows, oRows] = statRows(prop, res, surface)
   return (
-    <Card style={{ padding: 14, marginBottom: 10 }}>
+    <Card style={{ padding: 14, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none' }}>
       <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
                     textTransform: 'uppercase', color: T.muted2, marginBottom: 10 }}>
         Serve &amp; return
@@ -240,7 +239,7 @@ const lastMatch = (lm) => {
 
 function ContextCard({ title, children, footer }) {
   return (
-    <Card style={{ padding: 14, marginBottom: 10 }}>
+    <Card style={{ padding: 14, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none' }}>
       <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
                     textTransform: 'uppercase', color: T.muted2, marginBottom: 10 }}>
         {title}
@@ -596,121 +595,7 @@ function Select({ label, value, onChange, options, inline, bare }) {
   )
 }
 
-// ── HIT-RATE WINDOWS ─────────────────────────────────────────────────────────
-// The row PickFinder leads with: the same prop measured over several windows,
-// each showing how often it CLEARED and what it averaged. One number in
-// isolation ("proj 4.7") tells you nothing about whether that is normal for
-// this player; five windows side by side tell you whether the projection sits
-// with the trend or against it, which is the actual question.
-//
-// Rate is always stated for the SIDE WE LEAN. On an UNDER, 20% overs is an 80%
-// hit, and showing the raw over-rate would read as the opposite of the truth.
-function HitWindows({ hist, lean, line }) {
-  if (!hist) return null
-  const vals = (hist.values || []).filter(v => typeof v === 'number')
-  const side = (arr) => {
-    const n = arr.length
-    if (!n || line == null) return null
-    const hits = arr.filter(v => lean === 'UNDER' ? v < line : v > line).length
-    return { pct: Math.round((hits / n) * 100), avg: arr.reduce((a, b) => a + b, 0) / n, n }
-  }
-  const seasonPct = (() => {
-    const o = hist.season?.over, u = hist.season?.under, pu = hist.season?.push
-    const tot = (o || 0) + (u || 0) + (pu || 0)
-    if (!tot) return null
-    return Math.round(((lean === 'UNDER' ? u : o) / tot) * 100)
-  })()
-  const cells = [
-    { k: 'L5', d: side(vals.slice(0, 5)) },
-    { k: 'L10', d: side(vals) },
-    { k: 'SEASON', d: seasonPct == null ? null
-        : { pct: seasonPct, avg: hist.average, n: hist.season?.n } },
-  ].filter(c => c.d)
-  if (!cells.length) return null
-  return (
-    <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-      {cells.map(({ k, d }) => {
-        const tone = d.pct >= 70 ? T.green : d.pct >= 50 ? T.amber : T.red
-        return (
-          <div key={k} style={{
-            flex: 1, background: T.card, border: `1px solid ${T.border}`,
-            borderRadius: 12, padding: '10px 8px', textAlign: 'center',
-          }}>
-            <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800,
-                          letterSpacing: 1, color: T.muted2 }}>{k}</div>
-            <div style={{ fontSize: 19, fontWeight: 800, color: tone,
-                          fontVariantNumeric: 'tabular-nums', lineHeight: 1.25 }}>
-              {d.pct}%
-            </div>
-            <div style={{ fontSize: 10.5, color: T.muted2 }}>
-              avg {fmt(d.avg)}{d.n ? ` · ${d.n}g` : ''}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 
-// ── GAME LOG ─────────────────────────────────────────────────────────────────
-// Every game as a labelled bar with the LINE DRAWN THROUGH IT. The line is the
-// whole point of the chart — without it a reader has to hold the number in
-// their head and compare bar heights by eye. With it, clearing or missing is
-// immediate.
-function GameChart({ hist, line, lean }) {
-  const games = (hist?.games || []).filter(g => typeof g.value === 'number')
-  if (!games.length) return null
-  const series = [...games].reverse()          // oldest -> newest, left to right
-  const top = Math.max(line || 0, ...series.map(g => g.value)) * 1.25 || 1
-  const H = 108
-  return (
-    <div style={{ background: T.card, border: `1px solid ${T.border}`,
-                  borderRadius: 14, padding: '14px 12px 10px', marginBottom: 10 }}>
-      <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800,
-                    letterSpacing: 1, color: T.muted2, marginBottom: 12 }}>
-        LAST {series.length} · LINE {fmt(line)}
-      </div>
-      <div style={{ position: 'relative', height: H, display: 'flex',
-                    alignItems: 'flex-end', gap: 4 }}>
-        {/* the line itself */}
-        <div style={{ position: 'absolute', left: 0, right: 0,
-                      bottom: `${Math.min(100, (line / top) * 100)}%`,
-                      borderTop: `1.5px dashed ${T.muted2}`, opacity: 0.85, zIndex: 2 }} />
-        {series.map((g, i) => {
-          const cleared = lean === 'UNDER' ? g.value < line : g.value > line
-          const h = Math.max(4, (g.value / top) * H)
-          return (
-            <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column',
-                                  alignItems: 'center', justifyContent: 'flex-end' }}>
-              <span style={{ fontSize: 10, fontWeight: 800, color: cleared ? T.green : T.red,
-                             marginBottom: 3, fontVariantNumeric: 'tabular-nums' }}>
-                {g.value % 1 === 0 ? g.value : fmt(g.value)}
-              </span>
-              <div style={{
-                width: '100%', height: h, borderRadius: '4px 4px 2px 2px',
-                background: cleared ? 'rgba(0,230,118,0.55)' : 'rgba(255,68,68,0.45)',
-                border: `1px solid ${cleared ? T.green : T.red}`,
-              }} />
-            </div>
-          )
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: 4, marginTop: 6 }}>
-        {series.map((g, i) => (
-          <div key={i} style={{ flex: 1, textAlign: 'center', overflow: 'hidden' }}>
-            <div style={{ fontSize: 8.5, color: T.muted2, whiteSpace: 'nowrap' }}>
-              {(g.date || '').slice(5).replace('-', '/')}
-            </div>
-            <div style={{ fontSize: 8, color: '#4a4a4a', whiteSpace: 'nowrap',
-                          overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {(g.opponent || '').split(' ').slice(-1)[0].slice(0, 6)}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 
 // ── THE VERDICT SHELL ────────────────────────────────────────────────────────
@@ -1023,34 +908,15 @@ function NflProjections({ prefill }) {
                         player pages still work." />
   }
 
-  // Since 2026-10-12 the backend's `projection` IS the fair line and the
-  // expected value arrives as `projection_mean`; older responses carried the
-  // mean in `projection`, which is why both are read.
-  const mean = typeof res?.projection_mean === 'number' ? res.projection_mean
-    : typeof res?.projection === 'number' ? res.projection : null
+  // The result is drawn by the prop page (website revamp, 2026-10-21), which
+  // reads the fair line, the lean and the edge itself; this only needs the
+  // line as typed and the game the projection was priced against.
   const ln = Number(line)
-  // THE FAIR LINE IS THE NUMBER, as it is on the Discord board since
-  // 2026-09-24. `projection` is a MEAN; the lean comes from P(over) of a
-  // right-skewed distribution whose coin-flip point (fair_line) sits below
-  // it. Printing the mean beside the lean and measuring the edge from it
-  // produced "25.1 UNDER 21.5, edge +3.6" on a receiving prop, which a
-  // subscriber read as backwards (2026-10-12). The headline, the edge and
-  // the scale now all read from the fair line; the mean stays visible as
-  // the average. Falls back to the mean only when no fair line came back.
-  const fair = typeof res?.fair_line === 'number' ? res.fair_line : null
-  const proj = fair != null ? fair : mean
-  const edge = proj != null && !isNaN(ln)
-    ? Math.round((proj - ln) * 10) / 10 : null
-  const lean = res?.lean || (edge == null ? null
-    : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : null)
-  const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
-  const rgb = lean === 'OVER' ? '0,230,118'
-            : lean === 'UNDER' ? '255,68,68' : '107,107,107'
   const g = res?.game || {}
 
   return (
     <>
-      <Card style={{ padding: 16, marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
           {player ? (
             <div style={{
@@ -1164,107 +1030,16 @@ function NflProjections({ prefill }) {
 
       {err && !busy && <Empty title="Could not project" hint={String(err)} />}
 
-      {/* `player` guarded for the same reason as the tennis verdict: this
-          card is built from the player it was run for and reads his name
-          and his club straight off it. */}
+      {/* THE RESULT IS THE PROP PAGE (website revamp, 2026-10-21): the same
+          header tiles, hit chart, built-from and matchup as everywhere else. */}
       {res && !busy && player && (
-        <>
-          <Verdict rgb={rgb}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-              <TeamMark abbr={player.team} size={44} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19,
-                              color: T.white, lineHeight: 1.1 }}>
-                  {player.name}
-                </div>
-                <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 2 }}>
-                  {res.position || player.position}
-                  {g.matchup ? ` · ${g.matchup}` : ''}
-                  {g.kickoff ? ` · ${String(g.kickoff).slice(5, 10)}` : ''}
-                </div>
-              </div>
-              {g.opponent_team ? <TeamMark abbr={g.opponent_team} size={34} /> : null}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: T.s3,
-                          marginTop: T.s4 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11.5,
-                              letterSpacing: 1.6, textTransform: 'uppercase',
-                              color: T.muted2 }}>
-                  {(props.find(p => p.key === prop) || {}).label || prop}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10,
-                              marginTop: 2 }}>
-                  <Num value={proj} decimals={1} style={{
-                    fontSize: 'clamp(46px, 13vw, 62px)', fontWeight: 800,
-                    color: T.white, lineHeight: 1, letterSpacing: -2.5,
-                    fontVariantNumeric: 'tabular-nums' }} />
-                  <span style={{
-                    fontFamily: T.cond, fontWeight: 800, fontSize: 20,
-                    letterSpacing: 1, color: tone, padding: '3px 10px',
-                    borderRadius: 8, background: `rgba(${rgb},0.14)`,
-                    border: `1px solid rgba(${rgb},0.34)`,
-                  }}>{lean || '—'}</span>
-                </div>
-                <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
-                  book line <b style={{ color: T.white }}>{fmt(ln)}</b>
-                  {edge != null ? (
-                    <> · edge <b style={{ color: tone }}>
-                      {edge > 0 ? '+' : ''}{fmt(edge)}</b></>
-                  ) : null}
-                </div>
-              </div>
-              {res.confidence != null && (
-                <Ring pct={res.confidence} size={92} stroke={8} tone={tone}
-                      delay={0.15}>
-                  <Num value={res.confidence} decimals={0} style={{
-                    fontSize: 24, fontWeight: 800, color: T.white,
-                    lineHeight: 1 }} />
-                  <span style={{ fontFamily: T.cond, fontWeight: 700,
-                                 fontSize: 9, letterSpacing: 1.2,
-                                 color: T.muted2, marginTop: 2 }}>CONF</span>
-                </Ring>
-              )}
-            </div>
-
-            <div style={{ marginTop: T.s3 }}>
-              <EdgeScale line={ln} proj={proj} tone={tone} rgb={rgb} />
-            </div>
-
-            <VerdictStats cells={[
-              ['P(over)', res.p_over != null
-                ? `${Math.round(res.p_over * 100)}%` : '—', T.white,
-               res.p_over != null ? res.p_over * 100 : null],
-              ['Spread', g.player_spread != null
-                ? `${g.player_spread > 0 ? '+' : ''}${g.player_spread}` : '—',
-               T.white, null],
-              ['Total', g.total != null ? String(g.total) : '—', T.white, null],
-              ['Games', res.games_in_window != null
-                ? String(res.games_in_window) : '—', T.muted, null],
-            ]} />
-          </Verdict>
-
-          <NflDrivers res={res} />
-
-          {/* AGAINST THIS OPPONENT, AND THE TWO CLUBS — the tennis card's H2H
-              panel, for football. Numbers only. */}
-          {g.opponent_team ? (
-            <Reveal i={2}>
-              <VsOpponentBlock sport="nfl" player={player.name}
-                               opponent={g.opponent_team} prop={prop}
-                               line={!isNaN(ln) ? ln : null} lean={lean} />
-              {(player.team || g.player_team) ? (
-                <H2HBlock sport="nfl" team={player.team || g.player_team}
-                          opponent={g.opponent_team} />
-              ) : null}
-            </Reveal>
-          ) : null}
-        </>
+        <PropPage ctx={{ sport: 'nfl', player: player.name, team: player.team || g.player_team,
+                         opponent: g.opponent_team, prop, line: !isNaN(ln) ? ln : null }} rows={[]} />
       )}
     </>
   )
 }
+
 
 // ── NBA ──────────────────────────────────────────────────────────────────────
 // The same screen as NflProjections against /api/nba/project: one player (the
@@ -1333,25 +1108,13 @@ function NbaProjections({ prefill }) {
                         player pages still work." />
   }
 
-  const mean = typeof res?.projection_mean === 'number' ? res.projection_mean
-    : typeof res?.projection === 'number' ? res.projection : null
   const ln = Number(line)
-  const fair = typeof res?.fair_line === 'number' ? res.fair_line
-    : typeof res?.projection === 'number' ? res.projection : null
-  const proj = fair != null ? fair : mean
-  const edge = proj != null && !isNaN(ln)
-    ? Math.round((proj - ln) * 10) / 10 : null
-  const lean = res?.lean || (edge == null ? null
-    : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : null)
-  const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
-  const rgb = lean === 'OVER' ? '0,230,118'
-            : lean === 'UNDER' ? '255,68,68' : '107,107,107'
   const teamAbbr = res?.team || player?.team || ''
   const opponent = res?.opponent || ''
 
   return (
     <>
-      <Card style={{ padding: 16, marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
           {player ? (
             <div style={{
@@ -1464,96 +1227,13 @@ function NbaProjections({ prefill }) {
       {err && !busy && <Empty title="Could not project" hint={String(err)} />}
 
       {res && !busy && player && (
-        <>
-          <Verdict rgb={rgb}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-              <PlayerPhoto name={player.name} size={44} sport="nba" />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19,
-                              color: T.white, lineHeight: 1.1 }}>
-                  {player.name}
-                </div>
-                <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 2 }}>
-                  {[teamAbbr, opponent ? `${res.home === false ? '@' : 'vs'} ${opponent}` : '',
-                    res.position || ''].filter(Boolean).join(' · ')}
-                </div>
-              </div>
-              {opponent ? <TeamMark abbr={opponent} size={34} sport="nba" /> : null}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: T.s3,
-                          marginTop: T.s4 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11.5,
-                              letterSpacing: 1.6, textTransform: 'uppercase',
-                              color: T.muted2 }}>
-                  {(props.find(p => p.key === prop) || {}).label || NBA_PROP_LABEL[prop] || prop}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10,
-                              marginTop: 2 }}>
-                  <Num value={proj} decimals={1} style={{
-                    fontSize: 'clamp(46px, 13vw, 62px)', fontWeight: 800,
-                    color: T.white, lineHeight: 1, letterSpacing: -2.5,
-                    fontVariantNumeric: 'tabular-nums' }} />
-                  <span style={{
-                    fontFamily: T.cond, fontWeight: 800, fontSize: 20,
-                    letterSpacing: 1, color: tone, padding: '3px 10px',
-                    borderRadius: 8, background: `rgba(${rgb},0.14)`,
-                    border: `1px solid rgba(${rgb},0.34)`,
-                  }}>{lean || '—'}</span>
-                </div>
-                <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
-                  book line <b style={{ color: T.white }}>{fmt(ln)}</b>
-                  {edge != null ? (
-                    <> · edge <b style={{ color: tone }}>
-                      {edge > 0 ? '+' : ''}{fmt(edge)}</b></>
-                  ) : null}
-                </div>
-              </div>
-              {res.confidence != null && (
-                <Ring pct={res.confidence} size={92} stroke={8} tone={tone}
-                      delay={0.15}>
-                  <Num value={res.confidence} decimals={0} style={{
-                    fontSize: 24, fontWeight: 800, color: T.white,
-                    lineHeight: 1 }} />
-                  <span style={{ fontFamily: T.cond, fontWeight: 700,
-                                 fontSize: 9, letterSpacing: 1.2,
-                                 color: T.muted2, marginTop: 2 }}>CONF</span>
-                </Ring>
-              )}
-            </div>
-
-            <div style={{ marginTop: T.s3 }}>
-              <EdgeScale line={ln} proj={proj} tone={tone} rgb={rgb} />
-            </div>
-
-            <VerdictStats cells={[
-              ['P(over)', res.p_over != null
-                ? `${Math.round(res.p_over * 100)}%` : '—', T.white,
-               res.p_over != null ? res.p_over * 100 : null],
-              ['Minutes', typeof res.minutes === 'number'
-                ? res.minutes.toFixed(0) : '—', T.white, null],
-              ['Rotation', res.rotation ? String(res.rotation) : '—',
-               res.rotation === 'volatile' ? T.amber : T.white, null],
-              ['Games', res.games_in_window != null
-                ? String(res.games_in_window) : '—', T.muted, null],
-            ]} />
-          </Verdict>
-
-          <NbaDrivers res={res} opponent={opponent} />
-
-          {opponent ? (
-            <Reveal i={2}>
-              <VsOpponentBlock sport="nba" player={player.name} opponent={opponent}
-                               prop={prop} line={!isNaN(ln) ? ln : null} lean={lean} />
-              {teamAbbr ? <H2HBlock sport="nba" team={teamAbbr} opponent={opponent} /> : null}
-            </Reveal>
-          ) : null}
-        </>
+        <PropPage ctx={{ sport: 'nba', player: player.name, team: teamAbbr || player.team, opponent,
+                         prop, line: !isNaN(ln) ? ln : null }} rows={[]} />
       )}
     </>
   )
 }
+
 
 function NbaSearchPanel({ onPick, onCancel }) {
   const [q, setQ] = useState('')
@@ -1669,7 +1349,85 @@ function NflSearchPanel({ onPick, onCancel }) {
   )
 }
 
+
+// ── THE TENNIS PROP RESULT, IN THE NEW FORMAT (website revamp, 2026-10-21) ───
+// The prop page's header tiles and hit chart for a projection priced here: our
+// number against the line, his recent matches on the surface as bars, and the
+// two lines named on the chart.
+function TennisPropResult({ res, player, opponent, surface, court, prop, ln, proj, edge, lean, hist }) {
+  const wide = useIsWide()
+  const [range, setRange] = useState('L10')
+  const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
+  const games = (hist?.games || []).filter(g => typeof g.value === 'number')
+  const pick = range === 'L5' ? games.slice(0, 5) : games.slice(0, 10)
+  const rate = (vals) => (vals.length && !isNaN(ln) ? { o: vals.filter(v => v > ln).length, n: vals.length } : null)
+  const r5 = rate(games.slice(0, 5).map(g => g.value))
+  const r10 = rate(games.slice(0, 10).map(g => g.value))
+  const avg10 = games.length ? games.slice(0, 10).reduce((a, g) => a + g.value, 0) / Math.min(10, games.length) : null
+  const shown = pick.slice().reverse().map(g => {
+    const [, m, d] = String(g.date || '').split('-')
+    return { value: g.value, date: g.date, matchup: `vs ${g.opponent || ''}`,
+             label: m ? `${Number(m)}/${Number(d)}` : '', sub: String(g.opponent || '').split(' ').pop() }
+  })
+  const pct = (r) => (r ? Math.round((r.o / r.n) * 100) : null)
+  const pTone = (p) => (p == null ? T.muted2 : p >= 60 ? T.green : p <= 40 ? T.red : T.white)
+  const tiles = (
+    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
+                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                  marginTop: wide ? 0 : 14 }}>
+      <Tile k="Proj" v={proj != null ? proj.toFixed(1) : '—'} tone={tone} sub={lean || ' '} />
+      <Tile k="Line" v={isNaN(ln) ? '—' : ln} />
+      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={tone} />
+      <Tile k="Conf" v={typeof res?.confidence === 'number' ? Math.round(res.confidence) : '—'} />
+      <Tile k={`L10 ${surface}`} v={avg10 != null ? avg10.toFixed(1) : '—'} />
+      <Tile k="Over L10" v={r10 ? `${r10.o}/${r10.n}` : '—'} tone={pTone(pct(r10))} sub={r10 ? `${pct(r10)}%` : ' '} />
+    </div>
+  )
+  return (
+    <>
+      <div style={{ ...flatPanel, padding: '14px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
+          <PlayerPhoto id={player.id} name={player.name} size={wide ? 60 : 52} />
+          <div style={{ minWidth: 0, flex: wide ? '0 0 240px' : '1 1 auto' }}>
+            <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player.name}</div>
+            <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
+              {[player.tour, `vs ${opponent.name}`, surface, court].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+          {wide ? tiles : null}
+        </div>
+        {wide ? null : tiles}
+      </div>
+      <div style={flatPanel}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 11, letterSpacing: 1.2,
+                         textTransform: 'uppercase', color: T.muted2 }}>{shortProp(prop)} · last matches on {surface}</span>
+          <span style={{ flex: 1 }} />
+          {[['L5', r5], ['L10', r10]].map(([k, r]) => (
+            <button key={k} onClick={() => setRange(k)} disabled={!r} style={{
+              padding: '4px 10px', borderRadius: 8, cursor: r ? 'pointer' : 'default', textAlign: 'center',
+              border: `1px solid ${range === k ? T.glassLineHi : 'transparent'}`,
+              background: range === k ? 'rgba(255,255,255,0.08)' : 'transparent',
+            }}>
+              <div style={{ fontSize: 10.5, color: T.muted2, fontWeight: 600 }}>{k}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: pTone(pct(r)) }}>{r ? `${pct(r)}%` : '—'}</div>
+            </button>
+          ))}
+        </div>
+        {hist ? <HitChart games={shown} line={isNaN(ln) ? null : ln} proj={proj} projTone={tone} />
+          : <div style={{ display: 'flex', justifyContent: 'center', padding: 30 }}><Spinner /></div>}
+        {hist?.season?.n ? (
+          <div style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
+            Last {hist.season.n} on {surface}: over {ln} in <b style={{ color: T.white }}>{hist.season.over} of {hist.season.n}</b>
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
 export default function ProjectionsTab({ prefill, sport: sportProp, setSport: setSportProp }) {
+  const wide = useIsWide()
   const [tour, setTour] = useState('ATP')
   // THE SPORT IS SHARED with the other tabs when the shell passes it, so
   // switching to NFL on the board keeps the projection tool on NFL. Falls
@@ -1981,23 +1739,16 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     if (autoRun && ready && !busy && checkDone) { setAutoRun(false); run() }
   }, [autoRun, ready, busy, checkDone])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const leanTone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
-  const leanRgb = lean === 'OVER' ? '0,230,118'
-                : lean === 'UNDER' ? '255,68,68' : '107,107,107'
-
-  const hitPct = useMemo(() => {
-    const t = hist?.l10
-    if (!t?.n) return null
-    const side = lean === 'UNDER' ? t.u : t.o
-    return Math.round((side / t.n) * 100)
-  }, [hist, lean])
-
   return (
     <div style={{ padding: '0 0 90px' }}>
-      <PageTitle>Price any matchup</PageTitle>
+      <h1 style={{ margin: '0 0 2px', fontFamily: T.font, fontWeight: 800, fontSize: wide ? 26 : 22,
+                   color: T.white, letterSpacing: -0.3 }}>Projections</h1>
+      <div style={{ color: T.muted, fontSize: 13, marginBottom: 12 }}>Price any player, prop and line.</div>
 
-      <GlassTabs value={sport} onChange={setSport} style={{ marginBottom: T.s2 }}
-                 options={SPORT_TABS} />
+      {wide ? null : (
+        <GlassTabs value={sport} onChange={setSport} style={{ marginBottom: T.s2 }}
+                   options={SPORT_TABS} />
+      )}
 
       {sport === 'nfl' ? <NflProjections prefill={prefill} />
        : sport === 'nba' ? <NbaProjections prefill={prefill} /> : (
@@ -2014,7 +1765,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
           scrolling a form. It is ONE question ("price this matchup"), so it is
           now one card: the two players side by side across a VS, and the
           settings on a single row beneath them. */}
-      <Card style={{ padding: 16, marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
         <GlassTabs value={tour} style={{ marginBottom: T.s3 }}
                    onChange={switchTour}
                    options={[{ key: 'ATP', label: 'ATP' },
@@ -2154,143 +1905,8 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
                           surface={surface} court={court} />
           ) : (
           <>
-          {/* ── THE PROP VERDICT ────────────────────────────────────────────
-              This was the number at 40px in the corner of a grey rectangle,
-              with a gauge bolted on beside it and a four-cell strip underneath
-              in a second identical rectangle. Everything the screen had to say
-              was the same weight as everything else.
-
-              The projection is the ONE thing this screen exists to produce, so
-              it gets the size, a lit ground in its own direction, and it counts
-              up to itself. The supporting numbers sit inside the same card
-              rather than in another box below it — they are the working for
-              this number, not a separate subject. */}
-          <Reveal>
-            <div style={{
-              position: 'relative', overflow: 'hidden', marginBottom: T.s3,
-              borderRadius: T.r4, border: `1px solid rgba(${leanRgb},0.28)`,
-              background: T.glass,
-              boxShadow: `0 0 0 1px rgba(${leanRgb},0.08), 0 18px 46px rgba(0,0,0,0.5)`,
-            }}>
-              <div aria-hidden style={{
-                position: 'absolute', inset: 0, pointerEvents: 'none',
-                background: `radial-gradient(130% 95% at 8% 0%,`
-                          + ` rgba(${leanRgb},0.16), transparent 62%),`
-                          + ` radial-gradient(90% 70% at 100% 100%,`
-                          + ` rgba(255,255,255,0.035), transparent 60%)`,
-              }} />
-
-              <div style={{ position: 'relative', padding: '18px 18px 16px' }}>
-                {/* Who, with both faces and the tournament. */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-                  <PlayerPhoto id={player.id} name={player.name} size={44} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: T.cond, fontWeight: 800,
-                                  fontSize: 19, color: T.white, lineHeight: 1.1,
-                                  whiteSpace: 'nowrap', overflow: 'hidden',
-                                  textOverflow: 'ellipsis' }}>{player.name}</div>
-                    <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 2,
-                                  whiteSpace: 'nowrap', overflow: 'hidden',
-                                  textOverflow: 'ellipsis' }}>
-                      vs {opponent.name} · {surface}{court ? ` · ${court}` : ''}
-                    </div>
-                  </div>
-                  <PlayerPhoto id={opponent.id} name={opponent.name} size={34} />
-                </div>
-
-                {/* The number, at the size of the answer it is. */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: T.s3,
-                              marginTop: T.s4 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontFamily: T.cond, fontWeight: 800,
-                                  fontSize: 11.5, letterSpacing: 1.6,
-                                  textTransform: 'uppercase', color: T.muted2 }}>
-                      {shortProp(prop)}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'baseline',
-                                  gap: 10, marginTop: 2 }}>
-                      <Num value={proj} decimals={1} style={{
-                        fontSize: 'clamp(46px, 13vw, 62px)', fontWeight: 800,
-                        color: T.white, lineHeight: 1, letterSpacing: -2.5,
-                        fontVariantNumeric: 'tabular-nums' }} />
-                      <span style={{
-                        fontFamily: T.cond, fontWeight: 800, fontSize: 20,
-                        letterSpacing: 1, color: leanTone,
-                        padding: '3px 10px', borderRadius: 8,
-                        background: `rgba(${leanRgb},0.14)`,
-                        border: `1px solid rgba(${leanRgb},0.34)`,
-                      }}>{lean || '—'}</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>
-                      book line <b style={{ color: T.white }}>{fmt(ln)}</b>
-                      {edge != null ? (
-                        <> · edge{' '}
-                          <b style={{ color: leanTone }}>
-                            {edge > 0 ? '+' : ''}{fmt(edge)}
-                          </b>
-                        </>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* THE SAME NUMBER THE BOARD AND THE BOT SHOW — now the RAW
-                      model score on all three, so the projection screen, the
-                      board and Discord cannot disagree about the same prop.
-                      See data.calibratedConfidence for what that trades. */}
-                  {res.confidence != null && (
-                    <Ring pct={res.confidence} size={92} stroke={8}
-                          tone={leanTone} delay={0.15}>
-                      <Num value={res.confidence} decimals={0} style={{
-                        fontSize: 24, fontWeight: 800, color: T.white,
-                        lineHeight: 1 }} />
-                      <span style={{ fontFamily: T.cond, fontWeight: 700,
-                                     fontSize: 9, letterSpacing: 1.2,
-                                     color: T.muted2, marginTop: 2 }}>CONF</span>
-                    </Ring>
-                  )}
-                </div>
-
-                {/* The working, inside the same card. */}
-                <div style={{
-                  display: 'grid', gap: T.s2, marginTop: T.s4, paddingTop: T.s3,
-                  borderTop: `1px solid ${T.glassLine}`,
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(88px, 1fr))',
-                }}>
-                  {[
-                    ['L10 hit', hitPct != null ? `${hitPct}%` : '—',
-                     hitPct >= 70 ? T.green : hitPct >= 50 ? T.amber
-                       : hitPct != null ? T.red : T.muted2, hitPct],
-                    ['Win prob', res.p1_win_prob != null
-                      ? `${Math.round(res.p1_win_prob)}%` : '—', T.white,
-                     res.p1_win_prob],
-                    ['Season avg', hist?.average != null
-                      ? fmt(hist.average) : '—', T.white, null],
-                    // hitStrip names this `sample`; `player_matches` is the raw
-                    // response field and never existed on hist, so this cell
-                    // read "—" on every projection.
-                    ['Sample', hist?.sample
-                      ? `${hist.sample}` : '—', T.muted, null],
-                  ].map(([k, v, tone, bar], i) => (
-                    <div key={k}>
-                      <div style={{ fontFamily: T.cond, fontWeight: 700,
-                                    fontSize: 9.5, letterSpacing: 1.2,
-                                    textTransform: 'uppercase',
-                                    color: T.muted2 }}>{k}</div>
-                      <div style={{ fontSize: 19, fontWeight: 800, color: tone,
-                                    lineHeight: 1.2, marginTop: 1,
-                                    fontVariantNumeric: 'tabular-nums' }}>{v}</div>
-                      {typeof bar === 'number' ? (
-                        <div style={{ marginTop: 5 }}>
-                          <GrowBar pct={bar} tone={tone} height={3}
-                                   delay={0.25 + i * 0.06} />
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </Reveal>
+          <TennisPropResult res={res} player={player} opponent={opponent} surface={surface} court={court}
+                            prop={prop} ln={ln} proj={proj} edge={edge} lean={lean} hist={hist} />
           </>
           )}
 
@@ -2302,8 +1918,6 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
               <StatBlock prop={prop} res={res} surface={surface}
                          playerName={player?.name || 'Player'}
                          opponentName={opponent?.name || 'Opponent'} />
-              <HitWindows hist={hist} lean={lean} line={ln} />
-              <GameChart hist={hist} line={ln} lean={lean} />
             </>
           )}
 
@@ -2314,7 +1928,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
                         opponentName={opponent?.name || 'Opponent'} />
 
           {res.explanation && (
-            <Card style={{ padding: 14 }}>
+            <Card style={{ padding: 14, background: '#0f0f0f', boxShadow: 'none' }}>
               <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
                             textTransform: 'uppercase', color: T.muted2, marginBottom: 6 }}>Read</div>
               <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>{res.explanation}</div>
