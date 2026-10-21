@@ -44,6 +44,21 @@ function Tile({ k, v, tone, sub }) {
   )
 }
 
+
+// The jump to the full projection (operator, 2026-10-21: "do not have a
+// shortcut to the projection when clicking on a prop anymore").
+function ProjectBtn({ onClick, block }) {
+  if (!onClick) return null
+  return (
+    <button onClick={onClick} style={{
+      minHeight: 38, padding: '0 14px', borderRadius: 10, cursor: 'pointer', whiteSpace: 'nowrap',
+      width: block ? '100%' : 'auto', marginTop: block ? 12 : 0,
+      background: 'rgba(0,230,118,0.08)', border: `1px solid ${T.green}55`, color: T.green,
+      fontFamily: T.font, fontWeight: 700, fontSize: 13,
+    }}>Full projection →</button>
+  )
+}
+
 function Rk({ r, of = 30 }) {
   if (!r) return <span style={{ color: T.muted2 }}>—</span>
   const c = r <= of / 3 ? T.red : r > of - of / 3 ? T.green : T.white
@@ -97,7 +112,7 @@ const ADAPT = {
   },
 }
 
-export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp }) {
+export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp, onProject }) {
   const wide = useIsWide()
   const sport = ctx.sport === 'nfl' ? 'nfl' : 'nba'
   const A = ADAPT[sport]
@@ -173,31 +188,38 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
   const leg = row ? teamLeg({ player, propType: propName, line: row.line, projection: proj, confidence: conf,
                               edge, _pick: row }, sport, book) : null
 
+  const goProject = onProject ? () => onProject({ sport, player, team, prop, line }) : null
+  const tiles = (
+    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
+                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                  marginTop: wide ? 0 : 14 }}>
+      <Tile k="Proj" v={one(proj)} tone={st.tone} sub={lean || ' '} />
+      <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
+      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
+      <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} sub={pOver != null ? `P(over) ${Math.round(pOver * 100)}%` : ' '} />
+      <Tile k="L10 avg" v={one(avg10)} />
+      <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
+            tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
+            sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
+    </div>
+  )
   const header = (
     <div style={{ ...panel, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: wide ? 'nowrap' : 'wrap' }}>
-        <PlayerPhoto name={player} size={60} sport={A.photo} />
+      <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
+        <PlayerPhoto name={player} size={wide ? 60 : 52} sport={A.photo} />
         <div style={{ minWidth: 0, flex: wide ? '0 0 220px' : '1 1 auto' }}>
-          <div style={{ fontSize: 22, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
+          <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
           <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
-            {[team, position, opponent ? `${res?.home === false ? '@' : res?.home ? 'vs' : 'vs'} ${opponent}` : '',
+            {[team, position, opponent ? `${res?.home === false ? '@' : 'vs'} ${opponent}` : '',
               gameTime(row?.[A.startKey] || ctx.tipoff)].filter(Boolean).join(' · ')}
           </div>
         </div>
-        <div style={{ flex: 1, display: 'grid', gap: 14,
-                      gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
-                      width: wide ? 'auto' : '100%' }}>
-          <Tile k="Proj" v={one(proj)} tone={st.tone} sub={lean || ' '} />
-          <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
-          <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
-          <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} sub={pOver != null ? `P(over) ${Math.round(pOver * 100)}%` : ' '} />
-          <Tile k="L10 avg" v={one(avg10)} />
-          <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
-                tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
-                sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
-        </div>
+        {wide ? tiles : null}
+        {wide ? <ProjectBtn onClick={goProject} /> : null}
         {leg ? <SlipAdd leg={leg} size={34} /> : null}
       </div>
+      {wide ? null : tiles}
+      {wide ? null : <ProjectBtn onClick={goProject} block />}
     </div>
   )
 
@@ -455,7 +477,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
 // every surface; the side column is the opponent and the head-to-head.
 const T_RANGES = [{ key: 'L5', label: 'L5' }, { key: 'L10', label: 'L10' }, { key: 'ALL', label: 'All surf.' }]
 
-export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp }) {
+export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, onSwitchProp, onProject }) {
   const wide = useIsWide()
   const player = ctx.player
   const mine = useMemo(() => rows.filter(r => r.player === player
@@ -530,31 +552,42 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
     )
   }
 
+  const goProject = onProject ? () => onProject({
+    sport: 'tennis', player, opponent, playerId: pid, opponentId: oid, tour: tour || row?.tour,
+    surface: surface || row?.surface, court: proj?.court || row?.tournament || '',
+    prop: row?.propType, line: row?.line,
+  }) : null
+  const tiles = (
+    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
+                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+                  marginTop: wide ? 0 : 14 }}>
+      <Tile k="Proj" v={one(proj?.projection)} tone={st.tone} sub={lean || ' '} />
+      <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
+      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
+      <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} />
+      <Tile k={`L10 ${surface || ''}`} v={one(avg10)} />
+      <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
+            tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
+            sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
+    </div>
+  )
   const header = (
     <div style={{ ...panel, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: wide ? 'nowrap' : 'wrap' }}>
-        <PlayerPhoto name={player} size={60} sport="tennis" />
+      <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
+        <PlayerPhoto name={player} size={wide ? 60 : 52} sport="tennis" />
         <div style={{ minWidth: 0, flex: wide ? '0 0 240px' : '1 1 auto' }}>
-          <div style={{ fontSize: 22, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
+          <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
           <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
             {[tour || row?.tour, opponent ? `vs ${opponent}` : '', surface || row?.surface,
               gameTime(row?.startTs || proj?.start)].filter(Boolean).join(' · ')}
           </div>
         </div>
-        <div style={{ flex: 1, display: 'grid', gap: 14,
-                      gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
-                      width: wide ? 'auto' : '100%' }}>
-          <Tile k="Proj" v={one(proj?.projection)} tone={st.tone} sub={lean || ' '} />
-          <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
-          <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
-          <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} />
-          <Tile k={`L10 ${surface || ''}`} v={one(avg10)} />
-          <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
-                tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
-                sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
-        </div>
+        {wide ? tiles : null}
+        {wide ? <ProjectBtn onClick={pid ? goProject : null} /> : null}
         {leg ? <SlipAdd leg={leg} size={34} /> : null}
       </div>
+      {wide ? null : tiles}
+      {wide ? null : <ProjectBtn onClick={pid ? goProject : null} block />}
     </div>
   )
 

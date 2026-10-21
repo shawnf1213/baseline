@@ -143,6 +143,7 @@ export default function MobileShell() {
   // Board prop -> full projection, in one tap.
   const onProject = useCallback((payload) => {
     setOpenPlayer(null)
+    setOpenProp(null)
     // stamped so re-tapping the SAME prop re-runs rather than being ignored as
     // an unchanged prop
     setProjectPrefill({ ...payload, _at: Date.now() })
@@ -199,11 +200,11 @@ export default function MobileShell() {
   // The page itself, the same on every layout.
   const content = openProp?.sport === 'tennis' ? (
     <TennisPropPage ctx={openProp} rows={boards[book]?.rows || []} book={book}
-                    onBack={() => setOpenProp(null)}
+                    onBack={() => setOpenProp(null)} onProject={onProject}
                     onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />
   ) : openProp ? (
     <PropPage ctx={openProp} rows={(openProp.sport === 'nfl' ? teamData.nfl.rows : teamData.nba.rows) || []} book={book}
-              onBack={() => setOpenProp(null)}
+              onBack={() => setOpenProp(null)} onProject={onProject}
               onSwitchProp={(k) => setOpenProp(o => ({ ...o, prop: k, line: undefined }))} />
   ) : (
     <AnimatePresence initial={false}>
@@ -299,17 +300,21 @@ export default function MobileShell() {
     <div style={{ minHeight: '100vh', background: 'transparent', color: T.white, fontFamily: T.font }}>
       <MobileHeader onSearch={() => setTab('search')} onAccount={() => setAccountOpen(true)} />
 
+      {/* The sport first (it decides which props exist), then the prop tabs
+          pinned under the header, then the games and the page. */}
       {tab === 'board' && !openProp ? (
-        <PropTabs options={propOptions} value={propValue} onChange={setProp}
-                  top={`calc(51px + ${SAFE_TOP})`} pad="8px 16px" />
+        <>
+          <div style={{ padding: '12px 16px 4px', maxWidth: 680, margin: '0 auto' }}>
+            <SportBar sport={sport} setSport={setSport} counts={counts} book={book} setBook={setBook} />
+          </div>
+          <PropTabs options={propOptions} value={propValue} onChange={setProp}
+                    top={`calc(51px + ${SAFE_TOP})`} pad="8px 16px" />
+        </>
       ) : null}
 
       <main style={{ padding: `14px 16px calc(92px + ${SAFE_BOTTOM})`, maxWidth: 680, margin: '0 auto' }}>
         {tab === 'board' && !openProp ? (
-          <>
-            <SportBar sport={sport} setSport={setSport} counts={counts} book={book} setBook={setBook} />
-            <GameStrip sport={sport} games={gamesBy[sport] || []} activeGame={activeGame} onGame={onGame} />
-          </>
+          <GameStrip sport={sport} games={gamesBy[sport] || []} activeGame={activeGame} onGame={onGame} />
         ) : null}
         {content}
       </main>

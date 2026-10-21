@@ -17,6 +17,14 @@ function niceMax(v) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p
 }
 
+// The second label under a bar, cut to what the bar's slot can hold (about
+// 6px a character at 10px) so neighbours never run together on a phone.
+function fit(text, slot) {
+  const t = String(text || '')
+  const max = Math.max(2, Math.floor((slot - 4) / 6))
+  return t.length <= max ? t : t.slice(0, max)
+}
+
 export default function HitChart({ games = [], line = null, proj = null, projTone = T.green }) {
   const wrap = useRef(null)
   const [w, setW] = useState(640)
@@ -90,7 +98,9 @@ export default function HitChart({ games = [], line = null, proj = null, projTon
                 {Number.isInteger(v) ? v : v.toFixed(1)}
               </text>
               <text x={cx} y={H - PAD.b + 15} textAnchor="middle" fontSize="10" fill={T.muted2}>{x.label}</text>
-              <text x={cx} y={H - PAD.b + 28} textAnchor="middle" fontSize="10" fill={T.muted}>{x.sub}</text>
+              <text x={cx} y={H - PAD.b + 28} textAnchor="middle" fontSize="10" fill={T.muted}>
+                {fit(x.sub, g.slot)}
+              </text>
             </g>
           )
         })}
