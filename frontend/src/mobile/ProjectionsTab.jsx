@@ -1554,178 +1554,153 @@ function NbaProjections({ prefill }) {
   )
 }
 
-// ── WHAT THE NUMBER IS BUILT FROM, IN WORDS ──────────────────────────────────
-// Operator, 2026-10-21: the panel showed flat numbers ("PTS OPPONENT RANK
-// 15.00", "PTS PER MINUTE 67%") where it should say "BKN allow the 3rd-most
-// threes". Every line is now a sentence built from the projection's own
-// fields: the rank with what it ranks and which way, the venue with both
-// averages, and the multiplier each term became.
+// ── WHAT THE NUMBER IS BUILT FROM — AT A GLANCE ──────────────────────────────
+// Operator, 2026-10-21: the sentence version was "very wordy … needs to be a
+// lot more brief so users can just look and grasp quickly". One row per term:
+// a short label, the value, and what it did to the number as a badge
+// (▲ green pushes the projection up, ▼ red pushes it down, — no change).
+// Opponent ranks: 1st allows the least, coloured by matchup (red tough,
+// green soft), said once in the footer.
 const NBA_STAT_WORD = { pts: 'Points', reb: 'Rebounds', ast: 'Assists',
-                        fg3m: '3-pointers made', nba_fantasy_pts: 'Fantasy score' }
-const NBA_STAT_NOUN = { pts: 'points', reb: 'rebounds', ast: 'assists',
-                        fg3m: 'threes', nba_fantasy_pts: 'points' }
-const NBA_POS_WORD = { G: 'guards', F: 'forwards', C: 'centers' }
-
-// Rank 1 = allows the LEAST (nba/ratings.py), so a low rank is a hard matchup.
-const allowsRank = (rank, noun) => (!rank ? null
-  : rank <= 15 ? `the ${ordinal(rank)}-fewest ${noun}`
-    : `the ${ordinal(31 - rank)}-most ${noun}`)
-const timesWord = (f) => (typeof f !== 'number' ? ''
-  : Math.abs(f - 1) < 0.005 ? 'no change' : `×${f.toFixed(2)}`)
-const pctWord = (x) => (typeof x === 'number' ? `${Math.round(x * 100)}%` : '—')
+                        fg3m: '3PM', nba_fantasy_pts: 'Fantasy' }
+const NBA_POS_SHORT = { G: 'G', F: 'F', C: 'C' }
 const one = (x) => (typeof x === 'number' ? x.toFixed(1) : '—')
+const pctWord = (x) => (typeof x === 'number' ? `${Math.round(x * 100)}%` : '—')
 
-function DriverLine({ k, children }) {
+function Fx({ f }) {
+  if (typeof f !== 'number' || Math.abs(f - 1) < 0.005) {
+    return <span style={{ color: T.muted2, fontWeight: 700 }}>—</span>
+  }
+  const up = f > 1
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '92px minmax(0, 1fr)', gap: 10,
-                  padding: '7px 0', borderTop: `1px solid ${T.glassLine}` }}>
-      <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 10.5, letterSpacing: 1.1,
-                     textTransform: 'uppercase', color: T.muted2, paddingTop: 1 }}>{k}</span>
-      <span style={{ fontSize: 13, color: T.white, lineHeight: 1.45 }}>{children}</span>
+    <span style={{ color: up ? T.green : T.red, fontWeight: 800, whiteSpace: 'nowrap',
+                   fontVariantNumeric: 'tabular-nums' }}>
+      {up ? '▲' : '▼'} {Math.abs(Math.round((f - 1) * 100))}%
+    </span>
+  )
+}
+
+// A defensive rank, coloured by what it means for the player.
+function Rk({ r, of = 30 }) {
+  if (!r) return <span style={{ color: T.muted2 }}>—</span>
+  const third = of / 3
+  const c = r <= third ? T.red : r > of - third ? T.green : T.white
+  return <b style={{ color: c, fontVariantNumeric: 'tabular-nums' }}>{ordinal(r)}</b>
+}
+
+function FxRow({ k, children, fx }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '58px minmax(0, 1fr) auto',
+                  alignItems: 'baseline', gap: 10, padding: '5px 0',
+                  borderTop: `1px solid ${T.glassLine}`, fontSize: 12.5 }}>
+      <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 10, letterSpacing: 1,
+                     textTransform: 'uppercase', color: T.muted2 }}>{k}</span>
+      <span style={{ color: T.white, fontVariantNumeric: 'tabular-nums', minWidth: 0 }}>{children}</span>
+      <span style={{ fontSize: 12 }}>{fx === undefined ? null : <Fx f={fx} />}</span>
     </div>
   )
 }
 
-function nbaVenueLine(dr, home) {
-  if (home == null) return 'Venue not known for this game — no change.'
-  const where = home ? 'Home' : 'Away'
-  const h = dr.home_avg
-  const a = dr.away_avg
-  if (typeof h === 'number' && typeof a === 'number' && dr.home_games && dr.away_games) {
-    const mine = home ? h : a
-    const other = home ? a : h
-    return `${where}. He averages ${one(mine)} ${home ? 'at home' : 'away'} `
-      + `(${home ? dr.home_games : dr.away_games} games) against ${one(other)} `
-      + `${home ? 'away' : 'at home'} (${home ? dr.away_games : dr.home_games}) → ${timesWord(dr.home_factor)}.`
-  }
-  return `${where}. Too few games each side for his own split, so the league's home edge is used → ${timesWord(dr.home_factor)}.`
-}
-
-function nbaMarketLine(dr, st) {
-  const b = String(dr.market_basis || '')
-  if (/does not read the market/.test(b)) return `Not used for ${NBA_STAT_NOUN[st] || st}.`
-  if (/no market line|no game supplied/.test(b)) return 'No game line posted yet — no change.'
-  if (/no team scoring baseline/.test(b)) return 'No team scoring average to compare with yet — no change.'
-  const m = b.match(/implied ([\d.]+).*?vs ([\d.]+) season avg/)
-  if (m) return `The game line implies ${m[1]} team points against a ${m[2]} average → ${timesWord(dr.market_factor)}.`
-  return b || '—'
-}
-
-function nbaDefenceLine(dr, st, opponent, pos) {
-  const opp = opponent || 'The opponent'
-  if (dr.opponent_rank == null) return `${opp}: no defensive rating yet — no change.`
-  const noun = NBA_STAT_NOUN[st] || st
-  const who = dr.opponent_by_position && NBA_POS_WORD[pos] ? ` to ${NBA_POS_WORD[pos]}` : ''
-  const r = dr.opponent_rank
-  const moves = r <= 10 || r >= 21
-  const band = r <= 10 ? 'a tough matchup' : r >= 21 ? 'a soft matchup' : 'the middle ten, no change'
-  return `${opp} allow ${allowsRank(r, noun)}${who} per 100 possessions (${ordinal(r)} of 30) — `
-    + `${band}${moves ? ` → ${timesWord(dr.opponent_factor)}` : ''}.`
-}
-
-function NbaShotLines({ sh, opponent }) {
-  const opp = opponent || 'The opponent'
-  const d1 = (rank, f, noun) => (rank ? `${allowsRank(rank, noun)} (${timesWord(f)})` : null)
-  const def = [d1(sh.opp_fg3a_rank, sh.opp_fg3a_factor, 'threes'),
-               d1(sh.opp_fg2a_rank, sh.opp_fg2a_factor, 'twos'),
-               d1(sh.opp_fta_rank, sh.opp_fta_factor, 'free throws')].filter(Boolean)
-  const p2 = sh.opp_p2_rank
-    ? `${sh.opp_p2_rank <= 15 ? `the ${ordinal(sh.opp_p2_rank)}-lowest`
-      : `the ${ordinal(31 - sh.opp_p2_rank)}-highest`} two-point % (${timesWord(sh.opp_p2_factor)})`
-    : null
+function Chip2({ k, children }) {
   return (
-    <>
-      <DriverLine k="Shots">
-        {one(sh.fg2a)} twos at {pctWord(sh.p2)} · {one(sh.fg3a)} threes at {pctWord(sh.p3)} ·
-        {' '}{one(sh.fta)} free throws at {pctWord(sh.pft)}
-        <div style={{ color: T.muted2, fontSize: 11.5, marginTop: 2 }}>
-          His own make rates, eased toward the league on a small sample:
-          {' '}{pctWord(sh.p3_raw)} from three on {Math.round(sh.p3_att || 0)} attempts
-          {' '}counts as {pctWord(sh.p3)}, {pctWord(sh.p2_raw)} on {Math.round(sh.p2_att || 0)} twos as {pctWord(sh.p2)}.
-        </div>
-      </DriverLine>
-      <DriverLine k="Scoring">
-        {one(sh.pts_from_2)} from twos · {one(sh.pts_from_3)} from threes · {one(sh.pts_from_ft)} from free throws
-      </DriverLine>
-      <DriverLine k="Defence">
-        {def.length || p2
-          ? <>{opp} allow {def.join(', ')}{def.length && p2 ? ', and ' : ''}{p2 || ''} per 100 possessions.
-              <div style={{ color: T.muted2, fontSize: 11.5, marginTop: 2 }}>
-                Ranked 1 to 30, 1st allows the least. The top and bottom ten move his shots; the middle ten change nothing.
-              </div></>
-          : `${opp}: no defensive rating yet — no change.`}
-      </DriverLine>
-    </>
+    <div style={{ flex: '1 1 0', minWidth: 0, padding: '7px 9px', borderRadius: 9,
+                  background: 'rgba(255,255,255,0.03)', border: `1px solid ${T.glassLine}` }}>
+      <div style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 9.5, letterSpacing: 1,
+                    textTransform: 'uppercase', color: T.muted2 }}>{k}</div>
+      <div style={{ fontSize: 13, color: T.white, fontWeight: 700, marginTop: 1, whiteSpace: 'nowrap',
+                    overflow: 'hidden', textOverflow: 'ellipsis' }}>{children}</div>
+    </div>
   )
+}
+
+const panelTitle = {
+  fontFamily: T.cond, fontWeight: 800, fontSize: 11, letterSpacing: 1.6,
+  textTransform: 'uppercase', color: T.muted2, marginBottom: 8,
+}
+const legend = { color: T.muted2, fontSize: 10.5, marginTop: 8 }
+
+// The net effect of the shot-type defence on his points: each shot type's
+// points against what they would be without its defensive factor.
+function shotOppNet(sh) {
+  const parts = [
+    [sh.pts_from_2, (sh.opp_fg2a_factor || 1) * (sh.opp_p2_factor || 1)],
+    [sh.pts_from_3, sh.opp_fg3a_factor || 1],
+    [sh.pts_from_ft, sh.opp_fta_factor || 1],
+  ].filter(([p]) => typeof p === 'number')
+  const withD = parts.reduce((a, [p]) => a + p, 0)
+  const without = parts.reduce((a, [p, f]) => a + p / f, 0)
+  return without > 0 ? withD / without : 1
 }
 
 function NbaDrivers({ res, opponent }) {
   const d = res.drivers || {}
   const stats = Object.keys(d).filter(k => d[k] && typeof d[k] === 'object')
   if (!stats.length) return null
-  const pos = res.position || ''
   const comps = res.components || {}
   const ab = res.absences || {}
   const out = (ab.absent || [])
     .map(x => (typeof x === 'string' ? x : x?.player || x?.name)).filter(Boolean)
-  const opp = opponent || 'The opponent'
-  const paceLine = res.pace_rank
-    ? `${opp} play the ${res.pace_rank <= 15 ? `${ordinal(res.pace_rank)}-slowest`
-      : `${ordinal(31 - res.pace_rank)}-fastest`} pace`
-      + `${typeof res.pace_poss === 'number' ? ` (${one(res.pace_poss)} possessions a game)` : ''}`
-      + ` → ${timesWord(res.pace_factor)}.`
-    : 'No pace rating for this opponent yet — no change.'
+  const opp = opponent || 'OPP'
+  const pos = NBA_POS_SHORT[res.position] || ''
+  const pace = res.pace_rank
+    ? <>{opp} {res.pace_rank > 15 ? `${ordinal(31 - res.pace_rank)} fastest` : `${ordinal(res.pace_rank)} slowest`}{' '}<Fx f={res.pace_factor} /></>
+    : '—'
   return (
     <Reveal i={1}>
       <Card style={{ padding: 14, marginBottom: T.s2 }}>
-        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11, letterSpacing: 1.6,
-                      textTransform: 'uppercase', color: T.muted2, marginBottom: 4 }}>
-          What the number is built from
+        <div style={panelTitle}>What the number is built from</div>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+          <Chip2 k="Minutes">{one(res.minutes)}{res.rotation ? <span style={{ color: T.muted2, fontWeight: 500 }}> · {res.rotation}</span> : null}</Chip2>
+          <Chip2 k="Pace">{pace}</Chip2>
+          <Chip2 k="Out">{out.length ? out.join(', ') : 'none'}{out.length && !ab.applied ? ' (no adj.)' : ''}</Chip2>
         </div>
-        <DriverLine k="Minutes">
-          {one(res.minutes)} projected{res.rotation ? ` · ${res.rotation} rotation` : ''}
-          {res.minutes_basis
-            ? <div style={{ color: T.muted2, fontSize: 11.5, marginTop: 2 }}>{res.minutes_basis}</div> : null}
-        </DriverLine>
-        <DriverLine k="Pace">{paceLine}</DriverLine>
-        <DriverLine k="Teammates">
-          {out.length
-            ? `Out tonight: ${out.join(', ')}. ${ab.applied
-              ? 'His minutes and rates come from the games he played without them.'
-              : 'Too few games without them to adjust — no change.'}`
-            : 'No teammate listed out — no change.'}
-        </DriverLine>
-        {res.back_to_back
-          ? <DriverLine k="Rest">Second night of a back-to-back — slightly fewer minutes.</DriverLine> : null}
 
         {stats.map(st => {
           const dr = d[st]
           const sh = dr.shots
           const val = comps[st] ?? (stats.length === 1 ? (res.projection_mean ?? res.projection) : null)
+          const showTotal = !/does not read the market/.test(String(dr.market_basis || ''))
+          const mk = String(dr.market_basis || '').match(/implied ([\d.]+).*?vs ([\d.]+) season avg/)
           return (
-            <div key={st} style={{ marginTop: 14 }}>
+            <div key={st} style={{ marginTop: 10 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 2 }}>
-                <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 14, letterSpacing: 1,
+                <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 13.5, letterSpacing: 1,
                                textTransform: 'uppercase', color: T.green }}>{NBA_STAT_WORD[st] || st}</span>
                 {typeof val === 'number'
                   ? <span style={{ color: T.white, fontWeight: 800, fontSize: 15,
                                    fontVariantNumeric: 'tabular-nums' }}>{one(val)}</span> : null}
-                {sh ? <span style={{ color: T.muted2, fontSize: 11 }}>built from his shots</span> : null}
               </div>
-              <DriverLine k="Form">
-                {one(dr.baseline)} a game · {typeof dr.per_minute === 'number' ? dr.per_minute.toFixed(2) : '—'} a minute
-                {' '}× {one(res.minutes)} minutes
-              </DriverLine>
-              {sh ? <NbaShotLines sh={sh} opponent={opponent} />
-                : <DriverLine k="Defence">{nbaDefenceLine(dr, st, opponent, pos)}</DriverLine>}
-              <DriverLine k="Venue">{nbaVenueLine(dr, res.home)}</DriverLine>
+              <FxRow k="Form">{one(dr.baseline)}/g · {typeof dr.per_minute === 'number' ? dr.per_minute.toFixed(2) : '—'}/min</FxRow>
+              {sh ? (
+                <>
+                  <FxRow k="Shots">
+                    2s {one(sh.fg2a)}·{pctWord(sh.p2)}{'  '}3s {one(sh.fg3a)}·{pctWord(sh.p3)}{'  '}FT {one(sh.fta)}·{pctWord(sh.pft)}
+                  </FxRow>
+                  <FxRow k="Opp D" fx={shotOppNet(sh)}>
+                    3PA <Rk r={sh.opp_fg3a_rank} /> · 2PA <Rk r={sh.opp_fg2a_rank} /> · FTA <Rk r={sh.opp_fta_rank} /> · 2P% <Rk r={sh.opp_p2_rank} />
+                  </FxRow>
+                </>
+              ) : (
+                <FxRow k="Opp D" fx={dr.opponent_factor}>
+                  <Rk r={dr.opponent_rank} /> of 30{dr.opponent_by_position && pos ? ` vs ${pos}` : ''}
+                </FxRow>
+              )}
+              <FxRow k="Venue" fx={dr.home_factor}>
+                {res.home == null ? '—'
+                  : <>{res.home ? 'Home' : 'Away'}{typeof dr.home_avg === 'number' && typeof dr.away_avg === 'number'
+                      ? <span style={{ color: T.muted }}> · {one(res.home ? dr.home_avg : dr.away_avg)} vs {one(res.home ? dr.away_avg : dr.home_avg)}</span> : null}</>}
+              </FxRow>
               {typeof dr.absence_factor === 'number' && Math.abs(dr.absence_factor - 1) >= 0.005
-                ? <DriverLine k="Without">With teammates out, his rate moves {timesWord(dr.absence_factor)}.</DriverLine>
-                : null}
-              <DriverLine k="Game total">{nbaMarketLine(dr, st)}</DriverLine>
+                ? <FxRow k="Out" fx={dr.absence_factor}>teammates out</FxRow> : null}
+              {showTotal ? (
+                <FxRow k="Total" fx={dr.market_factor}>
+                  {mk ? <>{mk[1]} <span style={{ color: T.muted }}>vs {mk[2]} avg</span></> : <span style={{ color: T.muted2 }}>no line</span>}
+                </FxRow>
+              ) : null}
             </div>
           )
         })}
+        <div style={legend}>Opp D rank: 1st allows the least · ▲▼ = effect on the projection</div>
       </Card>
     </Reveal>
   )
@@ -1788,53 +1763,40 @@ function NbaSearchPanel({ onPick, onCancel }) {
   )
 }
 
-// The inputs behind the number, in words (2026-10-21, the same treatment the
-// NBA panel got). A football projection is volume × rate with the opponent on
-// the rate; each line says which, how big and why.
-const NFL_DEF_NOUN = { pass_yards: 'passing yards', rush_yards: 'rushing yards',
-                       receiving_yards: 'receiving yards', receptions: 'receptions' }
-
+// The football inputs, at a glance — volume, rate, the defence and the game
+// script, one row each with the effect badge.
 function NflDrivers({ res }) {
   const d = res.drivers || {}
   const v = res.volume || {}
   const or = res.opponent_rank || null
-  const opp = res.opponent || 'The opponent'
-  const prop = res.prop
-  const lines = []
+  const rows = []
   if (typeof d.pass_attempts === 'number') {
-    lines.push(['Volume', `${one(d.pass_attempts)} pass attempts`])
-    lines.push(['Efficiency', `${pctWord(d.completion_pct)} completions × ${one(d.yards_per_completion)} yards a completion`
-      + ` = ${typeof d.yards_per_attempt === 'number' ? d.yards_per_attempt.toFixed(1) : '—'} yards an attempt`])
+    rows.push(['Volume', `${one(d.pass_attempts)} att`])
+    rows.push(['Rate', `${pctWord(d.completion_pct)} comp · ${one(d.yards_per_completion)} yd/comp · ${typeof d.yards_per_attempt === 'number' ? d.yards_per_attempt.toFixed(1) : '—'} yd/att`])
   }
   if (typeof d.carries === 'number') {
-    lines.push(['Volume', `${one(d.carries)} carries${typeof d.carry_share === 'number' ? ` (${pctWord(d.carry_share)} of the team's)` : ''}`])
-    lines.push(['Efficiency', `${one(d.yards_per_carry)} yards a carry`])
+    rows.push(['Volume', `${one(d.carries)} car${typeof d.carry_share === 'number' ? ` · ${pctWord(d.carry_share)} share` : ''}`])
+    rows.push(['Rate', `${one(d.yards_per_carry)} yd/car`])
   }
   if (typeof d.targets === 'number') {
-    lines.push(['Volume', `${one(d.targets)} targets${typeof d.target_share === 'number' ? ` (${pctWord(d.target_share)} target share)` : ''}`])
-    if (typeof d.catch_rate === 'number') lines.push(['Efficiency', `${pctWord(d.catch_rate)} of targets caught`])
-    if (typeof d.yards_per_target === 'number') lines.push(['Efficiency', `${one(d.yards_per_target)} yards a target`])
+    rows.push(['Volume', `${one(d.targets)} tgt${typeof d.target_share === 'number' ? ` · ${pctWord(d.target_share)} share` : ''}`])
+    rows.push(['Rate', [typeof d.catch_rate === 'number' ? `${pctWord(d.catch_rate)} catch` : null,
+                        typeof d.yards_per_target === 'number' ? `${one(d.yards_per_target)} yd/tgt` : null]
+                       .filter(Boolean).join(' · ') || '—'])
   }
-  const of = or?.of || 32
-  const r = or?.rank
-  const defText = r
-    ? `${opp} allow the ${r <= of / 2 ? `${ordinal(r)}-fewest` : `${ordinal(of + 1 - r)}-most`} ${NFL_DEF_NOUN[prop] || 'yards'}`
-      + `${typeof or.raw === 'number' ? ` (${one(or.raw)} ${or.raw_label || 'a game'})` : ''} — ${ordinal(r)} of ${of}, 1st allows the least`
-      + ` → ${timesWord(res.opponent_factor)} on his rate.`
-    : `${opp}: no defensive rating — ${timesWord(res.opponent_factor) || 'no change'}.`
-  lines.push(['Defence', defText])
-  lines.push(['Game script', res.script_applied
-    ? `From the spread and total: the team projects ${one(v.pass_att)} pass attempts and ${one(v.rush_att)} rushes.`
-    : 'No game line yet — the team\'s own averages are used.'])
-  if (!lines.length) return null
   return (
     <Reveal i={1}>
       <Card style={{ padding: 14, marginBottom: T.s2 }}>
-        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11, letterSpacing: 1.6,
-                      textTransform: 'uppercase', color: T.muted2, marginBottom: 4 }}>
-          What the number is built from
-        </div>
-        {lines.map(([k, t], i) => <DriverLine key={`${k}-${i}`} k={k}>{t}</DriverLine>)}
+        <div style={panelTitle}>What the number is built from</div>
+        {rows.map(([k, t], i) => <FxRow key={`${k}-${i}`} k={k}>{t}</FxRow>)}
+        <FxRow k="Opp D" fx={res.opponent_factor}>
+          {or?.rank ? <><Rk r={or.rank} of={or.of || 32} /> of {or.of || 32}{typeof or.raw === 'number'
+            ? <span style={{ color: T.muted }}> · {one(or.raw)} {or.raw_label || '/g'}</span> : null}</> : '—'}
+        </FxRow>
+        <FxRow k="Script">
+          {res.script_applied ? `${one(v.pass_att)} pass · ${one(v.rush_att)} rush (from the line)` : 'team averages (no line)'}
+        </FxRow>
+        <div style={legend}>Opp D rank: 1st allows the least · ▲▼ = effect on the projection</div>
       </Card>
     </Reveal>
   )
