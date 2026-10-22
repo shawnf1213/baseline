@@ -106,6 +106,22 @@ def publish_scan(book: str = "prizepicks", day=None,
         slate = str(day or _b.slate_date())
         rows = _b.scan_board(book=book, season=season, one_per_player=False,
                              day=slate, window_days=window_days)
+        # A FAILED FETCH NEVER EMPTIES THE WEBSITE BOARD (2026-10-22). PrizePicks
+        # answered 429 to the refresh a bot restart ran at 18:53 ET, the scan
+        # came back empty, and publishing it replaced the slate's stored rows —
+        # the website showed no PrizePicks lines until a later refresh. With no
+        # lines fetched we do not know the market, so the last published board
+        # stands. The same holds when the feed answered but NOTHING could be
+        # priced (a scan that failed after the fetch, game logs unavailable):
+        # an empty board is published only when lines were priced and none
+        # qualified — the NFL refresh's rule ("an empty scan is far more often
+        # a feed hiccup").
+        _ls = _b.LAST_SCAN.get(book) or {}
+        if not (_ls.get("lines") and _ls.get("priced")):
+            log.warning("nba publish_scan (%s %s): %s — the website board keeps its last "
+                        "published rows", book, slate,
+                        "no lines fetched" if not _ls.get("lines") else "nothing priced")
+            return 0
         # Every priced line from this scheduled refresh, for nightly grading
         # (operator, 2026-10-19) — the latest pre-tip pricing wins.
         try:
