@@ -542,7 +542,25 @@ def upcoming(days: int = 2) -> list:
                 continue
             seen.add(gid)
             out.append(g)
+    if out:
+        _UPCOMING_MEMO.update({"at": time.time(), "games": list(out)})
     return out
+
+
+# THE LAST SCHEDULE upcoming() FETCHED, for callers that must not fetch one —
+# the /nbaspread and /nbamoneyline venue default (operator, 2026-10-22: a
+# command that fetches on every use "will eat away at proxy usage"). The board
+# scans and the 45-minute website refresh keep it warm in the bot. An empty
+# fetch never overwrites a good copy.
+_UPCOMING_MEMO = {"at": 0.0, "games": []}
+
+
+def upcoming_cached(max_age: int = 6 * 3600) -> list:
+    """The schedule upcoming() last returned, WITHOUT a request: [] when
+    nothing has fetched yet or the copy is older than max_age seconds."""
+    if time.time() - _UPCOMING_MEMO.get("at", 0.0) > max_age:
+        return []
+    return list(_UPCOMING_MEMO.get("games") or [])
 
 
 def last_game_dates(season: int = None, include_pre: bool = False) -> dict:

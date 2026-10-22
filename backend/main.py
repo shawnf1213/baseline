@@ -1210,8 +1210,17 @@ async def nba_tracker_summary(days: int = 30):
 async def nba_calibration_get():
     """The stored confidence fit (item 8). {} until the Monday job stores one."""
     from src import database
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    try:
+        slopes = await loop.run_in_executor(None, _np.slope_fits)
+    except Exception as exc:  # noqa: BLE001 — Rule 2: the old fields still serve
+        logger.warning("nba slope fits unavailable: %s", exc)
+        slopes = {}
+    # "slopes": the calibrated-confidence slope per model version (FREEZE_LOG 43).
     return {"fit": database.cache_get("nba_calibration:v1") or {},
-            "preseason_fit": database.cache_get("nba_calibration:preseason") or {}}
+            "preseason_fit": database.cache_get("nba_calibration:preseason") or {},
+            "slopes": slopes}
 
 
 # ── A MEMBER'S OWN P/L (operator, 2026-10-19) ────────────────────────────────

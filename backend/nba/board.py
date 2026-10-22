@@ -261,10 +261,16 @@ def _rank_key(r: dict):
 
 
 def _passes(r: dict) -> bool:
-    """Does this row clear its bar? Combos face a stricter one."""
+    """Does this row clear its bar? Combos face a stricter one.
+
+    The confidence bars read the EVIDENCE score (2026.10.22-calibrated): since
+    then the posted confidence is the calibrated chance the play hits, and the
+    evidence score — the old number, ceilings and all — is what MIN_CONF and
+    COMBO_MIN_CONF were set against, so the same plays qualify."""
     p = _win_prob(r) or 0.0
     esd = r.get("edge_sd") or 0.0
-    conf = r.get("confidence") or 0
+    conf = (r.get("evidence") if isinstance(r.get("evidence"), (int, float))
+            else r.get("confidence")) or 0
     if r.get("prop") in COMBO_PROPS:
         return (p >= COMBO_MIN_PROB and esd >= COMBO_MIN_EDGE_SD
                 and conf >= COMBO_MIN_CONF)

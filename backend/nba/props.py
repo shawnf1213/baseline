@@ -505,7 +505,24 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # the Monday log. The raw number always rides along.
             conf_final = c["confidence"]
             cal = {"applied": False}
-            if _v.applies("confidence_fit", version):
+            cap_reason, cap_tag = c["cap_reason"], c["cap_tag"]
+            if _v.applies("calibrated_confidence", version):
+                # ── THE CALIBRATED CHANCE THE PLAY HITS (2026.10.22) ─────────
+                # The model's own P(side), pulled toward 50 by the fitted
+                # slope (nba/calibration.py). The evidence score is kept as
+                # "evidence" and gates the board; its ceilings and their
+                # reasons are no longer what the member sees.
+                from . import calibration as _cal
+                _sl = _cal.slope(version)
+                _ps = out.get("p_over") if out.get("lean") == "OVER" else out.get("p_under")
+                _pc = _cal.calibrated_p(_ps, out.get("p_push"), _sl["k"])
+                if _pc is not None:
+                    conf_final = int(round(100 * _pc))
+                    cal = {"applied": True, "method": "logit slope",
+                           "k": round(_sl["k"], 4), "basis": _sl["basis"],
+                           "p_side": _ps, "p_hit": round(_pc, 4)}
+                    cap_reason, cap_tag = "", ""
+            elif _v.applies("confidence_fit", version):
                 from . import calibration as _cal
                 cal = _cal.calibrated(c.get("evr_scaled"), c.get("raw_total"), prop,
                                       u.get("minutes_cv"))
@@ -513,13 +530,15 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                     conf_final = cal["confidence"]
             out.update({
                 "confidence": conf_final,
+                "evidence": c["confidence"],
+                "evidence_cap_reason": c["cap_reason"],
                 "confidence_raw": c["confidence"],
                 "confidence_raw_total": c.get("raw_total"),
                 "calibration": cal,
                 "confidence_breakdown": c["breakdown"],
                 "data_ceiling": c["data_ceiling"],
-                "cap_reason": c["cap_reason"],
-                "cap_tag": c["cap_tag"],
+                "cap_reason": cap_reason,
+                "cap_tag": cap_tag,
                 "evr": c["evr"], "evr_scaled": c["evr_scaled"],
                 "coin_flip": c["coin_flip"],
             })

@@ -116,6 +116,78 @@ def apply_grades(results: list) -> int:
     return n
 
 
+_slope_memo: dict = {"at": 0.0, "fits": {}}
+SLOPE_TTL_S = 30 * 60
+
+
+def slope_fits() -> dict:
+    """The calibrated-confidence slope per model version (2026.10.22-calibrated,
+    FREEZE_LOG 43): logit(P_hit) = k x logit(P_side), fitted by maximum a
+    posteriori on that version's graded priced lines with the starting slope as
+    the prior mean. {version: {k, n, k_mle, hit, mean_p_side}}. Never pooled
+    across versions; nba/calibration.py applies a version's own k once n
+    reaches its MIN_SLOPE_LINES. Memoised for SLOPE_TTL_S."""
+    import math
+    now = time.time()
+    if now - _slope_memo["at"] < SLOPE_TTL_S:
+        return _slope_memo["fits"]
+    _slope_memo["at"] = now
+    try:
+        from nba import calibration as _cal
+        k0, sd0 = float(_cal.START_SLOPE), float(_cal.SLOPE_PRIOR_SD)
+    except Exception:  # noqa: BLE001
+        k0, sd0 = 0.36, 0.15
+    from . import database as db
+    by: dict = {}
+    for r in db.cache_values_with_prefix(PREFIX, limit=60000):
+        if r.get("status") != "graded" or r.get("result") not in ("W", "L"):
+            continue
+        ps = r.get("p_side")
+        if not isinstance(ps, (int, float)) or not 0.5 <= ps < 1.0:
+            continue
+        p = min(max(float(ps), 1e-6), 1 - 1e-6)
+        by.setdefault(str(r.get("model_version") or "?"), []).append(
+            (math.log(p / (1 - p)), 1 if r["result"] == "W" else 0, float(ps),
+             str(r.get("lean") or "").upper()))
+    fits = {}
+    for ver, rows in by.items():
+        def solve(prior: bool) -> float:
+            k = k0
+            for _ in range(60):
+                g = h = 0.0
+                for z, y, *_ in rows:
+                    q = 1.0 / (1.0 + math.exp(-k * z))
+                    g += (y - q) * z
+                    h -= q * (1 - q) * z * z
+                if prior:
+                    g -= (k - k0) / sd0 ** 2
+                    h -= 1.0 / sd0 ** 2
+                if h == 0:
+                    break
+                step = g / h
+                k -= step
+                if abs(step) < 1e-9:
+                    break
+            return k
+
+        def side_hit(lean):
+            s = [y for _, y, _, ln in rows if ln == lean]
+            return {"n": len(s), "hit": round(sum(s) / len(s), 4) if s else None}
+        try:
+            # The fit is symmetric; the OVER / UNDER split is reported beside it
+            # because the 10/21 slate split hard (OVER 46% / UNDER 69%) while
+            # 10/20 split the other way — watched, not fitted (FREEZE_LOG 43).
+            fits[ver] = {"k": round(solve(True), 4), "k_mle": round(solve(False), 4), "n": len(rows),
+                         "hit": round(sum(y for _, y, _, _ in rows) / len(rows), 4),
+                         "mean_p_side": round(sum(p for _, _, p, _ in rows) / len(rows), 4),
+                         "over": side_hit("OVER"), "under": side_hit("UNDER"),
+                         "prior": [k0, sd0]}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("nba slope fit failed for %s: %s", ver, str(exc)[:120])
+    _slope_memo["fits"] = fits
+    return fits
+
+
 def _band(c) -> str:
     if not isinstance(c, (int, float)):
         return "?"

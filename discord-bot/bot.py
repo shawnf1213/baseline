@@ -3388,6 +3388,17 @@ UNDERDOG_CHANNEL_ID = int(os.getenv("UNDERDOG_CHANNEL_ID",
 UNDERDOG_AM_HOUR = int(os.getenv("UNDERDOG_AM_HOUR", "7") or "7")
 UNDERDOG_AM_MINUTE = int(os.getenv("UNDERDOG_AM_MINUTE", "30") or "30")
 
+# ── The TENNIS Underdog board is OFF (operator, 2026-10-22) ──────────────────
+# "shut down underdog posting in discord, their lines carry no value at all",
+# then "shutdown underdog posting only for tennis". The NBA and NFL Underdog
+# boards are untouched. One switch at the one choke point
+# (_post_underdog_board), so the 4:30 PM board, a startup post and a top-up all
+# stop together, and the 3:45 PM pre-warm has nothing to warm. Plays already
+# posted on Underdog still grade and recap. TENNIS_UNDERDOG_ENABLED=1 restores
+# it; the code default is the ruling.
+TENNIS_UNDERDOG_ENABLED = os.getenv("TENNIS_UNDERDOG_ENABLED", "0").strip().lower() in (
+    "1", "true", "yes", "on")
+
 
 async def _post_underdog_board(channel, track: bool = True,
                                additional: bool = False) -> str:
@@ -3398,6 +3409,10 @@ async def _post_underdog_board(channel, track: bool = True,
     _post_second_wave does for PrizePicks. Without it the 7:30 AM run posted a
     twelve-play board titled "M/D Underdog Board" with its own star, so one card
     produced two competing boards."""
+    if not TENNIS_UNDERDOG_ENABLED:
+        log.info("underdog board: tennis Underdog posting is OFF (operator, 2026-10-22; "
+                 "TENNIS_UNDERDOG_ENABLED=1 restores it)")
+        return "tennis underdog off"
     if not AUTOPOST_ENABLED:
         log.info("underdog board: automated posting DISABLED (AUTOPOST_ENABLED off)")
         return "autopost disabled"
@@ -5454,6 +5469,11 @@ NFL_PROP_CHOICES = [
 NBA_PROJECTIONS_CHANNEL_ID = int(
     os.getenv("NBA_PROJECTIONS_CHANNEL_ID", "1555685789323497492") or 0)
 
+# /nbaprop's injury report, shared across calls for NBAPROP_INJ_TTL seconds —
+# each call used to fetch it through the proxy (operator, 2026-10-22).
+NBAPROP_INJ_TTL = int(os.getenv("NBAPROP_INJ_TTL", "600") or 600)
+_NBAPROP_INJ = {"at": 0.0, "inj": None}
+
 NBA_PROP_CHOICES = [
     app_commands.Choice(name="Points", value="pts"),
     app_commands.Choice(name="Rebounds", value="reb"),
@@ -5591,17 +5611,34 @@ async def nbaprop(interaction: discord.Interaction, player: str,
                               f"team he plays against.")
             return
         try:
-            games = await asyncio.to_thread(nclient.upcoming, 7 if opponent else 3)
-            if team and opponent:
-                game = nb.game_vs(team, opponent, games) or None
-            elif team:
-                game = nb._game_for(team, nb._team_index(games)) or None
+            # THE SCHEDULE THE BOT ALREADY HOLDS FIRST (operator, 2026-10-22:
+            # proxy usage). Every /nbaprop used to fetch ESPN's scoreboard
+            # through the proxy, 4-8 requests a call; the board scans and the
+            # 45-minute website refresh keep a copy warm. Fetched only when that
+            # copy has no game for his team — and the fetch refreshes the copy.
+            def _attach(gs):
+                if team and opponent:
+                    g = nb.game_vs(team, opponent, gs) or None
+                    return g if g and g.get("scheduled") is not False else None
+                if team:
+                    return nb._game_for(team, nb._team_index(gs)) or None
+                return None
+            game = _attach(nclient.upcoming_cached())
+            if game is None and team:
+                game = _attach(await asyncio.to_thread(nclient.upcoming,
+                                                       7 if opponent else 3))
+            if game is None and team and opponent:
+                game = nb.game_vs(team, opponent, []) or None   # unscheduled: neutral rest
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer, not an error
             log.warning("/nbaprop: could not attach a game for %s", player)
         # THE INJURY REPORT, as the board and the website read it — without it
-        # a teammate listed out moved their number and not this one.
+        # a teammate listed out moved their number and not this one. Reused for
+        # NBAPROP_INJ_TTL seconds across calls (proxy usage, as above).
         try:
-            inj = await asyncio.to_thread(nclient.injuries) or None
+            if time.time() - _NBAPROP_INJ["at"] > NBAPROP_INJ_TTL or _NBAPROP_INJ["inj"] is None:
+                _NBAPROP_INJ.update({"inj": await asyncio.to_thread(nclient.injuries) or None,
+                                     "at": time.time()})
+            inj = _NBAPROP_INJ["inj"]
         except Exception:  # noqa: BLE001 — a missing report is a weaker answer
             inj = None
         r = await asyncio.to_thread(
@@ -5694,34 +5731,131 @@ async def nbahistory(interaction: discord.Interaction, player: str,
         _leave_queue()
 
 
-@client.tree.command(name="nbaslate", description="Tonight's NBA games")
-async def nbaslate(interaction: discord.Interaction):
+# ── /nbaspread and /nbamoneyline (operator, 2026-10-22) ──────────────────────
+# "/nbaslate needs to be removed as a useable command that will eat away at
+# proxy usage" — it fetched ESPN's scoreboard on every use — and "/spread the
+# way tennis is setup needs to be available", "a /moneyline needs to be
+# present for NBA". These two FETCH NOTHING: the team model reads the logs the
+# board keeps warm (nba.games.table), and the venue default reads only the
+# schedule this process already holds (the last scan's, client.upcoming_cached,
+# and the tracker's slate) — never a new request.
+NBA_VENUE_CHOICES = [
+    app_commands.Choice(name="Home", value="home"),
+    app_commands.Choice(name="Away", value="away"),
+    app_commands.Choice(name="Neutral", value="neutral"),
+]
+
+
+def _nba_team_code(raw: str, q, nclient) -> str:
+    """A picked or typed club as its stats.nba.com code, '' when it is not
+    exactly one NBA team ("Lakers" finds LAL; "LA" is two teams)."""
+    code = nclient.normalize_team((raw or "").strip())
+    if code in q.TEAMS:
+        return code
+    hits = q.search_teams((raw or "").strip(), 2)
+    return hits[0]["abbr"] if len(hits) == 1 else ""
+
+
+async def _nba_game_for(interaction, team: str, opponent: str, venue) -> dict:
+    """Both clubs checked, then the game priced. None once an error has been
+    sent, so the caller simply returns."""
+    q = _nba_import("nba.queries")
+    nclient = _nba_import("nba.client")
+    ngames = _nba_import("nba.games")
+    tm = _nba_team_code(team, q, nclient)
+    op = _nba_team_code(opponent, q, nclient)
+    for raw, code in ((team, tm), (opponent, op)):
+        if not code:
+            await _send_error(interaction,
+                              f"Couldn't find an NBA team matching `{raw}`. "
+                              f"Pick one from the list.")
+            return None
+    if tm == op:
+        await _send_error(interaction,
+                          f"**{opponent}** is the same team as **{team}** — pick "
+                          f"the team they play against.")
+        return None
+    cached = list(nclient.upcoming_cached() or []) + list(_NBA_TRACKER.get("games") or [])
+    g = await asyncio.to_thread(ngames.project, tm, op,
+                                venue.value if venue else None, cached)
+    if not g or g.get("error"):
+        log.warning("nba game projection unavailable (%s vs %s): %s", tm, op,
+                    (g or {}).get("error"))
+        await _send_error(interaction,
+                          "No team projection available right now — the team "
+                          "game logs did not load. Try again in a few minutes.")
+        return None
+    return g
+
+
+@client.tree.command(name="nbaspread",
+                     description="Point spread — the chance a team covers")
+@app_commands.describe(
+    team="Team the spread is for — type to search",
+    opponent="Opponent — type to search",
+    spread="Points for that team, e.g. -4.5 (laying) or 4.5 (receiving)",
+    venue="Where it's played — leave empty to read it from tonight's schedule",
+)
+@app_commands.choices(venue=NBA_VENUE_CHOICES)
+@app_commands.autocomplete(team=nba_team_autocomplete, opponent=nba_team_autocomplete)
+@app_commands.checks.cooldown(1, 5.0, key=lambda i: i.user.id)
+async def nbaspread(interaction: discord.Interaction, team: str, opponent: str,
+                    spread: float, venue: app_commands.Choice[str] = None):
     if not await _nba_guard(interaction):
         return
+    log.info("CMD /nbaspread | user=%s | %s %+g vs %s | venue=%s",
+             interaction.user.id, team, spread, opponent,
+             venue.value if venue else "schedule")
     try:
-        nclient = _nba_import("nba.client")
-        nb = _nba_import("nba.board")
-        games = await asyncio.to_thread(nclient.upcoming, 2)
-        day = nb.slate_date()
-        on = nb.games_on(games, day, 0)
-        if not on:
-            await interaction.followup.send(
-                f"No NBA games on {day}.", ephemeral=True)
+        if spread == 0 or abs(spread) > 40:
+            await _send_error(interaction,
+                "Give a point spread between -40 and 40 (not 0) — e.g. `-4.5` to "
+                "lay 4.5 points or `4.5` to receive them.")
             return
-        lines = [f"**{g['away_abbr']} @ {g['home_abbr']}** · {g['tipoff'][:16]}"
-                 + (f" · spread {g['spread_home']:+g}"
-                    if isinstance(g.get("spread_home"), (int, float)) else "")
-                 + (f" · O/U {g['total']:g}"
-                    if isinstance(g.get("total"), (int, float)) else "")
-                 for g in on]
-        import discord as _d
+        g = await _nba_game_for(interaction, team, opponent, venue)
+        if g is None:
+            return
         npost = _nba_import("nba.post")
-        e = _d.Embed(title=f"🏀 NBA slate — {day}",
-                     description="\n".join(lines)[:4000], colour=npost.COLOR)
-        e.set_footer(text=npost.FOOTER_GENERIC)
-        await interaction.followup.send(embed=e, ephemeral=True)
-    except Exception:  # noqa: BLE001
-        log.exception("UNHANDLED /nbaslate error")
+        await interaction.followup.send(
+            embed=npost.build_spread_embed(g, float(spread)), ephemeral=True)
+    except Exception:  # noqa: BLE001 — never let a command crash the process
+        log.exception("UNHANDLED /nbaspread error")
+        await _send_error(interaction, MSG_GENERIC)
+    finally:
+        _leave_queue()
+
+
+@client.tree.command(name="nbamoneyline",
+                     description="Moneyline — each team's chance to win and its fair price")
+@app_commands.describe(
+    team="Team to price — type to search",
+    opponent="Opponent — type to search",
+    odds="The book's American odds for that team, e.g. -150 or 130 (optional)",
+    venue="Where it's played — leave empty to read it from tonight's schedule",
+)
+@app_commands.choices(venue=NBA_VENUE_CHOICES)
+@app_commands.autocomplete(team=nba_team_autocomplete, opponent=nba_team_autocomplete)
+@app_commands.checks.cooldown(1, 5.0, key=lambda i: i.user.id)
+async def nbamoneyline(interaction: discord.Interaction, team: str, opponent: str,
+                       odds: int = None, venue: app_commands.Choice[str] = None):
+    if not await _nba_guard(interaction):
+        return
+    log.info("CMD /nbamoneyline | user=%s | %s vs %s | odds=%s | venue=%s",
+             interaction.user.id, team, opponent, odds,
+             venue.value if venue else "schedule")
+    try:
+        if odds is not None and abs(odds) < 100:
+            await _send_error(interaction,
+                "Give American odds like `-150` or `130` — at least 100 either way.")
+            return
+        g = await _nba_game_for(interaction, team, opponent, venue)
+        if g is None:
+            return
+        npost = _nba_import("nba.post")
+        await interaction.followup.send(
+            embed=npost.build_moneyline_embed(g, odds), ephemeral=True)
+    except Exception:  # noqa: BLE001 — never let a command crash the process
+        log.exception("UNHANDLED /nbamoneyline error")
         await _send_error(interaction, MSG_GENERIC)
     finally:
         _leave_queue()
@@ -8409,7 +8543,12 @@ async def on_ready():
     # Underdog board — a SECOND book on its own 10:30 PM schedule, scored
     # separately. Started independently so a failure here can never affect the
     # PrizePicks board or its record.
-    if UNDERDOG_CHANNEL_ID and not daily_underdog_board.is_running():
+    if not TENNIS_UNDERDOG_ENABLED:
+        log.warning("Underdog TENNIS board OFF (operator, 2026-10-22) — no 4:30 PM "
+                    "board, no pre-warm; posted Underdog plays still grade and recap. "
+                    "NBA/NFL Underdog boards unaffected.")
+    if (TENNIS_UNDERDOG_ENABLED and UNDERDOG_CHANNEL_ID
+            and not daily_underdog_board.is_running()):
         try:
             daily_underdog_board.start()
             log.info("Underdog board scheduled at %02d:%02d %s -> channel %s",
@@ -8419,7 +8558,8 @@ async def on_ready():
             log.exception("failed to start underdog board loop")
     # Underdog pre-warm — 15 min before the Underdog board. Started separately
     # from the board itself so a pre-warm failure can never stop the board.
-    if POD_CHANNEL_ID and not underdog_cache_prewarm.is_running():
+    if (TENNIS_UNDERDOG_ENABLED and POD_CHANNEL_ID
+            and not underdog_cache_prewarm.is_running()):
         try:
             underdog_cache_prewarm.start()
             log.info("Underdog pre-warm scheduled at %02d:%02d %s (board at %02d:%02d)",

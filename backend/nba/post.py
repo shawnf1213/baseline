@@ -597,8 +597,15 @@ def build_intro_embed():
             "player · prop · line\n"
             "How often he has cleared that number.\n\n"
 
-            "4️⃣ `/nbaslate` — Tonight's games\n"
-            "Tip-off times, spreads and totals.\n\n"
+            "4️⃣ `/nbaspread` — Point spread\n"
+            "team · opponent · spread · venue\n"
+            "The chance each side covers, the projected margin and what it "
+            "is built from. Venue defaults to tonight's schedule.\n\n"
+
+            "5️⃣ `/nbamoneyline` — Moneyline\n"
+            "team · opponent · odds · venue\n"
+            "Each side's chance to win and its fair price — add the book's "
+            "odds to see the edge.\n\n"
 
             f"{rule}\n"
             "Props: Points · Rebounds · Assists · 3-Pointers Made · "
@@ -679,4 +686,148 @@ def build_line_alert_embed(alert: dict):
                     f"**{alert.get('new_lean')}** at the new number.")
     e.description = "\n".join(body)
     e.set_footer(text=FOOTER_GENERIC)
+    return e
+
+
+# ── /nbaspread and /nbamoneyline (operator, 2026-10-22) ─────────────────────
+# The tennis /spread card's shape — the chance each side clears, the projected
+# margin, what clearing takes in plain words — on nba/games.py's team model.
+GAME_FOOTER = "Ranks of 30: 1st = most scored / fewest allowed / fastest · "
+
+
+def _game_when(iso_ts) -> str:
+    """'Thu 7:30 PM ET' from an ESPN tip-off, '' when unparseable."""
+    try:
+        import datetime as _dt
+        from zoneinfo import ZoneInfo
+        t = _dt.datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=_dt.timezone.utc)
+        t = t.astimezone(ZoneInfo("America/New_York"))
+        return f"{t:%a} {t.hour % 12 or 12}:{t:%M} {t:%p} ET"
+    except Exception:  # noqa: BLE001 — the time is decoration
+        return ""
+
+
+def _game_venue(g: dict) -> str:
+    """Which venue the number used, and where that came from."""
+    from . import games as _g
+    tm, op, v = g.get("team"), g.get("opponent"), g.get("venue")
+    src = g.get("venue_source")
+    if src == "schedule":
+        home, away = (tm, op) if v == "home" else (op, tm)
+        when = _game_when(g.get("tipoff"))
+        return f"{away} @ {home}" + (f" · {when}" if when else "") + " — from the schedule"
+    if v == "neutral":
+        return ("Neutral court" + (" — your choice" if src == "chosen" else
+                                   f" — no meeting on the schedule; set venue for home court "
+                                   f"(worth {_g.HCA:.1f} pts)"))
+    return f"{tm} {'at home' if v == 'home' else 'on the road'} — your choice"
+
+
+def _game_built_from(g: dict) -> str:
+    """Offence and defence per 100, pace, home court, and how much of each
+    rating is this season — the 'where it comes from' rows."""
+    tm, op = g.get("team"), g.get("opponent")
+    lines = []
+    for ab, r in ((tm, g.get("team_ratings") or {}), (op, g.get("opp_ratings") or {})):
+        lines.append(f"**{ab}** offense **{_fmt(r.get('ortg'))}** per 100 "
+                     f"({_ordinal(r.get('ortg_rank'))}) · defense **{_fmt(r.get('drtg'))}** "
+                     f"({_ordinal(r.get('drtg_rank'))})")
+    hca = g.get("hca") or 0.0
+    lines.append(f"**Pace** {_fmt(g.get('pace'))} possessions · **Home court** "
+                 + (f"{abs(hca):.1f} pts to {tm if hca > 0 else op}" if hca else "none (neutral)"))
+    tr, orr = g.get("team_ratings") or {}, g.get("opp_ratings") or {}
+
+    def _n(ab, r):
+        n = int(r.get("games") or 0)
+        return f"{ab} {n} game{'s' if n != 1 else ''}"
+    blended = (tr.get("prior_weight") or 0) > 0 or (orr.get("prior_weight") or 0) > 0
+    lines.append(f"**This season** {_n(tm, tr)} · {_n(op, orr)}"
+                 + (f" — last season counts as {max(tr.get('prior_weight') or 0, orr.get('prior_weight') or 0):g} more"
+                    if blended else " — this season only"))
+    return "\n".join(lines)
+
+
+def _game_profile(g: dict) -> str:
+    tm, op = g.get("team"), g.get("opponent")
+    pw = g.get("p_win") or 0.0
+    return (f"Projected score **{tm} {g.get('pts_team', 0):.0f} – {g.get('pts_opp', 0):.0f} {op}**"
+            f" · total {g.get('total', 0):.0f} · **{tm if pw >= 0.5 else op} wins "
+            f"{max(pw, 1 - pw) * 100:.0f}%**")
+
+
+GAME_NOTE = ("⚠️ Team ratings only — tonight's injury report, rest and recent "
+             "trades are not in this number.")
+
+
+def build_spread_embed(g: dict, spread: float):
+    """/nbaspread — the chance `team` covers `spread` (negative = laying
+    points, positive = receiving them). Settles on the final margin,
+    overtime included."""
+    import discord
+    from . import games as _g
+    tm, op = g["team"], g["opponent"]
+    c = _g.cover(g["margin"], spread, g.get("sd"))
+    pc, pp, po = c["p_cover"], c["p_push"], c["p_other"]
+    e = discord.Embed(title="🏀 Point Spread", colour=COLOR if pc >= po else 0x8B0000)
+    e.description = f"**{tm}** {spread:+g}  vs  **{op}**\n_{_game_venue(g)}_"
+
+    # Spell out what covering REQUIRES in points — the tennis card's rule.
+    whole = float(spread).is_integer()
+    n = int(abs(spread))
+    if spread < 0:                                   # laying points
+        need = f"winning by {n + 1}+"
+    else:                                            # receiving points
+        max_loss = (n - 1) if whole else n
+        need = (f"losing by {max_loss} or fewer, or winning outright"
+                if max_loss > 0 else "winning outright")
+    push = (f" A {n}-point {tm} {'win' if spread < 0 else 'loss'} is a push." if whole else "")
+    m = g.get("margin") or 0.0
+    rows = [f"🎯 **{pc * 100:.0f}% chance {tm} covers {spread:+g}**",
+            f"↩️ {po * 100:.0f}% chance {op} covers {-spread:+g}"]
+    if pp > 0:
+        rows.append(f"⚖️ {pp * 100:.0f}% push")
+    rows.append(f"📐 Projected margin · **{tm} {'wins' if m >= 0 else 'loses'} by {abs(m):.1f}**")
+    rows.append(f"_Covering {spread:+g} means {need}.{push}_")
+    e.add_field(name=f"Chance to cover {spread:+g}", value="\n".join(rows)[:1024], inline=False)
+    e.add_field(name="Where it comes from", value=_game_built_from(g)[:1024], inline=False)
+    e.add_field(name="Game profile", value=_game_profile(g)[:1024], inline=False)
+    e.add_field(name="Note", value=GAME_NOTE, inline=False)
+    e.set_footer(text=GAME_FOOTER + FOOTER_GENERIC)
+    return e
+
+
+def build_moneyline_embed(g: dict, odds: int = None):
+    """/nbamoneyline — each side's chance to win and the price that breaks
+    even on it; with the book's odds, their implied chance and the edge in
+    percentage points. A single price cannot be de-vigged, so the implied
+    figure carries the book's margin and the card says so."""
+    import discord
+    from . import games as _g
+    tm, op = g["team"], g["opponent"]
+    pw = g.get("p_win") or 0.0
+    po = 1.0 - pw
+    e = discord.Embed(title="🏀 Moneyline", colour=COLOR if pw >= 0.5 else 0x8B0000)
+    e.description = f"**{tm}**  vs  **{op}**\n_{_game_venue(g)}_"
+    ft, fo = _g.fair_american(pw), _g.fair_american(po)
+    m = g.get("margin") or 0.0
+    rows = [f"🎯 **{tm} wins {pw * 100:.0f}%** · fair price **{ft:+d}**",
+            f"↩️ {op} wins {po * 100:.0f}% · fair price {fo:+d}",
+            f"📐 Projected margin · **{tm} {'wins' if m >= 0 else 'loses'} by {abs(m):.1f}**",
+            "_The fair price is the one that breaks even at that chance._"]
+    e.add_field(name="Chance to win", value="\n".join(rows)[:1024], inline=False)
+    imp = _g.implied(odds) if odds is not None else None
+    if imp is not None:
+        edge = (pw - imp) * 100.0
+        e.add_field(
+            name=f"Against {tm} {int(odds):+d}",
+            value=(f"Book's implied chance **{imp * 100:.1f}%** (its margin included)\n"
+                   f"Model **{pw * 100:.1f}%** → edge **{edge:+.1f} pts** "
+                   f"({'the model is above the price' if edge > 0 else 'the price already asks more than the model gives'})"),
+            inline=False)
+    e.add_field(name="Where it comes from", value=_game_built_from(g)[:1024], inline=False)
+    e.add_field(name="Game profile", value=_game_profile(g)[:1024], inline=False)
+    e.add_field(name="Note", value=GAME_NOTE, inline=False)
+    e.set_footer(text=GAME_FOOTER + FOOTER_GENERIC)
     return e

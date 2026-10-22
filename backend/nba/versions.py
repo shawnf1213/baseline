@@ -66,6 +66,17 @@ CHANGES = [
      "threes distribution computed exactly from those parts (replaces the "
      "pooled points table and the 3PM negative binomial); combos take the new "
      "points mean; operator 2026-10-21 'yes build it, but live not shadow'"),
+    ("2026.10.22-prior-minutes", "prior_minutes_discount",
+     "the early-season minutes prior is last season's full-season mean x 0.954 "
+     "(same-team players' first 10 games ran 0.959 / 0.949 of last season in "
+     "2024-25 / 2025-26); per-minute rates unchanged (they did not fall)"),
+    ("2026.10.22-calibrated", "calibrated_confidence",
+     "the posted confidence is the calibrated chance the play hits: the "
+     "model's own P(side) shrunk toward 50% on the logit scale by a slope "
+     "fitted on graded priced lines; the evidence score and its ceilings "
+     "(68/72 early season, 70 preseason, edge/variance/sample) stay as the "
+     "qualification gate and are no longer shown; operator 2026-10-22 'nba "
+     "confidence needs to be calibrated accordingly'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

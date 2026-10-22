@@ -255,6 +255,83 @@ def calibrated(evr, raw_total, prop, minutes_cv, fit_: dict = None) -> dict:
             "fit_n": f.get("n"), "features": x}
 
 
+# ── THE CALIBRATED CONFIDENCE (2026.10.22-calibrated) ────────────────────────
+# OPERATOR, 2026-10-22: "one thing that needs to change is that 68% confidence
+# cap, nba confidence needs to be calibrated accordingly, subs arent gonna
+# understand why the cap exists the way we do".
+#
+# THE POSTED NUMBER IS THE CHANCE THE PLAY HITS. The model already computes its
+# own probability of the side it leans (p_over / p_under from the player's
+# exact distribution); graded against what happened, that probability runs too
+# far from 50 — the 10/21 slate's 839 priced lines averaged a stated 62% and
+# the side hit 47% — so it is pulled toward 50 on the logit scale:
+#
+#     logit(P_hit) = SLOPE x logit(P_side)
+#
+# One parameter, symmetric in OVER and UNDER, monotone in the model's own
+# probability: the ranking of plays does not move, only how sure the number
+# claims to be. Pushes are taken out first (P_side / (1 - P_push)).
+#
+# THE SLOPE IS FITTED, PER MODEL VERSION, ON EVERY GRADED PRICED LINE (not the
+# posted picks — they are a selection; FREEZE_LOG 35 grades every priced line
+# nightly). The backend fits it by maximum a posteriori with START_SLOPE as the
+# prior mean (src/nba_priced.slope_fit) and this module applies a version's own
+# fit once it has MIN_SLOPE_LINES graded lines; until then START_SLOPE applies.
+# START_SLOPE is the fit on the 10/20-10/21 board lines re-priced by this build
+# as of tip-off (345 lines, 10 games; FREEZE_LOG 43): k = 0.363, 90% interval
+# by game bootstrap -0.02 to 0.82 — two nights is not much, hence the refit.
+# Log loss there: raw P_side 0.707 (worse than a coin flip, 0.693), calibrated
+# 0.686. At k = 0.36 a P_side of 0.60 / 0.70 / 0.80 / 0.90 posts 54 / 58 / 62 /
+# 69.
+#
+# THE EVIDENCE SCORE STAYS — AS THE GATE, NOT THE NUMBER. calculate_confidence's
+# additive score and its ceilings (68/72 early season, 70 preseason, the edge/
+# variance/sample caps) still decide which plays may post (board._passes reads
+# "evidence"), so the same plays qualify; it is no longer what anyone is shown.
+START_SLOPE = float(os.getenv("NBA_CONF_SLOPE", "0.36") or 0.36)
+SLOPE_PRIOR_SD = 0.15
+MIN_SLOPE_LINES = int(os.getenv("NBA_CONF_SLOPE_MIN", "150") or 150)
+_slope_cache = {"by_version": {}, "at": 0.0}
+
+
+def _logit(p: float) -> float:
+    p = min(max(float(p), 1e-6), 1 - 1e-6)
+    return math.log(p / (1.0 - p))
+
+
+def calibrated_p(p_side, p_push=0.0, k: float = None):
+    """The calibrated chance the lean hits, 0-1. None when p_side is missing."""
+    if not isinstance(p_side, (int, float)):
+        return None
+    pp = float(p_push) if isinstance(p_push, (int, float)) else 0.0
+    p = float(p_side) / (1.0 - pp) if pp < 0.999 else float(p_side)
+    k = START_SLOPE if k is None else float(k)
+    return _sigmoid(k * _logit(p))
+
+
+def slope(version: str = None) -> dict:
+    """{k, basis, n} — the version's own fitted slope once it has
+    MIN_SLOPE_LINES graded priced lines, else START_SLOPE. Never raises."""
+    from . import versions as _v
+    ver = version or _v.MODEL_VERSION
+    now = time.time()
+    try:
+        if now - _slope_cache["at"] > FIT_TTL:
+            _slope_cache["at"] = now        # one attempt per TTL, success or not —
+            from . import store as _store   # a scan prices hundreds of rows
+            d = _store._get("/api/nba/calibration") or {}
+            _slope_cache["by_version"] = d.get("slopes") or {}
+        f = (_slope_cache["by_version"] or {}).get(ver) or {}
+        if isinstance(f.get("k"), (int, float)) and int(f.get("n") or 0) >= MIN_SLOPE_LINES:
+            return {"k": float(f["k"]), "n": int(f["n"]),
+                    "basis": f"fitted on {int(f['n'])} graded lines of {ver}"}
+        return {"k": START_SLOPE, "n": int(f.get("n") or 0),
+                "basis": (f"starting slope ({int(f.get('n') or 0)} of {MIN_SLOPE_LINES} "
+                          f"graded lines of {ver} so far)")}
+    except Exception:  # noqa: BLE001 — Rule 2
+        return {"k": START_SLOPE, "n": 0, "basis": "starting slope (fit unavailable)"}
+
+
 def refit_and_store(days: int = 120) -> dict:
     """Fit on the record and store the result on the backend. Returns
     {regular: fit, preseason: fit, stored: bool}. The Monday job runs this."""

@@ -134,6 +134,18 @@ PRIOR_MIN_WEIGHT = 1.0
 PRIOR_RATE_WEIGHT = {"pts": 6.0, "reb": 8.0, "ast": 4.0, "fg3m": 8.0,
                      "nba_fantasy_pts": 6.0}
 
+# ── LAST SEASON'S MINUTES, DISCOUNTED (2026.10.22-prior-minutes) ─────────────
+# The minutes prior is last season's full-season mean, and the next autumn
+# runs below it. Same-team players (>= 15 min, >= 10 games last season) played
+# 0.959 x last season's minutes over their first 10 games in 2024-25 and 0.949
+# in 2025-26 (n = 218 / 221; team changers 0.90, but their prior is dropped
+# anyway). Per-minute RATES did not fall (points 1.02, rebounds 1.00, assists
+# 1.00 on the same players), so only the minutes prior is discounted. Opening
+# night ran lower again (2.1 below on the mean) — not modelled apart, because
+# the prior's weight halves after one game. Measured 2026-10-22 after the
+# 10/21 slate projected 2.9 minutes too many on the median priced player.
+PRIOR_MINUTES_RATIO = float(os.getenv("NBA_PRIOR_MINUTES_RATIO", "0.954") or 0.954)
+
 
 # ── SHOTS (2026.10.21-points-by-shot) ────────────────────────────────────────
 # Two-point, three-point and free-throw ATTEMPTS per minute, with the same
@@ -271,7 +283,7 @@ def _window_rate(rows: list, col: str):
 
 
 def _early_usage(player: str, key: str, season: int, as_of=None,
-                 team: str = None):
+                 team: str = None, version: str = None):
     """The early-season usage (see EARLY_UNTIL). None when the standard path
     applies (enough current-season games, or no usable prior season); a
     {"skipped": ...} dict for a team changer who has not played for his new
@@ -279,6 +291,7 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
     early-season fields."""
     import pandas as pd
     from . import client as _c
+    from . import versions as _v
     cur_df = _c.load("player_game_logs", season)
     prev_df = _c.load("player_game_logs", season - 1)
     cur = _player_rows(cur_df, key, as_of, played_only=True)
@@ -320,7 +333,9 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
     # bench player handed 30 minutes). Measured on a team's first three games,
     # same-team players: MAE 5.78 vs 6.23 minutes (2025-26, n=690) and 4.91 vs
     # 5.48 (2024-25, n=699), bias roughly halved both years.
-    p_min = sum(prev_min) / len(prev_min)
+    p_min_raw = sum(prev_min) / len(prev_min)
+    p_min = p_min_raw * (PRIOR_MINUTES_RATIO
+                         if _v.applies("prior_minutes_discount", version) else 1.0)
     minutes = (((n * c_min) if n else 0.0) + k_min * p_min) / (n + k_min)
 
     tot_prev = sum(prev_min)
@@ -448,6 +463,7 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
         "minutes": round(minutes, 2),
         "minutes_current": round(c_min, 2) if c_min is not None else None,
         "minutes_prior": round(p_min, 2),
+        "minutes_prior_raw": round(p_min_raw, 2),
         "minutes_prior_weight": round(k_min, 2),
         "minutes_sd": round(min_sd, 2),
         "minutes_cv": round(min_cv, 3),
@@ -513,7 +529,7 @@ def player_usage(player: str, season: int = None, as_of=None,
         season = season or _c.current_season()
         if not preseason and _v.applies("early_season", version):
             _early = _early_usage(player, _c._norm_name(player), season,
-                                  as_of, team)
+                                  as_of, team, version=version)
             if _early is not None:
                 if _early.get("skipped"):
                     log.info("nba usage: %s — %s", player, _early.get("reason"))
