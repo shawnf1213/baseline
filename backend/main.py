@@ -686,7 +686,7 @@ async def nfl_history(player: str = "", opponent: str = "", prop: str = None,
 
 
 @app.post("/api/nfl/project")
-async def nfl_project(payload: dict = Body(...)):
+async def nfl_project(request: Request, payload: dict = Body(...)):
     """Price ONE NFL prop for a named player — the NFL answer to
     /api/prop/calculate.
 
@@ -708,6 +708,7 @@ async def nfl_project(payload: dict = Body(...)):
     line = payload.get("line")
     if not player or not prop:
         raise HTTPException(status_code=400, detail="player and prop required")
+    _slow_mode_check(request)          # a member's manual run only (2026-10-22)
     try:
         from nfl import props as _props, board as _board, client as _client
         from nfl.props import SUPPORTED
@@ -1446,7 +1447,7 @@ def _nba_injuries_shared(client_mod):
 
 
 @app.post("/api/nba/project")
-async def nba_project(payload: dict = Body(...)):
+async def nba_project(request: Request, payload: dict = Body(...)):
     """Price one NBA prop on demand. {} when it cannot be priced.
 
     Generous timeout for the same reason the tennis one has it: a cold player
@@ -1463,6 +1464,7 @@ async def nba_project(payload: dict = Body(...)):
     if not player or prop not in _p.SUPPORTED:
         raise HTTPException(status_code=400,
                             detail="player and a supported prop are required")
+    _slow_mode_check(request)          # a member's manual run only (2026-10-22)
 
     def _work():
         import projshare as _ps
@@ -3994,6 +3996,48 @@ def _client_ip(req: Request) -> str:
     return ip[:64]
 
 
+# ── SLOW MODE FOR PROJECTIONS RUN BY HAND (operator, 2026-10-22) ─────────────
+# "there needs to be a 2 minute slow mode cooldown for website projections
+# being ran manually by users not when clicking on the prop card shortcut".
+# The Projections tab marks a run started by its button (X-Proj-Manual: 1);
+# a prop-card shortcut, the board pricer and every bot call send no mark and
+# are never held. One marked run per member — the signed-in identity, else the
+# address — per PROJ_SLOW_MODE_S; a second inside the window is 429 with
+# Retry-After. Service and admin requests are exempt.
+PROJ_SLOW_MODE_S = int(os.getenv("PROJ_SLOW_MODE_S", "120") or 120)
+_SLOW_LAST: dict = {}
+
+
+def _slow_mode_check(req: Request) -> None:
+    """Raise 429 when this marked manual run is inside its member's window;
+    otherwise start the window. Never raises anything else."""
+    left = 0
+    try:
+        if (req.headers.get("x-proj-manual") or "") != "1" or PROJ_SLOW_MODE_S <= 0:
+            return
+        from src import gate as _gate, pl as _pl
+        if is_service_request(req) or _gate.is_admin(req):
+            return
+        who = _pl.user_key(req) or ("ip:" + _client_ip(req))
+        now = time.time()
+        gone = now - _SLOW_LAST.get(who, 0.0)
+        if gone < PROJ_SLOW_MODE_S:
+            left = max(1, int(PROJ_SLOW_MODE_S - gone + 0.999))
+        else:
+            _SLOW_LAST[who] = now
+            if len(_SLOW_LAST) > 20000:
+                for k in [k for k, t in _SLOW_LAST.items() if now - t > PROJ_SLOW_MODE_S]:
+                    _SLOW_LAST.pop(k, None)
+    except Exception:  # noqa: BLE001 — a slow-mode fault never costs a projection
+        return
+    if left > 0:
+        raise HTTPException(
+            status_code=429, headers={"Retry-After": str(left)},
+            detail=(f"Slow mode: you can run another projection in "
+                    f"{left // 60}:{left % 60:02d}. Prop cards on the boards "
+                    f"open without waiting."))
+
+
 def _device_key(req: Request) -> str:
     """Hashed, salted key for a BROWSER, not just an address.
 
@@ -4569,7 +4613,8 @@ def _proj_cache_put(req, val) -> None:
 
 
 @app.post("/api/prop/calculate")
-async def prop_calculate(req: PropRequest):
+async def prop_calculate(req: PropRequest, request: Request):
+    _slow_mode_check(request)          # a member's manual run only (2026-10-22)
     _cached = _proj_cache_get(req)
     if _cached is not None:
         logger.info("PROJ_CACHE_HIT | %s %s @%s", req.player_name,

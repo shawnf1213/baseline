@@ -74,7 +74,11 @@ export const searchPlayers  = (query, tour, signal) =>
   api.get('/api/search', { params: { query, tour }, signal }).then(r => r.data)
 export const fetchStats     = (player_id, tour, player_name = '') => api.post('/api/player/stats', { player_id, tour, player_name }).then(r => r.data)
 // Prop calculate can take up to 5 min when fetching two uncached players from Sofascore
-export const calcProp       = (body) => api.post('/api/prop/calculate', body, { timeout: 300000 }).then(r => r.data)
+// `manual` marks a projection a member ran with the Projections tab's button —
+// the backend holds those to one per two minutes (slow mode, 2026-10-22). A
+// prop-card shortcut and the board pricer never send it.
+const MANUAL = (opts) => (opts?.manual ? { 'X-Proj-Manual': '1' } : undefined)
+export const calcProp       = (body, opts) => api.post('/api/prop/calculate', body, { timeout: 300000, headers: MANUAL(opts) }).then(r => r.data)
 export const fetchH2H       = (body) => api.post('/api/h2h', body).then(r => r.data)
 
 // ── Read-only endpoints used by the mobile research app ──────────────────────
@@ -120,8 +124,8 @@ export const fetchNflPropTypes = (signal) =>
 
 // Same generous timeout as calcProp: a player the container has not touched
 // today pulls several nflverse parquet datasets before it can answer.
-export const projectNfl = (body) =>
-  api.post('/api/nfl/project', body, { timeout: 300000 }).then(r => r.data)
+export const projectNfl = (body, opts) =>
+  api.post('/api/nfl/project', body, { timeout: 300000, headers: MANUAL(opts) }).then(r => r.data)
 
 export const fetchNflRecord = (signal) =>
   api.get('/api/nfl/results/record', { signal }).then(r => r.data)
@@ -206,8 +210,8 @@ export const fetchNbaHistory = (player, opponent, prop, line, signal) =>
 
 // Generous timeout for the same reason calcProp has one: a player the container
 // has not touched today pulls a season of game logs through the proxy.
-export const projectNba = (body) =>
-  api.post('/api/nba/project', body, { timeout: 300000 }).then(r => r.data)
+export const projectNba = (body, opts) =>
+  api.post('/api/nba/project', body, { timeout: 300000, headers: MANUAL(opts) }).then(r => r.data)
 
 export const fetchRecord    = (signal) =>
   api.get('/api/results/record', { signal }).then(r => r.data)

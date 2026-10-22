@@ -4498,3 +4498,31 @@ caller, and a memoised copy drops any game that has kicked off. The scheduled
 NBA board and rescan still read the injury report fresh before posting.
 
 **Unchanged.** Every model, every number, the boards and the record.
+
+
+## Entry 46 — Slow mode: one manual website projection per member every 2 minutes; prop-card shortcuts exempt (operator 2026-10-22)
+
+**Operator words (2026-10-22).** "there needs to be a 2 minute slow mode
+cooldown for website projections being ran manually by users not when
+clicking on the prop card shortcut".
+
+**What counts.** Only the Projections tab's Run button (tennis, NBA, NFL forms).
+A prop card opens the same form pre-filled and runs it through the auto-run
+path, which never checks or starts the wait; the board pricer, the prop page
+and every bot call never touch it.
+
+**Website** (`frontend/src/mobile/slowmode.js`). The button shows
+"Slow mode · m:ss" and is disabled until the window ends, with one line under
+it ("one projection every 2 minutes; prop cards open without waiting"). The
+clock lives in localStorage, so a reload or a second tab does not reset it. A
+request that FAILS clears it (a failure costs no wait); the server's own 429
+restarts it from Retry-After.
+
+**Backend** (`main.py _slow_mode_check`, on /api/prop/calculate,
+/api/nba/project, /api/nfl/project). A request marked X-Proj-Manual: 1 starts
+its member's window — the signed-in identity, else the address — and a second
+marked request inside it gets 429 with Retry-After and a readable message.
+Unmarked requests (card shortcuts, the board, the bot), service and admin
+requests are never held. `PROJ_SLOW_MODE_S` (default 120; 0 turns it off).
+Tested: first marked run passes, second is 429 Retry-After 120, a card
+shortcut inside the window passes, another visitor passes.

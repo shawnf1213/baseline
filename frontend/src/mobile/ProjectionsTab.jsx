@@ -14,6 +14,20 @@ import { useTournamentConfig } from '../utils/tournaments'
 import PropPage, { Tile } from './PropPage'
 import HitChart from './HitChart'
 import { SPORT_TABS, NBA_PROP_LABEL } from './teamdata'
+import { useSlowMode, slowRemaining, slowStart, slowClear, slowFromError,
+         fmtWait } from './slowmode'
+
+// Under a Run button while slow mode holds it (operator, 2026-10-22).
+function SlowNote({ left }) {
+  if (!(left > 0)) return null
+  return (
+    <div style={{ marginTop: 8, fontFamily: T.font, fontSize: 12, color: T.muted,
+                  textAlign: 'center', lineHeight: 1.4 }}>
+      Slow mode: one projection every 2 minutes. Prop cards on the boards open
+      without waiting.
+    </div>
+  )
+}
 
 
 // The slate names a tournament the way a broadcast does ("Guadalajara, Mexico");
@@ -876,18 +890,29 @@ function NflProjections({ prefill }) {
   const ready = !!player && !!prop && line !== '' && !isNaN(Number(line))
   const missing = !player ? 'Add a player'
     : !line ? 'Enter the book line' : 'Run projection'
+  const slowLeft = useSlowMode()
+  const on = ready && !busy && !(slowLeft > 0)
 
-  const run = async () => {
+  // `manual` is the Run button (slow mode); the auto-run below is a card's
+  // hand-off and is never held.
+  const run = async (manual = false) => {
     if (!ready) return
     setBusy(true); setErr(null); setRes(null)
     try {
       const d = await projectNfl({ player: player.name, prop,
-                                   line: Number(line), team: player.team })
+                                   line: Number(line), team: player.team }, { manual })
       if (d?.ok === false) setErr(d.reason || 'Could not price this player.')
       else setRes(d)
     } catch (e) {
+      // A failed request costs no wait; the server's own 429 restarts it.
+      if (!slowFromError(e) && manual) slowClear()
       setErr(e?.response?.data?.detail || e?.message || 'Projection failed')
     } finally { setBusy(false) }
+  }
+  const runManual = () => {
+    if (!ready || busy || slowRemaining() > 0) return
+    slowStart()
+    run(true)
   }
 
 
@@ -1009,17 +1034,19 @@ function NflProjections({ prefill }) {
                     placeholder="50.5" />
         </div>
 
-        <button onClick={run} disabled={!ready || busy} style={{
+        <button onClick={runManual} disabled={!on} style={{
           width: '100%', minHeight: 54, borderRadius: T.r2,
-          border: ready && !busy ? 'none' : `1px dashed ${T.glassLine}`,
-          background: ready && !busy
+          border: on ? 'none' : `1px dashed ${T.glassLine}`,
+          background: on
             ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
-          color: ready && !busy ? '#04240f' : T.muted2,
+          color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
-          cursor: ready && !busy ? 'pointer' : 'default', marginTop: T.s4,
-          boxShadow: ready && !busy ? `0 10px 30px ${T.green}3D` : 'none',
-        }}>{busy ? 'Projecting…' : ready ? 'Run projection' : missing}</button>
+          cursor: on ? 'pointer' : 'default', marginTop: T.s4,
+          boxShadow: on ? `0 10px 30px ${T.green}3D` : 'none',
+        }}>{busy ? 'Projecting…' : slowLeft > 0 ? `Slow mode · ${fmtWait(slowLeft)}`
+            : ready ? 'Run projection' : missing}</button>
+        {!busy && <SlowNote left={slowLeft} />}
       </Card>
 
       {busy && (
@@ -1081,21 +1108,32 @@ function NbaProjections({ prefill }) {
   const ready = !!player && !!prop && line !== '' && !isNaN(Number(line))
   const missing = !player ? 'Add a player'
     : !line ? 'Enter the book line' : 'Run projection'
+  const slowLeft = useSlowMode()
+  const on = ready && !busy && !(slowLeft > 0)
 
-  const run = async () => {
+  // `manual` is the Run button (slow mode); the auto-run below is a card's
+  // hand-off and is never held.
+  const run = async (manual = false) => {
     if (!ready) return
     setBusy(true); setErr(null); setRes(null)
     try {
       const d = await projectNba({ player: player.name, prop,
-                                   line: Number(line), team: player.team })
+                                   line: Number(line), team: player.team }, { manual })
       if (!d || d.available === false) setErr('NBA pricing is not available right now.')
       else if (d.error === 'timeout') setErr('The projection took too long — try again.')
       else if (d.skipped || typeof d.projection !== 'number') {
         setErr(d.reason || 'Not enough games to price this player.')
       } else setRes(d)
     } catch (e) {
+      // A failed request costs no wait; the server's own 429 restarts it.
+      if (!slowFromError(e) && manual) slowClear()
       setErr(e?.response?.data?.detail || e?.message || 'Projection failed')
     } finally { setBusy(false) }
+  }
+  const runManual = () => {
+    if (!ready || busy || slowRemaining() > 0) return
+    slowStart()
+    run(true)
   }
 
   useEffect(() => {
@@ -1205,17 +1243,19 @@ function NbaProjections({ prefill }) {
                     placeholder="24.5" />
         </div>
 
-        <button onClick={run} disabled={!ready || busy} style={{
+        <button onClick={runManual} disabled={!on} style={{
           width: '100%', minHeight: 54, borderRadius: T.r2,
-          border: ready && !busy ? 'none' : `1px dashed ${T.glassLine}`,
-          background: ready && !busy
+          border: on ? 'none' : `1px dashed ${T.glassLine}`,
+          background: on
             ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
-          color: ready && !busy ? '#04240f' : T.muted2,
+          color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
-          cursor: ready && !busy ? 'pointer' : 'default', marginTop: T.s4,
-          boxShadow: ready && !busy ? `0 10px 30px ${T.green}3D` : 'none',
-        }}>{busy ? 'Projecting…' : ready ? 'Run projection' : missing}</button>
+          cursor: on ? 'pointer' : 'default', marginTop: T.s4,
+          boxShadow: on ? `0 10px 30px ${T.green}3D` : 'none',
+        }}>{busy ? 'Projecting…' : slowLeft > 0 ? `Slow mode · ${fmtWait(slowLeft)}`
+            : ready ? 'Run projection' : missing}</button>
+        {!busy && <SlowNote left={slowLeft} />}
       </Card>
 
       {busy && (
@@ -1490,6 +1530,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     : mode === 'spread' && !spread ? 'Enter the game spread'
     : 'Run projection'
   const [busy, setBusy] = useState(false)
+  const slowLeft = useSlowMode()
   // Held raw, and shown as `res` / `err` / `hist` only while the form still
   // asks the question they answer — see askKey below (FREEZE_LOG 28).
   const [resRaw, setRes] = useState(null)
@@ -1662,7 +1703,9 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     : mode === 'spread' ? num(spread)
     : true)
 
-  const run = async () => {
+  // `manual` is the Run button (slow mode, operator 2026-10-22); the auto-run
+  // below is a card's hand-off and is never held.
+  const run = async (manual = false) => {
     if (!ready || busy) return
     // A tap answers a pending board hand-off too; left set, the auto-run would
     // fire again once the scheduled-match check finished (FREEZE_LOG 28).
@@ -1688,7 +1731,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
         prop_type: mode === 'prop' ? prop : 'Total Games',
         prop_line: mode === 'prop' ? ln : 0,
         ...(mode === 'spread' ? { spread: Number(spread) } : {}),
-      })
+      }, { manual })
       setRes(data)
       setAnsweredFor(asked)
       // The game log is what turns a number into something you can argue with,
@@ -1708,11 +1751,19 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
           .catch(() => {})
       }
     } catch (e) {
+      // A failed request costs no wait; the server's own 429 restarts it.
+      if (!slowFromError(e) && manual) slowClear()
       setErr(e?.response?.data?.detail || e?.message || 'Projection failed')
       setAnsweredFor(asked)
     } finally {
       setBusy(false)
     }
+  }
+  const on = ready && !busy && !(slowLeft > 0)
+  const runManual = () => {
+    if (!ready || busy || slowRemaining() > 0) return
+    slowStart()
+    run(true)
   }
 
   const proj = typeof res?.model_projection === 'number' ? res.model_projection : null
@@ -1867,21 +1918,23 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
           )}
         </div>
 
-        <button onClick={run} disabled={!ready || busy} style={{
+        <button onClick={runManual} disabled={!on} style={{
           width: '100%', minHeight: 54, borderRadius: T.r2,
-          border: ready && !busy ? 'none' : `1px dashed ${T.glassLine}`,
-          background: ready && !busy
+          border: on ? 'none' : `1px dashed ${T.glassLine}`,
+          background: on
             ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
-          color: ready && !busy ? '#04240f' : T.muted2,
+          color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
-          cursor: ready && !busy ? 'pointer' : 'default',
+          cursor: on ? 'pointer' : 'default',
           marginTop: T.s4,
-          boxShadow: ready && !busy ? `0 10px 30px ${T.green}3D` : 'none',
+          boxShadow: on ? `0 10px 30px ${T.green}3D` : 'none',
           transition: 'background 200ms ease, box-shadow 200ms ease',
         }}>
-          {busy ? 'Projecting…' : ready ? 'Run projection' : missingLabel}
+          {busy ? 'Projecting…' : slowLeft > 0 ? `Slow mode · ${fmtWait(slowLeft)}`
+            : ready ? 'Run projection' : missingLabel}
         </button>
+        {!busy && <SlowNote left={slowLeft} />}
       </Card>
 
       {busy && (
