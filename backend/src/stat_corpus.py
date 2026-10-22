@@ -142,6 +142,17 @@ def elo_state() -> dict:
     return out
 
 
+def priced_plays() -> list:
+    """Every priced-play row (src/priced_plays, FREEZE_LOG 29) — the unselected
+    record a model rebuild is compared on (level program, 2026-10-22)."""
+    from src import database as db
+    try:
+        return db.cache_values_with_prefix("pp:", limit=60000)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("stat_corpus priced_plays failed: %s", str(exc)[:200])
+        return []
+
+
 def venues() -> list:
     """Venue rows with elevation (Signal 4's table), for the altitude measurement."""
     from src import database as db

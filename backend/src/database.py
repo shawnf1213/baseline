@@ -1690,7 +1690,9 @@ def picks_recent(days: int = 14, since: datetime = None) -> list:
                      "tournament": p.tournament, "surface": p.surface,
                      "model_version": (p.model_version or "pre-a2"),
                      "signals": p.signals,
-                     "model_inputs": p.model_inputs} for p in q.all()]
+                     "model_inputs": p.model_inputs,
+                     "excluded_from_record": int(p.excluded_from_record or 0),
+                     "pick_group": p.pick_group} for p in q.all()]
     except Exception as exc:  # noqa: BLE001
         logger.warning("picks_recent failed: %s", str(exc)[:120])
         return []

@@ -961,7 +961,15 @@ async def signals_evaluation(req: Request):
         jobs = await asyncio.to_thread(_jl.summary, 7)
     except Exception as exc:  # noqa: BLE001
         jobs = {"error": str(exc)[:160]}
-    return {"elo_market_running": run, "signals_weekly": weekly, "jobs_7d": jobs}
+    # Results by matchup level and prop type (operator, 2026-10-22; FREEZE_LOG
+    # 50): the posted record and every priced play, split by model version.
+    try:
+        from src import level_report as _lrep
+        level = await asyncio.to_thread(_lrep.weekly, 30)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("signals evaluation: level section failed")
+        level = {"error": str(exc)[:160]}
+    return {"elo_market_running": run, "signals_weekly": weekly, "jobs_7d": jobs, "level_weekly": level}
 
 
 # ── STAT CORPUS EXPORT (FREEZE_LOG 29) — read-only, service or admin token ───
@@ -971,7 +979,7 @@ async def signals_evaluation(req: Request):
 @app.get("/api/admin/stat_corpus")
 async def stat_corpus_export(req: Request, since_day: str = "", until_day: str = "",
                              after_event: int = 0, limit: int = 4000, venues: bool = False,
-                             results: bool = False, elo: bool = False):
+                             results: bool = False, elo: bool = False, pp: bool = False):
     from src import gate as _gate
     if not (is_service_request(req) or _gate.is_admin(req)):
         raise HTTPException(status_code=401, detail="service or admin token required")
@@ -981,6 +989,8 @@ async def stat_corpus_export(req: Request, since_day: str = "", until_day: str =
         return {"venues": await loop.run_in_executor(None, _sc.venues)}
     if elo:
         return await loop.run_in_executor(None, _sc.elo_state)
+    if pp:
+        return {"rows": await loop.run_in_executor(None, _sc.priced_plays)}
     return await loop.run_in_executor(None, _sc.export, since_day, until_day,
                                       after_event, limit, results)
 

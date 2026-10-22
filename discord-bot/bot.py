@@ -8332,6 +8332,32 @@ async def weekly_calibration_log():
     except Exception:  # noqa: BLE001
         log.exception("weekly signal sections failed (ignored)")
 
+    # ── TENNIS BY MATCHUP LEVEL AND PROP TYPE (operator, 2026-10-22) ─────────
+    # FREEZE_LOG 50: the posted record and every graded priced play, by the
+    # two sides' levels (player first: "tour v chall" is a tour player against
+    # a Challenger player) and prop, per model version — never pooled.
+    try:
+        if not ev:
+            ev = await asyncio.to_thread(results_tracker.get_signals_evaluation)
+        lw = (ev or {}).get("level_weekly") or {}
+        if lw.get("error"):
+            log.info("LEVEL | section unavailable (%s)", lw["error"])
+        else:
+            log.info("LEVEL | last %s days | posted graded %s (unmatched %s) | priced plays graded %s | %s",
+                     lw.get("window_days"), lw.get("posted_graded"), lw.get("posted_unmatched"),
+                     lw.get("priced_graded"), lw.get("note"))
+            for pop in ("posted", "priced"):
+                for ver, props in sorted((lw.get(pop) or {}).items(), reverse=True):
+                    for prop, cells in sorted(props.items()):
+                        for lab, c in sorted(cells.items(), key=lambda kv: -kv[1].get("n", 0)):
+                            log.info("LEVEL | %-6s | model %s | %-22s | %-14s | n=%3d | %d-%d | hit=%s%%%s",
+                                     pop, ver, prop[:22], lab, c.get("n", 0), c.get("w", 0),
+                                     c.get("n", 0) - c.get("w", 0), c.get("hit_pct"),
+                                     (" | actual - raw %+.2f" % c["mean_err"])
+                                     if isinstance(c.get("mean_err"), (int, float)) else "")
+    except Exception:  # noqa: BLE001
+        log.exception("weekly level section failed (ignored)")
+
     # ── NBA (operator, 2026-10-16): record by prop type and confidence band,
     # old versus new projection results per model version (the per-pick
     # ladder), minutes accuracy, the tracker's alert timing — preseason and
