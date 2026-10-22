@@ -4561,3 +4561,29 @@ qualified 39 OVER / 27 UNDER (was 58 / 8); median confidence OVER 64, UNDER 59
 **Record.** The ten 11:00 PrizePicks picks (ids 226-235) are excluded
 (operator); the Underdog board (236-237) stands. The board is reposted on this
 build and the repost's picks are the record.
+
+
+## Entry 48 — A break-point line at 0.5 never holds the ⭐ (operator 2026-10-22)
+
+**Operator words (2026-10-22).** "for todays tennis board, make sure any
+breakpoint lines at 0.5 are excluded from being a pick of the day"; on forcing
+the deploy inside the 15:30-17:15 window: "Force it now".
+
+**Change (`pick_of_day._star_eligible`).** Any "Break Points" prop with a line
+at or below `STAR_BP_MIN_LINE` (0.5) is not ⭐-eligible. It still ranks on the
+board and in the 3x. Every ⭐ path (the BP-preferred pick, the promotion and the
+excluded-player fallback) goes through `_star_eligible`.
+
+**Deploy.** Forced inside the window at ~15:50 ET, operator's order. Tennis
+Underdog is off since entry 44, so nothing ran between 15:30 and the 16:45 warm.
+
+**Raised the same hour, ruling: fix the model, leave the board.** James
+Duckworth OVER 0.5 Break Points Won vs Stefanos Tsitsipas (Almaty, indoor hard)
+priced at confidence 76 on P(over) 0.61 — the data-quality half (84) carries it.
+His returner inputs come from Challenger-level opposition: return games won
++36.8% vs the tour average (Tsitsipas +5.3%) and break points generated 6.50 a
+match quality-adjusted (tour 5.3), so C1 reads 4.60 opportunities against a
+server who faces 3.94 on hard. Operator: "i would never consider taking that
+player at all, and if i did it wouldnt be over"; ruling "Leave him; just fix the
+model". The returner-side opponent-quality fix is to be built and measured as a
+new model version for the operator's OK.

@@ -2448,6 +2448,8 @@ STAR_PTGW_MIN_RATE_GAMES = 40    # service games behind the player's hold rate
 # NOTE (FREEZE_LOG 28): production runs BOARD_MIN_CONF=60 with this at 65, now the
 # code defaults too, so the 60-64 band above exists (open ruling, FREEZE_LOG 27 item 8).
 STAR_BP_MIN_CONF = float(os.getenv("STAR_BP_MIN_CONF", "65") or "65")
+# Break-point lines at or below this never hold the ⭐ (operator, 2026-10-22).
+STAR_BP_MIN_LINE = 0.5
 
 
 def _star_eligible(pk: dict) -> bool:
@@ -2486,6 +2488,15 @@ def _star_eligible(pk: dict) -> bool:
         _fav_wp = max(pk.get("p1_win_prob") or 0, pk.get("p2_win_prob") or 0)
         if _fav_wp < STAR_TOTAL_GAMES_MIN_WP or not pk.get("tg_anchored"):
             return False
+    # A BREAK-POINT LINE AT 0.5 NEVER LEADS (operator, 2026-10-22: "make sure
+    # any breakpoint lines at 0.5 are excluded from being a pick of the day").
+    # It still ranks on the board; it just can't be the headline.
+    if str(pk.get("prop_type") or "").startswith("Break Points"):
+        try:
+            if float(pk.get("line")) <= STAR_BP_MIN_LINE:
+                return False
+        except (TypeError, ValueError):
+            pass
     # Break Points Won clears at a LOWER bar than every other prop, and is the only
     # prop that does. Its confidence is half scenario-mixture P(side) since the A2
     # rebuild, and a probability rarely clears 0.85 on a real prop, while every
