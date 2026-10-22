@@ -326,7 +326,39 @@ def get_schedule(start: str = None, end: str = None) -> list:
         return []
 
 
+# ONE SCHEDULE READ PER UPCOMING_TTL, shared by every caller in the process —
+# the board, the website refresh, /nflprop and the website's projections
+# (operator, 2026-10-22: proxy usage). A read walks one ESPN request per day
+# (9 for the default window), each through the residential proxy, and every
+# caller used to make its own. Served copies drop any game whose kickoff has
+# passed, so the memo can never turn a game in progress back into "pre".
+UPCOMING_TTL = int(os.getenv("NFL_SCHEDULE_TTL", "600") or 600)
+_UPCOMING_MEMO = {}
+
+
+def _not_kicked_off(g: dict) -> bool:
+    try:
+        k = _dt.datetime.fromisoformat(str(g.get("kickoff")).replace("Z", "+00:00"))
+        if k.tzinfo is None:
+            k = k.replace(tzinfo=_dt.timezone.utc)
+        return k > _dt.datetime.now(_dt.timezone.utc)
+    except Exception:  # noqa: BLE001 — unparseable: keep it, as an unmemoised read would
+        return True
+
+
 def upcoming_week(days: int = 8) -> list:
+    """Games kicking off in the next `days`, pre-game only. Memoised for
+    UPCOMING_TTL seconds per window (see above)."""
+    hit = _UPCOMING_MEMO.get(int(days))
+    if hit and (time.time() - hit[0]) < UPCOMING_TTL:
+        return [g for g in hit[1] if _not_kicked_off(g)]
+    out = _upcoming_week(days)
+    if out:
+        _UPCOMING_MEMO[int(days)] = (time.time(), list(out))
+    return out
+
+
+def _upcoming_week(days: int = 8) -> list:
     """Games kicking off in the next `days`, pre-game only.
 
     Pre-game only for the same reason MLB gates on abstract_state: a projection

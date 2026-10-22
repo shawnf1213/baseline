@@ -4445,3 +4445,56 @@ enough".
 4:30 PM tennis Underdog board, its startup post and top-up at the one choke
 point (`_post_underdog_board`), and the 3:45 PM pre-warm. NBA and NFL Underdog
 boards are untouched. Underdog plays already posted still grade and recap.
+
+
+## Entry 45 — NBA and NFL projections shared between the website and Discord; proxy reads held (operator 2026-10-22)
+
+**Operator words (2026-10-22).** "is there a way so that if a projection is ran
+on the website or discord they cache into one another? for all sports? this
+speeds up projection time and reduces proxy usage".
+
+**Tennis already did.** Discord and the website both price tennis through the
+backend's /api/prop/calculate, whose 30-minute cache (`_PROJ_CACHE`) is keyed
+on the fields both send (player/opponent ids, prop, line, tour, surface, court,
+qualifying, indoor, spread). The bot's board pricer and the website's board
+rows send the same payload (FREEZE_LOG 28), so either answers the other. The
+backend is one uvicorn worker, so that is one cache. Unchanged.
+
+**NBA and NFL did not.** The bot computes them in its own container (board
+scans, /nbaprop, /nflprop) and the website in the backend's; neither kept the
+answer, and each read its own schedule, injury report and lines through the
+proxy:
+- /nbaprop: the whole PrizePicks NBA board (for team and position), the ESPN
+  schedule and the injury report on every call;
+- /nflprop: the whole PrizePicks NFL board and nine ESPN schedule days on every
+  call;
+- the website's /api/nba/project: the schedule and the injury report on every
+  request; /api/nfl/project: nine schedule days on every request.
+
+**Built (`backend/projshare.py`).**
+- One store in the backend process, read and written by the backend's own
+  /api/nba/project and /api/nfl/project and, over GET/POST /api/projshare
+  (service token), by the bot.
+- Every scheduled bot scan writes every line it priced: the NBA 11:00 board,
+  15:00 rescan and 45-minute website refresh (all priced rows), the NFL board
+  and its website refresh. /nbaprop and /nflprop read before computing and
+  write what they compute (under the typed name and the game log's name).
+- Key: sport | code fingerprint | player | prop | line | opponent | game date
+  (ET). The line in the key means a moved line re-prices (tennis's rule). The
+  fingerprint is a hash of the sport package's source, so the bot and the
+  backend share only while they run identical code — nothing crosses a deploy.
+  The book is not in the key (the projection does not depend on it).
+- 50-minute life (`PROJ_SHARED_TTL`; the NBA website board re-prices every 45),
+  3,000 entries (~6 KB each). A failure, an error or a skipped row is never
+  stored.
+- Checked on today's slate: 60 of 60 board-row keys equal the key a request for
+  the same player, prop and line builds from the schedule.
+
+**Proxy reads held.** /nbaprop and /nflprop reuse the book's board and the NBA
+injury report for 10 minutes (`NBAPROP_INJ_TTL`); the website's NBA projection
+reuses the held schedule and a 10-minute injury report (`NBA_INJ_SHARED_TTL`);
+`nfl.client.upcoming_week` is memoised 10 minutes (`NFL_SCHEDULE_TTL`) for every
+caller, and a memoised copy drops any game that has kicked off. The scheduled
+NBA board and rescan still read the injury report fresh before posting.
+
+**Unchanged.** Every model, every number, the boards and the record.

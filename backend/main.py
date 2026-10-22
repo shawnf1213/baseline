@@ -742,9 +742,15 @@ async def nfl_project(payload: dict = Body(...)):
         except Exception as exc:  # noqa: BLE001
             logger.info("nfl_project: no schedule context for %s (%s)", player, exc)
 
-        res = _props.project(player, prop,
-                             line=float(line) if line is not None else None,
-                             game=game or None) or {}
+        # SHARED WITH DISCORD (projshare.py) — the bot's NFL scans and /nflprop
+        # store what they price; this answers from them and stores its own.
+        import projshare as _ps
+        _ln = float(line) if line is not None else None
+        _k = _ps.key_for_game("nfl", player, prop, _ln, game)
+        res = _ps.store_get(_k)
+        if res is None:
+            res = _props.project(player, prop, line=_ln, game=game or None) or {}
+            _ps.store_put(_k, res)
         if not res:
             return {"ok": False,
                     "reason": "Not enough usage to price this player — the "
@@ -1272,6 +1278,31 @@ def pl_delete(entry_id: int, req: Request):
     return {"ok": True}
 
 
+@app.get("/api/projshare")
+async def projshare_get(req: Request, k: str = ""):
+    """One shared NBA/NFL projection (bot only, service token) — the website
+    and Discord answer each other's projections; see projshare.py."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    import projshare as _ps
+    p = _ps.store_get(k)
+    return {"hit": p is not None, "payload": p}
+
+
+@app.post("/api/projshare")
+async def projshare_put(req: Request, payload: dict = Body(...)):
+    """Store shared NBA/NFL projections (bot only, service token):
+    {"items": [{"k": key, "payload": projection}, ...]}."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    import projshare as _ps
+    n = 0
+    for it in (payload.get("items") or [])[:2000]:
+        if isinstance(it, dict) and _ps.store_put(str(it.get("k") or ""), it.get("payload")):
+            n += 1
+    return {"stored": n, **_ps.stats()}
+
+
 @app.post("/api/nba/priced")
 async def nba_priced_record(req: Request, payload: dict = Body(...)):
     """Every priced NBA line from a scheduled scan (bot only, service token):
@@ -1398,6 +1429,22 @@ async def nba_search(query: str = "", limit: int = 25):
         return []
 
 
+# The NBA injury report, shared across website projections for _NBA_INJ_TTL
+# seconds — each request used to fetch it through the proxy (operator,
+# 2026-10-22). The scheduled board scans still read it fresh before posting.
+_NBA_INJ = {"at": 0.0, "inj": None}
+_NBA_INJ_TTL = int(os.getenv("NBA_INJ_SHARED_TTL", "600") or 600)
+
+
+def _nba_injuries_shared(client_mod):
+    try:
+        if _NBA_INJ["inj"] is None or time.time() - _NBA_INJ["at"] > _NBA_INJ_TTL:
+            _NBA_INJ.update({"inj": client_mod.injuries() or None, "at": time.time()})
+        return _NBA_INJ["inj"]
+    except Exception:  # noqa: BLE001 — a missing report is a weaker answer
+        return None
+
+
 @app.post("/api/nba/project")
 async def nba_project(payload: dict = Body(...)):
     """Price one NBA prop on demand. {} when it cannot be priced.
@@ -1418,24 +1465,40 @@ async def nba_project(payload: dict = Body(...)):
                             detail="player and a supported prop are required")
 
     def _work():
+        import projshare as _ps
         game = None
         try:
             team = (payload.get("team") or "").strip()
             if team:
-                games = _c.upcoming(days=3)
-                game = _b._game_for(team, _b._team_index(games)) or None
+                # THE SCHEDULE THIS PROCESS ALREADY HOLDS FIRST (operator,
+                # 2026-10-22: proxy usage) — fetched only when it has no game
+                # for this team, and the fetch refreshes the held copy.
+                game = _b._game_for(team, _b._team_index(_c.upcoming_cached())) or None
+                if game is None:
+                    games = _c.upcoming(days=3)
+                    game = _b._game_for(team, _b._team_index(games)) or None
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer
             game = None
+        ln = float(line) if isinstance(line, (int, float)) else None
+        # SHARED WITH DISCORD (projshare.py): the bot's scans and commands
+        # store every projection they price; this answers from them, and what
+        # it prices itself is stored for the bot.
+        k = _ps.key_for_game("nba", player, prop, ln, game)
+        hit = _ps.store_get(k)
+        if hit is not None:
+            return hit
         # THE INJURY REPORT, as the board reads it (2026-10-21): without it a
         # teammate listed out moved the board's number but not this one, so
-        # the website and Discord could disagree on the same prop.
-        try:
-            inj = _c.injuries() or None
-        except Exception:  # noqa: BLE001 — a missing report is a weaker answer
-            inj = None
-        return _p.project(player, prop,
-                          line=float(line) if isinstance(line, (int, float)) else None,
-                          game=game, inj=inj, position=payload.get("position") or None)
+        # the website and Discord could disagree on the same prop. Shared for
+        # _NBA_INJ_TTL seconds across requests (proxy usage).
+        inj = _nba_injuries_shared(_c)
+        res = _p.project(player, prop, line=ln, game=game, inj=inj,
+                         position=payload.get("position") or None)
+        _ps.store_put(k, res)
+        if isinstance(res, dict) and res.get("player") and \
+                _ps._norm(res["player"]) != _ps._norm(player):
+            _ps.store_put(_ps.key_for_game("nba", res["player"], prop, ln, game), res)
+        return res
 
     loop = asyncio.get_event_loop()
     try:

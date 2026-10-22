@@ -4268,6 +4268,10 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
         day = day or nb.slate_date()
         rows = await asyncio.to_thread(nb.scan_board, book, None, True, True,
                                        day, window_days)
+        try:   # shared with the website and /nflprop (projshare.py)
+            await asyncio.to_thread(_nfl_import("projshare").put_rows, "nfl", rows or [])
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NFL projection share (%s) failed", book)
         if not rows:
             log.warning("NFL %sboard (%s): nothing cleared the filters for %s "
                         "— not posting. Early in the season this is expected: "
@@ -4685,6 +4689,13 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
                                     book, slate)
         except Exception:  # noqa: BLE001 — Rule 2
             log.exception("NBA priced lines (%s): record failed", book)
+        # Every row priced, shared with the website and /nbaprop (projshare.py).
+        try:
+            _ps = _nba_import("projshare")
+            await asyncio.to_thread(_ps.put_rows, "nba",
+                                    (nb.LAST_SCAN.get(book) or {}).get("all_rows") or [])
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NBA projection share (%s) failed", book)
         prev = await _nba_posted_before(nstore, book, slate) if rescan else {}
         if rescan and prev and (nb.LAST_SCAN.get(book) or {}).get("ok"):
             # The morning's posted plays against the report this scan just
@@ -5473,6 +5484,8 @@ NBA_PROJECTIONS_CHANNEL_ID = int(
 # each call used to fetch it through the proxy (operator, 2026-10-22).
 NBAPROP_INJ_TTL = int(os.getenv("NBAPROP_INJ_TTL", "600") or 600)
 _NBAPROP_INJ = {"at": 0.0, "inj": None}
+_NBAPROP_LINES = {"at": 0.0, "posted": None}
+_NFLPROP_LINES = {"at": 0.0, "posted": None}
 
 NBA_PROP_CHOICES = [
     app_commands.Choice(name="Points", value="pts"),
@@ -5598,7 +5611,14 @@ async def nbaprop(interaction: discord.Interaction, player: str,
         # schedule has none (nba.board.game_vs).
         game, position, team = None, None, ""
         try:
-            posted = await asyncio.to_thread(nl.fetch_lines, "prizepicks")
+            # The book's board, read for his team and position only, shared
+            # across calls for NBAPROP_INJ_TTL seconds (proxy usage: every call
+            # used to download the whole PrizePicks NBA board).
+            if (_NBAPROP_LINES["posted"] is None
+                    or time.time() - _NBAPROP_LINES["at"] > NBAPROP_INJ_TTL):
+                _NBAPROP_LINES.update({"posted": await asyncio.to_thread(
+                    nl.fetch_lines, "prizepicks") or {}, "at": time.time()})
+            posted = _NBAPROP_LINES["posted"]
             row = posted.get((nl._norm(player), prop.value)) or {}
             position = row.get("position")
             team = row.get("team") or await asyncio.to_thread(q.player_team, player)
@@ -5631,19 +5651,35 @@ async def nbaprop(interaction: discord.Interaction, player: str,
                 game = nb.game_vs(team, opponent, []) or None   # unscheduled: neutral rest
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer, not an error
             log.warning("/nbaprop: could not attach a game for %s", player)
-        # THE INJURY REPORT, as the board and the website read it — without it
-        # a teammate listed out moved their number and not this one. Reused for
-        # NBAPROP_INJ_TTL seconds across calls (proxy usage, as above).
-        try:
-            if time.time() - _NBAPROP_INJ["at"] > NBAPROP_INJ_TTL or _NBAPROP_INJ["inj"] is None:
-                _NBAPROP_INJ.update({"inj": await asyncio.to_thread(nclient.injuries) or None,
-                                     "at": time.time()})
-            inj = _NBAPROP_INJ["inj"]
-        except Exception:  # noqa: BLE001 — a missing report is a weaker answer
-            inj = None
-        r = await asyncio.to_thread(
-            lambda: nprops.project(player, prop.value, line, game,
-                                   inj=inj, position=position))
+        # SHARED WITH THE WEBSITE (projshare.py, operator 2026-10-22): the
+        # board scans and the website store every projection they price; a
+        # stored one answers here without computing or fetching anything.
+        _ps = _nba_import("projshare")
+        _k = _ps.key_for_game("nba", player, prop.value, line, game)
+        r = await asyncio.to_thread(_ps.remote_get, _k)
+        if not r:
+            # THE INJURY REPORT, as the board and the website read it — without
+            # it a teammate listed out moved their number and not this one.
+            # Reused for NBAPROP_INJ_TTL seconds across calls (proxy usage).
+            try:
+                if (time.time() - _NBAPROP_INJ["at"] > NBAPROP_INJ_TTL
+                        or _NBAPROP_INJ["inj"] is None):
+                    _NBAPROP_INJ.update({"inj": await asyncio.to_thread(nclient.injuries) or None,
+                                         "at": time.time()})
+                inj = _NBAPROP_INJ["inj"]
+            except Exception:  # noqa: BLE001 — a missing report is a weaker answer
+                inj = None
+            r = await asyncio.to_thread(
+                lambda: nprops.project(player, prop.value, line, game,
+                                       inj=inj, position=position))
+            if r and not r.get("skipped"):
+                _items = [(_k, r)]
+                if r.get("player") and _ps._norm(r["player"]) != _ps._norm(player):
+                    _items.append((_ps.key_for_game("nba", r["player"], prop.value,
+                                                    line, game), r))
+                asyncio.get_running_loop().run_in_executor(None, _ps.remote_put, _items)
+        else:
+            log.info("/nbaprop: shared projection for %s %s @%s", player, prop.value, line)
         if not r:
             await _send_error(
                 interaction,
@@ -5896,14 +5932,29 @@ async def nflprop(interaction: discord.Interaction, player: str,
         # learn who a player currently plays for.
         game = None
         try:
-            posted = await asyncio.to_thread(nl.fetch_lines, "prizepicks")
-            row = posted.get((nl._norm(player), prop.value))
+            # The book's board shared across calls for NBAPROP_INJ_TTL seconds,
+            # and the schedule memoised in nfl.client (proxy usage, operator
+            # 2026-10-22: each call downloaded both).
+            if (_NFLPROP_LINES["posted"] is None
+                    or time.time() - _NFLPROP_LINES["at"] > NBAPROP_INJ_TTL):
+                _NFLPROP_LINES.update({"posted": await asyncio.to_thread(
+                    nl.fetch_lines, "prizepicks") or {}, "at": time.time()})
+            row = _NFLPROP_LINES["posted"].get((nl._norm(player), prop.value))
             if row and row.get("team"):
                 games = await asyncio.to_thread(nclient.upcoming_week)
                 game = nb._game_for(row["team"], nb._team_index(games)) or None
         except Exception:  # noqa: BLE001 — a missing game is a weaker answer, not an error
             log.warning("/nflprop: could not attach a game for %s", player)
-        r = await asyncio.to_thread(nprops.project, player, prop.value, line, game)
+        # SHARED WITH THE WEBSITE (projshare.py) — see /nbaprop.
+        _ps = _nfl_import("projshare")
+        _k = _ps.key_for_game("nfl", player, prop.value, line, game)
+        r = await asyncio.to_thread(_ps.remote_get, _k)
+        if not r:
+            r = await asyncio.to_thread(nprops.project, player, prop.value, line, game)
+            if r:
+                asyncio.get_running_loop().run_in_executor(None, _ps.remote_put, [(_k, r)])
+        else:
+            log.info("/nflprop: shared projection for %s %s @%s", player, prop.value, line)
         if not r:
             await _send_error(
                 interaction,

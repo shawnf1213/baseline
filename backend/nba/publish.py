@@ -113,6 +113,13 @@ def publish_scan(book: str = "prizepicks", day=None,
             _pl.record((_b.LAST_SCAN.get(book) or {}).get("all_rows") or [], book, slate)
         except Exception:  # noqa: BLE001 — Rule 2
             log.exception("nba publish_scan: priced-line record failed")
+        # Every row this refresh priced, shared with the website's projections
+        # and /nbaprop (projshare.py, operator 2026-10-22).
+        try:
+            import projshare as _ps
+            _ps.put_rows("nba", (_b.LAST_SCAN.get(book) or {}).get("all_rows") or [])
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("nba publish_scan: projection share failed")
         return publish(rows, book, slate)
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba publish_scan failed: %s", exc)

@@ -124,6 +124,16 @@ def publish(rows: list, book: str, slate_date: str) -> int:
         return 0
 
 
+def _share(rows: list) -> None:
+    """Every row a scheduled scan priced, shared with the website's projections
+    and /nflprop (projshare.py, operator 2026-10-22). Never raises."""
+    try:
+        import projshare as _ps
+        _ps.put_rows("nfl", rows or [])
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("nfl projection share failed")
+
+
 def publish_scan(book: str = "prizepicks", day=None, window_days: int = None,
                  max_rows: int = MAX_ROWS) -> int:
     """Scan and publish in one call — what the scheduled refresh uses.
@@ -137,6 +147,7 @@ def publish_scan(book: str = "prizepicks", day=None, window_days: int = None,
         day = day or _b.slate_date()
         rows = _b.scan_board(book, one_per_player=False, day=day,
                              window_days=window_days)
+        _share(rows)
         n = publish(rows[:max_rows], book, str(day))
         # Profiles come from the same scan, so the sheet can never show stats
         # for a player the board does not have.
@@ -176,6 +187,7 @@ def publish_upcoming(books=BOOKS, day=None, window_days: int = None,
                 log.warning("nfl publish_upcoming: %s scan failed: %s", book,
                             str(exc)[:160])
                 continue
+            _share(rows)
             by_slate = {}
             for r in rows:
                 by_slate.setdefault(_slate_of(r, day), []).append(r)
