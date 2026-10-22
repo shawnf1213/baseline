@@ -961,7 +961,8 @@ async def signals_evaluation(req: Request):
 # rather than on the plays we chose to post.
 @app.get("/api/admin/stat_corpus")
 async def stat_corpus_export(req: Request, since_day: str = "", until_day: str = "",
-                             after_event: int = 0, limit: int = 4000, venues: bool = False):
+                             after_event: int = 0, limit: int = 4000, venues: bool = False,
+                             results: bool = False, elo: bool = False):
     from src import gate as _gate
     if not (is_service_request(req) or _gate.is_admin(req)):
         raise HTTPException(status_code=401, detail="service or admin token required")
@@ -969,8 +970,10 @@ async def stat_corpus_export(req: Request, since_day: str = "", until_day: str =
     loop = asyncio.get_event_loop()
     if venues:
         return {"venues": await loop.run_in_executor(None, _sc.venues)}
+    if elo:
+        return await loop.run_in_executor(None, _sc.elo_state)
     return await loop.run_in_executor(None, _sc.export, since_day, until_day,
-                                      after_event, limit)
+                                      after_event, limit, results)
 
 
 @app.get("/api/admin/ace_ratings")

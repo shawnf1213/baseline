@@ -59,9 +59,14 @@ def compact_stats(payload) -> dict:
 
 
 def export(since_day: str = "", until_day: str = "", after_event: int = 0,
-           limit: int = 4000) -> dict:
+           limit: int = 4000, results_only: bool = False) -> dict:
     """One page of corpus matches that have cached statistics, in event-id
-    order after `after_event`. Returns {rows, next_after, scanned, with_stats}."""
+    order after `after_event`. Returns {rows, next_after, scanned, with_stats}.
+
+    `results_only` returns EVERY result in the page, statistics or not and
+    without them — the whole results corpus the Elo replays (the level
+    program's cross-level win probability, 2026-10-22, is measured on the
+    same results the production ratings are built from)."""
     from src import database as db
     if not getattr(db, "_READY", False) or db.TennisMatch is None:
         return {"rows": [], "next_after": None, "error": "database not ready"}
@@ -79,6 +84,14 @@ def export(since_day: str = "", until_day: str = "", after_event: int = 0,
             if not ms:
                 return {"rows": [], "next_after": None, "scanned": 0, "with_stats": 0}
             last = ms[-1].event_id
+            if results_only:
+                rows = [{"e": m.event_id, "ts": m.start_timestamp, "day": m.day,
+                         "cat": m.category, "tour": m.tour, "t": m.tournament,
+                         "rnd": m.round_name, "surf": m.surface, "ind": m.indoor,
+                         "h": m.home_id, "a": m.away_id, "hn": m.home_name, "an": m.away_name,
+                         "w": m.winner, "sc": m.status_code, "score": m.score} for m in ms]
+                return {"rows": rows, "next_after": last if scanned >= limit else None,
+                        "scanned": scanned, "with_stats": None}
             keys = [f"ss_stats_{m.event_id}" for m in ms]
             cached = {}
             for ce in (s.query(db.CacheEntry)
@@ -107,6 +120,26 @@ def export(since_day: str = "", until_day: str = "", after_event: int = 0,
         return {"rows": rows, "next_after": None, "error": str(exc)[:200]}
     return {"rows": rows, "next_after": last if scanned >= limit else None,
             "scanned": scanned, "with_stats": len(rows)}
+
+
+def elo_state() -> dict:
+    """The stored Elo ratings and their meta (seeding table included), so an
+    offline replay of the results corpus can be checked against production
+    before anything is fitted on it."""
+    from src import database as db
+    out = {"elo_meta": None, "ratings": []}
+    if not getattr(db, "_READY", False) or getattr(db, "TennisElo", None) is None:
+        return out
+    try:
+        out["elo_meta"] = db.cache_get("elo_meta")
+        with db._session() as s:
+            for r in s.query(db.TennisElo).all():
+                out["ratings"].append([r.player_id, r.tour, r.overall, r.n, r.hard, r.n_hard,
+                                       r.clay, r.n_clay, r.grass, r.n_grass, r.last_ts])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("stat_corpus elo_state failed: %s", str(exc)[:200])
+        out["error"] = str(exc)[:200]
+    return out
 
 
 def venues() -> list:
