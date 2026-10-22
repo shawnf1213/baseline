@@ -2742,6 +2742,13 @@ def nba_log_picks(rows: list) -> int:
 
     Returns rows written. A retry or a re-post must never double-count a play —
     the easiest way there is to make a win rate look better than it was.
+
+    AN EXCLUDED ROW IS NOT A DUPLICATE (2026-10-22). Exclusion takes a play
+    out of the record; when a corrected board re-posts the same player and
+    prop (the 10/22 PrizePicks repost, FREEZE_LOG 47), the re-post is the play
+    the record must count — it is logged as a new row, with the numbers it was
+    posted at, and the excluded one stays out. A live row still blocks a
+    second one exactly as before.
     """
     if not is_ready() or not rows:
         return 0
@@ -2755,7 +2762,9 @@ def nba_log_picks(rows: list) -> int:
                     continue
                 dupe = s.query(NbaPick).filter(
                     NbaPick.book == key[0], NbaPick.slate_date == key[1],
-                    NbaPick.player == key[2], NbaPick.prop_type == key[3]).first()
+                    NbaPick.player == key[2], NbaPick.prop_type == key[3],
+                    NbaPick.excluded_from_record.is_(None)
+                    | (NbaPick.excluded_from_record == 0)).first()
                 if dupe:
                     continue
                 s.add(NbaPick(**{k: v for k, v in rec.items()
