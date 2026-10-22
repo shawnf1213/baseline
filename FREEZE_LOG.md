@@ -4328,80 +4328,78 @@ H2H term +15 → −9 ("1 of 5 meetings on the UNDER side of 4.5"); composite
 pick exists under it without this change.
 
 
-## Entry 43 — NBA confidence is the calibrated chance a play hits; last season's minutes discounted as the early-season prior (`2026.10.22-prior-minutes`, `2026.10.22-calibrated`; operator 2026-10-22)
+## Entry 43 — NBA confidence uncapped, with the calibrated chance of hitting in shadow; last season's minutes discounted as the early-season prior (`2026.10.22-prior-minutes`, `2026.10.22-uncapped`; operator 2026-10-22)
 
 **Operator words (2026-10-22).** "one thing that needs to change is that 68%
 confidence cap, nba confidence needs to be calibrated accordingly, subs arent
 gonna understand why the cap exists the way we do"; on holding the 11:00 board:
-"theres 2 1/2 hours before 11 why cant it be fixed befkre then".
+"theres 2 1/2 hours before 11 why cant it be fixed befkre then"; on the first
+build, which posted the calibrated hit chance (52-64 on today's slate): "the
+point isnt to tank the confidence numbers, i just want true confidence to show
+and have a disbersment of confidence numbers such as nfl and tennis".
 
 **What the graded lines said.**
 - Every priced line, graded (entry 35), `2026.10.21-points-by-shot` (the 10/21
   slate): 839 W/L, the model's side hit **47.3%** while its stated P(side)
-  averaged **0.62**. Every prop ran high (actual − projection: points −2.3,
-  PRA −3.2, Fantasy −3.3). `2026.10.16-early-season` (10/20): 51.1% of 350.
+  averaged **0.62**. Every prop ran high (actual - projection: points -2.3,
+  PRA -3.2, Fantasy -3.3). `2026.10.16-early-season` (10/20): 51.1% of 350.
 - The stored website boards (qualified rows only), joined to the box scores:
   10/21 projected **+3.3 minutes** per player (median +2.9, 68.5% of players
   over-projected; 9 of 18 teams by 2+). 75% of plays leaned OVER and the
   OVERs hit 42.6%; the UNDERs 66.7%. 10/20 (3 games) was on target.
 - History (two transitions, same-team players with 15+ min and 10+ games last
-  season): games 1-10 ran **0.959 / 0.949 × last season's minutes**
+  season): games 1-10 ran **0.959 / 0.949 x last season's minutes**
   (2024-25 / 2025-26, n = 218 / 221); opening night 2.1 minutes below on the
   mean; team changers 0.90. Per-minute RATES did not fall (points 1.02,
   rebounds 1.00, assists 1.00). The early-season prior was last season's
   full-season minutes, undiscounted.
 
 **Fix 1 — `2026.10.22-prior-minutes`.** The early-season minutes prior is last
-season's full-season mean × `PRIOR_MINUTES_RATIO` 0.954 (env
+season's full-season mean x `PRIOR_MINUTES_RATIO` 0.954 (env
 NBA_PRIOR_MINUTES_RATIO). Rates unchanged. Team changers still drop the prior.
 The opener's extra drop is not modelled apart: the prior's weight halves after
-one game and by 10/22 all but two teams had played.
+one game and by 10/22 all but two teams had played. On the 10/20-10/21 board
+lines re-priced as of tip-off (345 lines, 10 games; the re-price reproduces the
+stored projections, median ratio 1.0002), the leans hit 53.6% (61% OVER)
+against 51.6% on the previous build and 49.6% as posted.
 
-**Fix 2 — `2026.10.22-calibrated`.** The posted NBA confidence is the
-calibrated chance the play hits:
+**Fix 2 — `2026.10.22-uncapped`.** The early-season ceilings (68 on a player's
+first game, 72 until 10 games) no longer cap the posted confidence
+(`calculate_confidence(early_cap=False)`). The number is the framework's own,
+as tennis and NFL post theirs: the additive evidence score held to the
+edge-to-variance grade, the variance/sample caps and the per-prop ceilings
+(combos and Fantasy 80, threes 88). The ceilings only ever lowered a number
+above them, so the same plays clear MIN_CONF 60 / COMBO_MIN_CONF 68. The board
+ranks by it, then edge in sd. `confidence_prev` keeps the capped number.
 
-    logit(P_hit) = k × logit(P_side)        (pushes taken out first)
+**In shadow: the calibrated chance of hitting** (`conf_shadow` on every row and
+pick, never posted): logit(P_hit) = k x logit(P_side), pushes taken out first,
+P_side the model's own probability of its lean.
+- k is fitted per model version on that version's graded priced lines
+  (`src/nba_priced.slope_fits`, MAP, prior N(0.36, 0.15^2), served as "slopes"
+  on `/api/nba/calibration`, with the OVER / UNDER hit rate beside it); a
+  version's own k is used once it has 150 graded lines, else 0.36. Never
+  pooled across versions.
+- 0.36 is the fit on the 345 re-priced lines (game-bootstrap 90% interval
+  -0.02 to 0.82). Log loss there: raw P_side 0.707 (worse than a coin flip,
+  0.693), calibrated 0.686. At k = 0.36 a P_side of 0.60 / 0.70 / 0.80 / 0.90
+  reads 54 / 58 / 62 / 69.
 
-P_side is the model's own probability of its lean from the player's exact
-distribution. One symmetric parameter, monotone in P_side, so the order of
-plays by the model's own probability is unchanged; only how sure the number
-claims to be moves.
-- **k is fitted per model version on that version's graded priced lines**
-  (every priced line, never the posted selection), by maximum a posteriori in
-  the backend (`src/nba_priced.slope_fits`, served as "slopes" on
-  `/api/nba/calibration`), prior N(START_SLOPE, 0.15²). A version's own k
-  applies once it has 150 graded lines (`NBA_CONF_SLOPE_MIN`); until then
-  START_SLOPE. Never pooled across versions.
-- **START_SLOPE 0.36** (env NBA_CONF_SLOPE): the 10/20-10/21 board lines
-  re-priced by this build as of tip-off (345 lines, 10 games; the re-price
-  reproduces the stored projections, median ratio 1.0002; no injury report or
-  market spread archived). k = 0.363, game-bootstrap 90% interval −0.02 to
-  0.82. Log loss: raw P_side 0.707 (worse than a coin flip, 0.693),
-  calibrated 0.686. On the same lines the new build's leans hit 53.6% (61%
-  OVER) against 51.6% re-priced on the previous build and 49.6% as posted.
-- At k = 0.36: P_side 0.60 / 0.70 / 0.80 / 0.90 → posted 54 / 58 / 62 / 69.
-- **The evidence score stays as the gate.** `calculate_confidence` (the
-  additive score with its ceilings: 68/72 early season, 70 preseason, the
-  edge/variance/sample caps) is kept as `evidence`; `board._passes` reads it
-  for MIN_CONF 60 / COMBO_MIN_CONF 68, so the same plays qualify. Its cap
-  reason is no longer shown on any card (kept as `evidence_cap_reason`).
-- The board ranks by the posted confidence, then edge in sd.
-  `confidence_prev` on each pick keeps the old number.
+**Today's slate on this build** (research scan, ~09:55 ET, nothing posted or
+recorded): 170 PrizePicks lines priced, leans **51% OVER / 49% UNDER**, median
+projection +1.2% over the line (the 8:11 stored board, qualified rows only,
+read 93% OVER at +20.5%). 21 qualify; posted confidence 61-77 (61 x2, 64, 65
+x4, 69, 70 x4, 71 x4, 73 x2, 75 x2, 77), where the capped build showed 68s and
+72s.
 
-**Today's slate on this build** (research scan, 09:20 ET, nothing posted or
-recorded): 171 PrizePicks lines priced, leans **51% OVER / 49% UNDER**, median
-projection +1.4% over the line (the 8:11 stored board, qualified rows only,
-read 93% OVER at +20.5%). 21 qualify, posted confidence 52-64.
-
-**Watched, not fitted.** The qualified plays still lean OVER (81% today): they
+**Watched, not fitted.** The qualified plays still lean OVER (86% today): they
 are the lines furthest below the model, where the book often knows a minutes
 limit or a role change. On the 10/20-10/21 re-price an OVER term in the
-calibration fitted −0.43 (game-bootstrap 90% −0.92 to −0.09) — but 10/20 split
+calibration fitted -0.43 (game-bootstrap 90% -0.92 to -0.09) — but 10/20 split
 the other way (OVER 55.6%, UNDER 46.7%) and 10/21 carried it all (OVER 45.7%,
-UNDER 69.2%): one night's scoring against one night's. The slope fit reports
-the OVER / UNDER hit rate per version beside k.
+UNDER 69.2%): one night's scoring against one night's.
 
-**Unchanged.** Selection (probability, edge and evidence bars), projections
+**Unchanged.** Selection (probability, edge and confidence bars), projections
 other than early-season minutes, the record, grading.
 
 

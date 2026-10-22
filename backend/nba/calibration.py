@@ -255,12 +255,20 @@ def calibrated(evr, raw_total, prop, minutes_cv, fit_: dict = None) -> dict:
             "fit_n": f.get("n"), "features": x}
 
 
-# ── THE CALIBRATED CONFIDENCE (2026.10.22-calibrated) ────────────────────────
+# ── THE CALIBRATED CHANCE OF HITTING, IN SHADOW (2026.10.22-uncapped) ────────
 # OPERATOR, 2026-10-22: "one thing that needs to change is that 68% confidence
 # cap, nba confidence needs to be calibrated accordingly, subs arent gonna
-# understand why the cap exists the way we do".
+# understand why the cap exists the way we do" — and, when this number was
+# first proposed as the posted one: "the point isnt to tank the confidence
+# numbers, i just want true confidence to show and have a disbersment of
+# confidence numbers such as nfl and tennis". So the early-season ceilings are
+# off (confidence.calculate_confidence early_cap) and the framework's own
+# number posts; THIS number is computed on every row and stored beside it as
+# conf_shadow — never shown — the way tennis carries its calibrated shadow
+# (FREEZE_LOG 33), so whether the posted numbers mean what they say is measured
+# rather than assumed.
 #
-# THE POSTED NUMBER IS THE CHANCE THE PLAY HITS. The model already computes its
+# WHAT IT IS: the chance the play hits. The model already computes its
 # own probability of the side it leans (p_over / p_under from the player's
 # exact distribution); graded against what happened, that probability runs too
 # far from 50 — the 10/21 slate's 839 priced lines averaged a stated 62% and
@@ -284,10 +292,6 @@ def calibrated(evr, raw_total, prop, minutes_cv, fit_: dict = None) -> dict:
 # 0.686. At k = 0.36 a P_side of 0.60 / 0.70 / 0.80 / 0.90 posts 54 / 58 / 62 /
 # 69.
 #
-# THE EVIDENCE SCORE STAYS — AS THE GATE, NOT THE NUMBER. calculate_confidence's
-# additive score and its ceilings (68/72 early season, 70 preseason, the edge/
-# variance/sample caps) still decide which plays may post (board._passes reads
-# "evidence"), so the same plays qualify; it is no longer what anyone is shown.
 START_SLOPE = float(os.getenv("NBA_CONF_SLOPE", "0.36") or 0.36)
 SLOPE_PRIOR_SD = 0.15
 MIN_SLOPE_LINES = int(os.getenv("NBA_CONF_SLOPE_MIN", "150") or 150)

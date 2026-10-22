@@ -121,8 +121,8 @@ SLOPE_TTL_S = 30 * 60
 
 
 def slope_fits() -> dict:
-    """The calibrated-confidence slope per model version (2026.10.22-calibrated,
-    FREEZE_LOG 43): logit(P_hit) = k x logit(P_side), fitted by maximum a
+    """The shadow calibrated-confidence slope per model version (2026.10.22-
+    uncapped, FREEZE_LOG 43): logit(P_hit) = k x logit(P_side), fitted by maximum a
     posteriori on that version's graded priced lines with the starting slope as
     the prior mean. {version: {k, n, k_mle, hit, mean_p_side}}. Never pooled
     across versions; nba/calibration.py applies a version's own k once n

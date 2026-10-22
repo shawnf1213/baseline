@@ -134,6 +134,8 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "confidence_raw_total": r.get("confidence_raw_total"),
                 "confidence_raw": r.get("confidence_raw"),
                 "calibration": r.get("calibration"),
+                # The calibrated chance of hitting, in shadow (2026.10.22).
+                "conf_shadow": r.get("conf_shadow"),
                 "win_prob": r.get("win_prob"),
                 "availability_detail": r.get("availability_detail"),
                 "lean_prev": r.get("lean_prev"),

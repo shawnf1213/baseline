@@ -183,11 +183,16 @@ _BONUS_KEYS = ("recency", "minutes_stability", "usage_vacuum")
 
 def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
                          line: float, sigma: float, opponent_known: bool = True,
-                         vacuum: dict = None, rest: dict = None) -> dict:
+                         vacuum: dict = None, rest: dict = None,
+                         early_cap: bool = True) -> dict:
     """Confidence for one NBA prop, with the full component breakdown.
 
     Returns {confidence, breakdown, data_ceiling, cap_reason, cap_tag,
              evr, evr_scaled, coin_flip}.
+
+    `early_cap` False (2026.10.22-uncapped) drops the early-season ceilings
+    (68 on a player's first game, 72 until 10 games): the number is the
+    framework's own, as tennis and NFL post theirs.
 
     Never raises — a confidence failure must cost the number, never the board.
     """
@@ -359,7 +364,11 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             cap_tag = "data-capped"
 
         # ── Early season ─────────────────────────────────────────────────────
-        if usage.get("early_season"):
+        # OFF from 2026.10.22-uncapped (operator: "i just want true confidence
+        # to show and have a disbersment of confidence numbers such as nfl and
+        # tennis"). The thin current season still shows in the sample-size
+        # score and its label; it no longer pins the number to 68/72.
+        if early_cap and usage.get("early_season"):
             _ng = int(usage.get("games_current") or 0)
             _cap = EARLY_OPENER_CEILING if _ng == 0 else EARLY_CEILING
             if _ng < EARLY_CEILING_UNTIL and data_ceiling > _cap:

@@ -70,13 +70,14 @@ CHANGES = [
      "the early-season minutes prior is last season's full-season mean x 0.954 "
      "(same-team players' first 10 games ran 0.959 / 0.949 of last season in "
      "2024-25 / 2025-26); per-minute rates unchanged (they did not fall)"),
-    ("2026.10.22-calibrated", "calibrated_confidence",
-     "the posted confidence is the calibrated chance the play hits: the "
-     "model's own P(side) shrunk toward 50% on the logit scale by a slope "
-     "fitted on graded priced lines; the evidence score and its ceilings "
-     "(68/72 early season, 70 preseason, edge/variance/sample) stay as the "
-     "qualification gate and are no longer shown; operator 2026-10-22 'nba "
-     "confidence needs to be calibrated accordingly'"),
+    ("2026.10.22-uncapped", "uncapped_confidence",
+     "the early-season ceilings (68 on a player's first game, 72 until 10 "
+     "games) no longer cap the posted confidence: the framework's own number "
+     "shows, as tennis and NFL post theirs; the calibrated chance of hitting "
+     "(the model's P(side) shrunk by a slope fitted on graded priced lines) "
+     "rides along in shadow as conf_shadow; operator 2026-10-22 'i just want "
+     "true confidence to show and have a disbersment of confidence numbers "
+     "such as nfl and tennis'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

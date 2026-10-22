@@ -497,7 +497,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             c = _conf.calculate_confidence(
                 usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
                 prop=prop, projection=mu, line=float(line), sigma=sd,
-                opponent_known=bool(opponent), vacuum=vac_conf, rest=rest)
+                opponent_known=bool(opponent), vacuum=vac_conf, rest=rest,
+                early_cap=not _v.applies("uncapped_confidence", version))
             # ── THE FITTED CONFIDENCE (operator, 2026-10-16, item 8) ─────────
             # Applied only while the gate is open (150 graded regular-season
             # picks of the rebuilt engine) and the version carries it; until
@@ -505,40 +506,38 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # the Monday log. The raw number always rides along.
             conf_final = c["confidence"]
             cal = {"applied": False}
-            cap_reason, cap_tag = c["cap_reason"], c["cap_tag"]
-            if _v.applies("calibrated_confidence", version):
-                # ── THE CALIBRATED CHANCE THE PLAY HITS (2026.10.22) ─────────
-                # The model's own P(side), pulled toward 50 by the fitted
-                # slope (nba/calibration.py). The evidence score is kept as
-                # "evidence" and gates the board; its ceilings and their
-                # reasons are no longer what the member sees.
-                from . import calibration as _cal
-                _sl = _cal.slope(version)
-                _ps = out.get("p_over") if out.get("lean") == "OVER" else out.get("p_under")
-                _pc = _cal.calibrated_p(_ps, out.get("p_push"), _sl["k"])
-                if _pc is not None:
-                    conf_final = int(round(100 * _pc))
-                    cal = {"applied": True, "method": "logit slope",
-                           "k": round(_sl["k"], 4), "basis": _sl["basis"],
-                           "p_side": _ps, "p_hit": round(_pc, 4)}
-                    cap_reason, cap_tag = "", ""
-            elif _v.applies("confidence_fit", version):
+            if _v.applies("confidence_fit", version):
                 from . import calibration as _cal
                 cal = _cal.calibrated(c.get("evr_scaled"), c.get("raw_total"), prop,
                                       u.get("minutes_cv"))
                 if cal.get("applied") and isinstance(cal.get("confidence"), int):
                     conf_final = cal["confidence"]
+            # ── THE CALIBRATED CHANCE THE PLAY HITS, IN SHADOW (2026.10.22) ──
+            # The model's own P(side) pulled toward 50 by the slope fitted on
+            # graded priced lines (nba/calibration.py) — stored on every row
+            # and pick, NEVER posted: the posted number is the framework's own
+            # (operator: "the point isnt to tank the confidence numbers"),
+            # exactly as tennis carries conf_shadow beside its confidence.
+            shadow = None
+            if _v.applies("uncapped_confidence", version):
+                from . import calibration as _cal
+                _sl = _cal.slope(version)
+                _ps = out.get("p_over") if out.get("lean") == "OVER" else out.get("p_under")
+                _pc = _cal.calibrated_p(_ps, out.get("p_push"), _sl["k"])
+                if _pc is not None:
+                    shadow = {"p_side": _ps, "p_hit": round(_pc, 4),
+                              "shadow_conf": int(round(100 * _pc)),
+                              "k": round(_sl["k"], 4), "basis": _sl["basis"]}
             out.update({
                 "confidence": conf_final,
-                "evidence": c["confidence"],
-                "evidence_cap_reason": c["cap_reason"],
+                "conf_shadow": shadow,
                 "confidence_raw": c["confidence"],
                 "confidence_raw_total": c.get("raw_total"),
                 "calibration": cal,
                 "confidence_breakdown": c["breakdown"],
                 "data_ceiling": c["data_ceiling"],
-                "cap_reason": cap_reason,
-                "cap_tag": cap_tag,
+                "cap_reason": c["cap_reason"],
+                "cap_tag": c["cap_tag"],
                 "evr": c["evr"], "evr_scaled": c["evr_scaled"],
                 "coin_flip": c["coin_flip"],
             })
