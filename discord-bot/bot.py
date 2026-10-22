@@ -1812,6 +1812,23 @@ POD_CHANNEL_ID = int(os.getenv("POD_CHANNEL_ID", "0") or "0")
 AUTOPOST_ENABLED = os.getenv("AUTOPOST_ENABLED", "true").strip().lower() in (
     "1", "true", "yes", "on")
 
+# ── TENNIS AUTO-POSTS HELD FOR A DATE (operator, 2026-10-22) ─────────────────
+# "fix all changes and manually run the board once everything is corrected do
+# not let a 5pm auto post go out". On these ET dates the 17:00 PrizePicks board
+# and the 20:00 evening rescan do nothing — no board, no notice (POD_SKIP_DATE
+# posts an @everyone notice instead, which is a post). The board goes out by
+# hand. Every other sport, the recaps and the grading run as normal.
+TENNIS_HOLD_DATES = {d.strip() for d in os.getenv(
+    "TENNIS_HOLD_DATES", "2026-10-22").split(",") if d.strip()}
+
+
+def _tennis_held_today() -> bool:
+    try:
+        return (datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d")
+                in TENNIS_HOLD_DATES)
+    except Exception:  # noqa: BLE001
+        return False
+
 # ── SECOND SCANS ARE OFF (operator, 2026-09-26) ──────────────────────────────
 # One switch for every post that adds plays to a card already published: the
 # morning/extension second wave, the 8 PM evening rescan, the date-gated extra
@@ -6566,6 +6583,11 @@ async def daily_picks_generate():
         log.info("POTD trigger: automated posting DISABLED (AUTOPOST_ENABLED off) — "
                  "not generating or posting the board")
         return
+    if _tennis_held_today():
+        log.warning("POTD trigger: HELD for %s (TENNIS_HOLD_DATES) — the board is "
+                    "posted by hand once the fixes are live; nothing posted",
+                    datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d"))
+        return
     try:
         channel = client.get_channel(POD_CHANNEL_ID)
         if channel is None:
@@ -6702,6 +6724,10 @@ async def evening_rescan():
         return
     if not AUTOPOST_ENABLED:
         log.info("evening rescan: DISABLED (AUTOPOST_ENABLED off)")
+        return
+    if _tennis_held_today():
+        log.warning("evening rescan: HELD for %s (TENNIS_HOLD_DATES) — nothing posted",
+                    datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d"))
         return
     try:
         channel = client.get_channel(POD_CHANNEL_ID)
