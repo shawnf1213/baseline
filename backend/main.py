@@ -270,6 +270,14 @@ async def startup():
         _acer.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("ace ratings thread failed to start (ignored)")
+    # Point-level aces and double faults (FREEZE_LOG 49): the same corpus
+    # replay, per service point — built at startup when missing or stale, then
+    # daily at 06:20 ET. Until it is built, aces fall back to the ratings above.
+    try:
+        from src import ace_points as _acp_jobs
+        _acp_jobs.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("ace points thread failed to start (ignored)")
     # Calibration maps for the mixture props, SHADOW (FREEZE_LOG 33): refit at
     # 07:05 and 13:35 ET, after each priced-play grading.
     try:
@@ -1038,6 +1046,31 @@ async def priced_plays_grade(req: Request):
     from src import priced_plays as _pp
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _pp.grade_pending)
+
+
+@app.get("/api/admin/ace_points")
+async def ace_points_status(req: Request, server_id: str = "", returner_id: str = "",
+                            surface: str = "Hard", tour: str = "ATP", indoor: bool = False,
+                            tournament: str = "", p_win: float = 0.5, bo5: bool = False):
+    """The point-level ace model (FREEZE_LOG 49): build status, or one projection."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import ace_points as _acp
+    out = _acp.status()
+    if server_id and returner_id:
+        out["project"] = _acp.project(server_id, returner_id, surface, tour, indoor=indoor,
+                                      tournament=tournament, p_win=p_win, best_of_5=bo5)
+    return out
+
+
+@app.post("/api/admin/ace_points")
+async def ace_points_build(req: Request):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import ace_points as _acp
+    return {"started": _acp.start_build(), **_acp.status()}
 
 
 @app.post("/api/admin/ace_ratings")
@@ -3277,9 +3310,73 @@ def _same_event(court: str, tournament: str) -> bool:
 ACE_MODEL = (os.getenv("ACE_MODEL", "rated") or "rated").strip().lower()
 
 
+def _point_aces(req, court_for_calc, indoor, p_win, best_of_5, h2h_ace_avg=None,
+                 h2h_stat_n=0):
+    """(projection, detail) from the point-level model (src/ace_points,
+    FREEZE_LOG 49), or (None, reason). Hard and clay only — grass lost the
+    backtest and stays on the rated model."""
+    if ACE_MODEL not in ("rated", "points"):
+        return None, "ACE_MODEL=%s" % ACE_MODEL
+    if not isinstance(p_win, (int, float)):
+        return None, "no shared win probability"
+    try:
+        from src import ace_points as _acp
+        from src import venues as _ven
+        _elev = _ven.elevation_for(req.court or court_for_calc or "")
+        if _elev is None and court_for_calc and court_for_calc != req.court:
+            _elev = _ven.elevation_for(court_for_calc)
+    except Exception:  # noqa: BLE001
+        _elev = None
+    try:
+        pt = _acp.project(req.player_id, req.opponent_id, req.surface, req.tour,
+                          indoor=bool(indoor), tournament=req.court or court_for_calc or "",
+                          elevation_m=_elev, p_win=float(p_win), best_of_5=bool(best_of_5))
+    except Exception as exc:  # noqa: BLE001
+        return None, "point model failed: %s" % str(exc)[:80]
+    if not pt:
+        return None, "point model unavailable for %s" % (req.surface or "this surface")
+    proj = pt["aces"]
+    from src.calculations.props import _h2h_weight as _hw
+    _w = _hw(0.20, h2h_stat_n or 0)
+    if isinstance(h2h_ace_avg, (int, float)) and h2h_ace_avg > 0 and _w > 0:
+        proj = proj * (1.0 - _w) + float(h2h_ace_avg) * _w
+    _r = float(pt.get("nb_r") or 5.0)
+    detail = {"ace_model": "ace_points_v1",
+              "aces_per_service_point": round(pt["aces_per_service_point"], 5),
+              "tour_aces_per_point": round(pt["tour_rate"], 5),
+              "server_strength": round(pt["server_strength"], 3),
+              "returner_aces_allowed": round(pt["returner_aces_allowed"], 3),
+              "event_factor": round(pt["event_factor"], 3), "event": pt["event"],
+              "expected_service_games": round(pt["expected_service_games"], 2),
+              "expected_service_points": round(pt["expected_service_points"], 1),
+              "points_per_service_game": round(pt["points_per_service_game"], 2),
+              "service_points_behind_rate": pt["service_points_behind_rate"],
+              "factors": pt["terms"], "indoor": pt["indoor"], "elevation_m": _elev,
+              "ace_var": round(proj + proj * proj / _r, 3), "nb_r": _r,
+              "double_faults": round(pt["double_faults"], 3), "df_var": round(pt["df_var"], 3),
+              "df_per_second_serve": round(pt["df_per_second_serve"], 4),
+              "h2h_weight": round(_w, 3) if isinstance(h2h_ace_avg, (int, float)) and h2h_ace_avg > 0 else 0.0}
+    logger.info("ACE_POINTS | %s v %s | %.4f/pt x %.1f pts (%.1f SG x %.2f) | returner %.2f event %.2f "
+                "strength %.2f | -> %.2f aces (var %.2f) | DF %.2f",
+                req.player_name or req.player_id, req.opponent_name or req.opponent_id,
+                pt["aces_per_service_point"], pt["expected_service_points"],
+                pt["expected_service_games"], pt["points_per_service_game"],
+                pt["returner_aces_allowed"], pt["event_factor"], pt["server_strength"],
+                proj, detail["ace_var"], pt["double_faults"])
+    return max(0.0, proj), detail
+
+
 def _rated_aces(req, tg_projection, cpr, court_for_calc, indoor, h2h_ace_avg=None,
-                h2h_stat_n=0):
-    """(projection, detail) from the ace ratings, or (None, reason)."""
+                h2h_stat_n=0, p_win=None, best_of_5=False):
+    """(projection, detail): the point-level model on hard and clay when the
+    shared win probability is supplied (FREEZE_LOG 49), else the ace ratings,
+    or (None, reason)."""
+    if isinstance(p_win, (int, float)) and req.surface in ("Hard", "Clay"):
+        _pp, _pd = _point_aces(req, court_for_calc, indoor, p_win, best_of_5,
+                               h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+        if isinstance(_pp, (int, float)):
+            return _pp, _pd
+        logger.info("ACE_POINTS | fallback to rated model: %s", _pd)
     if ACE_MODEL != "rated":
         return None, "ACE_MODEL=legacy"
     try:
@@ -5355,7 +5452,8 @@ async def prop_calculate(req: PropRequest, request: Request):
                 p1_win_prob_override=_mwp)
             _rated_proj, _rated_detail = _rated_aces(
                 req, (_ace_tg or {}).get("projection"), cpr, court_for_calc, _indoor_known,
-                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n,
+                p_win=_mwp, best_of_5=(match_fmt == "best_of_5"))
             if isinstance(_rated_proj, (int, float)):
                 result["legacy_projection"] = result.get("projection")
                 result["projection"] = round(_rated_proj, 1)
@@ -5564,7 +5662,18 @@ async def prop_calculate(req: PropRequest, request: Request):
             # two props carry the same aces.
             _fs_rated, _fs_rated_detail = _rated_aces(
                 req, _tg_r.get("projection"), cpr, court_for_calc, _indoor_known,
-                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+                h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n,
+                p_win=_blended_wp, best_of_5=(match_fmt == "best_of_5"))
+            # The point-level model's spread and double faults (FREEZE_LOG 49):
+            # Fantasy Score takes the full distribution of both counts.
+            _fs_ace_var = _fs_df_var = None
+            if (isinstance(_fs_rated, (int, float)) and isinstance(_fs_rated_detail, dict)
+                    and _fs_rated_detail.get("ace_model") == "ace_points_v1"):
+                _fs_ace_var = _fs_rated_detail.get("ace_var")
+                if isinstance(_fs_rated_detail.get("double_faults"), (int, float)):
+                    _df_r = dict(_df_r, projection=round(_fs_rated_detail["double_faults"], 2),
+                                 df_model="ace_points_v1")
+                    _fs_df_var = _fs_rated_detail.get("df_var")
             if isinstance(_fs_rated, (int, float)):
                 _fs_ace_bias = 0.0
                 if _BIAS_CORRECTION_ON:
@@ -5693,6 +5802,7 @@ async def prop_calculate(req: PropRequest, request: Request):
                 mean_hold=_fs_mean_hold,
                 hold_gap=_fs_hold_gap,
                 trace=_ctrace,
+                ace_var=_fs_ace_var, df_var=_fs_df_var,
             )
             # Carry win prob forward for the guard/display, like PTGW does.
             for _k in ("p1_win_prob", "p2_win_prob"):
@@ -7373,7 +7483,8 @@ async def prop_calculate(req: PropRequest, request: Request):
                                 expected_sets_override=(float(es) if isinstance(es, (int, float)) else None))
                             _rp, _rd = _rated_aces(req, (_tg_w or {}).get("projection"), cpr,
                                                    court_for_calc, _indoor_known,
-                                                   h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n)
+                                                   h2h_ace_avg=h2h_ace_avg, h2h_stat_n=h2h_stat_n,
+                                                   p_win=wpc, best_of_5=(match_fmt == "best_of_5"))
                             if isinstance(_rp, (int, float)):
                                 _raw_a = _rp
                                 _note_a = "rated ace model on the shadow win probability's Total Games length"

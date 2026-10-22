@@ -3390,7 +3390,8 @@ def _fs_describe(lean, line, projection, breakdown, who):
 
 def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                           tour="ATP", match_format="best_of_3",
-                          player_games_margin=None, mean_hold=None, hold_gap=None):
+                          player_games_margin=None, mean_hold=None, hold_gap=None,
+                          ace_var=None, df_var=None):
     """Scenario mixture for a player's Fantasy Score. Returns P(over line), the
     mixture mean, and the scenario breakdown. p_sel = the player's match-win
     probability (0-1); ace_proj / df_proj = the player's MATCH ace / double-fault
@@ -3506,8 +3507,14 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
         # the ace weight in the common 2-set scenario — 8 aces became ~+2.5. The user
         # reads FS as "projection in, 0.5 each out"; no scaling, no cap on ace weight.)
         a_mu, d_mu = ace_proj, df_proj
-        # Poisson-style variance approximation for counts (var ≈ mean, floored).
-        a_var, d_var = max(a_mu, 0.5), max(d_mu, 0.5)
+        # Poisson-style variance approximation for counts (var ≈ mean, floored),
+        # unless the count model supplies its own: the point-level model's
+        # negative binomial (FREEZE_LOG 49) carries the big-ace games a Poisson
+        # spread leaves out.
+        a_var = (float(ace_var) if isinstance(ace_var, (int, float)) and ace_var > 0
+                 else max(a_mu, 0.5))
+        d_var = (float(df_var) if isinstance(df_var, (int, float)) and df_var > 0
+                 else max(d_mu, 0.5))
         fs_mu = (10.0 + games_margin_mu + 3.0 * set_margin[s] + 0.5 * (a_mu - d_mu))
         fs_var = games_var[s] + 0.25 * (a_var + d_var)
         fs_sd = fs_var ** 0.5
@@ -3528,39 +3535,42 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
 
 def fs_fair_line(p_sel, ace_proj, df_proj, expected_sets, tour="ATP",
                  match_format="best_of_3", player_games_margin=None, mean_hold=None,
-                 hold_gap=None):
+                 hold_gap=None, ace_var=None, df_var=None):
     """Median (fair line) of the FS scenario mixture — the displayed projection."""
     return _mixture_median(
         lambda x: fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, x,
                                         tour, match_format,
                                         player_games_margin=player_games_margin,
                                         mean_hold=mean_hold,
-                                        hold_gap=hold_gap)["p_over"],
+                                        hold_gap=hold_gap, ace_var=ace_var,
+                                        df_var=df_var)["p_over"],
         -10.0, 45.0)
 
 
 def project_fantasy_score(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                           tour="ATP", match_format="best_of_3", player_name="",
                           player_games_margin=None, mean_hold=None, hold_gap=None,
-                          trace: list = None) -> dict:
+                          trace: list = None, ace_var=None, df_var=None) -> dict:
     """Project a player's Fantasy Score via the scenario mixture. Returns the
     displayed projection (mixture mean) plus p_over / p_under and the implied
     match claim, mirroring the PTGW contract so main.py can grade it identically.
 
     player_games_margin (optional): the player's match games won − lost from holds +
     break-points-won — makes the games component player-specific (see
-    fantasy_score_mixture)."""
+    fantasy_score_mixture). ace_var / df_var (optional): the count model's own
+    variances (FREEZE_LOG 49); None keeps the Poisson spread."""
     mix = fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                                 tour=tour, match_format=match_format,
                                 player_games_margin=player_games_margin,
-                                mean_hold=mean_hold, hold_gap=hold_gap)
+                                mean_hold=mean_hold, hold_gap=hold_gap,
+                                ace_var=ace_var, df_var=df_var)
     # DISPLAYED projection = the MEDIAN (fair line), not the mean: FS is bimodal
     # and the mean lands in the empty valley between the win and loss bands — a
     # score that almost never occurs. The median IS a real, 50/50 value. The mean
     # is retained internally as fs_mixture_mean.
     fair_line = fs_fair_line(p_sel, ace_proj, df_proj, expected_sets, tour, match_format,
                              player_games_margin=player_games_margin, mean_hold=mean_hold,
-                             hold_gap=hold_gap)
+                             hold_gap=hold_gap, ace_var=ace_var, df_var=df_var)
     projection = fair_line
     who = player_name or "player"
     lean = "OVER" if mix["p_over"] >= 0.5 else "UNDER"

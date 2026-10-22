@@ -4587,3 +4587,91 @@ server who faces 3.94 on hard. Operator: "i would never consider taking that
 player at all, and if i did it wouldnt be over"; ruling "Leave him; just fix the
 model". The returner-side opponent-quality fix is to be built and measured as a
 new model version for the operator's OK.
+
+
+## Entry 49 — Aces and double faults from the point level; Fantasy Score takes their full distribution (`2026.10.22-ace-points`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "Tennis fantasy score is underrating big
+servers, especially on indoor hard courts ... Fix how we project aces and how
+they feed fantasy score, and push it live. No shadow mode. We have a full
+season of tennis data to prove it on before deploying" (the full STEP 1-3 spec
+is in the session); "if it loses anywhere specific ... still ship the parts that
+win and tell me exactly where it lost".
+
+**Stored scoring rule (quoted, `features._fantasy_score`, PrizePicks — the only
+book we price tennis Fantasy Score for; no Underdog tennis fantasy market is
+mapped):** FS = 10 + (games won − games lost) + 3·(sets won − sets lost) +
+0.5·aces − 0.5·double faults. No match-win or tiebreak bonus; best of five only
+in the men's Grand Slam main draw.
+
+**What the current model was** (`src/ace_ratings`, FREEZE_LOG 29/30): aces per
+SERVICE GAME, decayed (half-life 365 days), shrunk with a fixed 63-game prior,
+× the projected Total Games ÷ 2, × the returner's aces-allowed factor, pace,
+altitude, indoor (+11%), surface and tour; Poisson spread inside Fantasy Score.
+
+**What the full-season replay found** (analysis/ace_points: 101,033 matches
+2024-01..2026-10-18 from the stat corpus; every number from before its match;
+88,936 board-level server records; fitted 2024-07..2025-12, scored on the 36,956
+records of 2026):
+- The current model did NOT badly under-project big servers on average: top
+  10% of servers 7.80 projected vs 8.20 actual (−5%); indoor hard top 25% 8.52
+  vs 8.49 (level). Its weakness was the SHAPE: a Poisson spread is too thin for
+  ace counts (dispersion r ≈ 5.7 ATP / 4.4 WTA), so its over/under calls on big
+  servers were worst exactly where the operator saw it — indoor hard top 25%:
+  59.3% hit.
+- Fantasy Score in the replay is well calibrated by favourite strength (within
+  ±0.4) and on high lines (lines 22-26: model P(over) 0.41, actual 0.42). Aces
+  move Fantasy Score by half a point each; the ace changes here move it ~0.1 —
+  the high-line UNDER leans on today's board are the scoreline, not the aces.
+  The live record's FS 41% (83 graded, 2026.10.18-fs, real lines) is not
+  reproduced on synthetic lines; reading its graded rows is the next step.
+
+**The new model (`src/ace_points`, frozen from analysis/ace_points/params_final.json):**
+1. Aces per SERVICE POINT, decayed (half-life 180 days, chosen on the
+   validation window), at three levels — all surfaces, surface, indoor/outdoor
+   hard — each shrunk by the service points behind it: all-surface toward the
+   tour rate at 50 pseudo-points (a proven server is barely pulled), surface and
+   indoor/outdoor toward the level above at 1,600 / 3,200 (short surface samples
+   are mostly noise). Strengths fitted on the validation window.
+2. Returner aces allowed per return point against each server's expectation,
+   joint scale (FREEZE_LOG 30), shrunk at 50 expected aces.
+3. The event's own ace factor (aces there vs expectation, 2-year half-life,
+   shrunk at 25), plus indoor, altitude, surface, strength × surface terms.
+4. × EXPECTED SERVICE POINTS: expected games from the scenario construction at
+   the shared win probability, × the server's points per service game and the
+   returner's, hold and return strength, best of five.
+5. Negative binomial (r ATP 5.66 / WTA 4.39); Fantasy Score takes the mean AND
+   the variance. Double faults the same way per second serve (r ≈ 6.0), and they
+   feed Fantasy Score.
+Coefficients fitted with recent records weighted (half-life 180 days).
+
+**2026 holdout, shipped configuration (lean = projection mean vs the
+trailing-ten line, production's rule):**
+
+| | aces actual / current / new | MAE cur → new | hit cur → new | Brier cur → new |
+|---|---|---|---|---|
+| all (36,956) | 3.95 / 4.01 / 3.93 | 2.086 → 2.044 | 64.3% → 65.7% | 0.2175 → 0.2092 |
+| top 25% servers | 6.83 / 6.65 / 6.59 | 2.940 → 2.885 | 65.9% → 68.1% | 0.2127 → 0.2040 |
+| top 10% | 8.20 / 7.80 / 7.75 | 3.316 → 3.258 | 67.2% → 69.0% | 0.2096 → 0.2022 |
+| indoor hard | 5.46 / 5.64 / 5.43 | 2.627 → 2.566 | 59.9% → 62.2% | 0.2392 → 0.2247 |
+| indoor hard top 25% | 8.49 / 8.52 / 8.24 | 3.463 → 3.339 | 59.3% → 64.7% | 0.2389 → 0.2209 |
+| outdoor hard | 4.54 / 4.62 / 4.61 | 2.287 → 2.230 | 63.5% → 65.1% | 0.2225 → 0.2118 |
+| clay | 2.87 / 2.98 / 2.89 | 1.736 → 1.706 | 65.3% → 66.7% | 0.2108 → 0.2037 |
+| grass | 5.52 / 5.22 / 4.82 | 2.504 → 2.507 | 66.5% → 67.0% | 0.2087 → 0.2128 |
+
+Fantasy Score, both models through the same scenario construction: MAE 8.502 →
+8.502, hit 64.1% → 64.0%, Brier 0.2198 → 0.2198 — no measurable change.
+
+**Where it lost — grass, which stays on the ace ratings.** Distance and Brier
+worse (2.507 vs 2.504, 0.2128 vs 0.2087) and the mean 13% low (4.82 vs 5.52):
+the grass season is five weeks a year, so its surface level and event factors
+are thin. Also stated: both models stay ~5% under the very top servers on
+average (top 10%: 7.75 / 7.80 vs 8.20).
+
+**Not changed.** The posted Double Faults prop (its df-serve forward test runs
+to 11/02); the new double faults feed Fantasy Score only. The level adjustment
+across every prop (operator, same evening) is a separate rebuild.
+
+**Verified.** The production replay reproduces the study's sums and rates
+exactly on sample 2026 records (analysis/ace_points/verify_production.py).
+Built at startup and daily 06:20 ET; until built, aces fall back to the ratings.

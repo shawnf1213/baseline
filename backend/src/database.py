@@ -62,7 +62,12 @@ DATABASE_URL = _RAW_URL
 # Break Points Won blends the head-to-head into its level and scores it by
 # direction in the confidence. The marker is model-wide, so nothing on
 # either side of it is pooled with the other.
-MODEL_VERSION = "2026.10.21-margin"
+# 2026-10-22 (FREEZE_LOG 49): aces and double faults from the point level on
+# hard and clay (src/ace_points) — per-service-point rates shrunk by points,
+# indoor hard apart, the event's ace factor, expected service points from the
+# shared win probability, negative-binomial tails — and Fantasy Score takes
+# their full distributions. Grass stays on the ace ratings.
+MODEL_VERSION = "2026.10.22-ace-points"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
