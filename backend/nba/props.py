@@ -494,11 +494,20 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                     out["projection"] = fair
 
             # ── CONFIDENCE ───────────────────────────────────────────────────
+            # THE EDGE IS GRADED FROM THE NUMBER THE LEAN COMES FROM
+            # (2026.10.22-fair-edge). The lean, the published projection and
+            # edge_sd all use the fair line (the median); grading the mean
+            # instead stretched every OVER's edge and shrank every UNDER's,
+            # because these stats skew up (mean above median).
+            _ref_c = (out.get("fair_line")
+                      if _v.applies("confidence_fair_edge", version)
+                      and isinstance(out.get("fair_line"), (int, float)) else mu)
             c = _conf.calculate_confidence(
                 usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
-                prop=prop, projection=mu, line=float(line), sigma=sd,
+                prop=prop, projection=_ref_c, line=float(line), sigma=sd,
                 opponent_known=bool(opponent), vacuum=vac_conf, rest=rest,
-                early_cap=not _v.applies("uncapped_confidence", version))
+                early_cap=not _v.applies("uncapped_confidence", version),
+                recency_current=_v.applies("recency_current_season", version))
             # ── THE FITTED CONFIDENCE (operator, 2026-10-16, item 8) ─────────
             # Applied only while the gate is open (150 graded regular-season
             # picks of the rebuilt engine) and the version carries it; until

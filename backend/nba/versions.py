@@ -78,6 +78,17 @@ CHANGES = [
      "rides along in shadow as conf_shadow; operator 2026-10-22 'i just want "
      "true confidence to show and have a disbersment of confidence numbers "
      "such as nfl and tennis'"),
+    ("2026.10.22-recency", "recency_current_season",
+     "early season, the confidence's recent-form read compares THIS season's "
+     "games with the line (it read the last 20 games across two seasons, i.e. "
+     "last season, and handed +5 to nearly every OVER) and scores 0 until 3 "
+     "games this season; operator 2026-10-22 'the prizepicks board posted all "
+     "overs, look into this'"),
+    ("2026.10.22-fair-edge", "confidence_fair_edge",
+     "the confidence grades the edge (edge-to-variance, coin-flip, lean) from "
+     "the fair line the lean and the published projection come from, not the "
+     "mean — these stats skew up, so the mean stretched OVER edges and shrank "
+     "UNDER ones; same investigation"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

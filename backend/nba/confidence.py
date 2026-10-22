@@ -151,6 +151,10 @@ KNIFE_EDGE = {
 }
 KNIFE_EDGE_PENALTY = -10
 
+# Games this season before the early-season "recent form" read counts
+# (2026.10.22-recency): below it the component scores 0, either way.
+RECENCY_MIN_CURRENT = 3
+
 
 def finalize_confidence(total, prop: str = "", data_ceiling: int = None) -> int:
     """The SINGLE confidence floor/cap for NBA.
@@ -184,7 +188,8 @@ _BONUS_KEYS = ("recency", "minutes_stability", "usage_vacuum")
 def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
                          line: float, sigma: float, opponent_known: bool = True,
                          vacuum: dict = None, rest: dict = None,
-                         early_cap: bool = True) -> dict:
+                         early_cap: bool = True,
+                         recency_current: bool = False) -> dict:
     """Confidence for one NBA prop, with the full component breakdown.
 
     Returns {confidence, breakdown, data_ceiling, cap_reason, cap_tag,
@@ -242,6 +247,16 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
         lean_over = (projection or 0) >= (line or 0)
         s = (usage.get("stats") or {}).get(stat)
         recent_lbl, rs = "recency unavailable", 0
+        # EARLY SEASON: THIS SEASON'S GAMES ONLY (2026.10.22-recency). The
+        # window above is the last 20 games across two seasons — in October,
+        # last season — and this autumn's lines sit below last season's
+        # averages, so the read handed +5 to 74 of 82 OVER leans and -8 to
+        # half the UNDERs on 10/22, and the board posted ten OVERs. Neutral
+        # until RECENCY_MIN_CURRENT games this season.
+        _early_cur = recency_current and usage.get("early_season")
+        _ng_cur = int(usage.get("games_current") or 0)
+        if _early_cur:
+            s = (usage.get("stats_current") or {}).get(stat)
         if usage.get("preseason"):
             # NO IN-SEASON FORM TO ALIGN. The stat mean here is last season's
             # per-game figure on last season's minutes; an exhibition line is
@@ -249,6 +264,9 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
             # the other way" on nearly every UNDER (measured 2026-10-08: 40 of
             # 45 priced rows took the -8) — a verdict about minutes, not form.
             recent_lbl = "no in-season form to align — preseason"
+        elif _early_cur and _ng_cur < RECENCY_MIN_CURRENT:
+            recent_lbl = (f"{_ng_cur} game{'s' if _ng_cur != 1 else ''} this season "
+                          f"— too few to read form")
         elif isinstance(s, (int, float)) and isinstance(line, (int, float)):
             agrees = (s >= line) == lean_over
             rs = 5 if agrees else -8

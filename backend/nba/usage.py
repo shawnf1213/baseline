@@ -398,6 +398,25 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
             sigma[combo] = _st.pstdev(series)
             stats[combo] = sum(series) / len(series)
 
+    # THIS SEASON'S per-game means, kept apart (2026.10.22-recency). The
+    # confidence's "recent form" read compares these with the line — not the
+    # 20-game window above, which in the early season is mostly LAST season,
+    # and last season's averages sit above this autumn's lines.
+    stats_current = {}
+    for col in BASE_STATS:
+        s = _series(cur[:RECENT_N], col)
+        if s:
+            stats_current[col] = sum(s) / len(s)
+    for combo, parts in COMBO_PARTS.items():
+        series = []
+        for r in cur[:RECENT_N]:
+            vals = [r.get(p) for p in parts]
+            if all(isinstance(v, (int, float)) and not (
+                    isinstance(v, float) and math.isnan(v)) for v in vals):
+                series.append(float(sum(vals)))
+        if series:
+            stats_current[combo] = sum(series) / len(series)
+
     comb_min = _series(combined[:RECENT_N], "min")
     min_sd = _st.pstdev(comb_min) if len(comb_min) > 1 else 0.0
     min_mean = (sum(comb_min) / len(comb_min)) if comb_min else 0.0
@@ -473,6 +492,7 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
         "minutes_last3": (round(sum(cur_min[:3]) / len(cur_min[:3]), 2) if cur_min else None),
         "rotation": rotation,
         "stats": {k: round(v, 3) for k, v in stats.items()},
+        "stats_current": {k: round(v, 3) for k, v in stats_current.items()},
         "sigma": {k: round(v, 3) for k, v in sigma.items()},
         "per_min": {k: round(v, 5) for k, v in per_min.items()},
         "rate_parts": rate_parts,

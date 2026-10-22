@@ -4526,3 +4526,38 @@ Unmarked requests (card shortcuts, the board, the bot), service and admin
 requests are never held. `PROJ_SLOW_MODE_S` (default 120; 0 turns it off).
 Tested: first marked run passes, second is 429 Retry-After 120, a card
 shortcut inside the window passes, another visitor passes.
+
+
+## Entry 47 — The NBA board posted ten OVERs: two confidence reads favoured OVER by construction (`2026.10.22-recency`, `2026.10.22-fair-edge`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "the prizepicks board posted all overs, look
+into this and then repost the prizepicks nba board"; "exclude all of the
+prizepicks plays logged just now".
+
+**What happened.** The 11:00 PrizePicks board posted ten OVERs (ids 226-235,
+⭐ Harden). Today's 168 priced lines leaned 82 OVER / 86 UNDER, but 58 OVERs
+cleared the bar against 8 UNDERs, and the board ranks by confidence.
+
+**Cause 1 — "recent form" was last season.** The confidence scores +5 when
+recent form agrees with the lean and -8 when it does not. The early-season
+form window is the player's last 20 games across two seasons — in October,
+last season — and this autumn's lines sit below last season's averages, so it
+gave +5 to 74 of 82 OVER leans and -8 to 43 of 86 UNDERs: a 13-point swing on
+the ranked number. **Fix (`2026.10.22-recency`):** early season, the read
+compares THIS season's games (`stats_current`) with the line and scores 0
+until `RECENCY_MIN_CURRENT` (3) games this season.
+
+**Cause 2 — the edge was graded from the mean.** The lean, the published
+projection and edge_sd use the fair line (the median); the confidence's
+edge-to-variance grade, coin-flip check and lean used the mean. These stats
+skew up, so the mean sat further above an OVER's line and closer to an
+UNDER's. **Fix (`2026.10.22-fair-edge`):** graded from the fair line.
+
+**Today's slate, both fixes** (research scan, nothing posted or recorded):
+qualified 39 OVER / 27 UNDER (was 58 / 8); median confidence OVER 64, UNDER 59
+(was 69 / 56); top ten 7 OVER / 3 UNDER. What remains is the model's own read:
+49 OVERs at P(side) 0.60+ against 30 UNDERs.
+
+**Record.** The ten 11:00 PrizePicks picks (ids 226-235) are excluded
+(operator); the Underdog board (236-237) stands. The board is reposted on this
+build and the repost's picks are the record.
