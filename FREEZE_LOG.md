@@ -4773,3 +4773,76 @@ estimator. Status / lookup / rebuild: `GET /api/admin/elo_levels`.
 
 **Model version** `2026.10.22-level-wp` (per-version bias and calibration
 maps start over, as every version does).
+
+## Entry 51 — ATP Break Points Won's matchup level from opponent-adjusted break rates (`2026.10.22-bp-points`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** The level program (Entry 50): "a player's stats
+... weighted by the level of the opponents they were earned against ...
+backtest new vs current ... ship what wins live (no shadow) and report where it
+loses"; "move forward with the fixed plan". Break Points Won was 7 of the 10
+plays on the 10/22 board, and the motivating case is one (James Duckworth BPW
+OVER 0.5 at 76 against Stefanos Tsitsipas, indoor hard — FREEZE_LOG 48).
+
+**What production does.** `props.project_break_points` C1-C6: the opponent's
+break points faced per match × the returner's conversion × serve-quality gates,
+from per-player Sofascore averages that are not adjusted for the opponents they
+came against (its own comment: "return rates are not opponent-adjusted (a
+Challenger returner faces weaker serves)"); the level then scales the four
+scenario means of `bp_scenario_mixture` at the shared win probability.
+
+**The rebuild (analysis/bp_points/, `src/bp_points.py`).** Unit = the RETURN
+GAME (a converted break point ends the game; breaks = the server's break
+points faced − saved). A walk-forward replay of the stat corpus (97,582
+matches, 116,860 returner records) keeps per player and level (all / surface /
+indoor-outdoor hard), decayed at a 365-day half-life: the returner's breaks
+over what his/her servers would have conceded to an average returner, the
+server's breaks conceded over what his/her returners would have broken — one
+scale from ITF to tour. Shrinkage 30 / 300 / 300 (chosen on 2025 H2); breaks
+per return game = exp(w·[1, log returner, log server, log tour rate on the
+surface/court, WTA]), Poisson on 2024-07..2025-12: w = −0.6087, 1.0235,
+1.0733, 0.5684, 0.2196. The mixture's level = base_pop × rate / tour-level rate.
+
+**2026 holdout (36,936 records).** Break-rate accuracy (actual return games):
+deviance 1.327 (raw-rate method, production's approach replicated on the same
+data) → 1.281, MAE 1.439 → 1.405 breaks, better in every matchup cell; ATP tour
+v Challenger mixture mean 2.52 → 2.64 (actual 2.68). Through the production
+mixture at the level-calibrated win probability, against trailing-10 lines, the
+two TIE (hit 65.0% / 65.0%, Brier 0.2161 / 0.2162): the mixture already
+conditions breaks on the outcome through the win probability.
+
+**Against production's own numbers** (the 153 posted BPW picks that logged
+`bp_base_proj` / `bp_p_over` / `p_sel`, 2026-09..10-18; same p_sel, line and
+mixture, only the level differs; production chose these plays, which flatters
+the comparison against it): production Brier 0.273 / log loss 0.747 (it said
+64% for the posted side; the side won 53%) vs 0.253 / 0.704.
+- ATP (59): 0.281 → **0.221** (raw-rate 0.224). SHIPPED.
+- WTA (94): 0.269 → **0.274** — LOST (raw-rate 0.262; on the 2026 replay WTA
+  raw-rate also edges it). WTA keeps the chain.
+
+**Rejected.** Explicit level terms on top of the adjusted rates (each side's
+365-day level, the gap, the event level): best at the rate level for ATP
+cross-level matchups but worse through the mixture (2026 Brier 0.2184 v
+0.2162; posted 0.258) — they count the level gap the win probability already
+carries. Re-fitting the mixture's scale exponent and loss weight: no gain
+worth a second change.
+
+**Where it loses.** WTA (above). On the 2026 replay the adjusted rate is
+slightly behind the raw-rate method on tour v tour (ATP Brier 0.2008 → 0.2019,
+same-level means within 0.07 breaks) while ahead cross-level (ATP tour v
+Challenger 0.2235 → 0.2211).
+
+**The motivating case.** Duckworth returning v Tsitsipas, indoor hard, his win
+probability 0.26: Tsitsipas's server factor 0.52 (half the average break rate
+conceded), Duckworth's returner factor 0.98; level 1.12, P(OVER 0.5) 0.549 —
+below the 57.74% break-even; production priced it 0.58-0.61.
+
+**Wiring.** main.py's Break Points Won branch: for ATP, when both players
+have statistics, the level is `bp_points.matchup(...)["base"]`; the chain still
+runs and is returned as `bp_chain_base` with the new inputs under `bp_points`;
+the indoor ×0.96 is not applied on top (the rate is indoor-specific) and the
+display step's indoor factor stays off; the head-to-head multiplier and blend
+(FREEZE_LOG 42) still apply. Built at startup when missing or stale, then daily
+06:30 ET; until built, the chain stands. `BP_POINTS=0` restores the chain.
+Status / one matchup: `GET /api/admin/bp_points`. Verified: the production
+replay reproduces the study's sums exactly and its rate to 3e-4
+(analysis/bp_points/verify_production.py).

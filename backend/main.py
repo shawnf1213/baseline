@@ -287,6 +287,14 @@ async def startup():
         _elo_levels_jobs.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("elo levels thread failed to start (ignored)")
+    # Opponent-adjusted break rates, ATP Break Points Won's matchup level
+    # (FREEZE_LOG 51): built at startup when missing or stale, then daily at
+    # 06:30 ET. Until built, the C1-C6 chain's level stands.
+    try:
+        from src import bp_points as _bpp_jobs
+        _bpp_jobs.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("bp points thread failed to start (ignored)")
     # Calibration maps for the mixture props, SHADOW (FREEZE_LOG 33): refit at
     # 07:05 and 13:35 ET, after each priced-play grading.
     try:
@@ -1068,6 +1076,22 @@ async def priced_plays_grade(req: Request):
     from src import priced_plays as _pp
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _pp.grade_pending)
+
+
+@app.get("/api/admin/bp_points")
+async def bp_points_status(req: Request, returner_id: str = "", server_id: str = "",
+                           surface: str = "Hard", tour: str = "ATP", indoor: bool = False,
+                           bo5: bool = False):
+    """Opponent-adjusted break rates (FREEZE_LOG 51): build status, or one
+    matchup's level."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import bp_points as _bpp
+    out = _bpp.status()
+    if returner_id and server_id:
+        out["matchup"] = _bpp.matchup(returner_id, server_id, surface, tour, indoor=indoor, best_of_5=bo5)
+    return out
 
 
 @app.get("/api/admin/elo_levels")
@@ -6109,15 +6133,48 @@ async def prop_calculate(req: PropRequest, request: Request):
                 if (BP_MIX_WITH_MOMENTUM and isinstance(_bp_base_c6, (int, float))
                         and isinstance(_bp_momentum, (int, float))):
                     _bp_base = _bp_base_c6 + _bp_momentum
+                # ── THE OPPONENT-ADJUSTED BREAK LEVEL, ATP (FREEZE_LOG 51) ──────
+                # Breaks per return game from a corpus replay that weighs every
+                # break by the server it came against and every break conceded
+                # by the returner it came against (src/bp_points), replacing the
+                # C1-C6 chain's unadjusted per-player averages. On the 153
+                # posted picks that logged the chain, ATP Brier 0.281 -> 0.221;
+                # WTA lost (0.269 -> 0.274) and keeps the chain. Its rate is
+                # already indoor/outdoor-hard specific, so the indoor 0.96 below
+                # is not applied on top. The chain still runs: its number is
+                # logged (bp_chain_base) and stands whenever a side has no
+                # statistics. BP_POINTS=0 restores the chain everywhere.
+                _bp_joint = None
+                try:
+                    from src import bp_points as _bpp
+                    _bp_joint = _bpp.matchup(req.player_id, req.opponent_id, req.surface, req.tour,
+                                             indoor=bool(_indoor_known),
+                                             best_of_5=(match_fmt == "best_of_5"))
+                except Exception:  # noqa: BLE001 — the chain stands
+                    logger.debug("bp points unavailable", exc_info=True)
+                    _bp_joint = None
+                if isinstance(_bp_joint, dict) and isinstance(_bp_joint.get("base"), (int, float)):
+                    result["bp_chain_base"] = (round(_bp_base, 3)
+                                               if isinstance(_bp_base, (int, float)) else None)
+                    result["bp_points"] = {k: (round(v, 4) if isinstance(v, float) else v)
+                                           for k, v in _bp_joint.items()}
+                    _bp_base = float(_bp_joint["base"])
+                    logger.info("BP_POINTS | %s v %s | chain base %s -> opponent-adjusted %.3f "
+                                "(returner %.2f, server %.2f, %.3f breaks/return game)",
+                                req.player_name or "player", req.opponent_name or "opp",
+                                result["bp_chain_base"], _bp_base, _bp_joint["returner_factor"],
+                                _bp_joint["server_factor"], _bp_joint["rate_per_return_game"])
                 # ── INDOOR AND H2H REACH THE PROBABILITY (FREEZE_LOG 26) ─────────
                 # Both used to multiply the PUBLISHED fair line after the mixture,
                 # so P(over), the lean and the confidence never saw them: an indoor
                 # hard fair line of 4.6 against a 4.5 line displayed 4.4 and still
                 # leaned OVER. Applied to the mixture's input instead; the later
                 # display step skips Break Points Won when this has run.
-                _bp_adj_in_mix = False
+                # With the opponent-adjusted level the indoor effect is already in
+                # the input, so the display step's indoor 0.96 must stay off too.
+                _bp_adj_in_mix = bool(_bp_joint)
                 if isinstance(_bp_base, (int, float)) and _bp_base > 0:
-                    if is_indoor_hard:
+                    if is_indoor_hard and not _bp_joint:
                         _bp_base *= 0.96
                         _bp_adj_in_mix = True
                     if h2h_psych_mult != 1.0:

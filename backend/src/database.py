@@ -70,7 +70,9 @@ DATABASE_URL = _RAW_URL
 # 2026-10-22 (FREEZE_LOG 50): the match win probability's model share is the
 # level-calibrated Elo (src/elo/levels) instead of the ranking / win-rate
 # estimator — every prop's scenarios move with it.
-MODEL_VERSION = "2026.10.22-level-wp"
+# 2026-10-22 (FREEZE_LOG 51): ATP Break Points Won's matchup level is the
+# opponent-adjusted break rate (src/bp_points) instead of the C1-C6 chain.
+MODEL_VERSION = "2026.10.22-bp-points"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
