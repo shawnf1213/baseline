@@ -278,6 +278,15 @@ async def startup():
         _acp_jobs.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("ace points thread failed to start (ignored)")
+    # Level-calibrated Elo, the match win probability's model share (FREEZE_LOG
+    # 50): a full seeded replay refitted on the last 365 days — built at
+    # startup when missing or stale, then daily at 06:40 ET. Until it is
+    # built, the model share stays props._estimate_win_prob.
+    try:
+        from src.elo import levels as _elo_levels_jobs
+        _elo_levels_jobs.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("elo levels thread failed to start (ignored)")
     # Calibration maps for the mixture props, SHADOW (FREEZE_LOG 33): refit at
     # 07:05 and 13:35 ET, after each priced-play grading.
     try:
@@ -1049,6 +1058,22 @@ async def priced_plays_grade(req: Request):
     from src import priced_plays as _pp
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _pp.grade_pending)
+
+
+@app.get("/api/admin/elo_levels")
+async def elo_levels_status(req: Request, player_id: str = "", opponent_id: str = "",
+                            surface: str = "Hard", tour: str = "ATP", rebuild: bool = False):
+    """Level-calibrated Elo (FREEZE_LOG 50): build status and fits, one
+    lookup, or `rebuild` to start a build now."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src.elo import levels as _lv
+    out = {"started": _lv.start_build()} if rebuild else {}
+    out.update(_lv.status())
+    if player_id and opponent_id:
+        out["lookup"] = _lv.match_win_prob(player_id, opponent_id, surface, tour)
+    return out
 
 
 @app.get("/api/admin/ace_points")
@@ -5377,6 +5402,26 @@ async def prop_calculate(req: PropRequest, request: Request):
             detail=_mwp_detail,
         )
         _mwp_model = max(0.02, min(0.98, float(_mwp_p) / 100.0))
+        # ── THE MODEL SHARE IS THE LEVEL-CALIBRATED ELO (FREEZE_LOG 50) ──────
+        # Operator, 2026-10-22: the strength measure is our Elo, recalibrated
+        # across levels. On the 274 posted-pick matches that logged it, the
+        # estimator above scored log loss 0.620 against 0.569 for the
+        # calibrated Elo, and its 0.3 share left the blend WORSE than the
+        # market alone (0.5718 v 0.5623); the calibrated share brings the blend
+        # level with it. The estimator stays as the fallback when either player
+        # has no rating, and its number is logged beside the one used.
+        _mwp_heuristic = _mwp_model
+        _mwp_source = "heuristic"
+        _mwp_level = None
+        try:
+            from src.elo import levels as _elo_levels
+            _mwp_level = _elo_levels.match_win_prob(req.player_id, req.opponent_id, req.surface, req.tour)
+        except Exception:  # noqa: BLE001
+            logger.debug("level-calibrated Elo unavailable", exc_info=True)
+            _mwp_level = None
+        if isinstance(_mwp_level, dict) and isinstance(_mwp_level.get("p"), (int, float)):
+            _mwp_model = max(0.02, min(0.98, float(_mwp_level["p"])))
+            _mwp_source = "elo_level"
         _match_ml = await asyncio.to_thread(
             get_match_moneyline_prob, req.player_id, req.opponent_id, req.tour,
             req.player_name or "", req.opponent_name or "")
@@ -5389,9 +5434,13 @@ async def prop_calculate(req: PropRequest, request: Request):
                  + (1.0 - WINPROB_MARKET_WEIGHT) * _decompress_wp(_mwp_model))
                 if _mwp_anchored else _mwp_model)
         _mwp = max(0.02, min(0.98, float(_mwp)))
-        logger.info("MATCH_WINPROB | %s v %s | %s | model=%.3f market=%s shared=%.3f anchored=%s (%s)",
+        logger.info("MATCH_WINPROB | %s v %s | %s | model=%.3f (%s; estimator %.3f, raw Elo %s, levels %s v %s) "
+                    "market=%s shared=%.3f anchored=%s (%s)",
                     req.player_name or "player", req.opponent_name or "opp", req.prop_type,
-                    _mwp_model, ("%.3f" % _mwp_market) if _mwp_anchored else "None", _mwp,
+                    _mwp_model, _mwp_source, _mwp_heuristic,
+                    ("%.3f" % _mwp_level["p_raw"]) if _mwp_level else "n/a",
+                    (_mwp_level or {}).get("level_player"), (_mwp_level or {}).get("level_opponent"),
+                    ("%.3f" % _mwp_market) if _mwp_anchored else "None", _mwp,
                     _mwp_anchored,
                     (_match_ml.get("reason") if isinstance(_match_ml, dict) else "no data") or "ok")
 
@@ -8567,6 +8616,13 @@ async def prop_calculate(req: PropRequest, request: Request):
             "p2_win_prob":           round(100.0 - _mwp * 100.0, 1),
             "match_win_prob":        round(_mwp * 100.0, 1),
             "match_win_prob_model":  round(_mwp_model * 100.0, 1),
+            # FREEZE_LOG 50: which model share was used, and the other numbers
+            # beside it (the estimator's, the raw Elo, each side's level).
+            "match_win_prob_model_source": _mwp_source,
+            "match_win_prob_estimator": round(_mwp_heuristic * 100.0, 1),
+            "match_win_prob_elo_raw": (round(float(_mwp_level["p_raw"]) * 100.0, 1) if _mwp_level else None),
+            "player_level_365d": (_mwp_level or {}).get("level_player"),
+            "opponent_level_365d": (_mwp_level or {}).get("level_opponent"),
             "match_win_prob_market": (round(_mwp_market * 100.0, 1) if _mwp_anchored else None),
             "match_win_prob_anchored": bool(_mwp_anchored),
             "match_affinity_shift":  _mwp_detail.get("affinity_shift"),

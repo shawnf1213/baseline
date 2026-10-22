@@ -4675,3 +4675,101 @@ across every prop (operator, same evening) is a separate rebuild.
 **Verified.** The production replay reproduces the study's sums and rates
 exactly on sample 2026 records (analysis/ace_points/verify_production.py).
 Built at startup and daily 06:20 ET; until built, aces fall back to the ratings.
+
+## Entry 50 — The match win probability's model share is the level-calibrated Elo (`2026.10.22-level-wp`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "Our tennis projections treat a player's stats
+the same no matter what level they were earned at ... use Elo as the strength
+measure, recalibrated across levels ... backtest new vs current ... ship what
+wins live (no shadow) and report where it loses" (full spec in the session);
+"move forward with the fixed plan leave rescans off for now". The plan
+reported to the operator: the cross-level win probability first (it drives
+Fantasy Score, games won, total games and breaks), then each stat translated
+by level, one prop at a time, each its own model version.
+
+**What production used.** `_mwp` = 0.7 × de-vigged market + 0.3 × the model
+share, or the model share alone with no moneyline (FREEZE_LOG 18). The model
+share was `props._estimate_win_prob`: ranking 40% / win rate 25% / serve-return
+dominance 25% / form 10%, a fixed tier gap for strength of schedule, surface
+affinity. Our own Elo (src/elo, FREEZE_LOG 17) was shadow-only.
+
+**What the measurement found** (analysis/level/; the WHOLE results corpus,
+415,618 results 2021-10..2026-10, pulled read-only through the stat-corpus
+export's new results mode; replayed with the production Elo code, which
+reproduces the stored ratings to a median 4 Elo points, 2.7 for players with
+50+ matches):
+- Raw Elo is calibrated within a level but not across: 2026 (74,687 completed
+  matches) — ATP tour v Challenger 57.3% predicted / 62.0% actual, tour v ITF
+  68.8 / 73.0, Challenger v ITF 62.4 / 64.8; WTA tour v 125 55.4 / 60.2, tour v
+  ITF 61.5 / 65.7. Same-level matchups calibrate.
+- On the 274 posted-pick matches that logged it (record of 10/21, model_wp),
+  the old model share scored log loss 0.6202 alone against 0.5751 for raw
+  Elo, and its 0.3 share left the production blend WORSE than the market
+  alone: 0.5718 v 0.5623.
+
+**The fix (`src/elo/levels.py`).** A player's level = mean level of his/her
+matches in the previous 365 days (ATP/WTA 2, Challenger / WTA 125 1, ITF 0).
+logit p = a·x + c·x·Lmax + b·tanh(dL), x = logit(raw Elo, surface-blended),
+dL = level difference, Lmax = the higher level; per tour, no intercept
+(symmetric). Refitted DAILY 06:40 ET on the last 365 days of completed
+matches, each probability taken before its result in a full seeded replay
+whose end state also supplies the pick-time ratings (one pass for both — and
+it includes results the incremental Elo refresh skips when they land after
+its timestamp watermark). Monotone by construction: a `dL·|dL|` form fitted
+marginally better (ATP 0.5761 v 0.5763) but turned negative past dL ≈ 1.5 — a
+tour regular marked DOWN against an equally rated ITF player — and was
+rejected. Latest fit (offline, same code): ATP a 1.159, c −0.187, b 0.484;
+WTA 1.218, −0.115, 0.339 — slope 1.16 at ITF level, 0.79 at tour level; at
+equal Elo the level gap adds +0.21 / +0.35 / +0.44 logit at dL 0.5 / 1 / 2.
+
+**2026 holdout (monthly refits on the trailing 365 days — what the daily
+refit does; a fixed 2022-25 fit over-corrected and was rejected):**
+
+| | raw Elo | calibrated | actual |
+|---|---|---|---|
+| log loss ATP / WTA | 0.5792 / 0.5681 | 0.5763 / 0.5649 | |
+| ATP tour v Challenger (1,635) | 57.3% · 0.6292 | 61.4% · 0.6221 | 62.0% |
+| ATP tour v ITF (267) | 68.8% · 0.5712 | 73.9% · 0.5602 | 73.0% |
+| ATP tour v tour (1,726) | 0.6309 | 0.6296 | |
+| WTA tour v 125 (462) | 55.4% · 0.6051 | 59.3% · 0.6005 | 60.2% |
+| WTA tour v ITF (1,489) | 61.5% · 0.5733 | 67.3% · 0.5694 | 65.7% |
+| WTA tour v tour (1,989) | 0.6080 | 0.6083 | |
+
+Every favourite band within about a point of its actual. Posted-pick matches
+(274; 266 with a market read): calibrated share alone 0.5690 (old 0.6202);
+blend 0.5718 → 0.5623; the 96 cross-level ones 0.5502 → 0.5401; version
+2026.07.23-bp-a2 (232) 0.5681 → 0.5554.
+
+**The props on it** (analysis/level/props_level_check.py: the ace study's
+36,956 server records of 2026, shipped aces/double faults, the production
+scenario construction, only the win probability changed, no market — live
+effect ≈ 0.3 of this):
+
+| | FS mean raw → cal (actual) | FS hit | FS Brier | PTGW bias |
+|---|---|---|---|---|
+| ATP all | | 64.9 → 65.5% | 0.2167 → 0.2152 | −0.16 → −0.14 |
+| ATP tour v Challenger | 13.06 → 14.03 (14.30) | 63.1 → 65.1% | 0.2229 → 0.2194 | +0.29 → +0.05 |
+| ATP Challenger v tour | 9.51 → 8.54 (8.56) | 64.4 → 66.3% | 0.2177 → 0.2153 | −0.17 → +0.07 |
+| WTA all | | 65.3 → 65.6% | 0.2130 → 0.2118 | −0.02 → +0.05 |
+| WTA tour v 125 | 10.52 → 11.51 (12.02) | 62.0 → 62.4% | 0.2200 → 0.2181 | +0.42 → +0.19 |
+| WTA 125 v tour | 7.73 → 6.74 (6.22) | 64.8 → 65.9% | 0.2146 → 0.2115 | −0.32 → −0.01 |
+
+**Where it loses.** ATP tour v tour Fantasy Score distance 9.02 → 9.14 (hit
+63.5 → 64.0% and Brier 0.2215 → 0.2212 both improve: the tour-level slope
+pulls the median toward the middle); WTA 125 v 125 FS hit 67.5 → 66.7% (232
+records); Total Games bias in ATP ITF v tour +0.21 → +0.46 (235) and WTA
+overall −0.05 → +0.10; WTA tour v tour log loss 0.6080 → 0.6083 (flat).
+
+**Wiring.** main.py's shared win probability: the estimator still runs (its
+number is logged and returned as `match_win_prob_estimator`); when both
+players are in the package the model share becomes the calibrated Elo
+(`match_win_prob_model_source` = "elo_level"), else it stays the estimator.
+Every consumer of the model share (FS, PTGW, BP, Total Games, Aces' length,
+the game spread, the shadow layer) reads the one number, so they move
+together. Returned beside it: raw Elo, each side's 365-day level. Market
+weight unchanged (0.7). Signal 2's shadow (raw Elo replacing the model share)
+now compares raw Elo with the calibrated share. `LEVEL_WP=0` restores the
+estimator. Status / lookup / rebuild: `GET /api/admin/elo_levels`.
+
+**Model version** `2026.10.22-level-wp` (per-version bias and calibration
+maps start over, as every version does).

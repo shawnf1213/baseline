@@ -67,7 +67,10 @@ DATABASE_URL = _RAW_URL
 # indoor hard apart, the event's ace factor, expected service points from the
 # shared win probability, negative-binomial tails — and Fantasy Score takes
 # their full distributions. Grass stays on the ace ratings.
-MODEL_VERSION = "2026.10.22-ace-points"
+# 2026-10-22 (FREEZE_LOG 50): the match win probability's model share is the
+# level-calibrated Elo (src/elo/levels) instead of the ranking / win-rate
+# estimator — every prop's scenarios move with it.
+MODEL_VERSION = "2026.10.22-level-wp"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
