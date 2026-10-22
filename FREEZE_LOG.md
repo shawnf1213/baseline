@@ -4392,12 +4392,19 @@ read 93% OVER at +20.5%). 21 qualify; posted confidence 61-77 (61 x2, 64, 65
 x4, 69, 70 x4, 71 x4, 73 x2, 75 x2, 77), where the capped build showed 68s and
 72s.
 
-**Watched, not fitted.** The qualified plays still lean OVER (86% today): they
-are the lines furthest below the model, where the book often knows a minutes
-limit or a role change. On the 10/20-10/21 re-price an OVER term in the
-calibration fitted -0.43 (game-bootstrap 90% -0.92 to -0.09) — but 10/20 split
-the other way (OVER 55.6%, UNDER 46.7%) and 10/21 carried it all (OVER 45.7%,
-UNDER 69.2%): one night's scoring against one night's.
+**Watched, not fitted — and stronger than first written.** The qualified
+plays still lean OVER (86% today): they are the lines furthest below the model,
+where the book often knows a minutes limit or a role change. On the
+10/20-10/21 re-price (qualified rows only) an OVER term in the calibration
+fitted -0.43 (game-bootstrap 90% -0.92 to -0.09), and the 10/20 qualified rows
+split the other way (OVER 55.6%, UNDER 46.7%, n = 57). But ALL priced lines,
+graded, split OVER-weak on BOTH nights (the slope fit's own report after
+deploy): `2026.10.16-early-season` OVER 43.8% of 178 / UNDER 58.5% of 171;
+`2026.10.21-points-by-shot` OVER 42.7% of 550 / UNDER 55.6% of 286. Those
+versions projected minutes undiscounted (fix 1 lowers early-season projections
+~4.6% on a player's first game, less after it); whether an OVER lean is still
+weak on this build is the first thing the per-version report shows. Not fitted
+into the posted number: the operator's ruling is the framework's own number.
 
 **Unchanged.** Selection (probability, edge and confidence bars), projections
 other than early-season minutes, the record, grading.
