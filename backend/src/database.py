@@ -77,7 +77,9 @@ DATABASE_URL = _RAW_URL
 # 2026-10-22 (FREEZE_LOG 53): aces on the FIRST-SERVE basis (first-serve-in % x
 # aces per first serve in x the returner's aces allowed per first serve faced),
 # and the Aces prop no longer adds the old indoor/altitude boosts on top of it.
-MODEL_VERSION = "2026.10.22-ace-first-serve"
+# 2026-10-22 (FREEZE_LOG 54): the per-tour ace calibration takes the server's
+# strength (its top end), so the biggest servers stop running short.
+MODEL_VERSION = "2026.10.22-ace-strength"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

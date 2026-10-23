@@ -4971,3 +4971,34 @@ the 10/22 board.
 **Wiring.** `ACE_FIRST_SERVE=0` prices on the per-point basis again;
 Fantasy Score keeps taking the point model's spread and double faults under
 either name.
+
+## Entry 54 — The per-tour ace calibration takes the server's strength (`2026.10.22-ace-strength`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "big servers shoukdnt be displaying lower
+unless circumstances allow it" / "the scaling calibration per tour gives more
+context to these numbers".
+
+**What the holdout showed** (analysis/ace_points/strength_calib.py, 2026, the
+first-serve basis with the Entry 52 level calibration): the biggest servers
+still ran short — WTA top 3% by aces per first serve in 6.27 actual / 5.69
+projected (−9%), top 10% 4.85 / 4.66; ATP top 3% 10.85 / 10.48, top 10%
+9.06 / 8.88 — while everyone else sat on their actuals.
+
+**The change.** The same daily per-tour calibration, refitted on the last 365
+days, gains the server's strength — log(the server's aces per first serve in
+÷ the tour's) — and its top end, max(0, strength): exp(c + a·L_srv + b·L_ret
++ s1·strength + s2·max(0, strength)). Latest window (offline, production
+code): ATP s1 −0.027, s2 +0.060; WTA −0.050, +0.124 (study −0.027 / +0.057,
+−0.049 / +0.123) — a lift above the tour average only.
+
+| 2026 | actual | before | after |
+|---|---|---|---|
+| WTA top 3% (318) | 6.27 | 5.69 · hit 67.6% · Brier 0.2150 | 5.87 · 70.1% · 0.2129 |
+| WTA top 10% (1,059) | 4.85 | 4.66 · 69.0% · 0.2048 | 4.76 · 69.7% · 0.2041 |
+| ATP top 3% (724) | 10.85 | 10.48 · 69.3% · 0.1981 | 10.55 · 69.5% · 0.1977 |
+| ATP all (24,127) | 4.78 | 4.78 · 65.9% · 0.2080 | 4.78 · 65.9% · 0.2081 |
+| WTA all (10,583) | 2.39 | 2.35 · 65.2% · 0.2114 | 2.35 · 65.3% · 0.2113 |
+
+**Where it loses.** WTA top 3% posted-like plays 74.4% → 73.4% (≈250);
+ATP bottom half MAE 1.753 → 1.757. The biggest servers remain a little short
+(WTA top 3% −6%, ATP −3%).

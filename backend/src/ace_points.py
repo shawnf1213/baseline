@@ -246,8 +246,8 @@ class Replay:
         cur = self._get(store, key, now, len(vals), lam)
         store[key] = [a + b for a, b in zip(cur, vals)] + [now]
 
-    def _rate_now(self, sid, rid, surf, io, tour, tk, ind, elev_km, ts) -> float:
-        """The shipped rate from the replay's state BEFORE this match."""
+    def _rate_now(self, sid, rid, surf, io, tour, tk, ind, elev_km, ts) -> tuple:
+        """(rate, server strength) from the replay's state BEFORE this match."""
         stores = {"S": self.S, "R": self.R, "V": self.V, "D": self.D, "S1": self.S1, "R1": self.R1, "V1": self.V1}
 
         def get(store, key, width, lam=LAM):
@@ -261,8 +261,10 @@ class Replay:
             p = self.POP1.get((tour, lv)) or [0.0, 0.0]
             return p[0] / p[1] if p[1] > POP1_MIN else fb
         if ACE_FIRST_SERVE:
-            return _rate_fs(get, mu, mu1, sid, rid, surf, io, tour, tk, ind, elev_km)[0]
-        return _rate(get, mu, sid, rid, surf, io, tour, tk, ind, elev_km)[0]
+            rate, parts = _rate_fs(get, mu, mu1, sid, rid, surf, io, tour, tk, ind, elev_km)
+        else:
+            rate, parts = _rate(get, mu, sid, rid, surf, io, tour, tk, ind, elev_km)
+        return rate, _strength(parts)
 
     def update(self, x: dict, rec: list = None, fit_lo: float = None, elev_fn=None) -> None:
         """One corpus row (stat_corpus export shape). With `rec`, a board-level
@@ -292,8 +294,8 @@ class Replay:
                 ek = (elev_fn(x.get("t")) or 0.0) / 1000.0 if elev_fn else 0.0
                 ind = 1.0 if x.get("ind") else 0.0
                 for S_id, R_id, A0, SP0 in pre:
-                    rec.append((tour, A0, SP0, self._rate_now(S_id, R_id, surf, io, tour, tk, ind, ek, ts),
-                                S_id, R_id, ts))
+                    rate0, st0 = self._rate_now(S_id, R_id, surf, io, tour, tk, ind, ek, ts)
+                    rec.append((tour, A0, SP0, rate0, S_id, R_id, ts, st0))
         for si, (S_id, R_id) in enumerate(((h, a), (a, h))):
             def g(name, j, si=si):
                 v = st.get(name)
@@ -436,8 +438,15 @@ def _level_at(idx: dict, pid, ts: float):
     return (2.0 * c[2] + c[1]) / n if n else None
 
 
+def _strength(parts: dict) -> float:
+    """log(the server's own rate / the tour's) on the active basis."""
+    return math.log(max(1e-4, parts["rio"] / max(parts["mu_io"], 1e-9)))
+
+
 def _fit_level_corr(rec: list, idx: dict) -> dict:
-    """Per tour: aces ~ Poisson(rate x service points x exp(c + a*L_srv + b*L_ret)),
+    """Per tour: aces ~ Poisson(rate x service points x exp(c + a*L_srv + b*L_ret
+    + s1*strength + s2*max(0, strength))) — FREEZE_LOG 53 added the server's
+    strength (its top end lifts the biggest servers the base runs short on),
     fitted on the records where BOTH levels are known (as the study fitted);
     pricing reads a missing level as tour (2.0), as the study scored it."""
     import numpy as np
@@ -456,11 +465,13 @@ def _fit_level_corr(rec: list, idx: dict) -> dict:
         off = np.log(np.array([r[2] * r[3] for r, _, _ in rows], float))
         ls = np.array([v for _, v, _ in rows], float)
         lr = np.array([v for _, _, v in rows], float)
-        F = np.c_[np.ones(len(rows)), ls, lr]
-        w = np.zeros(3)
+        st = np.array([r[7] for r, _, _ in rows], float)
+        F = np.c_[np.ones(len(rows)), ls, lr, st, np.maximum(0.0, st)]
+        k = F.shape[1]
+        w = np.zeros(k)
         for _ in range(60):
             mu = np.exp(off + F @ w)
-            s = np.linalg.solve((F * mu[:, None]).T @ F + 1e-3 * np.eye(3), F.T @ (y - mu) - 1e-3 * w)
+            s = np.linalg.solve((F * mu[:, None]).T @ F + 1e-3 * np.eye(k), F.T @ (y - mu) - 1e-3 * w)
             w += s
             if float(np.abs(s).max()) < 1e-10:
                 break
@@ -604,8 +615,9 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
         level_factor, l_srv, l_ret = 1.0, None, None
         if lc:
             l_srv, l_ret = _player_level(server_id), _player_level(returner_id)
-            level_factor = math.exp(lc[0] + lc[1] * (2.0 if l_srv is None else l_srv)
-                                    + lc[2] * (2.0 if l_ret is None else l_ret))
+            st_ = _strength(parts)
+            feats = (1.0, 2.0 if l_srv is None else l_srv, 2.0 if l_ret is None else l_ret, st_, max(0.0, st_))
+            level_factor = math.exp(sum(c * f for c, f in zip(lc, feats)))
             rate *= level_factor
         # expected service points: match length (shared win probability) x
         # this server's points per service game against this returner
