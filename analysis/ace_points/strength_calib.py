@@ -104,3 +104,4 @@ for t in ("ATP", "WTA"):
                          f"{((mu[c] > line[c]) == over[c]).mean():.3f} {np.mean((po[k][g] - y) ** 2):.4f}")
         print(f"  {name:11} n={g.sum():5} actual {A[g].mean():.2f} | " + " | ".join(cells))
 print("\nlatest monthly fits:", {f"{k}|{t}": np.round(w, 4).tolist() for (k, t), w in last.items()})
+pickle.dump({"pred": pred, "ST": ST}, open(os.path.join(HERE, "strength_calib_out.pkl"), "wb"))
