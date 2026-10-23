@@ -44,6 +44,9 @@ RESULT_COL = {
 }
 
 _MARK = {"W": "✅", "L": "❌", "PUSH": "⚪", "VOID": "🚫", "PENDING": "⏳"}
+# The ⭐ tracker counts from the first Pick of the Day of the live record
+# (operator, 2026-10-22: "starts with todays prizepicks and underdog pick of the days").
+POTD_SINCE = (os.getenv("NBA_POTD_SINCE", "2026-10-22") or "2026-10-22").strip()
 
 
 def et_today() -> str:
@@ -337,6 +340,34 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
           "**Today:** nothing settled yet"
     if rec["voids"]:
         day += f"\n_{rec['voids']} void_"
+    # ── THE ⭐ TRACKER, TENNIS'S LINES (operator, 2026-10-22: "for nba track
+    # record make sure there is a monthly pick of the day tracker that starts
+    # with todays prizepicks and underdog pick of the days ... same format as
+    # tennis tracker"). Today's ⭐ and the calendar month's ⭐ record for THIS
+    # book — each book's star is its own — counted the way tennis counts it:
+    # cashed = W + PUSH over what played, VOID out of both sides, by slate date,
+    # from NBA_POTD_SINCE (the first star of the live record) on.
+    if not preseason:
+        star = next((r for r in rows if r.get("is_star")), None)
+        if star is not None:
+            day += (f"\n⭐ **Pick of the Day:** "
+                    f"{_MARK.get((star.get('result') or 'PENDING').upper(), '⏳')} {star.get('player')}")
+        try:
+            import datetime as _dt
+            from . import store as _store
+            _d = _dt.date.fromisoformat(slate_date)
+            lo = max(_d.replace(day=1).isoformat(), POTD_SINCE)
+            stars = [p for p in (_store.picks_for(book=book) or [])
+                     if p.get("is_star") and lo <= str(p.get("slate_date") or "") <= slate_date]
+            s_w = sum(1 for p in stars if p.get("result") == "W")
+            s_l = sum(1 for p in stars if p.get("result") == "L")
+            s_p = sum(1 for p in stars if p.get("result") == "PUSH")
+            s_total = s_w + s_l + s_p
+            if s_total:
+                day += (f"\n⭐ **{_d.strftime('%B')} POTD:** {s_w + s_p}/{s_total} cashed "
+                        f"({(s_w + s_p) / s_total * 100:.0f}%)")
+        except Exception:  # noqa: BLE001 — the recap must still render
+            log.exception("nba recap: month ⭐ tracker failed")
 
     e = discord.Embed(
         title=f"📊 {md} NBA {label} {'Preseason ' if preseason else ''}Recap",

@@ -5048,3 +5048,19 @@ hair worse (ATP big v big MAE 3.168 → 3.177; v big-serving opponent 2.647 →
 2.654) and their mean-vs-line hit rates dip ~0.2 points: the means come up to
 actual, and with right-skewed counts that calls a few more near-the-line
 OVERs. `ACE_LEN_BREAKS=0` restores the Entry 49 length.
+
+## Entry 56 — NBA recaps carry the monthly ⭐ Pick of the Day tracker, tennis's format (operator 2026-10-22)
+
+**Operator words (2026-10-22).** "for nba track record make sure there is a
+monthly pick of the day tracker that starts with todays prizepicks and
+underdog pick of the days / same format as tennis tracker".
+
+**Change (`nba/recap.build_recap_embed`).** The NBA recap's "📋 Record" block
+now reads like tennis's (bot.daily_recap_embed): "Today: X/Y cashed", then
+"⭐ Pick of the Day: ✅/❌ player" (that slate's starred pick, `is_star`), then
+"⭐ {Month} POTD: a/b cashed (rate)" — that BOOK's starred picks in the
+calendar month up to the slate, cashed = W + PUSH over what played, VOID out
+of both sides, regular season only, excluded rows out. Counted from
+`NBA_POTD_SINCE` = 2026-10-22, the first live stars: PrizePicks Nikola Jokić
+Rebounds UNDER 12.5, Underdog Aaron Gordon 3-Pointers OVER 1.5. Preseason
+recaps carry no tracker. Nothing else in the recap or the record changes.
