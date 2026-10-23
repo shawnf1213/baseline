@@ -96,6 +96,36 @@ LEVEL_WINDOW_S = 365 * 86400
 _LV = {"ATP": 2, "WTA": 2, "Challenger": 1, "WTA 125": 1, "ITF Men": 0, "ITF Women": 0}
 _BOARD = {"ATP", "WTA", "Challenger", "WTA 125"}
 
+# ── THE FIRST-SERVE BASIS (operator 2026-10-22, FREEZE_LOG 53) ───────────────
+# "aces are how many aces a player can generate per point on average and per
+# game average and per set on a given surface based on 1st serves in"; the
+# returner "how many aces that player allows per point per game and per set
+# based on 1st serves returned"; "the scaling calibration per tour gives more
+# context to these numbers". So: aces per service point = first-serve-in %
+# (server, surface, shrunk at 300 / 1,200 / 2,400 service points) x aces per
+# FIRST SERVE IN (server, joint ITF-to-tour scale, shrunk at 30 / 1,200 /
+# 1,200 first serves) x the returner's aces allowed per FIRST SERVE FACED
+# (joint, 50) x the event (25) x the study's terms, then the per-tour level
+# correction above. Frozen from analysis/ace_points/params_first_serve.json
+# (fit_fs.py: shrinkage on 2025-07..12, coefficients on 2024-07..2025-12
+# recency-weighted, 2026 holdout TIED with the per-point basis in every cell).
+# The fitted first-serve % exponent is 1 - 0.219: servers who land more
+# first serves ace slightly less per first serve in. ACE_FIRST_SERVE=0 prices
+# on the per-point basis (Entry 49) again.
+ACE_FIRST_SERVE = (os.getenv("ACE_FIRST_SERVE", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+K_ACC_FS1 = 240.0                               # ~400 service points at a 60% first-serve rate
+KF1, KF2, KF3, KFR, KFV, KFQ = 30.0, 1200.0, 1200.0, 50.0, 25.0, 300.0
+BETA_FS = {
+    "const": -0.0558902, "log_ret": 0.9212849, "log_ret_x_log_str": -0.2283825, "log_str": -0.095113,
+    "log_venue": 0.7119527, "indoor": -0.1258163, "elev_km": 0.0353657, "clay": 0.3529494,
+    "grass": -0.3964746, "wta": -0.0096208, "log_str_x_grass": -0.0020999, "log_str_x_indoor": -0.0100271,
+    "log_str_x_clay": -0.0626219, "log_first_serve_pct": -0.2193985,
+}
+R_ACE_FS = {"ATP": 5.5825, "WTA": 4.4094}
+MU1_FALLBACK = {"ATP": 0.12, "WTA": 0.06}       # aces per first serve in
+POP1_MIN = 12000.0
+Q_FS_FALLBACK = 0.62                            # first-serve-in %
+
 
 def _norm(s) -> str:
     s = unicodedata.normalize("NFD", s or "")
@@ -149,6 +179,50 @@ def _rate(get, mu, sid, rid, surf: str, io: str, tour: str, tk: str, ind: float,
         "rio": rio, "mu_io": mu_io, "f_ret": f_ret, "f_ven": f_ven, "terms": terms, "s_all": s_all}
 
 
+def _rate_fs(get, mu, mu1, sid, rid, surf: str, io: str, tour: str, tk: str, ind: float, elev_km: float):
+    """Aces per service point on the FIRST-SERVE basis (analysis/ace_points/
+    fit_fs.py `components` + `design`): first-serve-in % x aces per first
+    serve in (server) x aces allowed per first serve faced (returner) x the
+    event x the terms. `mu1(level, fallback)` reads aces per first serve in."""
+    qt_all = mu("All", 4, 5, Q_FS_FALLBACK)
+    qt_s = mu(surf, 4, 5, qt_all)
+    qt_io = mu(io, 4, 5, qt_s)
+    m1_all = mu1("All", MU1_FALLBACK[tour])
+    m1_s = mu1(surf, m1_all)
+    m1_io = mu1(io, m1_s)
+    d_all, d_s, d_io = (get("D", (sid, lv), 4) for lv in ("All", surf, io))
+    qa = (d_all[2] + KFQ * qt_all) / (d_all[3] + KFQ)
+    qs = (d_s[2] + 4 * KFQ * qa * qt_s / qt_all) / (d_s[3] + 4 * KFQ)
+    qio = (d_io[2] + 8 * KFQ * qs * qt_io / qt_s) / (d_io[3] + 8 * KFQ) if surf == "Hard" else qs
+    s1a, s1s, s1io = (get("S1", (sid, lv), 4) for lv in ("All", surf, io))
+    ra = (s1a[0] + KF1 * m1_all) / (s1a[1] + KF1)
+    rs = (s1s[0] + KF2 * ra * m1_s / m1_all) / (s1s[1] + KF2)
+    rio = (s1io[0] + KF3 * rs * m1_io / m1_s) / (s1io[1] + KF3) if surf == "Hard" else rs
+    r1a, r1s = get("R1", (rid, "All"), 2), get("R1", (rid, surf), 2)
+    fa = (r1a[0] + KFR) / (r1a[1] + KFR)
+    f_ret = (r1s[0] + KFR * fa) / (r1s[1] + KFR)
+    v1 = get("V1", (tour, tk), 3, LAM_VEN)
+    f_ven = (v1[0] + KFV) / (v1[1] + KFV)
+    st = math.log(max(1e-4, rio / m1_io))
+    lf = math.log(max(0.2, f_ret))
+    lq = math.log(max(0.3, qio / qt_io))
+    clay, grass, wta = float(surf == "Clay"), float(surf == "Grass"), float(tour == "WTA")
+    B = BETA_FS
+    terms = {
+        "const": B["const"], "returner": B["log_ret"] * lf, "returner_x_strength": B["log_ret_x_log_str"] * lf * st,
+        "strength": B["log_str"] * st, "venue": B["log_venue"] * math.log(max(0.3, f_ven)),
+        "indoor": B["indoor"] * ind, "altitude": B["elev_km"] * elev_km,
+        "surface": B["clay"] * clay + B["grass"] * grass, "tour": B["wta"] * wta,
+        "strength_x_surface": (B["log_str_x_grass"] * grass + B["log_str_x_indoor"] * ind
+                               + B["log_str_x_clay"] * clay) * st,
+        "first_serve_pct": B["log_first_serve_pct"] * lq,
+    }
+    return qio * rio * math.exp(sum(terms.values())), {
+        "rio": rio, "mu_io": m1_io, "f_ret": f_ret, "f_ven": f_ven, "terms": terms, "s_all": s1a,
+        "first_serve_pct": qio, "tour_first_serve_pct": qt_io, "aces_per_first_serve_in": rio,
+        "tour_aces_per_first_serve_in": m1_io}
+
+
 class Replay:
     """The accumulators of analysis/ace_points/replay.py (new-model half),
     updated match by match in date order. Pure; the database build and the
@@ -156,6 +230,7 @@ class Replay:
 
     def __init__(self):
         self.S, self.R, self.V, self.G, self.RG, self.D, self.POP = {}, {}, {}, {}, {}, {}, {}
+        self.S1, self.R1, self.V1, self.POP1 = {}, {}, {}, {}      # the first-serve basis
         self.names = {}
         self.matches = 0
 
@@ -173,7 +248,7 @@ class Replay:
 
     def _rate_now(self, sid, rid, surf, io, tour, tk, ind, elev_km, ts) -> float:
         """The shipped rate from the replay's state BEFORE this match."""
-        stores = {"S": self.S, "R": self.R, "V": self.V}
+        stores = {"S": self.S, "R": self.R, "V": self.V, "D": self.D, "S1": self.S1, "R1": self.R1, "V1": self.V1}
 
         def get(store, key, width, lam=LAM):
             return self._get(stores[store], key, ts, width, lam)
@@ -181,6 +256,12 @@ class Replay:
         def mu(lv, j0, j1, fb):
             p = self.POP.get((tour, lv)) or [0.0] * 6
             return p[j0] / p[j1] if p[j1] > POP_MIN_POINTS else fb
+
+        def mu1(lv, fb):
+            p = self.POP1.get((tour, lv)) or [0.0, 0.0]
+            return p[0] / p[1] if p[1] > POP1_MIN else fb
+        if ACE_FIRST_SERVE:
+            return _rate_fs(get, mu, mu1, sid, rid, surf, io, tour, tk, ind, elev_km)[0]
         return _rate(get, mu, sid, rid, surf, io, tour, tk, ind, elev_km)[0]
 
     def update(self, x: dict, rec: list = None, fit_lo: float = None, elev_fn=None) -> None:
@@ -244,6 +325,22 @@ class Replay:
             for lv in ("All", surf):
                 self._add(self.R, (R_id, lv), ts, [A, r_srv * SP])
             self._add(self.V, (tour, tk), ts, [A, exp_a, 1.0], LAM_VEN)
+            if FSIN >= 8:
+                # the first-serve basis (analysis/ace_points/replay.py, the same lines)
+                p1 = self.POP1.get((tour, "All"), [0.0, 0.0])
+                mu1 = p1[0] / p1[1] if p1[1] > POP1_MIN else MU1_FALLBACK[tour]
+                s1a = self._get(self.S1, (S_id, "All"), ts, 4)
+                r_srv1 = (s1a[0] + K_ACC_FS1 * mu1) / (s1a[1] + K_ACC_FS1)
+                r1a = self._get(self.R1, (R_id, "All"), ts, 2)
+                f_ret1 = (r1a[0] + K_ACC_RET) / (r1a[1] + K_ACC_RET)
+                for lv in ("All", surf, io):
+                    self._add(self.S1, (S_id, lv), ts, [A, FSIN * f_ret1, FSIN, 1.0])
+                    q = self.POP1.setdefault((tour, lv), [0.0, 0.0])
+                    q[0] += A
+                    q[1] += FSIN
+                for lv in ("All", surf):
+                    self._add(self.R1, (R_id, lv), ts, [A, r_srv1 * FSIN])
+                self._add(self.V1, (tour, tk), ts, [A, r_srv1 * f_ret1 * FSIN, 1.0], LAM_VEN)
             self._add(self.G, S_id, ts, [SP, SG, SPW])
             self._add(self.RG, R_id, ts, [SP, SG, SP - SPW])
 
@@ -254,7 +351,9 @@ class Replay:
         return {"built_at": now, "matches": self.matches, "H_DAYS": H_DAYS,
                 "S": enc(self.S), "R": enc(self.R), "V": enc(self.V), "G": enc(self.G),
                 "RG": enc(self.RG), "D": enc(self.D),
-                "POP": {f"{k[0]}|{k[1]}": v for k, v in self.POP.items()}}
+                "POP": {f"{k[0]}|{k[1]}": v for k, v in self.POP.items()},
+                "S1": enc(self.S1), "R1": enc(self.R1), "V1": enc(self.V1),
+                "POP1": {f"{k[0]}|{k[1]}": v for k, v in self.POP1.items()}}
 
 
 # ── the database replay ──────────────────────────────────────────────────────
@@ -485,9 +584,19 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
         ind = 1.0 if indoor else 0.0
         clay, grass, wta = float(surf == "Clay"), float(surf == "Grass"), float(tour == "WTA")
         elev = max(0.0, float(elevation_m or 0.0)) / 1000.0
-        rate, parts = _rate(get, mu, sid, rid, surf, io, tour, tkey(tournament), ind, elev)
+        pop1 = r.get("POP1") or {}
+
+        def mu1(lv, fb):
+            p = pop1.get(f"{tour}|{lv}") or [0.0, 0.0]
+            return p[0] / p[1] if p[1] > POP1_MIN else fb
+        first_serve = bool(ACE_FIRST_SERVE and r.get("S1"))
+        if first_serve:
+            rate, parts = _rate_fs(get, mu, mu1, sid, rid, surf, io, tour, tkey(tournament), ind, elev)
+        else:
+            rate, parts = _rate(get, mu, sid, rid, surf, io, tour, tkey(tournament), ind, elev)
         rio, mu_io, f_ret, f_ven, terms, s_all = (parts[k] for k in ("rio", "mu_io", "f_ret", "f_ven",
                                                                      "terms", "s_all"))
+        r_nb = R_ACE_FS[tour] if first_serve else R_ACE[tour]
         # THE LEVEL CORRECTION (FREEZE_LOG 52): each side's 365-day level, as
         # the daily build fitted it; a player with no result in a year reads
         # as tour level, as in the fit.
@@ -525,21 +634,54 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
                                  + BETA_DF["clay"] * clay + BETA_DF["grass"] * grass
                                  + BETA_DF["wta"] * wta + BETA_DF["indoor"] * ind)
         dfs = max(0.0, df_rate * e_sp * q_srv)
-        return {
-            "model": "ace_points_v1", "aces": aces, "ace_var": aces + aces * aces / R_ACE[tour],
+        e_sets = _expected_sets(p_win if isinstance(p_win, (int, float)) else 0.5, tour, bool(best_of_5))
+        out = {
+            "model": "ace_points_fs1" if first_serve else "ace_points_v1",
+            "basis": "first_serve" if first_serve else "service_point",
+            "aces": aces, "ace_var": aces + aces * aces / r_nb,
             "double_faults": dfs, "df_var": dfs + dfs * dfs / R_DF[tour],
-            "aces_per_service_point": rate, "server_rate_raw": rio, "tour_rate": mu_io,
+            # the same rate per point, per service game and per set (operator:
+            # "per point on average and per game average and per set")
+            "aces_per_service_point": rate, "aces_per_service_game": aces / max(e_sg, 1e-9),
+            "aces_per_set": aces / max(e_sets, 1e-9), "expected_sets": e_sets,
+            "server_rate_raw": rio, "tour_rate": mu_io,
             "server_strength": rio / mu_io, "returner_aces_allowed": f_ret, "event_factor": f_ven,
             "expected_service_games": e_sg, "expected_service_points": e_sp,
             "points_per_service_game": ppsg, "df_per_second_serve": df_rate, "second_serve_share": q_srv,
             "service_points_behind_rate": round(s_all[2], 1), "indoor": bool(ind), "event": tkey(tournament),
             "terms": {k: round(math.exp(x), 4) for k, x in terms.items()},
             "level_factor": round(level_factor, 4), "server_level": l_srv, "returner_level": l_ret,
-            "nb_r": R_ACE[tour], "built_at": built,
+            "nb_r": r_nb, "built_at": built,
         }
+        if first_serve:
+            qio = parts["first_serve_pct"]
+            out.update({
+                "first_serve_pct": qio, "tour_first_serve_pct": parts["tour_first_serve_pct"],
+                # this match: everything (returner, event, level) per first serve in
+                "aces_per_first_serve_in": rate / max(qio, 1e-9),
+                # the server's own, against an average returner, and the tour's
+                "server_aces_per_first_serve_in": parts["aces_per_first_serve_in"],
+                "tour_aces_per_first_serve_in": parts["tour_aces_per_first_serve_in"],
+                # the returner: aces an average server hits per first serve he/she faces
+                "returner_aces_allowed_per_first_serve": f_ret * parts["tour_aces_per_first_serve_in"],
+                "expected_first_serves_in": e_sp * qio,
+            })
+        return out
     except Exception as exc:  # noqa: BLE001 — a failure costs the new number, never the projection
         logger.warning("ace points project failed: %s", str(exc)[:160])
         return None
+
+
+def _expected_sets(p_win: float, tour: str, best_of_5: bool) -> float:
+    """Expected sets from the same scenario construction (best of three:
+    2 + P(a deciding set)); best of five from the gap buckets."""
+    from .calculations import props as P
+    p = max(0.02, min(0.98, float(p_win)))
+    if best_of_5:
+        return float(P._expected_sets_from_gap(abs(2.0 * p - 1.0) * 100.0, True)[0])
+    fit = P._PTGW_SCEN_FIT.get(tour, P._PTGW_SCEN_FIT["ATP"])
+    p3w, p3l = P._scenario_p3(p, fit, tour=tour)
+    return 2.0 + p * p3w + (1.0 - p) * p3l
 
 
 def _player_level(pid):

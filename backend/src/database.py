@@ -74,7 +74,10 @@ DATABASE_URL = _RAW_URL
 # opponent-adjusted break rate (src/bp_points) instead of the C1-C6 chain.
 # 2026-10-22 (FREEZE_LOG 52): the point-level ace rate carries a level
 # correction (server's and returner's 365-day level), refitted at each daily build.
-MODEL_VERSION = "2026.10.22-ace-levels"
+# 2026-10-22 (FREEZE_LOG 53): aces on the FIRST-SERVE basis (first-serve-in % x
+# aces per first serve in x the returner's aces allowed per first serve faced),
+# and the Aces prop no longer adds the old indoor/altitude boosts on top of it.
+MODEL_VERSION = "2026.10.22-ace-first-serve"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

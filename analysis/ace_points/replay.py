@@ -55,6 +55,11 @@ SET_RE = re.compile(r"(\d+)-(\d+)")
 # the returner and event sums). The final-level strengths are fitted later.
 K_ACC_PTS = 400.0
 K_ACC_RET = 25.0
+# FIRST-SERVE BASIS (operator 2026-10-22: "aces are how many aces a player can
+# generate per point ... based on 1st serves in"; the returner "how many aces
+# that player allows ... based on 1st serves returned"): the same joint
+# accumulators with FIRST SERVES IN as the exposure.
+K_ACC_FS1 = 240.0          # ~400 service points at a 60% first-serve rate
 SEED = {"ATP": 1650.0, "WTA": 1650.0, "Challenger": 1500.0, "WTA 125": 1500.0}
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"records_h{int(H_DAYS)}.pkl")
@@ -145,6 +150,10 @@ def main():
     G = Acc(LAM)        # pid -> [service pts, service games, pts won on serve]
     RG = Acc(LAM)       # pid -> [return pts faced, return games, return pts won]
     D = Acc(LAM)        # (pid, lvl) -> [df, second serves, first serves in, sp]
+    S1 = Acc(LAM)       # (pid, lvl) -> [aces, first serves in x returner factor, first serves in, n]
+    R1 = Acc(LAM)       # (pid, lvl) -> [aces allowed, expected on the first serves faced]
+    V1 = Acc(LAM_VEN)   # (tour, event) -> [aces, expected on first serves in, n]
+    POP1 = {}           # (tour, lvl) -> [aces, first serves in]
     elo = Ratings(seed_fn=lambda pid, tour, cat, ts: SEED.get(cat, 1350.0))
     hist_a = collections.defaultdict(lambda: collections.deque(maxlen=10))
     hist_fs = collections.defaultdict(lambda: collections.deque(maxlen=10))
@@ -217,6 +226,12 @@ def main():
                     "g_srv": G.get(S_id, ts, 3), "g_ret": RG.get(R_id, ts, 3),
                     "g_opp_srv": G.get(R_id, ts, 3),
                     "d_all": D.get((S_id, "All"), ts, 4), "d_s": D.get((S_id, surf), ts, 4),
+                    "d_io": D.get((S_id, io), ts, 4),
+                    "s1_all": S1.get((S_id, "All"), ts, 4), "s1_s": S1.get((S_id, surf), ts, 4),
+                    "s1_io": S1.get((S_id, io), ts, 4),
+                    "r1_all": R1.get((R_id, "All"), ts, 2), "r1_s": R1.get((R_id, surf), ts, 2),
+                    "v1": V1.get((tour, tk), ts, 3),
+                    "pop1": {lv: list(POP1.get((tour, lv), [0.0, 0.0])) for lv in ("All", surf, io)},
                     "line_a": (math.floor(sum(hist_a[S_id]) / len(hist_a[S_id])) + 0.5)
                     if len(hist_a[S_id]) >= 5 else None,
                     "line_fs": (math.floor(sum(hist_fs[S_id]) / len(hist_fs[S_id])) + 0.5)
@@ -273,6 +288,22 @@ def main():
             for lv in ("All", surf):
                 R.add((R_id, lv), ts, [A, r_srv * SP])
             V.add((tour, tkey(tname)), ts, [A, exp_a, 1.0])
+            # first-serve basis: aces per first serve in, joint scale
+            if FSIN and FSIN >= 8:
+                p1 = POP1.get((tour, "All"), [0.0, 0.0])
+                mu1 = p1[0] / p1[1] if p1[1] > 12000 else (0.12 if tour == "ATP" else 0.06)
+                s1a = S1.get((S_id, "All"), ts, 4)
+                r_srv1 = (s1a[0] + K_ACC_FS1 * mu1) / (s1a[1] + K_ACC_FS1)
+                r1a = R1.get((R_id, "All"), ts, 2)
+                f_ret1 = (r1a[0] + K_ACC_RET) / (r1a[1] + K_ACC_RET)
+                for lv in ("All", surf, io):
+                    S1.add((S_id, lv), ts, [A, FSIN * f_ret1, FSIN, 1.0])
+                    q = POP1.setdefault((tour, lv), [0.0, 0.0])
+                    q[0] += A
+                    q[1] += FSIN
+                for lv in ("All", surf):
+                    R1.add((R_id, lv), ts, [A, r_srv1 * FSIN])
+                V1.add((tour, tkey(tname)), ts, [A, r_srv1 * f_ret1 * FSIN, 1.0])
             G.add(S_id, ts, [SP, SG, SPW or 0.0])
             RG.add(R_id, ts, [SP, SG, SP - (SPW or 0.0)])
         if w in (1, 2):

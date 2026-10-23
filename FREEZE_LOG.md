@@ -4921,3 +4921,53 @@ lower for big servers.
 (`level_corr`) and `GET /api/admin/ace_points`. Fantasy Score takes the
 corrected aces through the same projection. Grass stays on the ace ratings
 (Entry 49). `ACE_LEVEL_CORR=0` restores the shipped rate.
+
+## Entry 53 — Aces on the first-serve basis; the Aces prop stops adding the old indoor/altitude boosts on top (`2026.10.22-ace-first-serve`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "big servers shoukdnt be displaying lower
+unless circumstances allow it" / "aces are how many aces a player can generate
+per point on average and per game average and per set on a given surface based
+on 1st serves in" / "the opponent whos returner stats affect the aces depend on
+how many aces that player allows per point per game and per set based on 1st
+serves returned" / "the scaling calibration per tour gives more context to
+these numbers". (Answering the option, reported with Entry 52, of showing the
+negative-binomial median: DECLINED — the projection stays the average.)
+
+**The model (`src/ace_points._rate_fs`, frozen from
+analysis/ace_points/params_first_serve.json; study fit_fs.py).** Aces per
+service point = the server's first-serve-in % (surface, shrunk at 300 /
+1,200 / 2,400 service points toward the tour's) × aces per FIRST SERVE IN
+(server, joint ITF-to-tour scale, shrunk at 30 / 1,200 / 1,200 first serves)
+× the returner's aces allowed per FIRST SERVE FACED (joint, 50) × the event's
+first-serve ace factor (25) × the study's terms (indoor, altitude, surface,
+strength interactions) × the per-tour level calibration of Entry 52, refitted
+on this basis at every daily build. Match aces = that rate × expected service
+points (unchanged); the output also carries the same rate per service game
+and per set, the first-serve %, aces per first serve in (the server's own, the
+tour's, this match's) and the returner's aces allowed per first serve.
+Fitted: the first-serve % enters at exponent 1 − 0.219 — servers who land
+more first serves ace slightly less per first serve in. Negative binomial r
+ATP 5.58 / WTA 4.41.
+
+**2026 holdout: a tie with the per-point basis** (both with the rolling level
+calibration): ATP MAE 2.305 → 2.306, hit 65.8% → 65.9%, posted-like plays
+69.2% → 69.1%, Brier 0.2078 → 0.2080; WTA identical to three decimals; every
+surface, server-strength and matchup cell within ±0.006 hit / ±0.002 Brier
+(per-point a touch ahead on ATP indoor hard posted-like plays 65.7% v 65.1%,
+first-serve ahead on WTA indoor hard and grass). Shipped because it is the
+operator's definition at no cost in accuracy, and its parts are the ones he
+reasons with. Production reproduces the study's first-serve %, aces per first
+serve in, returner factors and rate to 2e-5 (analysis/ace_points/verify_fs.py).
+
+**Bug fixed (since Entry 49, 17:00 ET 2026-10-22).** The Aces prop applies the
+old indoor-hard +6.5% and altitude boosts unless the ace number came from a
+model that carries them; the check matched only "rated_v1", so the point-level
+model (which fits indoor and altitude itself) took both a second time on hard
+and clay, and the Aces shadow signals re-ran the old chain instead of the
+posted model. Now any "ace_points*" model counts. Fantasy Score was never
+affected (it takes the model's number directly); no posted ace play was on
+the 10/22 board.
+
+**Wiring.** `ACE_FIRST_SERVE=0` prices on the per-point basis again;
+Fantasy Score keeps taking the point model's spread and double faults under
+either name.

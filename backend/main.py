@@ -3418,6 +3418,16 @@ def _point_aces(req, court_for_calc, indoor, p_win, best_of_5, h2h_ace_avg=None,
               "double_faults": round(pt["double_faults"], 3), "df_var": round(pt["df_var"], 3),
               "df_per_second_serve": round(pt["df_per_second_serve"], 4),
               "h2h_weight": round(_w, 3) if isinstance(h2h_ace_avg, (int, float)) and h2h_ace_avg > 0 else 0.0}
+    # FREEZE_LOG 52 / 53: the per-tour level calibration, the first-serve
+    # basis, and the same rate per service game and per set.
+    detail["ace_model"] = pt.get("model") or detail["ace_model"]
+    for k, nd in (("aces_per_service_game", 3), ("aces_per_set", 3), ("expected_sets", 2), ("level_factor", 4),
+                  ("server_level", 3), ("returner_level", 3), ("first_serve_pct", 4), ("tour_first_serve_pct", 4),
+                  ("aces_per_first_serve_in", 4), ("server_aces_per_first_serve_in", 4),
+                  ("tour_aces_per_first_serve_in", 4), ("returner_aces_allowed_per_first_serve", 4),
+                  ("expected_first_serves_in", 1)):
+        if isinstance(pt.get(k), (int, float)):
+            detail[k] = round(float(pt[k]), nd)
     logger.info("ACE_POINTS | %s v %s | %.4f/pt x %.1f pts (%.1f SG x %.2f) | returner %.2f event %.2f "
                 "strength %.2f | -> %.2f aces (var %.2f) | DF %.2f",
                 req.player_name or req.player_id, req.opponent_name or req.opponent_id,
@@ -5754,11 +5764,11 @@ async def prop_calculate(req: PropRequest, request: Request):
             # Fantasy Score takes the full distribution of both counts.
             _fs_ace_var = _fs_df_var = None
             if (isinstance(_fs_rated, (int, float)) and isinstance(_fs_rated_detail, dict)
-                    and _fs_rated_detail.get("ace_model") == "ace_points_v1"):
+                    and str(_fs_rated_detail.get("ace_model") or "").startswith("ace_points")):
                 _fs_ace_var = _fs_rated_detail.get("ace_var")
                 if isinstance(_fs_rated_detail.get("double_faults"), (int, float)):
                     _df_r = dict(_df_r, projection=round(_fs_rated_detail["double_faults"], 2),
-                                 df_model="ace_points_v1")
+                                 df_model=_fs_rated_detail.get("ace_model"))
                     _fs_df_var = _fs_rated_detail.get("df_var")
             if isinstance(_fs_rated, (int, float)):
                 _fs_ace_bias = 0.0
@@ -6381,9 +6391,15 @@ async def prop_calculate(req: PropRequest, request: Request):
         # The rated ace model carries indoor and altitude itself, fitted on every
         # match with statistics (FREEZE_LOG 29: indoor +11.6%, +9.4% per 1000 m)
         # — applying the old +6.5% / +2.5-5% on top would count them twice.
+        # The point-level model (FREEZE_LOG 49, 53) carries indoor and altitude
+        # in its fitted rate too. Matching only "rated_v1" left it out, so from
+        # 17:00 ET on 2026-10-22 its hard-court and clay numbers took the old
+        # +6.5% indoor and the altitude boost a second time, and the Aces shadow
+        # signals re-ran the old chain (FREEZE_LOG 53).
+        _ace_model_name = str((result.get("ace_rated") or {}).get("ace_model") or "") \
+            if isinstance(result.get("ace_rated"), dict) else ""
         _ace_is_rated = (req.prop_type == "Aces"
-                         and isinstance(result.get("ace_rated"), dict)
-                         and result["ace_rated"].get("ace_model") == "rated_v1")
+                         and (_ace_model_name == "rated_v1" or _ace_model_name.startswith("ace_points")))
         if isinstance(proj_val, (int, float)):
             # Signal 1 — indoor hard: faster, server-favouring conditions.
             if is_indoor_hard and req.prop_type == "Aces" and not _ace_is_rated:
