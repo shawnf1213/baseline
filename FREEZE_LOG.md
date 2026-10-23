@@ -4955,8 +4955,8 @@ calibration): ATP MAE 2.305 → 2.306, hit 65.8% → 65.9%, posted-like plays
 surface, server-strength and matchup cell within ±0.006 hit / ±0.002 Brier
 (per-point a touch ahead on ATP indoor hard posted-like plays 65.7% v 65.1%,
 first-serve ahead on WTA indoor hard and grass). Shipped because it is the
-operator's definition at no cost in accuracy, and its parts are the ones he
-reasons with. Production reproduces the study's first-serve %, aces per first
+operator's definition at no cost in accuracy, and its parts are the ones the
+operator reasons with. Production reproduces the study's first-serve %, aces per first
 serve in, returner factors and rate to 2e-5 (analysis/ace_points/verify_fs.py).
 
 **Bug fixed (since Entry 49, 17:00 ET 2026-10-22).** The Aces prop applies the
