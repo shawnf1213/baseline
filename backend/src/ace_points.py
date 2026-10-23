@@ -122,6 +122,25 @@ BETA_FS = {
     "log_str_x_clay": -0.0626219, "log_first_serve_pct": -0.2193985,
 }
 R_ACE_FS = {"ATP": 5.5825, "WTA": 4.4094}
+
+# ── SERVICE GAMES FROM BREAKS (operator 2026-10-22, FREEZE_LOG 55) ───────────
+# "the amount of service games a player will have per set also depends on how
+# many times they will break their opponent / low breaks in a set is more
+# service games for both players means more chances for aces". Each side's
+# point-win probability on serve (its serve points won against the other's
+# return points won, odds-ratio against the tour), a game's hold probability
+# from it, a set as a chain of games with alternating serve (6-6 tie-break,
+# not a service game) -> service games PER SET from both hold rates; the
+# number of sets stays the shared win probability's. Expected service points
+# then take the opponent's OWN serve (better holder, longer sets: +0.36) and
+# the server's OWN return (breaks more, shorter sets: -0.19) beside the break
+# model's games. analysis/ace_points/length_markov.py (LEN4, fitted
+# 2024-07..2025-12); ACE_LEN_BREAKS=0 restores the Entry 49 length.
+ACE_LEN_BREAKS = (os.getenv("ACE_LEN_BREAKS", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+LEN_BREAKS = {"const": 0.3135735, "log_E_SG": 0.843046, "log_ppsg_srv": 0.6696147, "log_pprg_ret": 0.1102906,
+              "spw_srv": 0.3528632, "rpw_ret": 0.1283704, "bo5": 0.0482178, "wta": 0.033243,
+              "spw_opp": 0.3627233, "rpw_srv": -0.1868032, "log_break_games": 0.2648363}
+LEN_BREAKS_SMEAR = 1.0449081
 MU1_FALLBACK = {"ATP": 0.12, "WTA": 0.06}       # aces per first serve in
 POP1_MIN = 12000.0
 Q_FS_FALLBACK = 0.62                            # first-serve-in %
@@ -628,11 +647,36 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
         pprg = (rg[0] + K_G * PPSG_TOUR) / (rg[1] + K_G)
         spw = (g[2] + 300.0 * SPW0[tour]) / (g[0] + 300.0)
         rpw = (rg[2] + 300.0 * RPW0[tour]) / (rg[0] + 300.0)
-        e_sp = LEN_SMEAR * math.exp(LEN["const"] + LEN["log_E_SG"] * math.log(max(1.0, e_sg))
-                                    + LEN["log_ppsg_srv"] * math.log(ppsg)
-                                    + LEN["log_pprg_ret"] * math.log(pprg)
-                                    + LEN["spw_srv"] * spw + LEN["rpw_ret"] * rpw
-                                    + LEN["bo5"] * float(bool(best_of_5)) + LEN["wta"] * wta)
+        # SERVICE GAMES FROM BREAKS (FREEZE_LOG 55): the opponent's own serve
+        # and the server's own return set how often each side is broken.
+        g_opp, rg_own = get("G", rid, 3), get("RG", sid, 3)
+        spw_opp = (g_opp[2] + 300.0 * SPW0[tour]) / (g_opp[0] + 300.0)
+        rpw_own = (rg_own[2] + 300.0 * RPW0[tour]) / (rg_own[0] + 300.0)
+        o0 = SPW0[tour] / (1.0 - SPW0[tour])
+
+        def _odds(x):
+            return x / (1.0 - x)
+        p_srv = _odds(spw) * _odds(1.0 - rpw) / o0
+        p_srv = p_srv / (1.0 + p_srv)
+        p_opp = _odds(spw_opp) * _odds(1.0 - rpw_own) / o0
+        p_opp = p_opp / (1.0 + p_opp)
+        h_srv, h_opp = _hold_prob(p_srv), _hold_prob(p_opp)
+        sg_set, games_set = _set_service_games(h_srv, h_opp)
+        e_sets = _expected_sets(p_win if isinstance(p_win, (int, float)) else 0.5, tour, bool(best_of_5))
+        e_sg_break = e_sets * sg_set
+        if ACE_LEN_BREAKS:
+            Lb = LEN_BREAKS
+            e_sp = LEN_BREAKS_SMEAR * math.exp(
+                Lb["const"] + Lb["log_E_SG"] * math.log(max(1.0, e_sg)) + Lb["log_ppsg_srv"] * math.log(ppsg)
+                + Lb["log_pprg_ret"] * math.log(pprg) + Lb["spw_srv"] * spw + Lb["rpw_ret"] * rpw
+                + Lb["bo5"] * float(bool(best_of_5)) + Lb["wta"] * wta + Lb["spw_opp"] * spw_opp
+                + Lb["rpw_srv"] * rpw_own + Lb["log_break_games"] * math.log(e_sg_break / max(1.0, e_sg)))
+        else:
+            e_sp = LEN_SMEAR * math.exp(LEN["const"] + LEN["log_E_SG"] * math.log(max(1.0, e_sg))
+                                        + LEN["log_ppsg_srv"] * math.log(ppsg)
+                                        + LEN["log_pprg_ret"] * math.log(pprg)
+                                        + LEN["spw_srv"] * spw + LEN["rpw_ret"] * rpw
+                                        + LEN["bo5"] * float(bool(best_of_5)) + LEN["wta"] * wta)
         aces = max(0.0, rate * e_sp)
         # double faults per SECOND serve, the same construction
         d_all, d_s = get("D", f"{sid}|All", 4), get("D", f"{sid}|{surf}", 4)
@@ -646,7 +690,6 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
                                  + BETA_DF["clay"] * clay + BETA_DF["grass"] * grass
                                  + BETA_DF["wta"] * wta + BETA_DF["indoor"] * ind)
         dfs = max(0.0, df_rate * e_sp * q_srv)
-        e_sets = _expected_sets(p_win if isinstance(p_win, (int, float)) else 0.5, tour, bool(best_of_5))
         out = {
             "model": "ace_points_fs1" if first_serve else "ace_points_v1",
             "basis": "first_serve" if first_serve else "service_point",
@@ -654,8 +697,14 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
             "double_faults": dfs, "df_var": dfs + dfs * dfs / R_DF[tour],
             # the same rate per point, per service game and per set (operator:
             # "per point on average and per game average and per set")
-            "aces_per_service_point": rate, "aces_per_service_game": aces / max(e_sg, 1e-9),
+            "aces_per_service_point": rate,
+            "aces_per_service_game": aces / max(e_sg_break if ACE_LEN_BREAKS else e_sg, 1e-9),
             "aces_per_set": aces / max(e_sets, 1e-9), "expected_sets": e_sets,
+            # breaks -> service games (FREEZE_LOG 55)
+            "hold_server": h_srv, "hold_opponent": h_opp, "service_games_per_set": sg_set,
+            "games_per_set": games_set, "expected_service_games_from_breaks": e_sg_break,
+            "opponent_serve_points_won": spw_opp, "server_return_points_won": rpw_own,
+            "length_model": "breaks" if ACE_LEN_BREAKS else "scenario",
             "server_rate_raw": rio, "tour_rate": mu_io,
             "server_strength": rio / mu_io, "returner_aces_allowed": f_ret, "event_factor": f_ven,
             "expected_service_games": e_sg, "expected_service_points": e_sp,
@@ -682,6 +731,45 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
     except Exception as exc:  # noqa: BLE001 — a failure costs the new number, never the projection
         logger.warning("ace points project failed: %s", str(exc)[:160])
         return None
+
+
+def _hold_prob(p: float) -> float:
+    """P(the server holds a game) from P(winning a point on serve)."""
+    p = min(0.99, max(0.01, float(p)))
+    q = 1.0 - p
+    return p ** 4 * (1 + 4 * q + 10 * q * q) + 20 * p ** 3 * q ** 3 * p * p / (1 - 2 * p * q)
+
+
+def _set_service_games(h_s: float, h_r: float) -> tuple:
+    """(the server's expected service games in a set, the set's expected games)
+    from both hold probabilities — a chain of games with alternating serve, the
+    tie-break at 6-6 counted as a game but not a service game; who serves first
+    averaged out (analysis/ace_points/length_markov.py `set_service_games`)."""
+    out_sg, out_g = 0.0, 0.0
+    for s_first in (True, False):
+        P = {(0, 0): 1.0}
+        esg = eg = 0.0
+        for k in range(13):
+            for i in range(k + 1):
+                j = k - i
+                pr = P.get((i, j))
+                if not pr:
+                    continue
+                if (i == 6 and j <= 4) or (j == 6 and i <= 4) or i == 7 or j == 7:
+                    eg += pr * (i + j)
+                    continue
+                if i == 6 and j == 6:
+                    eg += pr * 13
+                    continue
+                s_serves = (k % 2 == 0) == s_first
+                win = h_s if s_serves else (1.0 - h_r)
+                if s_serves:
+                    esg += pr
+                P[(i + 1, j)] = P.get((i + 1, j), 0.0) + pr * win
+                P[(i, j + 1)] = P.get((i, j + 1), 0.0) + pr * (1.0 - win)
+        out_sg += esg / 2.0
+        out_g += eg / 2.0
+    return out_sg, out_g
 
 
 def _expected_sets(p_win: float, tour: str, best_of_5: bool) -> float:

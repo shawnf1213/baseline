@@ -225,6 +225,7 @@ def main():
                     "v": V.get((tour, tk), ts, 3),
                     "g_srv": G.get(S_id, ts, 3), "g_ret": RG.get(R_id, ts, 3),
                     "g_opp_srv": G.get(R_id, ts, 3),
+                    "rg_srv": RG.get(S_id, ts, 3),          # the server's own RETURN record
                     "d_all": D.get((S_id, "All"), ts, 4), "d_s": D.get((S_id, surf), ts, 4),
                     "d_io": D.get((S_id, io), ts, 4),
                     "s1_all": S1.get((S_id, "All"), ts, 4), "s1_s": S1.get((S_id, surf), ts, 4),

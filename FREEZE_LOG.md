@@ -5002,3 +5002,49 @@ code): ATP s1 −0.027, s2 +0.060; WTA −0.050, +0.124 (study −0.027 / +0.057
 **Where it loses.** WTA top 3% posted-like plays 74.4% → 73.4% (≈250);
 ATP bottom half MAE 1.753 → 1.757. The biggest servers remain a little short
 (WTA top 3% −6%, ATP −3%).
+
+## Entry 55 — Service games from breaks: both players' hold rates set the server's service games (`2026.10.22-ace-breaks`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "now the amount of service games a playeer
+will have per set also depends on how many times they will break their
+opponent" / "low breaks in a set is more service games for both players means
+more chances for aces".
+
+**What was missing.** The ace model's length (Entry 49): expected service games
+from the scenario construction at the shared win probability, then expected
+service points from the server's points per game, the server's serve points
+won and the returner's return points won — never the RETURNER'S OWN HOLD or
+the server's own breaking. On 2026 the server's actual service points ran
+~4.5% higher against the strongest-serving fifth of opponents than against
+the weakest, relative to the projection (ATP 0.973 → 1.018 actual/projected
+across opponent-serve quintiles; WTA 1.015 → 1.035;
+analysis/ace_points/length_check.py).
+
+**The model (`src/ace_points`, study length_markov.py, fitted 2024-07..2025-12).**
+Each side's point-win probability on serve = its serve points won against the
+other's return points won (odds-ratio against the tour); a game's hold
+probability from it; a set as a chain of games with alternating serve (the
+6-6 tie-break a game but not a service game) → the server's service games PER
+SET; × the expected sets of the shared win probability. Expected service
+points then take, beside the shipped inputs, the opponent's OWN serve points
+won (+0.363: a better holder means longer sets) and the server's OWN return
+points won (−0.187: a server who breaks more ends sets sooner), and the
+break model's service games (+0.265 on its ratio to the scenario games).
+Production reproduces the study's holds, service games and service points
+exactly (analysis/ace_points/verify_fs.py). The projection carries each
+side's hold, service games per set, games per set and the expected service
+games from breaks; aces per service game now divide by those.
+
+**2026 holdout** (aces = the live first-serve rate × its calibration, only the
+length changed): service-point log error ATP 0.3027 → 0.3024, WTA 0.3141 →
+0.3138; actual/projected across opponent-serve quintiles ATP 0.973…1.018 →
+0.981…1.006, WTA 1.015…1.035 → 1.023…1.026. Aces, ATP big server v big
+server (3,015): mean 7.64 → 7.72 (actual 7.78), Brier 0.2002 → 0.2000; v a
+big-serving opponent (6,876): 5.86 → 5.93 (5.93); v a weak-serving opponent
+(407): 3.41 → 3.35 (3.27). Overall unchanged (ATP Brier 0.2081, WTA 0.2114).
+
+**Where it loses.** Distance to the actual count in the big-server cells is a
+hair worse (ATP big v big MAE 3.168 → 3.177; v big-serving opponent 2.647 →
+2.654) and their mean-vs-line hit rates dip ~0.2 points: the means come up to
+actual, and with right-skewed counts that calls a few more near-the-line
+OVERs. `ACE_LEN_BREAKS=0` restores the Entry 49 length.
