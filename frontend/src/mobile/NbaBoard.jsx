@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { T } from './theme'
 import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup, groupByPlayer } from './BoardTab'
@@ -6,6 +6,7 @@ import { useBookmarks, boardBookmark } from './useBookmarks'
 import { teamLeg } from './useSlip'
 import { fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
+import useLiveRefresh from './useLiveRefresh'
 
 // ── NBA BOARD ────────────────────────────────────────────────────────────────
 // Renders the SAME cards as the tennis and NFL boards — PlayerGroup,
@@ -128,23 +129,27 @@ export default function NbaBoard({ book = 'prizepicks', onMeta, onProject, onOpe
   // PrizePicks would otherwise land past the end of a shorter Underdog board.
   useEffect(() => { setPage(0) }, [book, filters])
 
-  useEffect(() => {
-    let alive = true
-    // TWO SOURCES, ON PURPOSE. The board is the whole scanned market; the
-    // record is the handful that were posted to Discord and graded. Showing
-    // only the record would make this a copy of the Discord post, not a board.
-    Promise.all([
-      fetchNbaBoard().then(d => d?.rows || []).catch(() => []),
-      fetchNbaRecord().then(d => d?.picks || []).catch(() => []),
-    ]).then(([rows, rec]) => {
-      if (!alive) return
-      setPicks(rows)
-      setPosted(rec)
-    }).catch(e => {
-      if (alive) setErr(e?.message || 'Could not load the NBA board')
-    })
-    return () => { alive = false }
-  }, [])
+  const alive = useRef(true)
+  useEffect(() => () => { alive.current = false }, [])
+  // TWO SOURCES, ON PURPOSE. The board is the whole scanned market; the
+  // record is the handful that were posted to Discord and graded. Showing
+  // only the record would make this a copy of the Discord post, not a board.
+  //
+  // Read on mount and then kept current (useLiveRefresh). A REFRESH THAT FAILS
+  // KEEPS WHAT IS ON SCREEN — a dropped connection on a phone must not blank a
+  // board that was right a minute ago; only the first read has nothing to keep.
+  const load = useCallback((refresh) => Promise.all([
+    fetchNbaBoard().then(d => d?.rows || []).catch(() => null),
+    fetchNbaRecord().then(d => d?.picks || []).catch(() => null),
+  ]).then(([rows, rec]) => {
+    if (!alive.current) return
+    if (rows || !refresh) setPicks(rows || [])
+    if (rec || !refresh) setPosted(rec || [])
+  }).catch(e => {
+    if (alive.current && !refresh) setErr(e?.message || 'Could not load the NBA board')
+  }), [])
+  useEffect(() => { load(false) }, [load])
+  useLiveRefresh(() => load(true))
 
   const slates = useMemo(
     () => [...new Set((picks || []).map(p => p.slate_date).filter(Boolean))]

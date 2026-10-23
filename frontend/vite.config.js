@@ -77,11 +77,18 @@ export default defineConfig({
           {
             // All backend API calls — always try the network first so research
             // data is fresh; fall back to the last cached response when offline.
+            //
+            // NO NETWORK TIMEOUT (2026-10-23). With networkTimeoutSeconds: 10 a
+            // response slower than ten seconds — a board read queued behind the
+            // tennis board's opening burst of pricing calls, a slow phone
+            // connection — was answered from this cache instead, up to six hours
+            // old, and nothing on the page said so: one way the NBA board looked
+            // "stuck on an old cache". Now the cache answers only when the
+            // network actually fails (offline), and a slow answer is still fresh.
             urlPattern: ({ url }) => url.pathname.startsWith('/api'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'baseline-api',
-              networkTimeoutSeconds: 10,
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 6 },
               cacheableResponse: { statuses: [0, 200] },
             },

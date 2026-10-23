@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { T } from './theme'
 import { Spinner, Empty, SectionLabel, Pager, PAGE_SIZE } from './bits'
 import { BoardSummary, TopPlays, PlayerGroup,
@@ -8,6 +8,7 @@ import { teamLeg } from './useSlip'
 import { fetchNflBoard, fetchNflRecord } from '../utils/api'
 import NflPlayerSheet from './NflPlayerSheet'
 import { TEAM_DEFAULT, applyTeamFilters, propChips, gameChips } from './teamFilters'
+import useLiveRefresh from './useLiveRefresh'
 
 // ── NFL BOARD ────────────────────────────────────────────────────────────────
 // Renders the SAME cards as the tennis board — PlayerGroup, BoardSummary and
@@ -142,24 +143,27 @@ export default function NflBoard({ book = 'prizepicks', onMeta, onProject, onOpe
   // PrizePicks would otherwise land past the end of a shorter Underdog board.
   useEffect(() => { setPage(0) }, [book, filters])
 
-  useEffect(() => {
-    let alive = true
-    // TWO SOURCES, ON PURPOSE. The board is the whole scanned market; the
-    // record is the handful that were posted to Discord and graded. Showing
-    // only the record made this a copy of the Discord post rather than a board.
-    Promise.all([
-      fetchNflBoard().then(d => d?.rows || []).catch(() => []),
-      fetchNflRecord().then(d => d?.picks || []).catch(() => []),
-    ]).then(([rows, rec]) => {
-      if (!alive) return
-      setPicks(rows)
-      setPosted(rec)
-      if (!rows.length && !rec.length) setErr(null)
-    }).catch(e => {
-      if (alive) setErr(e?.message || 'Could not load the NFL board')
-    })
-    return () => { alive = false }
-  }, [])
+  const alive = useRef(true)
+  useEffect(() => () => { alive.current = false }, [])
+  // TWO SOURCES, ON PURPOSE. The board is the whole scanned market; the
+  // record is the handful that were posted to Discord and graded. Showing
+  // only the record made this a copy of the Discord post rather than a board.
+  //
+  // Read on mount and then kept current (useLiveRefresh), the NBA board's
+  // rule: a refresh that fails keeps what is on screen.
+  const load = useCallback((refresh) => Promise.all([
+    fetchNflBoard().then(d => d?.rows || []).catch(() => null),
+    fetchNflRecord().then(d => d?.picks || []).catch(() => null),
+  ]).then(([rows, rec]) => {
+    if (!alive.current) return
+    if (rows || !refresh) setPicks(rows || [])
+    if (rec || !refresh) setPosted(rec || [])
+    if (!refresh && !rows?.length && !rec?.length) setErr(null)
+  }).catch(e => {
+    if (alive.current && !refresh) setErr(e?.message || 'Could not load the NFL board')
+  }), [])
+  useEffect(() => { load(false) }, [load])
+  useLiveRefresh(() => load(true))
 
   const slates = useMemo(
     () => [...new Set((picks || []).map(p => p.slate_date).filter(Boolean))]

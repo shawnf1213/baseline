@@ -22,6 +22,7 @@ import NflPlayerSheet from './NflPlayerSheet'
 import NbaPlayerSheet from './NbaPlayerSheet'
 import InstallPrompt from '../components/InstallPrompt'
 import AccountSheet from './AccountSheet'
+import useLiveRefresh from './useLiveRefresh'
 import { fetchPrizePicksBoard, fetchUnderdogBoard, fetchSlate, fetchRecord,
          fetchNflBoard, fetchNflRecord, fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 import { parsePrizePicksBoard, parseUnderdogBoard, PROP_TYPES } from './data'
@@ -89,16 +90,21 @@ export default function MobileShell() {
 
   // The team sports load beside tennis rather than behind it: four small
   // JSON reads, each failing on its own without touching the others.
-  const loadTeams = useCallback(async () => {
+  //
+  // KEPT CURRENT, NOT READ ONCE (2026-10-23). This copy feeds the game strip,
+  // the Players tab and the NBA/NFL prop pages, so it re-reads with the boards
+  // (useLiveRefresh) — and a refresh that fails keeps the last good copy.
+  const loadTeams = useCallback(async (refresh = false) => {
     const one = async (sport, board, rec) => {
       const [rows, posted] = await Promise.all([
         board().then(d => d?.rows || []).catch(e => ({ __err: e })),
         rec().then(d => d?.picks || []).catch(e => ({ __err: e })),
       ])
       setTeamData(t => ({ ...t, [sport]: {
-        rows: rows?.__err ? [] : rows,
-        posted: posted?.__err ? [] : posted,
-        error: rows?.__err && posted?.__err ? (rows.__err?.message || 'load failed') : null,
+        rows: rows?.__err ? (refresh ? t[sport].rows : []) : rows,
+        posted: posted?.__err ? (refresh ? t[sport].posted : []) : posted,
+        error: refresh ? t[sport].error
+          : rows?.__err && posted?.__err ? (rows.__err?.message || 'load failed') : null,
       } }))
     }
     await Promise.all([
@@ -108,6 +114,7 @@ export default function MobileShell() {
   }, [])
 
   useEffect(() => { load(); loadTeams() }, [load, loadTeams])
+  useLiveRefresh(() => loadTeams(true))
 
   // Open at the TOP. Browsers restore the previous scroll offset on reload, and
   // in an installed PWA that persists across launches — so the app could open
