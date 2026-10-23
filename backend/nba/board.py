@@ -113,12 +113,23 @@ def _et_date(tipoff: str):
         return None
 
 
+SLATE_CUT_HOUR = int(os.getenv("NBA_SLATE_CUT_HOUR", "23") or "23")
+
+
 def slate_date(when=None) -> str:
     """Which slate a scan is building.
 
-    A scan run in the EVENING is building tomorrow's card, because tonight's
-    games have tipped. Before the evening it is today's. The cut is 20:00 ET —
-    after the last NBA tip-off of a normal night.
+    A scan run LATE at night is building tomorrow's card, because tonight's
+    games have all tipped. Before that it is today's. The cut is 23:00 ET.
+
+    It was 20:00 — "after the last NBA tip-off of a normal night" — which a
+    normal night is not: West Coast games tip at 22:00-22:30 ET. On 2026-10-22
+    the website's board (whose finished-slate filter reads this same date)
+    went blank for both books at 20:00 with DEN @ OKC still to tip at 21:30,
+    and the 45-minute refresh priced tomorrow's card instead of tonight's
+    late game. Lines for games that have tipped come off the books, so a
+    scan before the cut simply prices whatever is still to play.
+    NBA_SLATE_CUT_HOUR overrides.
     """
     import datetime
     try:
@@ -128,7 +139,7 @@ def slate_date(when=None) -> str:
         tz = datetime.timezone(datetime.timedelta(hours=-5))
     now = when or datetime.datetime.now(tz)
     d = now.date()
-    if now.hour >= 20:
+    if now.hour >= SLATE_CUT_HOUR:
         d = d + datetime.timedelta(days=1)
     return d.strftime("%Y-%m-%d")
 
