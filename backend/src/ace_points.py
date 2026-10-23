@@ -77,6 +77,25 @@ _state = {"ratings": None, "building": False, "last_build": None, "last_error": 
           "daily": {"next_at": None, "last_run": None}}
 _lock = threading.Lock()
 
+# ── THE LEVEL CORRECTION (level program, operator 2026-10-22, FREEZE_LOG 52) ──
+# On 2026 the shipped rates ran low for tour servers against every returner
+# level and high for lower-level servers against tour returners (ATP tour
+# server v Challenger returner 5.60 projected / 6.09 actual, Challenger server
+# v tour returner 5.57 / 5.42, tour v ITF 5.06 / 5.66): one ITF-to-tour scale
+# is not enough on its own. The correction is a rate multiplier
+#     exp(c + a * L_server + b * L_returner)          (per tour)
+# with L = the mean level of the player's matches in the previous 365 days
+# (ATP/WTA 2, Challenger / WTA 125 1, ITF 0 — src/elo/levels), refitted at
+# every daily build on the last 365 days of board-level matches: Poisson,
+# exposure = the actual service points x the shipped rate, so match length
+# stays the shipped model's. Studied in analysis/ace_points/level_forms.py
+# (monthly refits on the trailing 365 days, the way this refit runs).
+# ACE_LEVEL_CORR=0 is the escape hatch.
+LEVEL_CORR_ON = (os.getenv("ACE_LEVEL_CORR", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+LEVEL_WINDOW_S = 365 * 86400
+_LV = {"ATP": 2, "WTA": 2, "Challenger": 1, "WTA 125": 1, "ITF Men": 0, "ITF Women": 0}
+_BOARD = {"ATP", "WTA", "Challenger", "WTA 125"}
+
 
 def _norm(s) -> str:
     s = unicodedata.normalize("NFD", s or "")
@@ -93,6 +112,41 @@ def tkey(name) -> str:
 
 def _io(surf: str, indoor) -> str:
     return ("HardIn" if indoor else "HardOut") if surf == "Hard" else surf
+
+
+def _rate(get, mu, sid, rid, surf: str, io: str, tour: str, tk: str, ind: float, elev_km: float):
+    """Aces per service point for server `sid` against returner `rid`: the
+    study's design (analysis/ace_points/fit.py `design`) at the shipped
+    coefficients. `get(store, key, width, lam)` and `mu(level, j0, j1,
+    fallback)` read either the stored table (pricing) or the live replay (the
+    daily level fit), so both price with one formula."""
+    mu_all = mu("All", 0, 1, MU_FALLBACK[tour])
+    mu_s = mu(surf, 0, 1, mu_all)
+    mu_io = mu(io, 0, 1, mu_s)
+    s_all, s_s, s_io = (get("S", (sid, lv), 4) for lv in ("All", surf, io))
+    ra = (s_all[0] + K1 * mu_all) / (s_all[1] + K1)
+    rs = (s_s[0] + K2 * ra * mu_s / mu_all) / (s_s[1] + K2)
+    rio = (s_io[0] + K3 * rs * mu_io / mu_s) / (s_io[1] + K3) if surf == "Hard" else rs
+    r_all, r_s = get("R", (rid, "All"), 2), get("R", (rid, surf), 2)
+    fa = (r_all[0] + KR) / (r_all[1] + KR)
+    f_ret = (r_s[0] + KR * fa) / (r_s[1] + KR)
+    v = get("V", (tour, tk), 3, LAM_VEN)
+    f_ven = (v[0] + KV) / (v[1] + KV)
+    st = math.log(max(1e-4, rio / mu_io))
+    lf = math.log(max(0.2, f_ret))
+    clay, grass, wta = float(surf == "Clay"), float(surf == "Grass"), float(tour == "WTA")
+    terms = {
+        "const": BETA["const"], "returner": BETA["log_ret"] * lf,
+        "returner_x_strength": BETA["log_ret_x_log_str"] * lf * st,
+        "strength": BETA["log_str"] * st,
+        "venue": BETA["log_venue"] * math.log(max(0.3, f_ven)),
+        "indoor": BETA["indoor"] * ind, "altitude": BETA["elev_km"] * elev_km,
+        "surface": BETA["clay"] * clay + BETA["grass"] * grass, "tour": BETA["wta"] * wta,
+        "strength_x_surface": (BETA["log_str_x_grass"] * grass + BETA["log_str_x_indoor"] * ind
+                               + BETA["log_str_x_clay"] * clay) * st,
+    }
+    return rio * math.exp(sum(terms.values())), {
+        "rio": rio, "mu_io": mu_io, "f_ret": f_ret, "f_ven": f_ven, "terms": terms, "s_all": s_all}
 
 
 class Replay:
@@ -117,8 +171,22 @@ class Replay:
         cur = self._get(store, key, now, len(vals), lam)
         store[key] = [a + b for a, b in zip(cur, vals)] + [now]
 
-    def update(self, x: dict) -> None:
-        """One corpus row (stat_corpus export shape)."""
+    def _rate_now(self, sid, rid, surf, io, tour, tk, ind, elev_km, ts) -> float:
+        """The shipped rate from the replay's state BEFORE this match."""
+        stores = {"S": self.S, "R": self.R, "V": self.V}
+
+        def get(store, key, width, lam=LAM):
+            return self._get(stores[store], key, ts, width, lam)
+
+        def mu(lv, j0, j1, fb):
+            p = self.POP.get((tour, lv)) or [0.0] * 6
+            return p[j0] / p[j1] if p[j1] > POP_MIN_POINTS else fb
+        return _rate(get, mu, sid, rid, surf, io, tour, tk, ind, elev_km)[0]
+
+    def update(self, x: dict, rec: list = None, fit_lo: float = None, elev_fn=None) -> None:
+        """One corpus row (stat_corpus export shape). With `rec`, a board-level
+        match from `fit_lo` on also records each side's pre-match rate for the
+        level correction: (tour, aces, service points, rate, server, returner, ts)."""
         if x.get("sc") != 100 or x.get("surf") not in SURFS or x.get("tour") not in ("ATP", "WTA"):
             return
         st = x.get("st") or {}
@@ -128,6 +196,23 @@ class Replay:
         h, a = x["h"], x["a"]
         self.names[h], self.names[a] = x.get("hn"), x.get("an")
         self.matches += 1
+        if rec is not None and fit_lo is not None and ts >= fit_lo and (x.get("cat") or tour) in _BOARD:
+            pre = []
+            for si, (S_id, R_id) in enumerate(((h, a), (a, h))):
+                def g0(name, j, si=si):
+                    v = st.get(name)
+                    return v[2 * si + j] if v and len(v) > 2 * si + j and v[2 * si + j] is not None else None
+                A0, SP0, SG0 = g0("aces", 0), g0("first serve", 1), g0("service games played", 0)
+                if A0 is None or not SP0 or SP0 < 15 or not SG0:
+                    pre = None
+                    break
+                pre.append((S_id, R_id, float(A0), float(SP0)))
+            if pre:
+                ek = (elev_fn(x.get("t")) or 0.0) / 1000.0 if elev_fn else 0.0
+                ind = 1.0 if x.get("ind") else 0.0
+                for S_id, R_id, A0, SP0 in pre:
+                    rec.append((tour, A0, SP0, self._rate_now(S_id, R_id, surf, io, tour, tk, ind, ek, ts),
+                                S_id, R_id, ts))
         for si, (S_id, R_id) in enumerate(((h, a), (a, h))):
             def g(name, j, si=si):
                 v = st.get(name)
@@ -196,7 +281,7 @@ def _db_rows():
                     cached[ce.cache_key] = compact_stats(json.loads(ce.value))
                 except Exception:  # noqa: BLE001
                     continue
-            rows = [{"e": m.event_id, "ts": m.start_timestamp or 0, "tour": m.tour,
+            rows = [{"e": m.event_id, "ts": m.start_timestamp or 0, "tour": m.tour, "cat": m.category,
                      "t": m.tournament, "surf": m.surface, "ind": 1 if m.indoor else 0,
                      "h": m.home_id, "a": m.away_id, "hn": m.home_name, "an": m.away_name,
                      "sc": m.status_code, "st": cached.get(f"ss_stats_{m.event_id}")}
@@ -208,15 +293,118 @@ def _db_rows():
             return
 
 
+def _level_index(results, since_ts: float) -> dict:
+    """{player: (timestamps, cumulative [itf, chall, tour] counts)} from EVERY
+    result (not only the matches with statistics) — the same population
+    src/elo/levels reads each player's level from at pricing time."""
+    import bisect  # noqa: F401  (used by _level_at)
+    raw = {}
+    for m in results:
+        ts = int(m.get("start_timestamp") or 0)
+        if ts < since_ts:
+            continue
+        lv = _LV.get(m.get("category"), 2)
+        for pid in (m.get("winner_id"), m.get("loser_id")):
+            if pid:
+                raw.setdefault(pid, []).append((ts, lv))
+    idx = {}
+    for pid, v in raw.items():
+        v.sort()
+        tss, cum, c = [], [], [0, 0, 0]
+        for ts, lv in v:
+            c[lv] += 1
+            tss.append(ts)
+            cum.append(tuple(c))
+        idx[pid] = (tss, cum)
+    return idx
+
+
+def _level_at(idx: dict, pid, ts: float):
+    """Mean level of the player's matches in the 365 days before `ts`, or None."""
+    import bisect
+    e = idx.get(pid)
+    if not e:
+        return None
+    tss, cum = e
+    hi = bisect.bisect_left(tss, ts)
+    lo = bisect.bisect_left(tss, ts - LEVEL_WINDOW_S)
+    if hi <= lo:
+        return None
+    top = cum[hi - 1]
+    bot = cum[lo - 1] if lo > 0 else (0, 0, 0)
+    c = [top[k] - bot[k] for k in range(3)]
+    n = sum(c)
+    return (2.0 * c[2] + c[1]) / n if n else None
+
+
+def _fit_level_corr(rec: list, idx: dict) -> dict:
+    """Per tour: aces ~ Poisson(rate x service points x exp(c + a*L_srv + b*L_ret)),
+    fitted on the records where BOTH levels are known (as the study fitted);
+    pricing reads a missing level as tour (2.0), as the study scored it."""
+    import numpy as np
+    out = {}
+    for tour in ("ATP", "WTA"):
+        rows = []
+        for r in rec:
+            if r[0] != tour or r[3] <= 0:
+                continue
+            ls_, lr_ = _level_at(idx, r[4], r[6]), _level_at(idx, r[5], r[6])
+            if ls_ is not None and lr_ is not None:
+                rows.append((r, ls_, lr_))
+        if len(rows) < 5000:
+            continue
+        y = np.array([r[1] for r, _, _ in rows], float)
+        off = np.log(np.array([r[2] * r[3] for r, _, _ in rows], float))
+        ls = np.array([v for _, v, _ in rows], float)
+        lr = np.array([v for _, _, v in rows], float)
+        F = np.c_[np.ones(len(rows)), ls, lr]
+        w = np.zeros(3)
+        for _ in range(60):
+            mu = np.exp(off + F @ w)
+            s = np.linalg.solve((F * mu[:, None]).T @ F + 1e-3 * np.eye(3), F.T @ (y - mu) - 1e-3 * w)
+            w += s
+            if float(np.abs(s).max()) < 1e-10:
+                break
+        mu0, mu1 = np.exp(off), np.exp(off + F @ w)
+
+        def dev(m):
+            t = np.where(y > 0, y * np.log(np.maximum(y, 1e-12) / m), 0.0)
+            return float(np.mean(2 * (t - (y - m))))
+        out[tour] = {"coef": [round(float(v), 6) for v in w], "n": len(rows),
+                     "deviance_shipped": round(dev(mu0), 5), "deviance_corrected": round(dev(mu1), 5)}
+    return out
+
+
 def build() -> dict:
     from . import database as db
     if not getattr(db, "_READY", False) or db.TennisMatch is None:
         return {"ok": False, "error": "database not ready"}
     t0 = time.time()
     rp = Replay()
+    now = time.time()
+    rec = [] if LEVEL_CORR_ON else None
+    fit_lo = now - LEVEL_WINDOW_S
+    _elev = {}
+
+    def elev(t):
+        if t not in _elev:
+            try:
+                from . import venues as _ven
+                _elev[t] = _ven.elevation_for(t or "")
+            except Exception:  # noqa: BLE001
+                _elev[t] = None
+        return _elev[t]
     for r in _db_rows():
-        rp.update(r)
-    out = rp.package(time.time())
+        rp.update(r, rec, fit_lo, elev)
+    out = rp.package(now)
+    if rec:
+        try:
+            idx = _level_index(db.tennis_matches_iter(since_ts=int(fit_lo - LEVEL_WINDOW_S)), fit_lo - LEVEL_WINDOW_S)
+            out["level_corr"] = _fit_level_corr(rec, idx)
+            out["level_corr_window"] = {"from": fit_lo, "to": now, "records": len(rec)}
+        except Exception as exc:  # noqa: BLE001 — the shipped rates stand without it
+            logger.exception("ace points level correction failed")
+            out["level_corr_error"] = str(exc)[:160]
     try:
         db.cache_set(CACHE_KEY, out, ttl_seconds=None)
     except Exception as exc:  # noqa: BLE001
@@ -224,6 +412,7 @@ def build() -> dict:
     with _lock:
         _state["ratings"] = out
     summary = {"ok": True, "matches": out["matches"], "servers": len(out["G"]),
+               "level_corr": out.get("level_corr") or out.get("level_corr_error"),
                "seconds": round(time.time() - t0, 1)}
     logger.info("ACE_POINTS | built | %s", summary)
     return summary
@@ -279,7 +468,8 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
         now, built = time.time(), float(r.get("built_at") or time.time())
 
         def get(store, key, width, lam=LAM):
-            v = (r.get(store) or {}).get(key)
+            k = "|".join(str(p) for p in key) if isinstance(key, tuple) else str(key)
+            v = (r.get(store) or {}).get(k)
             if not v:
                 return [0.0] * width
             f = math.exp(-lam * max(0.0, now - float(v[-1])))
@@ -291,35 +481,23 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
             p = pop.get(f"{tour}|{lv}") or [0.0] * 6
             return p[j0] / p[j1] if p[j1] > POP_MIN_POINTS else fb
 
-        mu_all = mu("All", 0, 1, MU_FALLBACK[tour])
-        mu_s = mu(surf, 0, 1, mu_all)
-        mu_io = mu(io, 0, 1, mu_s)
         sid, rid = str(server_id), str(returner_id)
-        s_all, s_s, s_io = (get("S", f"{sid}|{lv}", 4) for lv in ("All", surf, io))
-        ra = (s_all[0] + K1 * mu_all) / (s_all[1] + K1)
-        rs = (s_s[0] + K2 * ra * mu_s / mu_all) / (s_s[1] + K2)
-        rio = (s_io[0] + K3 * rs * mu_io / mu_s) / (s_io[1] + K3) if surf == "Hard" else rs
-        r_all, r_s = get("R", f"{rid}|All", 2), get("R", f"{rid}|{surf}", 2)
-        fa = (r_all[0] + KR) / (r_all[1] + KR)
-        f_ret = (r_s[0] + KR * fa) / (r_s[1] + KR)
-        v = get("V", f"{tour}|{tkey(tournament)}", 3, LAM_VEN)
-        f_ven = (v[0] + KV) / (v[1] + KV)
-        st = math.log(max(1e-4, rio / mu_io))
-        lf = math.log(max(0.2, f_ret))
         ind = 1.0 if indoor else 0.0
         clay, grass, wta = float(surf == "Clay"), float(surf == "Grass"), float(tour == "WTA")
         elev = max(0.0, float(elevation_m or 0.0)) / 1000.0
-        terms = {
-            "const": BETA["const"], "returner": BETA["log_ret"] * lf,
-            "returner_x_strength": BETA["log_ret_x_log_str"] * lf * st,
-            "strength": BETA["log_str"] * st,
-            "venue": BETA["log_venue"] * math.log(max(0.3, f_ven)),
-            "indoor": BETA["indoor"] * ind, "altitude": BETA["elev_km"] * elev,
-            "surface": BETA["clay"] * clay + BETA["grass"] * grass, "tour": BETA["wta"] * wta,
-            "strength_x_surface": (BETA["log_str_x_grass"] * grass + BETA["log_str_x_indoor"] * ind
-                                   + BETA["log_str_x_clay"] * clay) * st,
-        }
-        rate = rio * math.exp(sum(terms.values()))
+        rate, parts = _rate(get, mu, sid, rid, surf, io, tour, tkey(tournament), ind, elev)
+        rio, mu_io, f_ret, f_ven, terms, s_all = (parts[k] for k in ("rio", "mu_io", "f_ret", "f_ven",
+                                                                     "terms", "s_all"))
+        # THE LEVEL CORRECTION (FREEZE_LOG 52): each side's 365-day level, as
+        # the daily build fitted it; a player with no result in a year reads
+        # as tour level, as in the fit.
+        lc = ((r.get("level_corr") or {}).get(tour) or {}).get("coef") if LEVEL_CORR_ON else None
+        level_factor, l_srv, l_ret = 1.0, None, None
+        if lc:
+            l_srv, l_ret = _player_level(server_id), _player_level(returner_id)
+            level_factor = math.exp(lc[0] + lc[1] * (2.0 if l_srv is None else l_srv)
+                                    + lc[2] * (2.0 if l_ret is None else l_ret))
+            rate *= level_factor
         # expected service points: match length (shared win probability) x
         # this server's points per service game against this returner
         e_sg = _expected_total_games(p_win if isinstance(p_win, (int, float)) else 0.5,
@@ -356,10 +534,20 @@ def project(server_id, returner_id, surface: str, tour: str, *, indoor: bool = F
             "points_per_service_game": ppsg, "df_per_second_serve": df_rate, "second_serve_share": q_srv,
             "service_points_behind_rate": round(s_all[2], 1), "indoor": bool(ind), "event": tkey(tournament),
             "terms": {k: round(math.exp(x), 4) for k, x in terms.items()},
+            "level_factor": round(level_factor, 4), "server_level": l_srv, "returner_level": l_ret,
             "nb_r": R_ACE[tour], "built_at": built,
         }
     except Exception as exc:  # noqa: BLE001 — a failure costs the new number, never the projection
         logger.warning("ace points project failed: %s", str(exc)[:160])
+        return None
+
+
+def _player_level(pid):
+    """The player's mean level over the last 365 days (src/elo/levels), or None."""
+    try:
+        from .elo import levels as _lv
+        return _lv.level_of(pid)
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -369,6 +557,7 @@ def status() -> dict:
             "built_at": (datetime.fromtimestamp(r["built_at"], timezone.utc).isoformat(timespec="seconds")
                          if r and r.get("built_at") else None),
             "matches": (r or {}).get("matches"), "building": _state["building"],
+            "level_corr": (r or {}).get("level_corr"), "level_corr_on": LEVEL_CORR_ON,
             "last_build": _state["last_build"], "last_error": _state["last_error"],
             "daily": _state["daily"]}
 

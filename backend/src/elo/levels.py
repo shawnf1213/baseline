@@ -210,6 +210,15 @@ def _used(row: list, surface) -> float:
     return w * float(row[j]) + (1.0 - w) * float(row[0])
 
 
+def level_of(pid) -> float | None:
+    """A player's mean level over the 365 days to the latest build (ATP/WTA 2,
+    Challenger / WTA 125 1, ITF 0), or None — read by src/ace_points's level
+    correction (FREEZE_LOG 52)."""
+    pk = _pkg()
+    row = ((pk or {}).get("players") or {}).get(str(pid))
+    return _level(row[9:12]) if row else None
+
+
 def match_win_prob(player_id, opponent_id, surface, tour) -> dict | None:
     """P(player beats opponent), level-calibrated, or None when either player
     or the tour's fit is missing (the caller keeps its old number)."""

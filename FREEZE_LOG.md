@@ -4846,3 +4846,78 @@ display step's indoor factor stays off; the head-to-head multiplier and blend
 Status / one matchup: `GET /api/admin/bp_points`. Verified: the production
 replay reproduces the study's sums exactly and its rate to 3e-4
 (analysis/bp_points/verify_production.py).
+
+## Entry 52 — Aces by level: a level correction on the point-level ace rate, refitted daily (`2026.10.22-ace-levels`; operator 2026-10-22)
+
+**Operator words (2026-10-22).** "keep fixing aces by level" (after the first
+pass was reported tested and not shipped).
+
+**What was wrong.** The point-level model (Entry 49) puts every server and
+returner on one ITF-to-tour scale, but on 2026 its averages still ran by level
+(ATP, shipped model): tour server v tour returner 6.82 projected / 7.09 actual,
+v Challenger returner 5.60 / 6.09, v ITF 5.06 / 5.66; Challenger server v tour
+returner 5.57 / 5.42; ITF server v Challenger returner 3.83 / 3.61.
+
+**First pass, rejected** (analysis/ace_points/level_terms.py): L_srv, L_ret and
+tanh(L_srv − L_ret) inside the 2024-07..2025-12 rate fit — fixed tour v
+Challenger but overshot the reverse cells, overall hit 66.1% → 65.8%.
+
+**What the residuals said.** An ADDITIVE drift, not a gap: tour servers run
+~5-6% high against every returner level, each step down in the returner's
+level adds ~3-4%; and, as with the Elo (Entry 50), a fixed early fit over-
+corrects because the joint scale matures — so the correction is REFITTED.
+
+**The fix (`src/ace_points.py`).** rate × exp(c + a·L_server + b·L_returner),
+per tour, L = the mean level of the player's matches in the previous 365 days
+(src/elo/levels; ATP/WTA 2, Challenger / WTA 125 1, ITF 0). Refitted at every
+daily build on the last 365 days of board-level matches: Poisson, exposure =
+the actual service points × the shipped rate (so match length stays the
+shipped model's), on the records where both levels are known; pricing reads a
+missing level as tour. The build's own replay supplies the pre-match rates
+(one `_rate` function for the build and pricing); the levels come from every
+result, not only the matches with statistics. Latest window (the 365 days
+before October, offline): ATP c −0.013, a +0.113, b −0.095; WTA +0.003, +0.068,
+−0.060 (study: −0.018 / 0.115 / −0.094; −0.001 / 0.069 / −0.059).
+
+**2026 holdout** (analysis/ace_points/level_forms.py, monthly refits on the
+trailing 365 days — what the daily refit does):
+
+| ATP cell (server v returner) | actual | shipped | corrected |
+|---|---|---|---|
+| tour v tour (3,386) | 7.09 | 6.82 | 6.97 |
+| tour v Challenger (1,584) | 6.09 | 5.60 | 6.07 |
+| Challenger v tour (1,581) | 5.42 | 5.57 | 5.30 |
+| tour v ITF (233) | 5.66 | 5.06 | 5.90 |
+| ITF v tour (210) | 3.84 | 4.46 | 3.90 |
+| ITF v Challenger (2,955) | 3.61 | 3.83 | 3.60 |
+
+Brier at the trailing-ten line ATP 0.2083 → 0.2078, WTA 0.2115 → 0.2113; log
+loss ATP 0.6023 → 0.6012. Fantasy Score (analysis/level/props_level_check_k2.py,
+same win probability, only the aces changed): MAE better in nearly every cell
+(ATP all 8.604 → 8.588; ATP tour v Challenger 8.758 → 8.703, its mean 14.03 →
+14.26 against 14.30 actual); hit and Brier unchanged.
+
+**Where it does not win.** The board-posted kind of play — projection 10%+
+off the line, lean mean-vs-line — hits the same: ATP 69.2% → 69.2% (19,126),
+WTA 67.7% → 67.6%. Inside that, tour v Challenger 72.3% → 71.7% (1,268) and
+WTA tour v Challenger 77.0% → 76.0% (379), Challenger v ITF 69.2% → 68.1%,
+against Challenger v tour 69.7% → 70.7% and ITF v Challenger 68.9% → 70.2%.
+The reason (analysis/ace_points/tail_check.py): the shortfall sits in the
+TAIL — a tour server's median is right (tour v Challenger: actual median 5.0,
+projected 5.1) but 12+ ace nights come more often (11.9% v 10.2%) — so a
+correct mean pushes more plays near the line to OVER, which the skew does not
+reward under a mean-vs-line lean. A spread by matchup level was fitted and
+added nothing (≤ 0.001 Brier).
+
+**Not changed — the operator's call.** Taking the ace lean from the negative
+binomial P(over) (the median rule Fantasy Score, games won and break points
+use) lifts all-play hit ATP 65.9% → 66.9%, WTA 65.2% → 66.0% with this
+correction (posted-like plays unchanged), but it needs the displayed
+projection to become the median rather than the average, which would read
+lower for big servers.
+
+**Wiring.** `project()` returns `level_factor`, `server_level`,
+`returner_level`; the correction and its fit stats are in the stored table
+(`level_corr`) and `GET /api/admin/ace_points`. Fantasy Score takes the
+corrected aces through the same projection. Grass stays on the ace ratings
+(Entry 49). `ACE_LEVEL_CORR=0` restores the shipped rate.

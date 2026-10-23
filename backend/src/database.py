@@ -72,7 +72,9 @@ DATABASE_URL = _RAW_URL
 # estimator — every prop's scenarios move with it.
 # 2026-10-22 (FREEZE_LOG 51): ATP Break Points Won's matchup level is the
 # opponent-adjusted break rate (src/bp_points) instead of the C1-C6 chain.
-MODEL_VERSION = "2026.10.22-bp-points"
+# 2026-10-22 (FREEZE_LOG 52): the point-level ace rate carries a level
+# correction (server's and returner's 365-day level), refitted at each daily build.
+MODEL_VERSION = "2026.10.22-ace-levels"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older
