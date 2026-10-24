@@ -5064,3 +5064,25 @@ of both sides, regular season only, excluded rows out. Counted from
 `NBA_POTD_SINCE` = 2026-10-22, the first live stars: PrizePicks Nikola Jokić
 Rebounds UNDER 12.5, Underdog Aaron Gordon 3-Pointers OVER 1.5. Preseason
 recaps carry no tracker. Nothing else in the recap or the record changes.
+
+## Entry 57 — NBA recaps out within minutes of the last final, by 1 AM on a normal slate (operator 2026-10-24)
+
+**Operator words (2026-10-24, 00:34 ET).** "make sure nba recaps go out no
+later than 1am start polling now for pending plays and final box scores once
+all are graded for both books, post" — to the track-record channel.
+
+**Change (`bot.nba_resolve_loop`).** The loop ran every three hours, so a slate
+whose last game went final at 00:40 could wait until 03:00 for its recap. It
+now ticks every `NBA_RESOLVE_FAST_MINUTES` (5). Inside 22:00–03:00 ET, any tick
+on which a posted pick is still pending (one `nba.store.pending` read) runs the
+same grader (`nba.recap.resolve`, published box scores only — a game in
+progress cannot grade) and then `_maybe_post_nba_recap`, which posts a book's
+recap to #track-record with @everyone the moment none of that book's picks is
+pending, under the same durable posted mark. Outside the window, and for the
+every-priced-line grading, the three-hour rhythm (`NBA_RESOLVE_EVERY_HOURS`) is
+unchanged. Nothing about grading, the record or the recap's contents changes.
+
+**Tonight (10/23 slate).** Polled from 00:38 ET with the bot's own grader and
+poster (scratchpad nba_recap_poll.py, 5-minute passes, 240 s box-score cache);
+both books' recaps post when neither has a pending pick. The bot deploy waits
+until they are up, so two posters never race on one @everyone.

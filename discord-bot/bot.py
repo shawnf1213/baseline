@@ -4901,7 +4901,29 @@ async def _before_nba_rescan():
     await client.wait_until_ready()
 
 
-@tasks.loop(hours=int(os.getenv("NBA_RESOLVE_EVERY_HOURS", "3") or "3"))
+# ── RECAPS BY 1 AM (operator, 2026-10-24: "make sure nba recaps go out no
+# later than 1am") ─────────────────────────────────────────────────────────────
+# Every three hours meant a slate whose last game went final at 00:40 could
+# wait until 03:00 for its recap. The loop now TICKS every few minutes: inside
+# the late window (22:00-03:00 ET), whenever a posted pick is still waiting on
+# its box score, it grades and posts whatever that completed — so a recap goes
+# out within minutes of its last game being final, which on a normal slate is
+# before 1 AM. Outside the window it keeps the three-hour rhythm, and so does
+# the heavier every-priced-line grading. The grader only reads published box
+# scores, so polling often cannot grade a game in progress.
+NBA_RESOLVE_EVERY_HOURS = int(os.getenv("NBA_RESOLVE_EVERY_HOURS", "3") or "3")
+NBA_RESOLVE_FAST_MINUTES = int(os.getenv("NBA_RESOLVE_FAST_MINUTES", "5") or "5")
+NBA_RESOLVE_FAST_HOURS = (22, 3)          # ET, start hour inclusive, end exclusive
+_NBA_RESOLVE_LAST = {"full": 0.0}
+
+
+def _nba_fast_window(now=None) -> bool:
+    h = (now or datetime.datetime.now(POD_TZINFO)).hour
+    start, end = NBA_RESOLVE_FAST_HOURS
+    return h >= start or h < end
+
+
+@tasks.loop(minutes=NBA_RESOLVE_FAST_MINUTES)
 async def nba_resolve_loop():
     """Grade settled NBA picks against final box scores.
 
@@ -4910,6 +4932,21 @@ async def nba_resolve_loop():
     """
     if not NBA_TASKS_ENABLED:
         return
+    full = time.time() - _NBA_RESOLVE_LAST["full"] >= NBA_RESOLVE_EVERY_HOURS * 3600
+    if not full:
+        if not _nba_fast_window():
+            return
+        # Inside the window, a pass only when a posted pick is still pending —
+        # one cheap read, so a graded night costs nothing every few minutes.
+        try:
+            nstore = _nba_import("nba.store")
+            if not await asyncio.to_thread(nstore.pending):
+                return
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NBA resolve: pending check failed (other sports unaffected)")
+            return
+    else:
+        _NBA_RESOLVE_LAST["full"] = time.time()
     try:
         nrecap = _nba_import("nba.recap")
         res = await asyncio.to_thread(nrecap.resolve, None, None, None, True)
@@ -4921,12 +4958,14 @@ async def nba_resolve_loop():
         log.exception("NBA resolve failed (other sports unaffected)")
     # Every priced line, settled by the same rules (operator, 2026-10-19:
     # "grade every priced line nightly"). After the posted picks, so the
-    # record's own grading is never delayed by it.
-    try:
-        npl = _nba_import("nba.pricedlines")
-        await asyncio.to_thread(npl.grade)
-    except Exception:  # noqa: BLE001 — Rule 2
-        log.exception("NBA priced-line grading failed (other sports unaffected)")
+    # record's own grading is never delayed by it — and on the three-hour
+    # rhythm only, never on the late window's quick passes.
+    if full:
+        try:
+            npl = _nba_import("nba.pricedlines")
+            await asyncio.to_thread(npl.grade)
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NBA priced-line grading failed (other sports unaffected)")
     # Grade first, then announce whatever that completed. Posting from the same
     # pass means a settled day goes out within the resolve interval instead of
     # waiting for a separate clock, which is how the NFL recap works and why it
@@ -8857,9 +8896,11 @@ async def on_ready():
     try:
         if NBA_TASKS_ENABLED and not nba_resolve_loop.is_running():
             nba_resolve_loop.start()
-            log.warning("NBA resolver every %sh -> recap to track-record %s with "
-                        "@everyone, slates from %s, durable posted mark",
-                        os.getenv("NBA_RESOLVE_EVERY_HOURS", "3"),
+            log.warning("NBA resolver every %dh, every %dm %02d:00-%02d:00 ET while a pick "
+                        "is pending -> recap to track-record %s with @everyone, slates "
+                        "from %s, durable posted mark",
+                        NBA_RESOLVE_EVERY_HOURS, NBA_RESOLVE_FAST_MINUTES,
+                        NBA_RESOLVE_FAST_HOURS[0], NBA_RESOLVE_FAST_HOURS[1],
                         TRACK_RECORD_CHANNEL_ID, NBA_RECAP_SINCE)
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA resolver (other sports unaffected)")
