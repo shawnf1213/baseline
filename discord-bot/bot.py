@@ -2728,10 +2728,10 @@ def threex_embed(legs: list) -> discord.Embed:
 # along with the boards that post for tennis and NBA, can you instead create
 # another post after the board that sends out called 'pairing' / the idea of
 # pairing a list is usually mix and matching the top 4-6 plays that have the
-# most value". So, after each tennis and NBA board: its top plays (up to
-# PAIRING_MAX), one per match / game so no two can contradict or correlate,
-# then READY-MADE 2-PICK PAIRS built from them ("strictly 2 pick pairs" — no
-# 3-pick). Guidance only: never logged, graded or recapped ("Don't track
+# most value". So, after each tennis and NBA board: READY-MADE 2-PICK PAIRS
+# built from its top plays (up to PAIRING_MAX), one per match / game so no two
+# can contradict or correlate ("strictly 2 pick pairs" — no 3-pick). The post
+# shows the pairs only, each with its two legs (see pairing_embed). Guidance only: never logged, graded or recapped ("Don't track
 # it") — every play in it is already a board play with its own result. It
 # replaces the Baseline 3x, which no longer posts. No @everyone: the board it
 # follows has just pinged.
@@ -2790,62 +2790,54 @@ def _pair_short(p: dict) -> str:
     return name.split()[-1] if name else "?"
 
 
-def _tennis_pairing_row(i: int, p: dict) -> list:
-    """Two lines per play, in the 3x's style: who, then the play."""
+def _tennis_pairing_leg(p: dict) -> str:
+    """One leg, one line: the side, the player, the play, the confidence."""
     lean = _lean_of(p)
-    demon = "😈 DEMON " if p.get("odds_type") == "demon" else ""
+    demon = "😈 " if p.get("odds_type") == "demon" else ""
     play = f"{lean} {p['line']:g} {_short_prop(p['prop_type'])}".upper()
-    bits = [f"{LEAN_DOT.get(lean, '⚪')} {demon}**{play}**"]
-    if isinstance(p.get("projection"), (int, float)):
-        bits.append(f"Proj {p['projection']:.1f}")
     conf = _shown_conf(p)
-    if isinstance(conf, (int, float)):
-        bits.append(f"{conf:.0f}%")
-    return [f"**{i}. {p['player']}** vs {_short_opp(p.get('opponent'))}", " · ".join(bits)]
+    tail = f" · {conf:.0f}%" if isinstance(conf, (int, float)) else ""
+    return f"{LEAN_DOT.get(lean, '⚪')} **{p['player']}** — {demon}{play}{tail}"
 
 
-def _nba_pairing_row(i: int, r: dict, labels: dict) -> list:
+def _nba_pairing_leg(r: dict, labels: dict) -> str:
     lean = str(r.get("lean") or "").upper()
     try:
         line = f"{float(r.get('line')):g}"
     except (TypeError, ValueError):
         line = str(r.get("line") or "")
-    play = f"{lean} {line} {labels.get(r.get('prop'), r.get('prop') or '')}".upper()
-    bits = [f"{LEAN_DOT.get(lean, '⚪')} **{play}**"]
-    if isinstance(r.get("projection"), (int, float)):
-        bits.append(f"Proj {r['projection']:.1f}")
-    if isinstance(r.get("confidence"), (int, float)):
-        bits.append(f"{r['confidence']:.0f}%")
-    team = f" ({r['team']})" if r.get("team") else ""
-    opp = f" vs {r['opponent']}" if r.get("opponent") else ""
-    return [f"**{i}. {r.get('player')}**{team}{opp}", " · ".join(bits)]
+    prop = r.get("prop") or r.get("prop_type")
+    play = f"{lean} {line} {labels.get(prop, prop or '')}".upper()
+    conf = r.get("confidence")
+    tail = f" · {conf:.0f}%" if isinstance(conf, (int, float)) else ""
+    return f"{LEAN_DOT.get(lean, '⚪')} **{r.get('player')}** — {play}{tail}"
 
 
-def pairing_embed(plays: list, pairs: list, *, when, header: str, row) -> discord.Embed:
-    """The Pairing post: the numbered plays, then the 2-pick pairs."""
+def pairing_embed(plays: list, pairs: list, *, when, header: str, leg) -> discord.Embed:
+    """The Pairing post is THE PAIRS AND NOTHING ELSE: one field per pair, its
+    two legs one line each. The first cut listed the plays numbered and then
+    referenced them ("1 + 2"), which made a reader decode the pair (operator,
+    2026-10-24: "it should list the pairs not list out the top 6 plays and then
+    pairs under this is too clunky")."""
     e = discord.Embed(title=f"🔗 Pairing — {when.month}/{when.day}", color=COLOR_PAIRING)
     e.set_author(name=header)
-    lines = []
-    for i, p in enumerate(plays, 1):
-        lines += row(i, p)
-    lines += ["", "**2-PICK PAIRS**"]
-    for a, b in pairs:
-        lines.append(f"🔗 **{a + 1} + {b + 1}** · {_pair_short(plays[a])} + {_pair_short(plays[b])}")
-    e.description = "\n".join(lines)
+    for k, (a, b) in enumerate(pairs, 1):
+        e.add_field(name=f"Pair {k}", value=f"{leg(plays[a])}\n{leg(plays[b])}", inline=False)
     return _stamped_footer(e, when=when)
 
 
 async def _post_pairing(channel, plays: list, pairs: list, *, when, header: str,
-                        row, label: str) -> bool:
+                        leg, label: str) -> bool:
     """Send the Pairing post after a board. Never raises — the board stands
     whatever happens here, and nothing is logged either way."""
     if len(plays) < PAIRING_MIN or not pairs:
         log.info("pairing (%s): %d play(s) qualify — no pairing post", label, len(plays))
         return False
     try:
-        await channel.send(embed=pairing_embed(plays, pairs, when=when, header=header, row=row))
-        log.warning("pairing (%s): posted %d play(s), pairs %s", label, len(plays),
-                    ", ".join(f"{a + 1}+{b + 1}" for a, b in pairs))
+        await channel.send(embed=pairing_embed(plays, pairs, when=when, header=header, leg=leg))
+        log.warning("pairing (%s): posted %d pair(s): %s", label, len(pairs),
+                    ", ".join(f"{_pair_short(plays[a])} + {_pair_short(plays[b])}"
+                              for a, b in pairs))
         return True
     except Exception:  # noqa: BLE001 — the board already posted
         log.exception("pairing (%s) failed — the board stands", label)
@@ -3456,7 +3448,7 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     _paired = await _post_pairing(channel, _pplays, _pairs,
                                   when=_slate_date(_pplays or ranked),
                                   header="🎾 Tennis · PrizePicks",
-                                  row=_tennis_pairing_row, label="tennis prizepicks")
+                                  leg=_tennis_pairing_leg, label="tennis prizepicks")
 
     if track:
         _start_line_monitor(channel, ranked)          # monitor every posted play
@@ -3643,7 +3635,7 @@ async def _post_underdog_board(channel, track: bool = True,
         _paired = await _post_pairing(channel, _pplays, _pairs,
                                       when=_slate_date(_pplays or ranked),
                                       header="🎾 Tennis · Underdog",
-                                      row=_tennis_pairing_row, label="tennis underdog")
+                                      leg=_tennis_pairing_leg, label="tennis underdog")
     return "posted %d underdog %s%s%s" % (
         len(ranked), "additional plays" if additional else "plays",
         " (with ⭐)" if has_star else "", " + pairing" if _paired else "")
@@ -4930,7 +4922,7 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
                 ch, _pl, pairing_pairs(_pl, lambda r: r.get("prop")),
                 when=datetime.date.fromisoformat(slate),
                 header=f"🏀 NBA · {'Underdog' if book == 'underdog' else 'PrizePicks'}",
-                row=lambda i, r: _nba_pairing_row(i, r, nprops.PROP_LABEL),
+                leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL),
                 label=f"nba {book}")
         if preseason:
             log.info("NBA %s (%s): preseason slate — no push notification, "

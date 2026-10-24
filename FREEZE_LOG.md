@@ -5125,3 +5125,13 @@ a different prop type (else #1). Fewer than two plays: no post. No @everyone
 section disappears with it (it is omitted on days without a slip); the 3x
 record already in the backend stays as history. The board, its ⭐, the record
 and grading are unchanged.
+
+**Addendum — the post is the pairs only (same day, 11:15 ET).** Operator, of the
+first NBA Pairing post: "it should list the pairs not list out the top 6 plays
+and then pairs under this is too clunky and not whst i want / fix it then resend
+it". `pairing_embed` now renders one field per pair ("Pair 1", "Pair 2", …),
+each with its two legs on one line apiece — side, player, play, confidence — and
+nothing else: no numbered play list, no "1 + 2" references, no projections or
+opponents. Selection and pairing rules are unchanged. Today's two NBA Pairing
+posts were resent in the new layout (same pairs, rebuilt from the boards as
+posted); the original posts stay in the channels for the operator to remove.
