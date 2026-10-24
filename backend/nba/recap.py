@@ -147,6 +147,74 @@ def settle(p: dict, df, today: str = None):
     return res, actual, mins
 
 
+# ── A FINAL GAME stats.nba.com HAS NOT PUBLISHED YET (2026-10-24) ─────────────
+# The grader read stats.nba.com's season game logs alone, and that feed lags the
+# late games: at 00:56 ET on 10/24 LAC-LAL, POR-SAC and GSW-MEM had all gone
+# final, ESPN had every box score, and the logs carried none of them — so seven
+# picks and both books' recaps sat waiting (operator: "those games have already
+# finished"; recaps are due by 1 AM, FREEZE_LOG 57). For a date where a pending
+# pick's TEAM has no rows yet, the games ESPN marks FINAL are read from its game
+# summary into the same row shape, for the teams stats.nba.com has not
+# published only. Same rules after that: a player absent from a final box
+# score (ESPN's didNotPlay) is a DNP -> VOID, zero minutes -> VOID. Fantasy
+# score is NBA's own formula, verified equal to NBA_FANTASY_PTS on the logs.
+def _espn_final_rows(day: str) -> list:
+    """Player rows in the playergamelogs shape for every game ESPN marks FINAL
+    on `day` (YYYY-MM-DD). [] on any failure — the slate then waits for
+    stats.nba.com, exactly as before."""
+    from . import client as _c
+    out = []
+    try:
+        from core import proxy as _px
+        r = _px.get(f"{_c.ESPN}/scoreboard", "nba", params={"dates": day.replace("-", "")},
+                    headers=_c._ESPN_HEADERS, timeout=_c.TIMEOUT)
+        if r is None:
+            return []
+        r.raise_for_status()
+        for e in (r.json() or {}).get("events") or []:
+            comp = (e.get("competitions") or [{}])[0]
+            st = (comp.get("status") or e.get("status") or {}).get("type") or {}
+            if not st.get("completed"):
+                continue
+            s = _px.get(f"{_c.ESPN}/summary", "nba", params={"event": e.get("id")},
+                        headers=_c._ESPN_HEADERS, timeout=_c.TIMEOUT)
+            if s is None:
+                continue
+            s.raise_for_status()
+            for tm in ((s.json() or {}).get("boxscore") or {}).get("players") or []:
+                team = _c.normalize_team(str((tm.get("team") or {}).get("abbreviation") or ""))
+                for block in tm.get("statistics") or []:
+                    keys = block.get("keys") or []
+                    for a in block.get("athletes") or []:
+                        if a.get("didNotPlay") or not a.get("stats"):
+                            continue
+                        v = dict(zip(keys, a.get("stats") or []))
+
+                        def n(k):
+                            try:
+                                return float(str(v.get(k, "")).split("-")[0])
+                            except (TypeError, ValueError):
+                                return None
+                        pts, reb, ast, mins = n("points"), n("rebounds"), n("assists"), n("minutes")
+                        if None in (pts, reb, ast, mins):
+                            continue
+                        stl, blk, tov = n("steals") or 0.0, n("blocks") or 0.0, n("turnovers") or 0.0
+                        name = str((a.get("athlete") or {}).get("displayName") or "")
+                        out.append({
+                            "player_name": name, "team_abbreviation": team, "min": mins,
+                            "pts": pts, "reb": reb, "ast": ast, "stl": stl, "blk": blk, "tov": tov,
+                            "fg3m": n("threePointFieldGoalsMade-threePointFieldGoalsAttempted"),
+                            "nba_fantasy_pts": round(pts + 1.2 * reb + 1.5 * ast
+                                                     + 3 * stl + 3 * blk - tov, 1),
+                            "_key": _c._norm_name(name), "_day": day, "_team": team,
+                            "_source": "espn",
+                        })
+    except Exception as exc:  # noqa: BLE001 — Rule 2
+        log.warning("nba recap: ESPN box scores for %s unavailable: %s", day, str(exc)[:160])
+        return []
+    return out
+
+
 def resolve(slate_date: str = None, book: str = None, season: int = None,
             commit: bool = True) -> dict:
     """Grade every PENDING pick whose game has finished.
@@ -189,6 +257,22 @@ def resolve(slate_date: str = None, book: str = None, season: int = None,
             df["_day"] = df["game_date"].astype(str).str[:10]
         df["_team"] = (df["team_abbreviation"].astype(str).map(_c.normalize_team)
                        if "team_abbreviation" in df.columns else "")
+        # ESPN's finals for any date where a pending pick's team is not in the
+        # logs yet (see _espn_final_rows) — only for the teams the logs lack.
+        _need = set()
+        for p in rows:
+            _sd = str(p.get("slate_date") or "")
+            _tm = _c.normalize_team(str(p.get("team") or ""))
+            if _sd and _tm and not len(df[(df["_day"] == _sd) & (df["_team"] == _tm)]):
+                _need.add(_sd)
+        for _sd in sorted(_need):
+            _have = set(df.loc[df["_day"] == _sd, "_team"])
+            _extra = [r for r in _espn_final_rows(_sd) if r["_team"] not in _have]
+            if _extra:
+                df = pd.concat([df, pd.DataFrame(_extra)], ignore_index=True)
+                log.warning("nba recap resolve: %s — %d player row(s) from ESPN finals for %s "
+                            "(not in stats.nba.com's logs yet)", _sd, len(_extra),
+                            ", ".join(sorted({r["_team"] for r in _extra})))
         today = et_today()
         for p in rows:
             cols = RESULT_COL.get(p.get("prop_type"))

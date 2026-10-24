@@ -5086,3 +5086,17 @@ unchanged. Nothing about grading, the record or the recap's contents changes.
 poster (scratchpad nba_recap_poll.py, 5-minute passes, 240 s box-score cache);
 both books' recaps post when neither has a pending pick. The bot deploy waits
 until they are up, so two posters never race on one @everyone.
+
+**Addendum — ESPN finals when stats.nba.com lags (same night, `nba/recap.resolve`).**
+At 00:56 ET LAC–LAL, POR–SAC and GSW–MEM had all gone final and ESPN had
+every box score, but stats.nba.com's season game logs (the grader's only
+source) carried none of them, so seven picks and both recaps sat (operator:
+"those games have already finished"). For a date where a pending pick's team
+has no rows in the logs yet, the grader now reads the games ESPN marks FINAL
+(`status.type.completed`) from its game summary into the same row shape — for
+the teams the logs lack only. Same rules after that: absent from a final box
+score (ESPN `didNotPlay`) or zero minutes → VOID. Fantasy score uses NBA's
+formula (PTS + 1.2·REB + 1.5·AST + 3·STL + 3·BLK − TOV), checked equal to
+NBA_FANTASY_PTS on 400 logged rows (max difference 0.0). Dry run on the 10/23
+slate: 62 ESPN rows (GSW, HOU, MEM, POR, SAC, SAS), all 7 pending picks graded.
+The nba package changed, so both services deploy.
