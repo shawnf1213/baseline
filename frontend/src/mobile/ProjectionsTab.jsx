@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { motion } from 'framer-motion'
 import { T, useIsWide, FLAT_PANEL as flatPanel } from './theme'
 import { Card, Chip, Spinner, Empty, SectionLabel,
          GlassTabs } from './bits'
@@ -75,18 +76,23 @@ function resolveCourtName(tournament, cfg, tour, surface) {
 //
 // PROP-AWARE, and deliberately the SAME rows as the bot (bot.py::_prop_stats),
 // so the two surfaces cannot show different evidence for the same number.
-// Precision matches bot.py::_pct / _num EXACTLY \u2014 0 decimals on percentages,
+// Precision matches bot.py::_pct / _num EXACTLY — 0 decimals on percentages,
 // 1 on counts. Rendering 82.4% here against Discord's 82% would be the same
 // disagreement this block exists to remove, only smaller.
-const pct = (v) => (typeof v === 'number' ? `${v.toFixed(0)}%` : '\u2014')
-const num = (v) => (typeof v === 'number' ? v.toFixed(1) : '\u2014')
+const pct = (v) => (typeof v === 'number' ? `${v.toFixed(0)}%` : '—')
+const num = (v) => (typeof v === 'number' ? v.toFixed(1) : '—')
 const hand = (h) => {
   const u = String(h || '').toUpperCase()
   return u.startsWith('L') ? 'Left-handed' : u.startsWith('R') ? 'Right-handed' : null
 }
+// A row: its label, the text the bot prints, and the number behind that text
+// (for the bars). The text is what is read, so the precision rule above holds
+// for it; the number only sizes a bar.
+const P = (label, v) => ({ label, text: pct(v), raw: typeof v === 'number' ? v : null, kind: 'pct' })
+const N = (label, v) => ({ label, text: num(v), raw: typeof v === 'number' ? v : null, kind: 'num' })
+const X = (label, text) => ({ label, text, raw: null, kind: 'text' })
 // >35% earns the marker, same threshold as the bot.
-const tbCell = (r) => (typeof r !== 'number' ? '\u2014'
-  : `${r.toFixed(0)}%${r > 35 ? '  \u{1F3AF} SPECIALIST' : ''}`)
+const TB = (r) => ({ ...P('Tiebreak Rate', r), specialist: typeof r === 'number' && r > 35 })
 
 // Row sets are a LINE-FOR-LINE mirror of bot.py::_prop_stats. Not "similar" --
 // identical, because the two surfaces run the same engine and must therefore
@@ -98,48 +104,48 @@ function statRows(prop, res, surface) {
   let p, o
   switch (prop) {
     case 'Aces':
-      p = [[`Aces/Match${sfx}`, num(ps.aces)], ['1st Serve %', pct(ps.first_serve_pct)],
-           ['1st Srv Won', pct(ps.first_serve_pts_won)]]
-      o = [[`Aces Conceded/Match${sfx}`, num(res.opponent_ace_against)],
-           ['Return 1st Won', pct(os.return_first_serve_pts_won)],
-           [`Own Aces/Match${sfx}`, num(os.aces)]]
+      p = [N(`Aces/Match${sfx}`, ps.aces), P('1st Serve %', ps.first_serve_pct),
+           P('1st Srv Won', ps.first_serve_pts_won)]
+      o = [N(`Aces Conceded/Match${sfx}`, res.opponent_ace_against),
+           P('Return 1st Won', os.return_first_serve_pts_won),
+           N(`Own Aces/Match${sfx}`, os.aces)]
       break
     case 'Double Faults':
-      p = [['DFs/Match', num(ps.double_faults)], ['2nd Srv Won', pct(ps.second_serve_pts_won)],
-           ['1st Serve %', pct(ps.first_serve_pct)]]
-      o = [['Return 2nd Won', pct(os.return_second_serve_pts_won)],
-           ['DFs/Match', num(os.double_faults)]]
+      p = [N('DFs/Match', ps.double_faults), P('2nd Srv Won', ps.second_serve_pts_won),
+           P('1st Serve %', ps.first_serve_pct)]
+      o = [P('Return 2nd Won', os.return_second_serve_pts_won),
+           N('DFs/Match', os.double_faults)]
       break
     case 'Break Points Won':
-      p = [['BP Generated/Match', num(res.bp_generated_per_match)],
-           ['BP Gen (Quality-Adj)', num(res.bp_generated_quality_adj)],
-           ['BP Conversion', pct(res.bp_blended_conv_pct ?? ps.bp_converted)],
-           ['Service Games Won', pct(ps.service_games_won_pct)],
-           ['Return Games Won', pct(ps.return_games_won_pct)]]
-      o = [['BP Faced/Match', num(res.bp_blended_opp_faced)],
-           ['Service Games Won', pct(os.service_games_won_pct)],
-           ['Hold Rate', pct(res.opp_hold_rate_pct)],
-           ['Server Quality', res.opp_server_quality_tier || res.opp_serve_tier || '\u2014'],
-           ['1st Srv Won', pct(os.first_serve_pts_won)],
-           ['2nd Srv Won', pct(os.second_serve_pts_won)]]
+      p = [N('BP Generated/Match', res.bp_generated_per_match),
+           N('BP Gen (Quality-Adj)', res.bp_generated_quality_adj),
+           P('BP Conversion', res.bp_blended_conv_pct ?? ps.bp_converted),
+           P('Service Games Won', ps.service_games_won_pct),
+           P('Return Games Won', ps.return_games_won_pct)]
+      o = [N('BP Faced/Match', res.bp_blended_opp_faced),
+           P('Service Games Won', os.service_games_won_pct),
+           P('Hold Rate', res.opp_hold_rate_pct),
+           X('Server Quality', res.opp_server_quality_tier || res.opp_serve_tier || '—'),
+           P('1st Srv Won', os.first_serve_pts_won),
+           P('2nd Srv Won', os.second_serve_pts_won)]
       break
     case 'Break Points Saved':
       // Drivers of (games broken) x (save rate). Serve-point splits and win rate
       // are deliberately absent here, exactly as in the bot.
-      p = [['Service Games Won', pct(ps.service_games_won_pct)],
-           ['Hold vs This Opp', pct(res.bps_effective_hold)],
-           ['BP Saved', pct(res.bps_save_rate ?? ps.bp_saved)],
-           ['BP Faced/Match', num(ps.bp_faced_count)],
-           ['Proj. BP Faced', num(res.bps_faced_proj)]]
-      o = [['Return Games Won', pct(os.return_games_won_pct)],
-           ['BP Created/Match', num(os.return_bp_opportunities)],
-           ['BP Conversion', pct(os.bp_converted)],
-           ['Service Games Won', pct(os.service_games_won_pct)]]
+      p = [P('Service Games Won', ps.service_games_won_pct),
+           P('Hold vs This Opp', res.bps_effective_hold),
+           P('BP Saved', res.bps_save_rate ?? ps.bp_saved),
+           N('BP Faced/Match', ps.bp_faced_count),
+           N('Proj. BP Faced', res.bps_faced_proj)]
+      o = [P('Return Games Won', os.return_games_won_pct),
+           N('BP Created/Match', os.return_bp_opportunities),
+           P('BP Conversion', os.bp_converted),
+           P('Service Games Won', os.service_games_won_pct)]
       break
     case 'Player Total Games Won':
-      p = [['Hold Rate', pct(res.player_hold_rate)],
-           ['Break Rate vs Opp', pct(res.player_break_rate)]]
-      o = [['Hold Rate', pct(res.opp_hold_rate_g)], ['Win Rate', pct(os.win_rate)]]
+      p = [P('Hold Rate', res.player_hold_rate),
+           P('Break Rate vs Opp', res.player_break_rate)]
+      o = [P('Hold Rate', res.opp_hold_rate_g), P('Win Rate', os.win_rate)]
       break
     case 'Fantasy Score':
       // FANTASY SCORE IS A COMPOSITE, so it has to show what composes it. It
@@ -156,74 +162,211 @@ function statRows(prop, res, surface) {
       //
       // The layout differs from the bot's (a table here, a drivers line there)
       // but the EVIDENCE is now the same, which is what the mirror is for.
-      p = [['Proj. Aces', num(res.fs_ace_proj)],
-           ['Proj. Double Faults', num(res.fs_df_proj)],
-           [`Aces/Match${sfx}`, num(ps.aces)],
-           ['DFs/Match', num(ps.double_faults)],
-           ['1st Serve %', pct(ps.first_serve_pct)],
-           ['1st Srv Won', pct(ps.first_serve_pts_won)],
-           ['2nd Srv Won', pct(ps.second_serve_pts_won)],
-           ['Win Rate', pct(ps.win_rate)]]
-      o = [[`Aces Conceded/Match${sfx}`, num(res.opponent_ace_against)],
-           ['DFs/Match', num(os.double_faults)],
-           ['Return 1st Won', pct(os.return_first_serve_pts_won)],
-           ['Return 2nd Won', pct(os.return_second_serve_pts_won)],
-           ['1st Srv Won', pct(os.first_serve_pts_won)],
-           ['2nd Srv Won', pct(os.second_serve_pts_won)],
-           ['Win Rate', pct(os.win_rate)]]
+      p = [N('Proj. Aces', res.fs_ace_proj),
+           N('Proj. Double Faults', res.fs_df_proj),
+           N(`Aces/Match${sfx}`, ps.aces),
+           N('DFs/Match', ps.double_faults),
+           P('1st Serve %', ps.first_serve_pct),
+           P('1st Srv Won', ps.first_serve_pts_won),
+           P('2nd Srv Won', ps.second_serve_pts_won),
+           P('Win Rate', ps.win_rate)]
+      o = [N(`Aces Conceded/Match${sfx}`, res.opponent_ace_against),
+           N('DFs/Match', os.double_faults),
+           P('Return 1st Won', os.return_first_serve_pts_won),
+           P('Return 2nd Won', os.return_second_serve_pts_won),
+           P('1st Srv Won', os.first_serve_pts_won),
+           P('2nd Srv Won', os.second_serve_pts_won),
+           P('Win Rate', os.win_rate)]
       break
     default:   // Total Games
-      p = [['1st Srv Won', pct(ps.first_serve_pts_won)],
-           ['2nd Srv Won', pct(ps.second_serve_pts_won)], ['Win Rate', pct(ps.win_rate)]]
-      o = [['1st Srv Won', pct(os.first_serve_pts_won)],
-           ['2nd Srv Won', pct(os.second_serve_pts_won)], ['Win Rate', pct(os.win_rate)]]
+      p = [P('1st Srv Won', ps.first_serve_pts_won),
+           P('2nd Srv Won', ps.second_serve_pts_won), P('Win Rate', ps.win_rate)]
+      o = [P('1st Srv Won', os.first_serve_pts_won),
+           P('2nd Srv Won', os.second_serve_pts_won), P('Win Rate', os.win_rate)]
   }
   // Tiebreak rate is suppressed for Break Points Saved: reaching 6-6 is a
   // match-length signal, not a serve-pressure one.
   if (prop !== 'Break Points Saved') {
-    if (res.player_tiebreak_rate != null) p.push(['Tiebreak Rate', tbCell(res.player_tiebreak_rate)])
-    if (res.opponent_tiebreak_rate != null) o.push(['Tiebreak Rate', tbCell(res.opponent_tiebreak_rate)])
+    if (res.player_tiebreak_rate != null) p.push(TB(res.player_tiebreak_rate))
+    if (res.opponent_tiebreak_rate != null) o.push(TB(res.opponent_tiebreak_rate))
   }
   return [p, o]
 }
 
-function StatColumn({ name, rows, arch, hd, serve }) {
+// ── THE EVIDENCE, MADE TO COMPARE (2026-10-23) ──────────────────────────────
+// Operator: "can we increase the appeal from these sections". WHAT they show
+// is unchanged — the rows, their order and their precision still mirror the
+// bot, and the match context is still readings only. HOW they read changed:
+//   • a stat both players carry is ONE head-to-head row — the two values facing
+//     each other over a pair of bars, the better side lit where "better" is
+//     unambiguous (BETTER below); everything else is drawn, never judged;
+//   • a stat only one side carries is a tile under that player, with the
+//     projections in green;
+//   • style, archetype and hand are chips under the name;
+//   • each win probability is one split bar.
+// Unlisted labels (tiebreak rate, the whole workload card) stay neutral.
+const BETTER = { '1st Srv Won': 1, '2nd Srv Won': 1, 'Win Rate': 1, 'Service Games Won': 1,
+                 'Return Games Won': 1, 'Hold Rate': 1, '1st Serve %': 1, 'Return 1st Won': 1,
+                 'Return 2nd Won': 1, 'BP Conversion': 1, 'DFs/Match': -1 }
+
+const capLabel = { fontFamily: T.cond, fontWeight: 700, fontSize: 10.5, letterSpacing: 1.1,
+                   textTransform: 'uppercase', color: T.muted2 }
+const bigNum = { fontFamily: T.cond, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }
+const LIT = T.green, DIM = 'rgba(255,255,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
+
+function EvidenceCard({ title, children, footer }) {
   return (
-    <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: T.white, marginBottom: 8,
-                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {name}
+    <Card style={{ padding: 16, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none',
+                   position: 'relative', overflow: 'hidden' }}>
+      <div aria-hidden style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 2,
+                                background: `linear-gradient(90deg, transparent, ${T.green}80, transparent)` }} />
+      <div style={{ ...capLabel, fontWeight: 800, letterSpacing: 1.4, color: T.muted,
+                    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+        <span style={{ width: 6, height: 6, borderRadius: 3, background: T.green,
+                       boxShadow: `0 0 10px ${T.green}` }} />
+        {title}
       </div>
-      {rows.map(([lbl, val]) => (
-        <div key={lbl} style={{ display: 'flex', justifyContent: 'space-between',
-                                gap: 8, fontSize: 11.5, marginBottom: 5, alignItems: 'baseline' }}>
-          <span style={{ color: T.muted2, minWidth: 0, overflow: 'hidden',
-                         textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lbl}</span>
-          <span style={{ color: T.white, fontWeight: 700, textAlign: 'right' }}>{val}</span>
+      {children}
+      {footer && <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 12 }}>{footer}</div>}
+    </Card>
+  )
+}
+
+function Tag({ children, lit }) {
+  return (
+    <span style={{ fontSize: 10.5, fontWeight: 600, padding: '3px 8px', borderRadius: 999,
+                   whiteSpace: 'nowrap', lineHeight: 1.3,
+                   color: lit ? T.green : T.muted,
+                   background: lit ? 'rgba(0,230,118,0.08)' : 'rgba(255,255,255,0.04)',
+                   border: `1px solid ${lit ? 'rgba(0,230,118,0.35)' : T.glassLine}` }}>{children}</span>
+  )
+}
+
+// The two players across the top of a card: faces, names, and their chips.
+function Matchup({ playerName, opponentName, pTags = [], oTags = [] }) {
+  const wide = useIsWide()
+  const side = (name, tags, right) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0,
+                  flexDirection: right ? 'row-reverse' : 'row' }}>
+      <PlayerPhoto name={name} size={wide ? 40 : 34} sport="tennis" />
+      <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
+        <div style={{ fontWeight: 800, fontSize: wide ? 15 : 13.5, color: T.white, lineHeight: 1.15,
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+        {tags.length ? (
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5,
+                        justifyContent: right ? 'flex-end' : 'flex-start' }}>
+            {tags.map(t => <Tag key={t}>{t}</Tag>)}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center',
+                  gap: 10, marginBottom: 14 }}>
+      {side(playerName, pTags, false)}
+      <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11, letterSpacing: 1, color: T.muted2,
+                     width: 30, height: 30, borderRadius: 15, display: 'flex', alignItems: 'center',
+                     justifyContent: 'center', border: `1px solid ${T.glassLine}`,
+                     background: 'rgba(255,255,255,0.03)' }}>VS</span>
+      {side(opponentName, oTags, true)}
+    </div>
+  )
+}
+
+// One stat, both players: values facing each other, a bar each from the middle.
+// Percentages draw against 100; counts against the larger of the two.
+function DuelRow({ label, a, b, dir = 0, delay = 0 }) {
+  const av = typeof a?.raw === 'number' ? a.raw : null
+  const bv = typeof b?.raw === 'number' ? b.raw : null
+  const kind = a?.kind || b?.kind
+  const max = Math.max(av ?? 0, bv ?? 0)
+  const size = (v) => (v == null ? 0 : kind === 'pct' ? v : max > 0 ? (v / max) * 100 : 0)
+  const win = dir && av != null && bv != null && av !== bv ? ((av - bv) * dir > 0 ? 'a' : 'b') : null
+  const tone = (s) => (win === s ? LIT : win ? DIM : EVEN)
+  const val = (r, s, right) => (
+    <div style={{ textAlign: right ? 'right' : 'left', minWidth: 0 }}>
+      <span style={{ ...bigNum, fontSize: 20, color: win === s ? T.green : win ? T.muted : T.white }}>
+        {r?.text ?? '—'}</span>
+      {r?.specialist ? (
+        <div style={{ ...capLabel, fontSize: 9, color: T.amber, marginTop: 3 }}>{'\u{1F3AF} Specialist'}</div>
+      ) : null}
+    </div>
+  )
+  return (
+    <div style={{ padding: '10px 0 11px', borderTop: `1px solid ${T.glassLine}` }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10 }}>
+        {val(a, 'a', false)}
+        <div style={{ ...capLabel, textAlign: 'center', whiteSpace: 'nowrap' }}>{label}</div>
+        {val(b, 'b', true)}
+      </div>
+      {(av != null || bv != null) && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginTop: 8 }}>
+          <div style={{ transform: 'scaleX(-1)' }}>
+            <GrowBar pct={size(av)} tone={tone('a')} height={5} delay={delay} />
+          </div>
+          <GrowBar pct={size(bv)} tone={tone('b')} height={5} delay={delay} />
         </div>
-      ))}
-      {serve && <div style={{ fontSize: 11, color: T.muted, marginTop: 6 }}>{'\u{1F3BE} '}{serve}</div>}
-      {arch && <div style={{ fontSize: 11, color: T.muted, marginTop: 4, fontStyle: 'italic' }}>{arch}</div>}
-      {hd && <div style={{ fontSize: 11, color: T.muted2, marginTop: 2 }}>{'\u270B '}{hd}</div>}
+      )}
+    </div>
+  )
+}
+
+function MiniTile({ r, accent }) {
+  return (
+    <div style={{ padding: '10px 12px 11px', borderRadius: 12, minWidth: 0,
+                  background: accent ? 'rgba(0,230,118,0.07)' : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${accent ? 'rgba(0,230,118,0.32)' : T.glassLine}` }}>
+      <div style={{ ...capLabel, fontSize: 9.5, lineHeight: 1.25 }}>{r.label}</div>
+      <div style={{ ...bigNum, fontSize: 22, marginTop: 5, color: accent ? T.green : T.white,
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.text}</div>
+    </div>
+  )
+}
+
+function SideTiles({ name, rows }) {
+  if (!rows.length) return <div />
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ ...capLabel, color: T.muted, marginBottom: 7, overflow: 'hidden',
+                    textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))', gap: 6 }}>
+        {rows.map(r => <MiniTile key={r.label} r={r} accent={/^Proj\./.test(r.label)} />)}
+      </div>
     </div>
   )
 }
 
 function StatBlock({ prop, res, surface, playerName, opponentName }) {
+  const wide = useIsWide()
   const [pRows, oRows] = statRows(prop, res, surface)
+  const oBy = new Map(oRows.map(r => [r.label, r]))
+  const pBy = new Map(pRows.map(r => [r.label, r]))
+  const duels = pRows.filter(r => oBy.has(r.label))
+  const pOnly = pRows.filter(r => !oBy.has(r.label))
+  const oOnly = oRows.filter(r => !pBy.has(r.label))
+  const tags = (serve, arch, hd) => [serve && `\u{1F3BE} ${serve}`, arch, hd && `✋ ${hd}`].filter(Boolean)
   return (
-    <Card style={{ padding: 14, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none' }}>
-      <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
-                    textTransform: 'uppercase', color: T.muted2, marginBottom: 10 }}>
-        Serve &amp; return
-      </div>
-      <div style={{ display: 'flex', gap: 14 }}>
-        <StatColumn name={playerName} rows={pRows} arch={res.player_archetype}
-                    hd={hand(res.player_handedness)} serve={res.player_serve_profile} />
-        <StatColumn name={opponentName} rows={oRows} arch={res.opponent_archetype}
-                    hd={hand(res.opponent_handedness)} serve={res.opponent_serve_profile} />
-      </div>
-    </Card>
+    <EvidenceCard title="Serve & return">
+      <Matchup playerName={playerName} opponentName={opponentName}
+               pTags={tags(res.player_serve_profile, res.player_archetype, hand(res.player_handedness))}
+               oTags={tags(res.opponent_serve_profile, res.opponent_archetype, hand(res.opponent_handedness))} />
+      {pOnly.length || oOnly.length ? (
+        <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
+                      gap: wide ? 18 : 12, marginBottom: duels.length ? 14 : 0 }}>
+          <SideTiles name={playerName} rows={pOnly} />
+          <SideTiles name={opponentName} rows={oOnly} />
+        </div>
+      ) : null}
+      {duels.length ? (
+        <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr', columnGap: 30 }}>
+          {duels.map((r, i) => (
+            <DuelRow key={r.label} label={r.label} a={r} b={oBy.get(r.label)}
+                     dir={BETTER[r.label] || 0} delay={0.04 * i} />
+          ))}
+        </div>
+      ) : null}
+    </EvidenceCard>
   )
 }
 
@@ -236,7 +379,6 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
 // simply absent, and a missing value reads as a dash like every other cell.
 const elo = (v) => (typeof v === 'number' ? String(Math.round(v)) : '—')
 const cnt = (v) => (typeof v === 'number' ? String(v) : '—')
-const otherSide = (v) => (typeof v === 'number' ? 100 - v : null)
 const days = (v) => (typeof v === 'number' ? v.toFixed(1) : '—')
 const mins = (m) => {
   if (typeof m !== 'number') return '—'
@@ -251,18 +393,32 @@ const lastMatch = (lm) => {
   return parts.length ? parts.join(' · ') : '—'
 }
 
-function ContextCard({ title, children, footer }) {
+// A win probability as one bar: the player's share from the left, the
+// opponent's the rest, the favourite lit.
+function SplitBar({ label, p, delay = 0 }) {
+  const has = typeof p === 'number'
+  const o = has ? 100 - p : null
+  const favP = has && p >= o
+  const lit = `linear-gradient(90deg, ${T.greenDim}, ${T.green})`
   return (
-    <Card style={{ padding: 14, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none' }}>
-      <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
-                    textTransform: 'uppercase', color: T.muted2, marginBottom: 10 }}>
-        {title}
+    <div style={{ padding: '12px 0 4px', borderTop: `1px solid ${T.glassLine}` }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', gap: 10 }}>
+        <span style={{ ...bigNum, fontSize: 28, color: !has ? T.white : favP ? T.green : T.muted }}>{pct(p)}</span>
+        <span style={{ ...capLabel, textAlign: 'center', whiteSpace: 'nowrap' }}>{label}</span>
+        <span style={{ ...bigNum, fontSize: 28, textAlign: 'right',
+                       color: !has ? T.white : favP ? T.muted : T.green }}>{pct(o)}</span>
       </div>
-      {children}
-      {footer && (
-        <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 8 }}>{footer}</div>
+      {has && (
+        <div style={{ position: 'relative', height: 10, borderRadius: 999, marginTop: 9, overflow: 'hidden',
+                      background: favP ? 'rgba(255,255,255,0.12)' : lit }}>
+          <motion.div initial={{ width: '50%' }} animate={{ width: `${p}%` }}
+                      transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay }}
+                      style={{ position: 'absolute', left: 0, top: 0, bottom: 0,
+                               borderRight: '3px solid #0f0f0f',
+                               background: favP ? lit : 'rgba(255,255,255,0.12)' }} />
+        </div>
       )}
-    </Card>
+    </div>
   )
 }
 
@@ -270,95 +426,142 @@ function RatingsCard({ ratings, market, playerName, opponentName }) {
   if (!ratings && !market) return null
   const p = ratings?.player || {}, o = ratings?.opponent || {}
   const sfc = ratings?.surface ? ` (${ratings.surface})` : ''
-  const wp = ratings?.elo_win_prob, mk = market?.win_prob
   const rank = (r) => (r.inactive ? 'inactive' : r.rank ? `#${r.rank}` : '—')
-  const rows = (r, ewp, mwp) => [
-    ...(ratings ? [[`Elo${sfc}`, elo(r.elo)], ['Elo rank', rank(r)],
-                   ['Elo win prob', pct(ewp)]] : []),
-    ...(market ? [['Market win prob', pct(mwp)]] : []),
-    ...(ratings ? [['Matches rated', cnt(r.matches)]] : []),
-  ]
-  return (
-    <ContextCard title="Ratings & market">
-      <div style={{ display: 'flex', gap: 14 }}>
-        <StatColumn name={playerName} rows={rows(p, wp, mk)} />
-        <StatColumn name={opponentName} rows={rows(o, otherSide(wp), otherSide(mk))} />
+  const win = typeof p.elo === 'number' && typeof o.elo === 'number' && p.elo !== o.elo
+    ? (p.elo > o.elo ? 'a' : 'b') : null
+  const side = (r, s, right) => (
+    <div style={{ textAlign: right ? 'right' : 'left', minWidth: 0 }}>
+      <div style={{ ...bigNum, fontSize: 32, color: win && win !== s ? T.muted : T.white }}>{elo(r.elo)}</div>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 7, flexWrap: 'wrap',
+                    justifyContent: right ? 'flex-end' : 'flex-start' }}>
+        <Tag lit={win === s}>{rank(r)}</Tag>
+        <span style={{ fontSize: 10.5, color: T.muted2, whiteSpace: 'nowrap' }}>{cnt(r.matches)} rated</span>
       </div>
-    </ContextCard>
+    </div>
+  )
+  return (
+    <EvidenceCard title="Ratings & market">
+      <Matchup playerName={playerName} opponentName={opponentName} />
+      {ratings && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10,
+                      padding: '12px 0', borderTop: `1px solid ${T.glassLine}` }}>
+          {side(p, 'a', false)}
+          <div style={{ ...capLabel, textAlign: 'center', whiteSpace: 'nowrap' }}>{`Elo${sfc}`}</div>
+          {side(o, 'b', true)}
+        </div>
+      )}
+      {ratings && <SplitBar label="Elo win prob" p={ratings.elo_win_prob} />}
+      {market && <SplitBar label="Market win prob" p={market.win_prob} delay={0.12} />}
+    </EvidenceCard>
   )
 }
 
+// Readings, not verdicts: every bar here is neutral — more rest or more court
+// time is drawn, never scored.
 function ScheduleCard({ schedule, playerName, opponentName }) {
   if (!schedule) return null
-  const rows = (s) => {
-    if (!s) return [['Schedule', '—']]
-    const r = [['Days rest', days(s.rest_days)],
-               ['Matches · 3 days', cnt(s.matches_72h)],
-               ['Court time · 3 days', mins(s.minutes_72h)],
-               ['Matches · 7 days', cnt(s.matches_7d)],
-               ['Sets · 7 days', cnt(s.sets_7d)],
-               ['Weeks in a row', cnt(s.consecutive_weeks)],
-               ['Last match', lastMatch(s.last_match)]]
-    if (s.qualifying_this_week > 0) r.push(['Qualifying this week', cnt(s.qualifying_this_week)])
-    if (s.tz_hours_crossed >= 1) r.push(['Time zones crossed', `${Math.round(s.tz_hours_crossed)}h`])
-    return r
+  const a = schedule.player || {}, b = schedule.opponent || {}
+  const row = (label, get, fmt) => {
+    const av = get(a), bv = get(b)
+    return { label, a: { text: fmt(av), raw: typeof av === 'number' ? av : null, kind: 'num' },
+             b: { text: fmt(bv), raw: typeof bv === 'number' ? bv : null, kind: 'num' } }
+  }
+  const rows = [
+    row('Days rest', s => s.rest_days, days),
+    row('Matches · 3 days', s => s.matches_72h, cnt),
+    row('Court time · 3 days', s => s.minutes_72h, mins),
+    row('Matches · 7 days', s => s.matches_7d, cnt),
+    row('Sets · 7 days', s => s.sets_7d, cnt),
+    row('Weeks in a row', s => s.consecutive_weeks, cnt),
+  ]
+  if (a.qualifying_this_week > 0 || b.qualifying_this_week > 0) {
+    rows.push(row('Qualifying this week', s => (s.qualifying_this_week > 0 ? s.qualifying_this_week : null), cnt))
+  }
+  if (a.tz_hours_crossed >= 1 || b.tz_hours_crossed >= 1) {
+    rows.push(row('Time zones crossed', s => (s.tz_hours_crossed >= 1 ? Math.round(s.tz_hours_crossed) : null),
+                  v => (typeof v === 'number' ? `${v}h` : '—')))
   }
   return (
-    <ContextCard title="Schedule & workload">
-      <div style={{ display: 'flex', gap: 14 }}>
-        <StatColumn name={playerName} rows={rows(schedule.player)} />
-        <StatColumn name={opponentName} rows={rows(schedule.opponent)} />
-      </div>
-    </ContextCard>
+    <EvidenceCard title="Schedule & workload">
+      <Matchup playerName={playerName} opponentName={opponentName} />
+      {rows.map((r, i) => <DuelRow key={r.label} label={r.label} a={r.a} b={r.b} delay={0.04 * i} />)}
+      <DuelRow label="Last match" a={{ text: lastMatch(a.last_match) }} b={{ text: lastMatch(b.last_match) }} />
+    </EvidenceCard>
   )
 }
 
 function ConditionsCard({ conditions }) {
   if (!conditions?.setting) return null
   const f = conditions.forecast
-  const court = conditions.setting === 'indoor' ? 'Indoor'
+  const indoor = conditions.setting === 'indoor'
+  const court = indoor ? 'Indoor'
     : conditions.roof ? 'Outdoor · retractable roof' : 'Outdoor'
-  const rows = [['Court', court]]
+  const tiles = []
+  let when = null
   if (f) {
     const t = (iso) => {
       const d = iso ? new Date(iso) : null
       return d && !isNaN(d) ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null
     }
     const start = f.window_start ? new Date(f.window_start) : null
-    const when = start && !isNaN(start)
+    when = start && !isNaN(start)
       ? `${start.toLocaleDateString([], { weekday: 'short' })} ${t(f.window_start)}`
         + (t(f.window_end) ? `–${t(f.window_end)}` : '')
-      : '—'
+      : null
     const mph = (ms) => Math.round(ms * 2.23694)
-    rows.push(
-      ['Temperature', typeof f.temp_c === 'number'
-        ? `${Math.round(f.temp_c * 9 / 5 + 32)}°F · ${Math.round(f.temp_c)}°C` : '—'],
-      ['Wind', typeof f.wind_ms === 'number'
-        ? `${mph(f.wind_ms)} mph${typeof f.gust_ms === 'number' ? ` · gusts ${mph(f.gust_ms)} mph` : ''}`
-        : '—'],
-      ['Humidity', pct(f.humidity_pct)],
-      ['Rain', typeof f.precip_prob_pct === 'number' ? `${Math.round(f.precip_prob_pct)}% chance`
+    tiles.push(
+      X('Temperature', typeof f.temp_c === 'number'
+        ? `${Math.round(f.temp_c * 9 / 5 + 32)}°F · ${Math.round(f.temp_c)}°C` : '—'),
+      X('Wind', typeof f.wind_ms === 'number'
+        ? `${mph(f.wind_ms)} mph${typeof f.gust_ms === 'number' ? ` · gusts ${mph(f.gust_ms)}` : ''}`
+        : '—'),
+      X('Humidity', pct(f.humidity_pct)),
+      X('Rain', typeof f.precip_prob_pct === 'number' ? `${Math.round(f.precip_prob_pct)}% chance`
         : typeof f.precip_mm_h === 'number' ? (f.precip_mm_h > 0 ? `${f.precip_mm_h.toFixed(1)} mm/h` : 'None')
-        : '—'],
-      ['Cloud cover', pct(f.cloud_pct)],
-      ['Forecast for', when],
+        : '—'),
+      X('Cloud cover', pct(f.cloud_pct)),
     )
   }
   return (
-    <ContextCard title="Conditions" footer={f ? conditions.credit : null}>
-      <StatColumn name={conditions.venue || 'Venue'} rows={rows} />
-    </ContextCard>
+    <EvidenceCard title="Conditions" footer={f ? conditions.credit : null}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'flex',
+                      alignItems: 'center', justifyContent: 'center', fontSize: 22,
+                      background: 'rgba(0,230,118,0.08)', border: '1px solid rgba(0,230,118,0.3)' }}>
+          {indoor ? '\u{1F3DF}️' : conditions.roof ? '⛅' : '☀️'}
+        </div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 15, color: T.white, overflow: 'hidden',
+                        textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conditions.venue || 'Venue'}</div>
+          <div style={{ marginTop: 5 }}><Tag lit>{court}</Tag></div>
+        </div>
+      </div>
+      {tiles.length ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))',
+                      gap: 6, marginTop: 14 }}>
+          {tiles.map(r => <MiniTile key={r.label} r={r} />)}
+        </div>
+      ) : null}
+      {when && <div style={{ fontSize: 11, color: T.muted2, marginTop: 9 }}>Forecast for {when}</div>}
+    </EvidenceCard>
   )
 }
 
 function MatchContext({ ctx, playerName, opponentName }) {
+  const wide = useIsWide()
   if (!ctx) return null
+  // Side by side on a wide screen, where two full-width cards of short rows
+  // would leave most of each one empty.
+  const pair = wide && (ctx.ratings || ctx.market) && ctx.schedule
   return (
     <>
-      <RatingsCard ratings={ctx.ratings} market={ctx.market}
-                   playerName={playerName} opponentName={opponentName} />
-      <ScheduleCard schedule={ctx.schedule}
-                    playerName={playerName} opponentName={opponentName} />
+      <div style={{ display: 'grid', gridTemplateColumns: pair ? '1fr 1fr' : '1fr',
+                    columnGap: 10, alignItems: 'start' }}>
+        <RatingsCard ratings={ctx.ratings} market={ctx.market}
+                     playerName={playerName} opponentName={opponentName} />
+        <ScheduleCard schedule={ctx.schedule}
+                      playerName={playerName} opponentName={opponentName} />
+      </div>
       <ConditionsCard conditions={ctx.conditions} />
     </>
   )
