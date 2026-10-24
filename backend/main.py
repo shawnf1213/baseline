@@ -682,6 +682,109 @@ async def nfl_h2h(team: str = "", opponent: str = "", limit: int = 0):
         return {"ready": False, "meetings": []}
 
 
+# ── SPREAD AND MONEYLINE ON THE WEBSITE (operator, 2026-10-24) ───────────────
+# The NFL modes are /nflspread and /nflgame: the MARKET's own spread and total
+# turned into a cover chance, a win chance and a projected score
+# (nfl.queries.spread_cover / game_outcome, the functions the commands call).
+# A reading aid, not an edge, and the website says so, as the embeds do. As
+# for the NBA, the cover chance comes back at every half point (here -30 to
+# +30, 0 excepted) so another handicap needs no second run.
+_NFL_HANDICAPS = [x / 2.0 for x in range(-60, 61) if x]
+
+
+def _nfl_team_code(raw: str, q, c) -> str:
+    """A club as its nflverse code, '' when the text is not exactly one team."""
+    code = c.normalize_team((raw or "").strip())
+    if code in q.TEAMS:
+        return code
+    hits = q.search_teams((raw or "").strip(), 2)
+    return hits[0]["abbr"] if len(hits) == 1 else ""
+
+
+@app.get("/api/nfl/slate")
+async def nfl_slate():
+    """The 32 clubs and the week's games that have not kicked off, with the
+    market's spread (home side) and total — the memoised schedule
+    game_outcome reads — for the Spread and Moneyline pickers. Read-only."""
+    if _nfl_mod() is None:
+        return {"ready": False, "teams": [], "games": []}
+    from nfl import queries as _q, client as _c
+    teams = [{"abbr": a, "name": n}
+             for a, n in sorted(_q.TEAMS.items(), key=lambda kv: kv[1])]
+
+    def _work():
+        out = []
+        for g in sorted(_c.upcoming_week() or [], key=lambda g: str(g.get("kickoff") or "9999")):
+            home = _c.normalize_team(g.get("home_abbr") or "")
+            away = _c.normalize_team(g.get("away_abbr") or "")
+            if home in _q.TEAMS and away in _q.TEAMS:
+                out.append({"home": home, "away": away, "kickoff": g.get("kickoff"),
+                            "spread_home": g.get("spread_home"), "total": g.get("total")})
+        return out
+
+    loop = asyncio.get_event_loop()
+    try:
+        games = await asyncio.wait_for(loop.run_in_executor(None, _work), timeout=90.0)
+    except Exception as exc:  # noqa: BLE001 — the picker still lists every club
+        logger.warning("nfl slate failed: %s", exc)
+        games = []
+    return {"ready": True, "teams": teams, "games": games}
+
+
+@app.post("/api/nfl/game")
+async def nfl_game(request: Request, payload: dict = Body(...)):
+    """/nflgame and /nflspread for the website: `team`'s next game from the
+    market's spread and total — the win chance and the price that breaks even
+    on it, the projected score, and the cover chance at every half point."""
+    if _nfl_mod() is None:
+        return {"ready": False}
+    from nfl import queries as _q, client as _c
+    from core.odds import fair_american
+    team = payload.get("team") or ""
+    tm = _nfl_team_code(team, _q, _c)
+    if not tm:
+        raise HTTPException(status_code=400,
+                            detail=f"Couldn't find an NFL team matching '{team}'.")
+    _slow_mode_check(request)          # a member's manual run only (2026-10-22)
+
+    def _work():
+        g = _q.game_outcome(tm)
+        if not g or g.get("spread") is None:
+            return {"ready": True, "team": tm, "error": (
+                f"No upcoming game with a posted spread for {tm}.")}
+        covers = []
+        for h in _NFL_HANDICAPS:
+            s = _q.spread_cover(tm, h)
+            if isinstance(s.get("cover_prob"), (int, float)):
+                covers.append([h, round(s["cover_prob"], 4)])
+        pw = g.get("win_prob")
+        home = None
+        for x in _c.upcoming_week() or []:
+            if x.get("kickoff") == g.get("kickoff") and tm in (
+                    _c.normalize_team(x.get("home_abbr") or ""),
+                    _c.normalize_team(x.get("away_abbr") or "")):
+                home = _c.normalize_team(x.get("home_abbr") or "")
+                break
+        return {"ready": True, **g,
+                "team_name": _q.TEAMS.get(tm, tm),
+                "opponent_name": _q.TEAMS.get(g.get("opponent"), g.get("opponent")),
+                "home": home,
+                "expected_margin": -float(g["spread"]), "margin_sd": _q.MARGIN_SD,
+                "fair_team": fair_american(pw),
+                "fair_opp": fair_american(1.0 - pw) if isinstance(pw, (int, float)) else None,
+                "covers": covers}
+
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(None, _work), timeout=120.0)
+    except asyncio.TimeoutError:
+        logger.error("nfl game TIMED OUT | %s", tm)
+        return {"ready": True, "error": "The projection took too long — try again."}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nfl game failed: %s", exc)
+        return {"ready": True, "error": "Projection failed."}
+
+
 @app.get("/api/nfl/history")
 async def nfl_history(player: str = "", opponent: str = "", prop: str = None,
                       line: float = None, limit: int = 40):
@@ -1730,6 +1833,143 @@ async def nba_matchup(opponent: str = "", team: str = "", position: str = ""):
     except Exception as exc:  # noqa: BLE001
         logger.warning("nba matchup failed: %s", exc)
         return {"ready": False}
+
+
+# ── SPREAD AND MONEYLINE ON THE WEBSITE (operator, 2026-10-24) ───────────────
+# "on the website, nfl and nba do not have a moneyline or spread subtab". The
+# NBA modes read the team model /nbaspread and /nbamoneyline read
+# (nba.games.project) through the same helpers (cover, fair_american), so the
+# website and Discord print the same numbers for the same game.
+#
+# ONE RUN ANSWERS BOTH MODES. The cover chance comes back at every half point
+# from -40 to +40 (0 excepted, which /nbaspread refuses too), so trying another
+# spread, or switching to the moneyline, reads off the same answer instead of
+# costing a second run under slow mode.
+_NBA_SPREADS = [x / 2.0 for x in range(-80, 81) if x]
+# The last schedule fetch that came back empty: none is retried for 10 minutes,
+# so an ESPN outage cannot turn every run into four failing requests.
+_NBA_SCHED_MISS = {"at": 0.0}
+
+
+def _nba_team_code(raw: str, q, c) -> str:
+    """bot.py::_nba_team_code — a club as its stats.nba.com code, '' when the
+    text is not exactly one NBA team ("Lakers" finds LAL; "LA" is two)."""
+    code = c.normalize_team((raw or "").strip())
+    if code in q.TEAMS:
+        return code
+    hits = q.search_teams((raw or "").strip(), 2)
+    return hits[0]["abbr"] if len(hits) == 1 else ""
+
+
+def _nba_schedule_held(c) -> list:
+    """The schedule this process already holds (client.upcoming_cached), and a
+    fetch only when it holds none — the venue default needs the meeting, and
+    the picker needs tonight's games, but neither is worth a request per use
+    (operator, 2026-10-22: proxy usage)."""
+    games = c.upcoming_cached()
+    if not games and time.time() - _NBA_SCHED_MISS["at"] > 600:
+        games = c.upcoming(days=3)
+        if not games:
+            _NBA_SCHED_MISS["at"] = time.time()
+    return list(games or [])
+
+
+def _not_started(iso_ts) -> bool:
+    """True while a tip-off or kick-off is still ahead; True when unparseable,
+    as the schedules themselves keep such a game."""
+    try:
+        t = datetime.datetime.fromisoformat(str(iso_ts).replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=datetime.timezone.utc)
+        return t > datetime.datetime.now(datetime.timezone.utc)
+    except Exception:  # noqa: BLE001
+        return True
+
+
+@app.get("/api/nba/slate")
+async def nba_slate():
+    """The 30 clubs for the Spread and Moneyline pickers, and the games on the
+    schedule this process holds that have not tipped off, soonest first, for
+    the "tonight's games" picker. Read-only."""
+    if _nba_mod() is None:
+        return {"available": False, "teams": [], "games": []}
+    from nba import queries as _q, client as _c
+    teams = [{"abbr": a, "name": n}
+             for a, n in sorted(_q.TEAMS.items(), key=lambda kv: kv[1])]
+
+    def _work():
+        out = []
+        for g in sorted(_nba_schedule_held(_c), key=lambda g: str(g.get("tipoff") or "9999")):
+            home = _c.normalize_team(g.get("home_abbr") or "")
+            away = _c.normalize_team(g.get("away_abbr") or "")
+            if home in _q.TEAMS and away in _q.TEAMS and _not_started(g.get("tipoff")):
+                out.append({"home": home, "away": away, "tipoff": g.get("tipoff")})
+        return out
+
+    loop = asyncio.get_event_loop()
+    try:
+        games = await asyncio.wait_for(loop.run_in_executor(None, _work), timeout=60.0)
+    except Exception as exc:  # noqa: BLE001 — the pickers still work without it
+        logger.warning("nba slate failed: %s", exc)
+        games = []
+    return {"available": True, "teams": teams, "games": games}
+
+
+@app.post("/api/nba/game")
+async def nba_game(request: Request, payload: dict = Body(...)):
+    """/nbaspread and /nbamoneyline for the website: `team`'s chance to win and
+    the fair price on each side, the projected margin and score, the ratings
+    they come from, and the cover chance at every half point (see above).
+
+    venue "home" / "away" / "neutral" from `team`'s side; anything else reads
+    the meeting off the held schedule, else neutral — as the commands do.
+    """
+    _nba = _nba_mod()
+    if _nba is None:
+        return {"available": False}
+    from nba import games as _g, queries as _q, client as _c
+    team, opponent = payload.get("team") or "", payload.get("opponent") or ""
+    tm, op = _nba_team_code(team, _q, _c), _nba_team_code(opponent, _q, _c)
+    for raw, code in ((team, tm), (opponent, op)):
+        if not code:
+            raise HTTPException(status_code=400,
+                                detail=f"Couldn't find an NBA team matching '{raw}'.")
+    if tm == op:
+        raise HTTPException(status_code=400, detail="Pick two different teams.")
+    _slow_mode_check(request)          # a member's manual run only (2026-10-22)
+
+    def _work():
+        v = str(payload.get("venue") or "").strip().lower()
+        chosen = v in ("home", "away", "neutral")
+        g = _g.project(tm, op, v if chosen else None,
+                       [] if chosen else _nba_schedule_held(_c))
+        if not g or g.get("error"):
+            logger.warning("nba game projection unavailable (%s vs %s): %s",
+                           tm, op, (g or {}).get("error"))
+            return {"available": True, "error": (
+                "No team projection available right now — the team game logs "
+                "did not load. Try again in a few minutes.")}
+        pw = g.get("p_win") or 0.0
+        covers = []
+        for s in _NBA_SPREADS:
+            c = _g.cover(g["margin"], s, g.get("sd"))
+            covers.append([s, round(c["p_cover"], 4), round(c["p_push"], 4),
+                           round(c["p_other"], 4)])
+        return {"available": True, **g,
+                "team_name": _q.TEAMS.get(tm, tm), "opponent_name": _q.TEAMS.get(op, op),
+                "hca_pts": _g.HCA,
+                "fair_team": _g.fair_american(pw), "fair_opp": _g.fair_american(1.0 - pw),
+                "covers": covers}
+
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(None, _work), timeout=120.0)
+    except asyncio.TimeoutError:
+        logger.error("nba game TIMED OUT | %s vs %s", tm, op)
+        return {"available": True, "error": "The projection took too long — try again."}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("nba game failed: %s", exc)
+        return {"available": True, "error": "Projection failed."}
 
 
 @app.get("/api/nba/diag")

@@ -10,11 +10,12 @@ import { usePlayerSearch } from '../hooks/usePlayerSearch'
 import { PROP_TYPES, SURFACES, shortProp, hitStrip } from './data'
 import { calcProp, fetchHistory, searchNflPlayers,
          fetchNflPropTypes, projectNfl, fetchNextMatch,
-         searchNbaPlayers, fetchNbaPropTypes, projectNba } from '../utils/api'
+         searchNbaPlayers, fetchNbaPropTypes, projectNba,
+         fetchNbaSlate, projectNbaGame, fetchNflSlate, projectNflGame } from '../utils/api'
 import { useTournamentConfig } from '../utils/tournaments'
 import PropPage, { Tile } from './PropPage'
 import HitChart from './HitChart'
-import { SPORT_TABS, NBA_PROP_LABEL } from './teamdata'
+import { SPORT_TABS, NBA_PROP_LABEL, startLabel } from './teamdata'
 import { useSlowMode, slowRemaining, slowStart, slowClear, slowFromError,
          fmtWait } from './slowmode'
 
@@ -291,6 +292,7 @@ function DuelRow({ label, a, b, dir = 0, delay = 0 }) {
       {r?.specialist ? (
         <div style={{ ...capLabel, fontSize: 9, color: T.amber, marginTop: 3 }}>{'\u{1F3AF} Specialist'}</div>
       ) : null}
+      {r?.sub ? <div style={{ ...capLabel, fontSize: 9.5, marginTop: 3 }}>{r.sub}</div> : null}
     </div>
   )
   return (
@@ -1077,7 +1079,9 @@ function MatchVerdict({ res, player, opponent, surface, court }) {
 // ONE PLAYER, NOT TWO. A football prop is priced against the defence the
 // schedule says he faces, so the opponent is looked up rather than chosen —
 // picking one would let a reader ask for a game that is not being played.
-function NflProjections({ prefill }) {
+//
+// The Prop mode of NflProjections below (Spread and Moneyline sit beside it).
+function NflPropProjections({ prefill }) {
   const [avail, setAvail] = useState(null)      // null = still asking
   const [autoRun, setAutoRun] = useState(false)
   const [props, setProps] = useState([])
@@ -1293,11 +1297,13 @@ function NflProjections({ prefill }) {
 
 
 // ── NBA ──────────────────────────────────────────────────────────────────────
-// The same screen as NflProjections against /api/nba/project: one player (the
-// opponent is a fact from the schedule), a prop, the book line. Since
+// The same screen as NflPropProjections against /api/nba/project: one player
+// (the opponent is a fact from the schedule), a prop, the book line. Since
 // 2026-10-12 the backend's `projection` is the fair line and the expected
 // value arrives as `projection_mean`, exactly as it does for the NFL.
-function NbaProjections({ prefill }) {
+//
+// The Prop mode of NbaProjections below (Spread and Moneyline sit beside it).
+function NbaPropProjections({ prefill }) {
   const [avail, setAvail] = useState(null)
   const [autoRun, setAutoRun] = useState(false)
   const [props, setProps] = useState([])
@@ -1610,6 +1616,859 @@ function NflSearchPanel({ onPick, onCancel }) {
         </button>
       ))}
     </div>
+  )
+}
+
+
+// ── SPREAD AND MONEYLINE FOR THE TEAM SPORTS (operator, 2026-10-24) ─────────
+// "on the website, nfl and nba do not have a moneyline or spread subtab".
+// Tennis has Prop / Spread / Match off one builder; the NFL and NBA get Prop /
+// Spread / Moneyline. The NBA reads OUR team model — the numbers /nbaspread and
+// /nbamoneyline print, from the same nba.games helpers. The NFL reads the
+// MARKET's own spread and total, as /nflspread and /nflgame do, and its cards
+// say so: a reading aid, not an edge.
+//
+// ONE RUN ANSWERS EVERY MODE. The backend sends the cover chance at every half
+// point, so another spread, the moneyline, or the same game from the other
+// bench reads off the answer already here instead of costing a second run
+// under slow mode.
+const TEAM_MODES = [{ key: 'prop', label: 'Prop' },
+                    { key: 'spread', label: 'Spread' },
+                    { key: 'moneyline', label: 'Moneyline' }]
+
+// The bot's formats: nba/post.py::_ordinal, a spread as "+g", a price as "+d".
+const ordinal = (n) => {
+  if (typeof n !== 'number') return ''
+  if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'}`
+}
+const lineText = (v) => (typeof v === 'number' ? `${v > 0 ? '+' : ''}${v}` : '—')
+const priceText = lineText
+// The grid's own half point for whatever was typed, so a label always names
+// the spread its number belongs to.
+const halfPoint = (v) => Math.round(Number(v) * 2) / 2
+// nba.games.implied: an American price's chance, the book's margin included;
+// null when the number is not a price (under 100 either way).
+const impliedProb = (o) => (o <= -100 ? -o / (-o + 100) : o >= 100 ? 100 / (o + 100) : null)
+const flipVenue = (v) => (v === 'home' ? 'away' : v === 'away' ? 'home' : v)
+const flipLine = (s) => (s === '' || s === '-' ? s : s.startsWith('-') ? s.slice(1) : `-${s}`)
+
+// THE SAME GAME FROM THE OTHER BENCH. Every number is the mirror image — the
+// margin and home court change sign, the win chances and fair prices trade
+// places, and covering s is the other side failing to cover -s — so a swap
+// reads off the answer already here. Exact: nba.games.project(opp, team) on
+// the flipped venue returns these same numbers.
+function mirrorGame(r) {
+  const at = new Map((r.covers || []).map(c => [c[0], c]))
+  return {
+    ...r,
+    team: r.opponent, opponent: r.team,
+    team_name: r.opponent_name, opponent_name: r.team_name,
+    venue: flipVenue(r.venue),
+    margin: -r.margin, p_win: 1 - r.p_win, hca: -r.hca,
+    pts_team: r.pts_opp, pts_opp: r.pts_team,
+    team_ratings: r.opp_ratings, opp_ratings: r.team_ratings,
+    fair_team: r.fair_opp, fair_opp: r.fair_team,
+    covers: (r.covers || []).map(([s]) => {
+      const o = at.get(-s)
+      return o ? [s, o[3], o[2], o[1]] : [s, null, null, null]
+    }),
+  }
+}
+
+// Where the NBA number was priced, and where that came from — nba/post.py's
+// _game_venue, in the reader's own time zone like every time on this site.
+function nbaVenue(r) {
+  const tm = r.team, op = r.opponent
+  if (r.venue_source === 'schedule') {
+    const [home, away] = r.venue === 'home' ? [tm, op] : [op, tm]
+    const when = startLabel(r.tipoff)
+    return `${away} @ ${home}${when ? ` · ${when}` : ''} — from the schedule`
+  }
+  if (r.venue === 'neutral') {
+    return r.venue_source === 'chosen' ? 'Neutral court — your choice'
+      : 'Neutral court — not on the schedule; set the venue for home court'
+        + (typeof r.hca_pts === 'number' ? ` (worth ${r.hca_pts.toFixed(1)} pts)` : '')
+  }
+  return `${tm} ${r.venue === 'home' ? 'at home' : 'on the road'} — your choice`
+}
+
+function nflGameText(r) {
+  const when = startLabel(r.kickoff)
+  const at = r.home ? (r.home === r.team ? `${r.opponent} @ ${r.team}` : `${r.team} @ ${r.opponent}`)
+    : (r.matchup || `${r.team} vs ${r.opponent}`)
+  return `${at}${when ? ` · ${when}` : ''}`
+}
+
+// A CLUB, AS A TILE. The picker is the system's own: a native select laid over
+// the tile, so a tap opens the iOS wheel with every club on it (see Select for
+// why a native control) while the tile is what the reader sees. Without
+// options it is a fact, not a choice — the NFL opponent comes off the schedule.
+function TeamTile({ label, abbr, sub, sport, options, onChange,
+                    emptyHint = 'tap to choose', emptyIcon = '+' }) {
+  const filled = !!abbr
+  return (
+    <div style={{
+      flex: 1, minWidth: 0, position: 'relative', padding: '14px 10px',
+      borderRadius: T.r2, textAlign: 'center',
+      background: filled ? 'rgba(255,255,255,0.035)' : options ? 'transparent' : 'rgba(255,255,255,0.02)',
+      border: filled ? `1px solid ${T.glassLine}`
+        : `${options ? '1.5px' : '1px'} dashed ${T.glassLine}`,
+    }}>
+      {filled ? (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <TeamMark abbr={abbr} size={52} sport={sport} />
+        </div>
+      ) : (
+        <div style={{
+          width: 52, height: 52, borderRadius: 26, margin: '0 auto',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          border: options ? `1.5px dashed ${T.glassLine}` : 'none',
+          color: T.muted2, fontSize: options ? 24 : 22,
+        }}>{emptyIcon}</div>
+      )}
+      <div style={{ fontSize: 14, fontWeight: 700, marginTop: 8, lineHeight: 1.25,
+                    color: filled ? T.white : T.muted }}>{filled ? abbr : label}</div>
+      <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 2, whiteSpace: 'nowrap',
+                    overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {filled ? sub || '' : emptyHint}
+      </div>
+      {options ? (
+        <select aria-label={label} value={abbr || ''} onChange={e => onChange(e.target.value)}
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%',
+                         opacity: 0, cursor: 'pointer', fontSize: 16 }}>
+          <option value="" disabled>{`Choose the ${label.toLowerCase()}…`}</option>
+          {options.map(o => (
+            <option key={o.value} value={o.value}
+                    style={{ background: '#111', color: '#fff' }}>{o.label}</option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  )
+}
+
+// The VS medallion, which swaps the two sides once both are picked.
+function SwapMedallion({ can, onSwap }) {
+  return (
+    <button type="button" onClick={onSwap} disabled={!can}
+            aria-label="Swap the two teams" title={can ? 'Swap sides' : undefined}
+            style={{
+              alignSelf: 'center', flexShrink: 0, width: 34, height: 34,
+              borderRadius: 17, padding: 0, display: 'flex', alignItems: 'center',
+              justifyContent: 'center', background: 'rgba(255,255,255,0.05)',
+              border: `1px solid ${can ? `${T.green}55` : T.glassLine}`,
+              fontFamily: T.cond, fontWeight: 800, fontSize: can ? 16 : 12,
+              letterSpacing: 0.6, color: can ? T.green : T.muted,
+              cursor: can ? 'pointer' : 'default', WebkitTapHighlightColor: 'transparent',
+            }}>{can ? '⇄' : 'VS'}</button>
+  )
+}
+
+function RunButton({ on, onClick, children }) {
+  return (
+    <button onClick={onClick} disabled={!on} style={{
+      width: '100%', minHeight: 54, borderRadius: T.r2,
+      border: on ? 'none' : `1px dashed ${T.glassLine}`,
+      background: on
+        ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+      color: on ? '#04240f' : T.muted2,
+      fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
+      textTransform: 'uppercase',
+      cursor: on ? 'pointer' : 'default', marginTop: T.s4,
+      boxShadow: on ? `0 10px 30px ${T.green}3D` : 'none',
+    }}>{children}</button>
+  )
+}
+
+function SlateRetry({ icon, onRetry }) {
+  return (
+    <div style={{ textAlign: 'center', paddingBottom: T.s4 }}>
+      <Empty icon={icon} title="Could not load the teams"
+             hint="The connection dropped before the clubs arrived." />
+      <button onClick={onRetry} style={{
+        minHeight: 42, padding: '0 22px', borderRadius: 999, cursor: 'pointer',
+        border: `1px solid ${T.glassLine}`, background: 'rgba(255,255,255,0.04)',
+        color: T.white, fontFamily: T.cond, fontWeight: 800, fontSize: 13.5,
+        letterSpacing: 1, textTransform: 'uppercase',
+      }}>Try again</button>
+    </div>
+  )
+}
+
+// VerdictHead for clubs: the crest and name, a line under them, the other crest.
+function GameHead({ sport, team, opp, name, sub }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+      <TeamMark abbr={team} size={44} sport={sport} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 19,
+                      color: T.white, lineHeight: 1.1, whiteSpace: 'nowrap',
+                      overflow: 'hidden', textOverflow: 'ellipsis' }}>{name || team}</div>
+        <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 2, whiteSpace: 'nowrap',
+                      overflow: 'hidden', textOverflow: 'ellipsis' }}>{sub}</div>
+      </div>
+      <TeamMark abbr={opp} size={34} sport={sport} />
+    </div>
+  )
+}
+
+// The headline of a team verdict — SpreadVerdict's and MatchVerdict's block:
+// what is asked, the chance as the big number, its badge, the working under
+// it, and the ring.
+function BigVerdict({ label, value, badge, tone, rgb, sub, ring }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: T.s3, marginTop: T.s4 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11.5,
+                      letterSpacing: 1.6, textTransform: 'uppercase',
+                      color: T.muted2 }}>{label}</div>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 2,
+                      flexWrap: 'wrap' }}>
+          <Num value={value} decimals={0} suffix="%" style={{
+            fontSize: 'clamp(46px, 13vw, 62px)', fontWeight: 800,
+            color: T.white, lineHeight: 1, letterSpacing: -2.5,
+            fontVariantNumeric: 'tabular-nums' }} />
+          <span style={{
+            fontFamily: T.cond, fontWeight: 800, fontSize: 18,
+            letterSpacing: 1, color: tone, padding: '3px 10px',
+            borderRadius: 8, background: `rgba(${rgb},0.14)`,
+            border: `1px solid rgba(${rgb},0.34)`, whiteSpace: 'nowrap',
+          }}>{badge}</span>
+        </div>
+        <div style={{ fontSize: 12, color: T.muted, marginTop: 8 }}>{sub}</div>
+      </div>
+      {typeof value === 'number' && (
+        <Ring pct={value} size={92} stroke={8} tone={tone} delay={0.15}>
+          <Num value={value} decimals={0} style={{ fontSize: 22,
+            fontWeight: 800, color: T.white, lineHeight: 1 }} />
+          <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 9,
+                         letterSpacing: 1.2, color: T.muted2,
+                         marginTop: 2 }}>{ring}</span>
+        </Ring>
+      )}
+    </div>
+  )
+}
+
+function VerdictNote({ children }) {
+  return (
+    <div style={{ fontSize: 11.5, color: T.muted2, lineHeight: 1.5, marginTop: T.s3 }}>
+      {children}
+    </div>
+  )
+}
+
+const NBA_GAME_NOTE = '⚠️ Team ratings only — tonight\'s injury report, rest and recent '
+  + 'trades are not in this number.'
+const NFL_MARKET_NOTE = 'From the posted spread and total — a reading aid, not an edge. '
+  + 'The edge is in the player props.'
+
+// /nbaspread: the chance `team` covers, the push on a whole number, what
+// covering takes in points, and the margin it all comes from.
+function NbaSpreadVerdict({ res, spread }) {
+  const tm = res.team, op = res.opponent
+  const row = spread == null ? null : (res.covers || []).find(r => r[0] === spread)
+  const has = !!row && typeof row[1] === 'number'
+  const pc = has ? row[1] * 100 : null
+  const pp = has ? row[2] * 100 : 0
+  const po = has ? row[3] * 100 : null
+  const covers = has && pc >= po
+  const tone = !has ? T.muted2 : covers ? T.green : T.red
+  const rgb = !has ? '107,107,107' : covers ? '0,230,118' : '255,68,68'
+  const m = res.margin || 0
+  // Spell out what covering REQUIRES in points — the card's rule in Discord.
+  let rule = null
+  if (spread != null) {
+    const whole = Number.isInteger(spread), n = Math.trunc(Math.abs(spread))
+    const maxLoss = whole ? n - 1 : n
+    const need = spread < 0 ? `winning by ${n + 1}+`
+      : maxLoss > 0 ? `losing by ${maxLoss} or fewer, or winning outright` : 'winning outright'
+    rule = `Covering ${lineText(spread)} means ${need}.`
+      + (whole ? ` A ${n}-point ${tm} ${spread < 0 ? 'win' : 'loss'} is a push.` : '')
+  }
+  const pw = (res.p_win || 0) * 100
+  return (
+    <Verdict rgb={rgb}>
+      <GameHead sport="nba" team={tm} opp={op} name={res.team_name}
+                sub={`vs ${res.opponent_name || op}`} />
+      <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 10, lineHeight: 1.45 }}>
+        {nbaVenue(res)}
+      </div>
+      <BigVerdict label={spread == null ? 'Point spread' : `Point spread · ${tm} ${lineText(spread)}`}
+                  value={pc} tone={tone} rgb={rgb} ring="COVER"
+                  badge={!has ? 'ENTER SPREAD' : covers ? 'COVERS' : 'NO COVER'}
+                  sub={<>projected margin{' '}
+                    <b style={{ color: T.white }}>
+                      {tm} {m >= 0 ? 'wins' : 'loses'} by {Math.abs(m).toFixed(1)}
+                    </b></>} />
+      {rule && (
+        <div style={{ fontSize: 12, color: T.muted, marginTop: 8, fontStyle: 'italic' }}>{rule}</div>
+      )}
+      <VerdictStats cells={[
+        has ? [`${op} ${lineText(-spread)}`, `${po.toFixed(0)}%`, T.white, po] : null,
+        has && pp > 0 ? ['Push', `${pp.toFixed(0)}%`, T.muted, null] : null,
+        ['Win prob', `${pw.toFixed(0)}%`, T.white, pw],
+        ['Projected', typeof res.pts_team === 'number' && typeof res.pts_opp === 'number'
+          ? `${res.pts_team.toFixed(0)}–${res.pts_opp.toFixed(0)}` : '—', T.white, null],
+      ]} />
+      <VerdictNote>{NBA_GAME_NOTE}</VerdictNote>
+    </Verdict>
+  )
+}
+
+// The book's price against the model, when the member typed one. A single
+// price cannot be de-vigged, so the book's chance keeps its margin and the
+// panel says so — /nbamoneyline's "Against" field.
+function EdgePanel({ team, odds, pWin }) {
+  const imp = impliedProb(odds)
+  if (imp == null) return null
+  const edge = (pWin - imp) * 100
+  const up = edge > 0
+  return (
+    <div style={{ marginTop: T.s3, padding: '12px 14px', borderRadius: T.r2,
+                  background: up ? 'rgba(0,230,118,0.06)' : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${up ? 'rgba(0,230,118,0.3)' : T.glassLine}` }}>
+      <div style={capLabel}>Against {team} {priceText(odds)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: T.s2, marginTop: 8 }}>
+        {[['Book', `${(imp * 100).toFixed(1)}%`, T.white],
+          ['Model', `${(pWin * 100).toFixed(1)}%`, T.white],
+          ['Edge', `${up ? '+' : ''}${edge.toFixed(1)} pts`, up ? T.green : T.red]].map(([k, v, c]) => (
+          <div key={k}>
+            <div style={{ ...capLabel, fontSize: 9.5 }}>{k}</div>
+            <div style={{ ...bigNum, fontSize: 19, color: c, marginTop: 3 }}>{v}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 11, color: T.muted2, marginTop: 8, lineHeight: 1.45 }}>
+        {up ? 'The model is above the price.' : 'The price already asks more than the model gives.'}
+        {' '}The book's chance keeps its margin — one price cannot be de-vigged.
+      </div>
+    </div>
+  )
+}
+
+// /nbamoneyline: each side's chance to win and the price that breaks even on it.
+function NbaMoneylineVerdict({ res, odds }) {
+  const tm = res.team, op = res.opponent
+  const pw = (res.p_win || 0) * 100, po = 100 - pw
+  const fav = pw >= 50
+  const tone = fav ? T.green : T.red
+  const rgb = fav ? '0,230,118' : '255,68,68'
+  const m = res.margin || 0
+  return (
+    <Verdict rgb={rgb}>
+      <GameHead sport="nba" team={tm} opp={op} name={res.team_name}
+                sub={`vs ${res.opponent_name || op}`} />
+      <div style={{ fontSize: 11.5, color: T.muted2, marginTop: 10, lineHeight: 1.45 }}>
+        {nbaVenue(res)}
+      </div>
+      <BigVerdict label={`To win · ${tm}`} value={pw} tone={tone} rgb={rgb} ring="WIN"
+                  badge={fav ? 'FAVOURED' : 'UNDERDOG'}
+                  sub={<>fair price <b style={{ color: T.white }}>{priceText(res.fair_team)}</b></>} />
+      <VerdictStats cells={[
+        [`${op} wins`, `${po.toFixed(0)}%`, T.white, po],
+        [`${op} fair`, priceText(res.fair_opp), T.muted, null],
+        [`${tm} margin`, `${m > 0 ? '+' : ''}${m.toFixed(1)}`, T.white, null],
+        ['Total', typeof res.total === 'number' ? res.total.toFixed(0) : '—', T.white, null],
+      ]} />
+      {odds != null && <EdgePanel team={tm} odds={odds} pWin={res.p_win || 0} />}
+      <VerdictNote>
+        The fair price is the one that breaks even at that chance. {NBA_GAME_NOTE}
+      </VerdictNote>
+    </Verdict>
+  )
+}
+
+// The two clubs across the top of an evidence card.
+function TeamMatchup({ sport, team, opp, teamName, oppName }) {
+  const side = (abbr, name, right) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0,
+                  flexDirection: right ? 'row-reverse' : 'row' }}>
+      <TeamMark abbr={abbr} size={36} sport={sport} />
+      <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
+        <div style={{ fontWeight: 800, fontSize: 14, color: T.white, lineHeight: 1.15 }}>{abbr}</div>
+        <div style={{ fontSize: 10.5, color: T.muted2, marginTop: 2, overflow: 'hidden',
+                      textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+      </div>
+    </div>
+  )
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center',
+                  gap: 10, marginBottom: 14 }}>
+      {side(team, teamName, false)}
+      <span style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 11, letterSpacing: 1, color: T.muted2,
+                     width: 30, height: 30, borderRadius: 15, display: 'flex', alignItems: 'center',
+                     justifyContent: 'center', border: `1px solid ${T.glassLine}`,
+                     background: 'rgba(255,255,255,0.03)' }}>VS</span>
+      {side(opp, oppName, true)}
+    </div>
+  )
+}
+
+// /nbaspread's "Where it comes from", as head-to-head rows: offence and
+// defence per 100 possessions and pace, each with its rank of 30. THE BARS ARE
+// THE RANK (1st = full): the ratings sit within a few points of one another
+// and would draw as two equal bars.
+function TeamRatingsCard({ res }) {
+  const tm = res.team, op = res.opponent
+  const a = res.team_ratings || {}, b = res.opp_ratings || {}
+  const side = (r, k) => {
+    const rank = r[`${k}_rank`]
+    return { text: typeof r[k] === 'number' ? r[k].toFixed(1) : '—', sub: ordinal(rank),
+             raw: typeof rank === 'number' ? ((31 - rank) / 30) * 100 : null, kind: 'pct' }
+  }
+  const played = (r) => ({ text: String(r.games ?? 0), sub: r.games === 1 ? 'game' : 'games' })
+  const hca = res.hca || 0
+  const prior = Math.max(a.prior_weight || 0, b.prior_weight || 0)
+  return (
+    <EvidenceCard title="Where it comes from"
+                  footer="Per 100 possessions · ranks of 30: 1st = most scored / fewest allowed / fastest">
+      <TeamMatchup sport="nba" team={tm} opp={op} teamName={res.team_name} oppName={res.opponent_name} />
+      <DuelRow label="Offense" a={side(a, 'ortg')} b={side(b, 'ortg')} dir={1} />
+      <DuelRow label="Defense" a={side(a, 'drtg')} b={side(b, 'drtg')} dir={1} delay={0.04} />
+      <DuelRow label="Pace" a={side(a, 'pace')} b={side(b, 'pace')} delay={0.08} />
+      <DuelRow label="This season" a={played(a)} b={played(b)} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+        <Tag lit={!!hca}>{hca ? `Home court ${Math.abs(hca).toFixed(1)} pts to ${hca > 0 ? tm : op}`
+                              : 'Home court: none (neutral)'}</Tag>
+        <Tag>{`Game pace ${typeof res.pace === 'number' ? res.pace.toFixed(1) : '—'} possessions`}</Tag>
+        <Tag>{prior > 0 ? `Last season counts as ${prior} more games` : 'This season only'}</Tag>
+      </div>
+    </EvidenceCard>
+  )
+}
+
+// The NBA Spread and Moneyline modes. Two clubs (the team model can price any
+// pairing, as /nbaspread can), where it is played, and the spread or the
+// book's price. Picking a game off the schedule fills the pair.
+function NbaGameProjections({ mode }) {
+  const m = mode === 'moneyline' ? 'moneyline' : 'spread'
+  const [slate, setSlate] = useState(null)     // null = still asking
+  const [tick, setTick] = useState(0)
+  const [team, setTeam] = useState('')
+  const [opp, setOpp] = useState('')
+  const [venue, setVenue] = useState('')       // '' = read it off the schedule
+  const [spread, setSpread] = useState('')
+  const [odds, setOdds] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [ans, setAns] = useState(null)         // { key, res } | { key, err }
+  const slowLeft = useSlowMode()
+
+  useEffect(() => {
+    let alive = true
+    fetchNbaSlate()
+      .then(d => { if (alive) setSlate(d || { available: false }) })
+      .catch(() => { if (alive) setSlate({ failed: true }) })
+    return () => { alive = false }
+  }, [tick])
+  const retry = () => { setSlate(null); setTick(t => t + 1) }
+
+  const names = useMemo(() => Object.fromEntries((slate?.teams || []).map(t => [t.abbr, t.name])),
+                        [slate])
+  const teamOptions = useMemo(() => (slate?.teams || []).map(t => (
+    { value: t.abbr, label: `${t.name} (${t.abbr})` })), [slate])
+  const games = slate?.games || []
+  const gameKey = (g) => `${g.away}@${g.home}`
+  const picked = games.find(g => (g.away === team && g.home === opp)
+                                 || (g.home === team && g.away === opp))
+
+  // An answer shows only under the question it answers; the same game asked
+  // from the other bench reads off its mirror image.
+  const key = JSON.stringify([team, opp, venue])
+  const flipped = JSON.stringify([opp, team, flipVenue(venue)])
+  const res = useMemo(() => (ans?.res && ans.key === key ? ans.res
+    : ans?.res && ans.key === flipped ? mirrorGame(ans.res) : null), [ans, key, flipped])
+  const err = ans?.key === key ? ans.err : null
+
+  const sp = spread === '' ? NaN : halfPoint(spread)
+  const spOk = Number.isFinite(sp) && sp !== 0 && Math.abs(sp) <= 40
+  const od = odds === '' || odds === '-' ? null : Number(odds)
+  const odOk = od == null || (Number.isFinite(od) && Math.abs(od) >= 100)
+  const ready = !!team && !!opp && team !== opp && (m === 'spread' ? spOk : odOk)
+  const missing = !team ? 'Pick a team' : !opp ? 'Pick the opponent'
+    : team === opp ? 'Pick two different teams'
+    : m === 'spread' ? (spread === '' ? 'Enter the point spread' : 'Spread: -40 to 40, not 0')
+    : 'Odds: 100 or more either way'
+  const fresh = !!res
+  const on = ready && !busy && !fresh && !(slowLeft > 0)
+
+  const pickGame = (k) => {
+    const g = games.find(x => gameKey(x) === k)
+    if (!g) return
+    setTeam(g.away); setOpp(g.home); setVenue(''); setSpread(''); setOdds('')
+  }
+  const swap = () => {
+    if (!team || !opp) return
+    setTeam(opp); setOpp(team); setVenue(flipVenue); setSpread(flipLine); setOdds('')
+  }
+
+  const run = async () => {
+    if (!ready || busy || fresh || slowRemaining() > 0) return
+    slowStart()
+    const asked = key
+    setBusy(true)
+    try {
+      const d = await projectNbaGame({ team, opponent: opp, ...(venue ? { venue } : {}) },
+                                     { manual: true })
+      if (!d || d.available === false) setAns({ key: asked, err: 'NBA pricing is not available right now.' })
+      else if (d.error) setAns({ key: asked, err: d.error })
+      else setAns({ key: asked, res: d })
+    } catch (e) {
+      // A failed request costs no wait; the server's own 429 restarts it.
+      if (!slowFromError(e)) slowClear()
+      setAns({ key: asked, err: e?.response?.data?.detail || e?.message || 'Projection failed' })
+    } finally { setBusy(false) }
+  }
+
+  if (slate?.available === false) {
+    return <Empty icon="🏀" title="NBA pricing unavailable"
+                  hint="This deploy does not carry the NBA model. The board and
+                        player pages still work." />
+  }
+  if (slate?.failed) return <SlateRetry icon="🏀" onRetry={retry} />
+  if (!slate) return <Card style={{ padding: 24, textAlign: 'center' }}><Spinner /></Card>
+
+  const side = team || 'the team'
+  return (
+    <>
+      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+        {games.length ? (
+          <div style={{ marginBottom: T.s3 }}>
+            <Select value={picked ? gameKey(picked) : ''} onChange={pickGame} inline bare
+                    options={[{ value: '', label: 'Pick a game from the schedule…' },
+                              ...games.map(g => ({ value: gameKey(g),
+                                label: `${g.away} @ ${g.home}${startLabel(g.tipoff) ? ` · ${startLabel(g.tipoff)}` : ''}` }))]} />
+          </div>
+        ) : null}
+
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
+          <TeamTile label="Team" sport="nba" abbr={team} sub={names[team]}
+                    options={teamOptions} onChange={setTeam} />
+          <SwapMedallion can={!!team && !!opp} onSwap={swap} />
+          <TeamTile label="Opponent" sport="nba" abbr={opp} sub={names[opp]}
+                    options={teamOptions} onChange={setOpp} />
+        </div>
+
+        <div style={{ height: 1, background: T.glassLine, margin: `${T.s3}px 0` }} />
+
+        <div style={{ display: 'flex', gap: T.s3, alignItems: 'center' }}>
+          {m === 'spread' ? (
+            <NumField label="POINT SPREAD" value={spread} onChange={setSpread}
+                      placeholder="-4.5" signed width={132} />
+          ) : (
+            <NumField label="ODDS · OPTIONAL" value={odds} onChange={setOdds}
+                      placeholder="-150" signed width={132} />
+          )}
+          <span style={{ color: T.muted2, fontSize: 11.5, lineHeight: 1.45, flex: 1, minWidth: 0 }}>
+            {m === 'spread'
+              ? `Negative lays points, positive receives — from ${side}'s side.`
+              : `The book's American odds for ${side}, to read the edge against. Leave it empty for the fair price alone.`}
+          </span>
+        </div>
+
+        <div style={{ marginTop: T.s3 }}>
+          <Select label="Venue" value={venue} onChange={setVenue} inline
+                  options={[{ value: '', label: 'From the schedule' },
+                            { value: 'home', label: `${team || 'Team'} at home` },
+                            { value: 'away', label: `${team || 'Team'} on the road` },
+                            { value: 'neutral', label: 'Neutral court' }]} />
+        </div>
+
+        <RunButton on={on} onClick={run}>
+          {busy ? 'Projecting…' : fresh ? (ready ? 'Answered below' : missing)
+            : slowLeft > 0 ? `Slow mode · ${fmtWait(slowLeft)}` : ready ? 'Run projection' : missing}
+        </RunButton>
+        {!busy && !fresh && <SlowNote left={slowLeft} />}
+      </Card>
+
+      {busy && (
+        <Card style={{ padding: 24, textAlign: 'center' }}>
+          <Spinner />
+        </Card>
+      )}
+
+      {err && !busy && <Empty title="Could not project" hint={String(err)} />}
+
+      {res && !busy && (
+        <>
+          {m === 'spread'
+            ? <NbaSpreadVerdict res={res} spread={spOk ? sp : null} />
+            : <NbaMoneylineVerdict res={res} odds={odOk ? od : null} />}
+          <TeamRatingsCard res={res} />
+          <div style={{ fontSize: 10.5, color: T.muted2, textAlign: 'center', marginTop: 14 }}>
+            Baseline · Model projections, not betting advice
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+// /nflspread: the chance `team` covers a handicap, Normal around the market's
+// own margin — about 50% at the posted number BY CONSTRUCTION, which the card
+// says rather than dressing it up.
+function NflSpreadVerdict({ res, spread }) {
+  const tm = res.team, op = res.opponent
+  const row = spread == null ? null : (res.covers || []).find(r => r[0] === spread)
+  const has = !!row && typeof row[1] === 'number'
+  const pc = has ? row[1] * 100 : null
+  const covers = has && pc >= 50
+  const tone = !has ? T.muted2 : covers ? T.green : T.red
+  const rgb = !has ? '107,107,107' : covers ? '0,230,118' : '255,68,68'
+  const em = res.expected_margin || 0
+  const wp = (res.win_prob || 0) * 100
+  return (
+    <Verdict rgb={rgb}>
+      <GameHead sport="nfl" team={tm} opp={op} name={res.team_name} sub={nflGameText(res)} />
+      <BigVerdict label={spread == null ? 'Handicap' : `Handicap · ${tm} ${lineText(spread)}`}
+                  value={pc} tone={tone} rgb={rgb} ring="COVER"
+                  badge={!has ? 'ENTER SPREAD' : covers ? 'COVERS' : 'NO COVER'}
+                  sub={<>the market has{' '}
+                    <b style={{ color: T.white }}>
+                      {tm} {em >= 0 ? 'winning' : 'losing'} by {Math.abs(em).toFixed(1)}
+                    </b></>} />
+      <VerdictStats cells={[
+        has ? [`${op} ${lineText(-spread)}`, `${(100 - pc).toFixed(0)}%`, T.white, 100 - pc] : null,
+        ['Market spread', lineText(res.spread), T.white, null],
+        ['Win prob', `${wp.toFixed(0)}%`, T.white, wp],
+        ['Total', typeof res.total === 'number' ? String(res.total) : '—', T.white, null],
+      ]} />
+      <VerdictNote>
+        Normal around the market's margin with sd {res.margin_sd} (measured on 5,431
+        games), so the posted number reads about 50% by construction. {NFL_MARKET_NOTE}
+      </VerdictNote>
+    </Verdict>
+  )
+}
+
+// /nflgame: the market's spread as each side's chance to win, the price that
+// breaks even on it, and the score the spread and total imply.
+function NflMoneylineVerdict({ res }) {
+  const tm = res.team, op = res.opponent
+  const wp = (res.win_prob || 0) * 100
+  const fav = wp >= 50
+  const tone = fav ? T.green : T.red
+  const rgb = fav ? '0,230,118' : '255,68,68'
+  return (
+    <Verdict rgb={rgb}>
+      <GameHead sport="nfl" team={tm} opp={op} name={res.team_name} sub={nflGameText(res)} />
+      <BigVerdict label={`To win · ${tm} · from the market`} value={wp} tone={tone} rgb={rgb}
+                  ring="WIN" badge={fav ? 'FAVOURED' : 'UNDERDOG'}
+                  sub={<>fair price <b style={{ color: T.white }}>{priceText(res.fair_team)}</b></>} />
+      <VerdictStats cells={[
+        [`${op} wins`, `${(100 - wp).toFixed(0)}%`, T.white, 100 - wp],
+        [`${op} fair`, priceText(res.fair_opp), T.muted, null],
+        ['Projected', typeof res.proj_for === 'number' && typeof res.proj_against === 'number'
+          ? `${res.proj_for.toFixed(1)}–${res.proj_against.toFixed(1)}` : '—', T.white, null],
+        ['Market', `${lineText(res.spread)}${typeof res.total === 'number' ? ` · ${res.total}` : ''}`,
+         T.muted, null],
+      ]} />
+      <VerdictNote>{NFL_MARKET_NOTE}</VerdictNote>
+    </Verdict>
+  )
+}
+
+// The NFL Spread and Moneyline modes. ONE club, as on the Prop mode: the
+// opponent, the kick-off and the market's line are facts off the week's
+// schedule, shown the moment the team is picked.
+function NflGameProjections({ mode }) {
+  const m = mode === 'moneyline' ? 'moneyline' : 'spread'
+  const [slate, setSlate] = useState(null)
+  const [tick, setTick] = useState(0)
+  const [team, setTeam] = useState('')
+  const [spread, setSpread] = useState('')     // the handicap, from team's side
+  const [busy, setBusy] = useState(false)
+  const [ans, setAns] = useState(null)
+  const slowLeft = useSlowMode()
+
+  useEffect(() => {
+    let alive = true
+    fetchNflSlate()
+      .then(d => { if (alive) setSlate(d || { ready: false }) })
+      .catch(() => { if (alive) setSlate({ failed: true }) })
+    return () => { alive = false }
+  }, [tick])
+  const retry = () => { setSlate(null); setTick(t => t + 1) }
+
+  // Every club with a game this week, in kick-off order; every club when the
+  // schedule could not be read, so the picker is never empty.
+  const options = useMemo(() => {
+    const gs = slate?.games || []
+    const names = Object.fromEntries((slate?.teams || []).map(t => [t.abbr, t.name]))
+    if (!gs.length) return (slate?.teams || []).map(t => ({ value: t.abbr, label: `${t.name} (${t.abbr})` }))
+    const out = [], seen = new Set()
+    for (const g of gs) {
+      const when = startLabel(g.kickoff)
+      for (const [t, o, at] of [[g.away, g.home, '@'], [g.home, g.away, 'vs']]) {
+        if (seen.has(t)) continue
+        seen.add(t)
+        out.push({ value: t, label: `${names[t] || t} ${at} ${o}${when ? ` · ${when}` : ''}` })
+      }
+    }
+    return out
+  }, [slate])
+  const names = useMemo(() => Object.fromEntries((slate?.teams || []).map(t => [t.abbr, t.name])),
+                        [slate])
+  // Soonest first, as the backend's lookup takes it: the team's NEXT game.
+  const next = team ? (slate?.games || []).find(g => g.home === team || g.away === team) : null
+  const opp = next ? (next.home === team ? next.away : next.home) : ''
+  const mkt = next && typeof next.spread_home === 'number'
+    ? (next.home === team ? next.spread_home : -next.spread_home) : null
+
+  const res = ans?.key === team ? ans.res : null
+  const err = ans?.key === team ? ans.err : null
+  const sp = spread === '' ? NaN : halfPoint(spread)
+  const spOk = Number.isFinite(sp) && sp !== 0 && Math.abs(sp) <= 30
+  const ready = !!team && (m === 'moneyline' || spOk)
+  const missing = !team ? 'Pick a team'
+    : spread === '' ? 'Enter the handicap' : 'Handicap: -30 to 30, not 0'
+  const fresh = !!res
+  const on = ready && !busy && !fresh && !(slowLeft > 0)
+
+  const run = async () => {
+    if (!ready || busy || fresh || slowRemaining() > 0) return
+    slowStart()
+    const asked = team
+    setBusy(true)
+    try {
+      const d = await projectNflGame({ team }, { manual: true })
+      if (!d || d.ready === false) setAns({ key: asked, err: 'NFL pricing is not available right now.' })
+      else if (d.error) setAns({ key: asked, err: d.error })
+      else setAns({ key: asked, res: d })
+    } catch (e) {
+      // A failed request costs no wait; the server's own 429 restarts it.
+      if (!slowFromError(e)) slowClear()
+      setAns({ key: asked, err: e?.response?.data?.detail || e?.message || 'Projection failed' })
+    } finally { setBusy(false) }
+  }
+
+  if (slate?.ready === false) {
+    return <Empty icon="🏈" title="NFL pricing unavailable"
+                  hint="This deploy does not carry the NFL model. The board and
+                        player pages still work." />
+  }
+  if (slate?.failed) return <SlateRetry icon="🏈" onRetry={retry} />
+  if (!slate) return <Card style={{ padding: 24, textAlign: 'center' }}><Spinner /></Card>
+
+  return (
+    <>
+      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
+          <TeamTile label="Team" sport="nfl" abbr={team} sub={names[team]}
+                    options={options} onChange={setTeam} />
+          <TeamTile label="Opponent" sport="nfl" abbr={opp} sub={names[opp]}
+                    emptyIcon="🏈" emptyHint="from the schedule" />
+        </div>
+        {team && (
+          <div style={{ marginTop: 10, fontSize: 11.5, color: T.muted2, textAlign: 'center',
+                        lineHeight: 1.45 }}>
+            {next
+              ? <>{next.away} @ {next.home}{startLabel(next.kickoff) ? ` · ${startLabel(next.kickoff)}` : ''}
+                  {' · '}{mkt != null ? <>market <b style={{ color: T.white }}>{team} {lineText(mkt)}</b></>
+                                       : 'no spread posted yet'}
+                  {typeof next.total === 'number' ? ` · total ${next.total}` : ''}</>
+              : 'No game for this team on the week\'s schedule.'}
+          </div>
+        )}
+
+        <div style={{ height: 1, background: T.glassLine, margin: `${T.s3}px 0` }} />
+
+        {m === 'spread' ? (
+          <div style={{ display: 'flex', gap: T.s3, alignItems: 'center' }}>
+            <NumField label="HANDICAP" value={spread} onChange={setSpread}
+                      placeholder="-3.5" signed width={132} />
+            <span style={{ color: T.muted2, fontSize: 11.5, lineHeight: 1.45, flex: 1, minWidth: 0 }}>
+              Negative lays points, positive receives — from {team || 'the team'}'s side.
+            </span>
+          </div>
+        ) : (
+          <div style={{ color: T.muted2, fontSize: 12, lineHeight: 1.5 }}>
+            No line needed. This turns the market's spread into each side's chance to
+            win and the price that breaks even on it.
+          </div>
+        )}
+
+        <RunButton on={on} onClick={run}>
+          {busy ? 'Projecting…' : fresh ? (ready ? 'Answered below' : missing)
+            : slowLeft > 0 ? `Slow mode · ${fmtWait(slowLeft)}` : ready ? 'Run projection' : missing}
+        </RunButton>
+        {!busy && !fresh && <SlowNote left={slowLeft} />}
+      </Card>
+
+      {busy && (
+        <Card style={{ padding: 24, textAlign: 'center' }}>
+          <Spinner />
+        </Card>
+      )}
+
+      {err && !busy && <Empty title="Could not project" hint={String(err)} />}
+
+      {res && !busy && (
+        <>
+          {m === 'spread'
+            ? <NflSpreadVerdict res={res} spread={spOk ? sp : null} />
+            : <NflMoneylineVerdict res={res} />}
+          <div style={{ fontSize: 10.5, color: T.muted2, textAlign: 'center', marginTop: 14 }}>
+            Baseline · Market readings, not betting advice
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
+// ── NFL AND NBA: PROP / SPREAD / MONEYLINE ───────────────────────────────────
+// The Prop builder stays mounted while another mode shows, and Spread and
+// Moneyline mount on their first visit and stay, so switching modes keeps
+// what was typed and answered. A board tap is always a prop: a new hand-off
+// stamp returns the screen to Prop, set during render rather than in an
+// effect so the tap's own render already shows it.
+function NflProjections({ prefill }) {
+  const [mode, setMode] = useState('prop')
+  const [teamOpened, setTeamOpened] = useState(false)
+  const [tapSeen, setTapSeen] = useState(prefill?._at)
+  if (prefill?.sport === 'nfl' && prefill._at !== tapSeen) {
+    setTapSeen(prefill._at); setMode('prop')
+  }
+  const pick = (k) => { setMode(k); if (k !== 'prop') setTeamOpened(true) }
+  return (
+    <>
+      <GlassTabs value={mode} onChange={pick} style={{ marginBottom: T.s3 }}
+                 options={TEAM_MODES} />
+      <div style={{ display: mode === 'prop' ? 'block' : 'none' }}>
+        <NflPropProjections prefill={prefill} />
+      </div>
+      {teamOpened && (
+        <div style={{ display: mode === 'prop' ? 'none' : 'block' }}>
+          <NflGameProjections mode={mode} />
+        </div>
+      )}
+    </>
+  )
+}
+
+function NbaProjections({ prefill }) {
+  const [mode, setMode] = useState('prop')
+  const [teamOpened, setTeamOpened] = useState(false)
+  const [tapSeen, setTapSeen] = useState(prefill?._at)
+  if (prefill?.sport === 'nba' && prefill._at !== tapSeen) {
+    setTapSeen(prefill._at); setMode('prop')
+  }
+  const pick = (k) => { setMode(k); if (k !== 'prop') setTeamOpened(true) }
+  return (
+    <>
+      <GlassTabs value={mode} onChange={pick} style={{ marginBottom: T.s3 }}
+                 options={TEAM_MODES} />
+      <div style={{ display: mode === 'prop' ? 'block' : 'none' }}>
+        <NbaPropProjections prefill={prefill} />
+      </div>
+      {teamOpened && (
+        <div style={{ display: mode === 'prop' ? 'none' : 'block' }}>
+          <NbaGameProjections mode={mode} />
+        </div>
+      )}
+    </>
   )
 }
 

@@ -213,6 +213,23 @@ export const fetchNbaHistory = (player, opponent, prop, line, signal) =>
 export const projectNba = (body, opts) =>
   api.post('/api/nba/project', body, { timeout: 300000, headers: MANUAL(opts) }).then(r => r.data)
 
+// ── SPREAD AND MONEYLINE (operator, 2026-10-24) ──────────────────────────────
+// The Projections tab's team modes: the NBA from our team model (/nbaspread,
+// /nbamoneyline), the NFL from the market's own spread and total (/nflspread,
+// /nflgame). A slate is the clubs for the pickers plus the games still to
+// start; a game answer carries the cover chance at every half point.
+export const fetchNbaSlate = (signal) =>
+  api.get('/api/nba/slate', { signal }).then(r => r.data)
+
+export const projectNbaGame = (body, opts) =>
+  api.post('/api/nba/game', body, { timeout: 180000, headers: MANUAL(opts) }).then(r => r.data)
+
+export const fetchNflSlate = (signal) =>
+  api.get('/api/nfl/slate', { signal }).then(r => r.data)
+
+export const projectNflGame = (body, opts) =>
+  api.post('/api/nfl/game', body, { timeout: 180000, headers: MANUAL(opts) }).then(r => r.data)
+
 export const fetchRecord    = (signal) =>
   api.get('/api/results/record', { signal }).then(r => r.data)
 

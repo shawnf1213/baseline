@@ -26,6 +26,18 @@ def implied_prob(american) -> float:
     return (-a) / ((-a) + 100.0) if a < 0 else 100.0 / (a + 100.0)
 
 
+def fair_american(p):
+    """Probability -> the American price that breaks even on it, no vig: the
+    inverse of implied_prob. None when p is not a number; clamped to 0.5–99.5%
+    so a near-certainty prints a price rather than a division by zero. The same
+    rule as nba.games.fair_american, which /nbamoneyline prints."""
+    if not isinstance(p, (int, float)):
+        return None
+    p = min(0.995, max(0.005, float(p)))
+    return (-round(100.0 * p / (1.0 - p)) if p >= 0.5
+            else round(100.0 * (1.0 - p) / p))
+
+
 def devig_two_way(over_american, under_american) -> tuple:
     """(p_over, p_under), vig removed proportionally.
 

@@ -5135,3 +5135,36 @@ nothing else: no numbered play list, no "1 + 2" references, no projections or
 opponents. Selection and pairing rules are unchanged. Today's two NBA Pairing
 posts were resent in the new layout (same pairs, rebuilt from the boards as
 posted); the original posts stay in the channels for the operator to remove.
+
+## Entry 59 — Spread and Moneyline modes for the NFL and NBA on the website's Projections tab (operator 2026-10-24)
+
+**Operator words (2026-10-24).** "on the website, nfl and nba do not have a
+moneyline or spread subtab". Asked which numbers, the operator chose "NBA
+model + NFL market".
+
+**Change (website + backend, no model change).** The NFL and NBA screens of
+the Projections tab get Prop / Spread / Moneyline, as tennis has Prop /
+Spread / Match. Prop is the existing builder, untouched.
+- NBA: our team model, the numbers /nbaspread and /nbamoneyline print —
+  `nba.games.project` through the same helpers (`cover`, `fair_american`),
+  verified equal to the Discord embeds on BKN–CLE (−4.5: 11% / 89%; −3: 12% /
+  86% / 1% push; win 18%, fair +463). Two clubs, a venue (default: the meeting
+  on the schedule the backend already holds, fetched only when it holds none;
+  else neutral), the spread or the book's American odds (implied chance with
+  its margin, edge in points — /nbamoneyline's "Against" field). "Where it
+  comes from": offence/defence per 100 and pace with ranks, home court, this
+  season's games and last season's weight. The injury note is carried over.
+- NFL: the market's own spread and total, as /nflspread and /nflgame read
+  them (`nfl.queries.spread_cover` / `game_outcome`), labelled on every card as
+  a reading aid, not an edge. One club; the opponent, kick-off and market line
+  come off the week's schedule.
+- One run answers both modes: `POST /api/nba/game` and `POST /api/nfl/game`
+  return the cover chance at every half point (NBA ±40, NFL ±30, 0 excepted,
+  as /nbaspread refuses 0), so another spread, the moneyline, or (NBA) the same
+  game from the other bench reads off the answer already on screen — exact,
+  since the margin distribution is symmetric. `GET /api/nba/slate` /
+  `/api/nfl/slate` feed the pickers (clubs + games not yet started).
+- The Run button is a manual projection: slow mode (Entry 46) applies.
+- `core.odds.fair_american` added (the NFL card's fair price; the same rule as
+  `nba.games.fair_american`). The nba and nfl packages are unchanged, so only
+  the backend deployed; no projshare key moved.
