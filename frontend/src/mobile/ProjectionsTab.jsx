@@ -324,14 +324,23 @@ function MiniTile({ r, accent }) {
   )
 }
 
-function SideTiles({ name, rows }) {
+// ANCHORED TO ITS PLAYER'S SIDE. The opponent's tiles filled from the left of
+// the right-hand half, so three of them sat mid-card while the name they belong
+// to sat at the far right (operator, 2026-10-23: "yulias stats arent' appearing
+// under her name"). Flex, not an auto-fill grid, so a short row can hug the edge.
+function SideTiles({ name, rows, right }) {
   if (!rows.length) return <div />
   return (
-    <div style={{ minWidth: 0 }}>
+    <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
       <div style={{ ...capLabel, color: T.muted, marginBottom: 7, overflow: 'hidden',
                     textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(108px, 1fr))', gap: 6 }}>
-        {rows.map(r => <MiniTile key={r.label} r={r} accent={/^Proj\./.test(r.label)} />)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6,
+                    justifyContent: right ? 'flex-end' : 'flex-start' }}>
+        {rows.map(r => (
+          <div key={r.label} style={{ flex: '0 1 132px', minWidth: 104, textAlign: 'left' }}>
+            <MiniTile r={r} accent={/^Proj\./.test(r.label)} />
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -355,7 +364,7 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
         <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
                       gap: wide ? 18 : 12, marginBottom: duels.length ? 14 : 0 }}>
           <SideTiles name={playerName} rows={pOnly} />
-          <SideTiles name={opponentName} rows={oOnly} />
+          <SideTiles name={opponentName} rows={oOnly} right />
         </div>
       ) : null}
       {/* ONE COLUMN AT EVERY WIDTH. Split into two columns on a wide screen,
