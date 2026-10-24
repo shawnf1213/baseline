@@ -358,8 +358,20 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
           <SideTiles name={opponentName} rows={oOnly} />
         </div>
       ) : null}
+      {/* ONE COLUMN AT EVERY WIDTH. Split into two columns on a wide screen,
+          the right-hand column of rows sat under the OPPONENT's name and read
+          as their numbers alone, though every row carries both players
+          (operator, 2026-10-23: "this appears as if both numbers on the side
+          of the line are for one player"). Left value under the left player,
+          right under the right — always — with the names restated above. */}
       {duels.length ? (
-        <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr', columnGap: 30 }}>
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 2 }}>
+            <span style={{ ...capLabel, color: T.muted, maxWidth: '45%', overflow: 'hidden',
+                           textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{playerName}</span>
+            <span style={{ ...capLabel, color: T.muted, maxWidth: '45%', overflow: 'hidden',
+                           textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'right' }}>{opponentName}</span>
+          </div>
           {duels.map((r, i) => (
             <DuelRow key={r.label} label={r.label} a={r} b={oBy.get(r.label)}
                      dir={BETTER[r.label] || 0} delay={0.04 * i} />
