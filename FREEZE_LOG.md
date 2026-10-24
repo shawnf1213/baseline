@@ -5100,3 +5100,28 @@ formula (PTS + 1.2·REB + 1.5·AST + 3·STL + 3·BLK − TOV), checked equal to
 NBA_FANTASY_PTS on 400 logged rows (max difference 0.0). Dry run on the 10/23
 slate: 62 ESPN rows (GSW, HOU, MEM, POR, SAC, SAS), all 7 pending picks graded.
 The nba package changed, so both services deploy.
+
+## Entry 58 — 🔗 Pairing replaces the Baseline 3x after the tennis and NBA boards (operator 2026-10-24)
+
+**Operator words (2026-10-24).** "subscribers are having a hard time pairing /
+instead of the 3x, along with the boards that post for tennis and NBA, can you
+instead create another post after the board that sends out called 'pairing' /
+the idea of pairing a list is usually mix and matching the top 4-6 plays that
+have the most value". Format: "just ready made pairs without a 3 pick,
+strictly 2 pick pairs". Tracking: "Don't track it".
+
+**Change (bot).** After each tennis board — PrizePicks (`_post_daily_picks`)
+and Underdog full boards (not the top-up) — and each NBA morning board, both
+books (not the rescan's Additional Plays, not a preseason slate), a separate
+"🔗 Pairing" post: the board's own plays in board order, one per match / game,
+up to 6. Tennis legs must also clear the leg bar the 3x used (70; per-prop
+floors, Double Faults 80; no Aces or Total Games; the 0.6σ edge floor). Then
+ready-made 2-pick pairs: 1+2, 3+4, 5+6; a same-prop pair swaps a leg with the
+next pair where that mixes both; an odd last play pairs with the best play of
+a different prop type (else #1). Fewer than two plays: no post. No @everyone
+(the board it follows pinged). Never logged, graded or recapped.
+
+**The 3x stops.** The Baseline 3x no longer posts or logs. The recap's 3x
+section disappears with it (it is omitted on days without a slip); the 3x
+record already in the backend stays as history. The board, its ⭐, the record
+and grading are unchanged.

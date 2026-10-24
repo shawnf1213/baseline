@@ -2723,6 +2723,147 @@ def threex_embed(legs: list) -> discord.Embed:
     return _stamped_footer(e, when=slate)
 
 
+# ── 🔗 PAIRING — the board's best plays, paired for the slip (2026-10-24) ─────
+# Operator: "subscribers are having a hard time pairing / instead of the 3x,
+# along with the boards that post for tennis and NBA, can you instead create
+# another post after the board that sends out called 'pairing' / the idea of
+# pairing a list is usually mix and matching the top 4-6 plays that have the
+# most value". So, after each tennis and NBA board: its top plays (up to
+# PAIRING_MAX), one per match / game so no two can contradict or correlate,
+# then READY-MADE 2-PICK PAIRS built from them ("strictly 2 pick pairs" — no
+# 3-pick). Guidance only: never logged, graded or recapped ("Don't track
+# it") — every play in it is already a board play with its own result. It
+# replaces the Baseline 3x, which no longer posts. No @everyone: the board it
+# follows has just pinged.
+COLOR_PAIRING = 0x00B8D4      # cyan — apart from the boards' greens and the old 3x purple
+PAIRING_MAX = 6
+PAIRING_MIN = 2
+
+
+def pairing_select(rows: list, game_of, eligible=None, limit: int = PAIRING_MAX) -> list:
+    """The board's plays in board order, one per match / game, up to `limit`."""
+    out, seen = [], set()
+    for r in rows or []:
+        if eligible is not None and not eligible(r):
+            continue
+        g = game_of(r)
+        if g in seen:
+            continue
+        seen.add(g)
+        out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def pairing_pairs(plays: list, prop_of) -> list:
+    """Ready-made 2-pick pairs over `plays`, as sorted (i, j) indexes.
+
+    Strongest with next-strongest down the list (1+2, 3+4, 5+6). A pair that
+    would be two of the same prop swaps a leg with the next pair when that mixes
+    both. An odd last play pairs with the best play of a different prop type
+    (else #1), so every listed play sits in at least one pair."""
+    n = len(plays)
+    if n < 2:
+        return []
+    pairs = [[k, k + 1] for k in range(0, n - 1, 2)]
+    for a, b in zip(pairs, pairs[1:]):
+        if prop_of(plays[a[0]]) != prop_of(plays[a[1]]):
+            continue
+        for j in (0, 1):
+            y, x = b[j], a[1]
+            if (prop_of(plays[a[0]]) != prop_of(plays[y])
+                    and prop_of(plays[x]) != prop_of(plays[b[1 - j]])):
+                a[1], b[j] = y, x
+                break
+    if n % 2:
+        last = n - 1
+        mate = next((k for k in range(last)
+                     if prop_of(plays[k]) != prop_of(plays[last])), 0)
+        pairs.append([mate, last])
+    return [tuple(sorted(p)) for p in pairs]
+
+
+def _pair_short(p: dict) -> str:
+    """A pair line names players by surname — 'Cobolli + Shnaider'."""
+    name = str(p.get("player") or "").strip()
+    return name.split()[-1] if name else "?"
+
+
+def _tennis_pairing_row(i: int, p: dict) -> list:
+    """Two lines per play, in the 3x's style: who, then the play."""
+    lean = _lean_of(p)
+    demon = "😈 DEMON " if p.get("odds_type") == "demon" else ""
+    play = f"{lean} {p['line']:g} {_short_prop(p['prop_type'])}".upper()
+    bits = [f"{LEAN_DOT.get(lean, '⚪')} {demon}**{play}**"]
+    if isinstance(p.get("projection"), (int, float)):
+        bits.append(f"Proj {p['projection']:.1f}")
+    conf = _shown_conf(p)
+    if isinstance(conf, (int, float)):
+        bits.append(f"{conf:.0f}%")
+    return [f"**{i}. {p['player']}** vs {_short_opp(p.get('opponent'))}", " · ".join(bits)]
+
+
+def _nba_pairing_row(i: int, r: dict, labels: dict) -> list:
+    lean = str(r.get("lean") or "").upper()
+    try:
+        line = f"{float(r.get('line')):g}"
+    except (TypeError, ValueError):
+        line = str(r.get("line") or "")
+    play = f"{lean} {line} {labels.get(r.get('prop'), r.get('prop') or '')}".upper()
+    bits = [f"{LEAN_DOT.get(lean, '⚪')} **{play}**"]
+    if isinstance(r.get("projection"), (int, float)):
+        bits.append(f"Proj {r['projection']:.1f}")
+    if isinstance(r.get("confidence"), (int, float)):
+        bits.append(f"{r['confidence']:.0f}%")
+    team = f" ({r['team']})" if r.get("team") else ""
+    opp = f" vs {r['opponent']}" if r.get("opponent") else ""
+    return [f"**{i}. {r.get('player')}**{team}{opp}", " · ".join(bits)]
+
+
+def pairing_embed(plays: list, pairs: list, *, when, header: str, row) -> discord.Embed:
+    """The Pairing post: the numbered plays, then the 2-pick pairs."""
+    e = discord.Embed(title=f"🔗 Pairing — {when.month}/{when.day}", color=COLOR_PAIRING)
+    e.set_author(name=header)
+    lines = []
+    for i, p in enumerate(plays, 1):
+        lines += row(i, p)
+    lines += ["", "**2-PICK PAIRS**"]
+    for a, b in pairs:
+        lines.append(f"🔗 **{a + 1} + {b + 1}** · {_pair_short(plays[a])} + {_pair_short(plays[b])}")
+    e.description = "\n".join(lines)
+    return _stamped_footer(e, when=when)
+
+
+async def _post_pairing(channel, plays: list, pairs: list, *, when, header: str,
+                        row, label: str) -> bool:
+    """Send the Pairing post after a board. Never raises — the board stands
+    whatever happens here, and nothing is logged either way."""
+    if len(plays) < PAIRING_MIN or not pairs:
+        log.info("pairing (%s): %d play(s) qualify — no pairing post", label, len(plays))
+        return False
+    try:
+        await channel.send(embed=pairing_embed(plays, pairs, when=when, header=header, row=row))
+        log.warning("pairing (%s): posted %d play(s), pairs %s", label, len(plays),
+                    ", ".join(f"{a + 1}+{b + 1}" for a, b in pairs))
+        return True
+    except Exception:  # noqa: BLE001 — the board already posted
+        log.exception("pairing (%s) failed — the board stands", label)
+        return False
+
+
+def _tennis_pairing(ranked: list) -> tuple:
+    """Pairing plays and pairs for a tennis board: board order, one per match,
+    and only plays that clear the leg bar the 3x held its legs to (70, Double
+    Faults 80, no Aces or Total Games, the edge floor) — a pair is staked as
+    one entry, so the noisiest props stay out of it."""
+    plays = pairing_select(
+        ranked, pick_of_day._match_key,
+        eligible=lambda p: ((p.get("confidence") or 0) >= pick_of_day._slip_floor(p.get("prop_type"))
+                            and pick_of_day._edge_sigma_ok(p, pick_of_day.SLIP_MIN_EDGE_SIGMA)))
+    return plays, pairing_pairs(plays, lambda p: p.get("prop_type"))
+
+
 # ── Ranked plays list (the daily post) ───────────────────────────────────────
 # Minimum service/return GAMES behind a displayed hold/return rate. ~40 games is
 # roughly 3 matches — enough that the rate reflects a player rather than an
@@ -3149,10 +3290,10 @@ def _recent_pick_keys(hours: int = 12) -> set:
 
 async def _post_daily_picks(channel, track: bool = True) -> str:
     """Post the daily RANKED LIST (⭐ #1 = Pick of the Day, then 2..N of every
-    qualifying play), then the Baseline 3x slip immediately after. Evaluates the
-    board here, at trigger time. When ``track`` is set, logs every play (POTD
-    group) + slip legs (3x group) and starts the line-movement monitor over ALL
-    of them. Never raises.
+    qualifying play), then the 🔗 Pairing post immediately after (it replaced
+    the Baseline 3x on 2026-10-24). Evaluates the board here, at trigger time.
+    When ``track`` is set, logs every play (POTD group) and starts the
+    line-movement monitor over them; Pairing is never logged. Never raises.
 
     The old `_daily_bundle` "pre-generated bundle, reused if <40 min old" path is
     GONE. It was vestigial: nothing ever populated the dict, so `fresh` was always
@@ -3177,7 +3318,6 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     # _rank_board cannot clear or extend them underneath (FREEZE_LOG 28).
     _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
     ranked = bundle.get("ranked") or []
-    slip = bundle.get("slip") or []
     thin_slate = bool(bundle.get("thin_slate"))
     has_star = bool(bundle.get("has_star"))
     log.info("daily picks: board evaluated at trigger time (%d ranked) — "
@@ -3198,28 +3338,16 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     _is_open = (lambda p: pick_of_day.is_open_play(p, _pre_keys, _pre_matches))
     _open = _pre_keys or _pre_matches
     if _open:
-        _before = len(ranked) + len(slip)
+        _before = len(ranked)
         _drop = [p for p in ranked if _is_open(p)]
         ranked = [p for p in ranked if not _is_open(p)]
-        slip = [p for p in slip if not _is_open(p)]
         if _drop:
             log.info("daily picks: dropped %d play(s) still awaiting a result: %s "
                      "(%d -> %d posted)", len(_drop),
                      ", ".join(f"{p.get('player')} {p.get('prop_type')}" for p in _drop),
-                     _before, len(ranked) + len(slip))
+                     _before, len(ranked))
         if ranked:
             ranked, has_star = pick_of_day._promote_star(ranked)
-        # A slip is a PAIR. If the filter above took out one leg, what's left is
-        # not a 3x — on 9/3 a single leg (Trungelliti) posted under the 3x header.
-        # Re-cut from the full evaluated pool, minus the stale plays and minus the
-        # ⭐ and its match, exactly as the original cut did. Only if that still
-        # can't find two independent legs does the 3x drop for the day.
-        if len(slip) < 2:
-            _pool = [p for p in (bundle.get("pool") or []) if not _is_open(p)]
-            slip = pick_of_day._select_slip(
-                _pool, ranked[:1] if (ranked and has_star) else [])
-            log.info("daily picks: slip lost a leg to the pending filter — re-cut "
-                     "from %d remaining plays -> %d leg(s)", len(_pool), len(slip))
 
     if not ranked:
         # The board could not be READ (fetch failed, PrizePicks 429, empty
@@ -3321,27 +3449,20 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
                            for s in _shadow[:6]))
         await _log_picks_pending(_shadow, group="shadow", excluded=True)
 
-    # Baseline 3x — a SEPARATE post right after the ranked list.
-    # TWO LEGS OR NOTHING. `if slip:` posted a one-leg slip on 9/3 under the 3x
-    # header, then raised IndexError on slip[1] in the return line below — so the
-    # malformed embed shipped and the handler died after it. A one-leg 3x is not
-    # a 3x; if the re-cut above could not find a pair, there is no slip today.
-    if len(slip) < 2:
-        slip = []
-    if slip:
-        await channel.send(
-            content=("@everyone" if track else None),
-            embed=threex_embed(slip), allowed_mentions=EVERYONE_MENTION)
-        # Logged only AFTER a successful send, like the ranked board (FREEZE_LOG 28):
-        # it used to be logged first, so an unsent 3x still entered the record.
-        if track:
-            await _log_picks_pending(slip, group="3x")
+    # 🔗 Pairing — a SEPARATE post right after the ranked list, where the
+    # Baseline 3x used to post (operator, 2026-10-24). Built from the board just
+    # posted; not logged, not graded, no ping (see PAIRING above).
+    _pplays, _pairs = _tennis_pairing(ranked)
+    _paired = await _post_pairing(channel, _pplays, _pairs,
+                                  when=_slate_date(_pplays or ranked),
+                                  header="🎾 Tennis · PrizePicks",
+                                  row=_tennis_pairing_row, label="tennis prizepicks")
 
     if track:
-        _start_line_monitor(channel, ranked + slip)   # monitor every play + both legs
-    slip_note = (f" + 3x [{', '.join(p['player'] for p in slip)}]"
-                 if slip else " (no 3x — thin pool)")
-    return f"posted {len(ranked)} ranked, ⭐ {ranked[0]['player']} {ranked[0]['prop_type']}{slip_note}"
+        _start_line_monitor(channel, ranked)          # monitor every posted play
+    pair_note = (f" + pairing [{len(_pplays)} plays, {len(_pairs)} pairs]"
+                 if _paired else " (no pairing — thin pool)")
+    return f"posted {len(ranked)} ranked, ⭐ {ranked[0]['player']} {ranked[0]['prop_type']}{pair_note}"
 
 
 async def _todays_posted_keys() -> set:
@@ -3514,9 +3635,18 @@ async def _post_underdog_board(channel, track: bool = True,
                  len(_shadow), ", ".join("%s %s" % (s.get("player"), s.get("prop_type"))
                                          for s in _shadow[:6]))
         await _log_picks_pending(_shadow, group="underdog-shadow", excluded=True)
-    return "posted %d underdog %s%s" % (
+    # 🔗 Pairing after a FULL board (operator, 2026-10-24) — never after the
+    # top-up, which only adds to a board that was already paired.
+    _paired = False
+    if not additional:
+        _pplays, _pairs = _tennis_pairing(ranked)
+        _paired = await _post_pairing(channel, _pplays, _pairs,
+                                      when=_slate_date(_pplays or ranked),
+                                      header="🎾 Tennis · Underdog",
+                                      row=_tennis_pairing_row, label="tennis underdog")
+    return "posted %d underdog %s%s%s" % (
         len(ranked), "additional plays" if additional else "plays",
-        " (with ⭐)" if has_star else "")
+        " (with ⭐)" if has_star else "", " + pairing" if _paired else "")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -4788,6 +4918,20 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
                     " [PRESEASON — Discord-only]" if preseason else "",
                     (f" (star: {star['player']})" if star else " (no star)")
                     if not rescan else " as Additional Plays")
+        # 🔗 Pairing after the morning board (operator, 2026-10-24) — not after
+        # the afternoon's Additional Plays, not on a preseason slate. One play
+        # per game; a row without both teams counts as its own game.
+        if not rescan and not preseason:
+            _pl = pairing_select(
+                top, lambda r: (frozenset((r.get("team"), r.get("opponent")))
+                                if r.get("team") and r.get("opponent")
+                                else ("player", r.get("player"))))
+            await _post_pairing(
+                ch, _pl, pairing_pairs(_pl, lambda r: r.get("prop")),
+                when=datetime.date.fromisoformat(slate),
+                header=f"🏀 NBA · {'Underdog' if book == 'underdog' else 'PrizePicks'}",
+                row=lambda i, r: _nba_pairing_row(i, r, nprops.PROP_LABEL),
+                label=f"nba {book}")
         if preseason:
             log.info("NBA %s (%s): preseason slate — no push notification, "
                      "website board not published", what, book)
