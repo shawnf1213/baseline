@@ -1385,6 +1385,60 @@ async def nba_recap_mark_post(payload: dict = Body(...)):
     return {"ok": bool(ok)}
 
 
+# ── NBA ROTATIONS (operator, 2026-10-24) ─────────────────────────────────────
+# "for nba, starting now, rotations should be tracked and updated at the end of
+# each week, in order to sharpen minutes for projections". The bot records who
+# started each game date (nba/rotation.py::track) and every Monday builds the
+# snapshot of the week just closed; both live here so the bot's scans and this
+# process's website projections read the same rotation. Machines only (the
+# /api/nba/rotation prefix is restricted in src/gate.py).
+def _nba_starters_key(season) -> str:
+    return f"nba_rotation_starters:{int(season)}"
+
+
+@app.get("/api/nba/rotation")
+async def nba_rotation_get(week: str = ""):
+    """The current snapshot, or the one stored for the week ending `week`."""
+    from src import database
+    key = f"nba_rotation:week:{week[:10]}" if week else "nba_rotation:current"
+    return {"ok": database.is_ready(), "snapshot": database.cache_get(key) or {}}
+
+
+@app.post("/api/nba/rotation")
+async def nba_rotation_post(payload: dict = Body(...)):
+    """Store the weekly snapshot as current and under its week."""
+    from src import database
+    snap = payload.get("snapshot") or {}
+    if not snap.get("as_of") or not isinstance(snap.get("players"), dict):
+        raise HTTPException(status_code=400, detail="snapshot with as_of and players required")
+    ok = database.cache_set("nba_rotation:current", snap)
+    database.cache_set(f"nba_rotation:week:{str(snap['as_of'])[:10]}", snap,
+                       ttl_seconds=400 * 86400)
+    return {"ok": bool(ok)}
+
+
+@app.get("/api/nba/rotation/starters")
+async def nba_rotation_starters_get(season: int = 0):
+    """{day: {player_id: team}} — every game date's starters stored so far."""
+    from src import database
+    if not season:
+        raise HTTPException(status_code=400, detail="season required")
+    return {"ok": database.is_ready(), "days": database.cache_get(_nba_starters_key(season)) or {}}
+
+
+@app.post("/api/nba/rotation/starters")
+async def nba_rotation_starters_post(payload: dict = Body(...)):
+    """One game date's starters, merged into the season's record."""
+    from src import database
+    season, day = payload.get("season"), str(payload.get("day") or "")[:10]
+    st = payload.get("starters")
+    if not season or len(day) != 10 or not isinstance(st, dict) or not st:
+        raise HTTPException(status_code=400, detail="season, day and starters required")
+    days = database.cache_get(_nba_starters_key(season)) or {}
+    days[day] = {str(k): str(v) for k, v in st.items()}
+    return {"ok": bool(database.cache_set(_nba_starters_key(season), days)), "days": len(days)}
+
+
 @app.post("/api/nba/tracker/updates")
 async def nba_tracker_update_post(payload: dict = Body(...)):
     """Store one tracker update — the same dict the admin alert drew (bot

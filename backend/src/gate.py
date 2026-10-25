@@ -63,6 +63,7 @@ RESTRICTED_PREFIX = (
     "/api/nba/results/log", "/api/nba/results/pending", "/api/nba/results/update",
     "/api/nba/results/exclude", "/api/nba/tracker/", "/api/nba/calibration",
     "/api/nba/recap/",                # the recap's posted mark (bot only)
+    "/api/nba/rotation",              # the weekly rotation snapshot + starter flags (machines)
     "/api/billing/subscribers", "/api/billing/ip-history", "/api/billing/resync",
     "/api/search/debug", "/api/search/probe", "/api/proxy/", "/api/cache/clear",
     "/api/nba/diag", "/api/preview/", "/api/odds/", "/api/admin/", "/api/push/send",

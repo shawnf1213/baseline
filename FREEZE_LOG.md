@@ -5168,3 +5168,47 @@ Spread / Match. Prop is the existing builder, untouched.
 - `core.odds.fair_american` added (the NFL card's fair price; the same rule as
   `nba.games.fair_american`). The nba and nfl packages are unchanged, so only
   the backend deployed; no projshare key moved.
+
+## Entry 60 — NBA rotations tracked nightly and updated weekly; the minutes are not changed by them (operator 2026-10-24)
+
+**Operator words (2026-10-24).** "for nba, starting now, rotations should be
+tracked and updated at the end of each week, in order to sharpen minutes for
+projections".
+
+**Tracking (live).** `nba/rotation.py`. stats.nba.com `leaguedashplayerstats`
+with `StarterBench=Starters` over one date gives everyone who started that day
+— a per-game starter flag, one request per game date (the game logs carry no
+starter column, and `playergamelogs` ignores the filter). The bot's
+`nba_rotation_loop` runs at 05:40 and 09:40 ET:
+- Every morning it records the previous night's starters on the backend
+  (`/api/nba/rotation/starters`). A date counts as done only when its starters
+  cover every team in that day's team log, so a read taken while box scores
+  are still lagging is retried on the next pass.
+- On Mondays it builds the snapshot of the week just closed (Monday–Sunday)
+  and stores it (`/api/nba/rotation`, with history per week). Per player: role
+  (starter or bench, from at least 2 of the last 3 games), since when, games
+  and minutes in the role, the stint before it, spot games, and last season's
+  minutes in that role. Per team: the starting five and the bench.
+- The Monday log prints each team's starting five and the players whose role
+  changed. Railway logs only; nothing posts.
+- Started on 10/25 with this season's starters so far and a first snapshot as
+  of 10/24. The first weekly update is Monday 10/26 (the week ending 10/25).
+  The routes sit behind the machines-only gate.
+
+**Minutes: tested, not applied.** The replay of all of 2025-26 used the real
+per-game starters at this weekly cadence: 164 dates, 25 snapshots, 25,500
+priced player-games, baseline minutes MAE 4.886.
+- **Best variants.** The long-run third of the blend set to his minutes in a
+  changed role (shrunk, 3-game change) scored 4.883. Last season's prior
+  matched to the current role scored 4.885 overall (4.936 → 4.917 on the 5.9%
+  of games it touches).
+- **Removing games makes it worse.** Taking spot starts and a changed role's
+  old games out of the minutes scored 4.906.
+- **Verdict.** None of these sharpens the minutes base beyond noise (SE about
+  0.011), so the minutes model is unchanged and there is no new model version.
+- Full table and method: docs/signals/nba-rotation-study-2026-10-25.md. On
+  role-change games the model under-projects by about 0.1–0.4 minutes; a
+  faster trend response is the lead that study points to. It is untested and
+  not ruled on.
+
+The nba package changed (a new module), so both services deploy.

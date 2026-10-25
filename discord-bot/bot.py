@@ -5037,6 +5037,44 @@ async def _before_nba_rescan():
     await client.wait_until_ready()
 
 
+# ── ROTATIONS (operator, 2026-10-24: "for nba, starting now, rotations should
+# be tracked and updated at the end of each week, in order to sharpen minutes
+# for projections") ─────────────────────────────────────────────────────────────
+# nba/rotation.py. Every morning the starters of the night before are recorded
+# (one stats.nba.com request per game date; a date read before its late box
+# scores were in is read again on the next pass). On Mondays the snapshot of
+# the week just closed (Monday-Sunday) is built and stored, and the minutes
+# base reads it from then until the next Monday. Two passes a morning, both
+# before the 11:00 board, so a failed first read is retried in time. Railway
+# logs only — nothing posts.
+NBA_ROTATION_TIMES = [datetime.time(hour=5, minute=40, tzinfo=POD_TZINFO),
+                      datetime.time(hour=9, minute=40, tzinfo=POD_TZINFO)]
+
+
+@tasks.loop(time=NBA_ROTATION_TIMES)
+async def nba_rotation_loop():
+    if not NBA_TASKS_ENABLED:
+        return
+    try:
+        nrot = _nba_import("nba.rotation")
+        if datetime.datetime.now(POD_TZINFO).weekday() == 0:      # Monday: the weekly update
+            res = await asyncio.to_thread(nrot.refresh)
+            if res.get("ok") and not res.get("skipped"):
+                for line in nrot.lines(res):
+                    log.info(line)
+            elif not res.get("ok"):
+                log.warning("NBA rotation weekly update not stored: %s", res)
+        else:
+            await asyncio.to_thread(nrot.track)
+    except Exception:  # noqa: BLE001 — Rule 2: boards never depend on this
+        log.exception("NBA rotation pass failed (boards unaffected)")
+
+
+@nba_rotation_loop.before_loop
+async def _before_nba_rotation():
+    await client.wait_until_ready()
+
+
 # ── RECAPS BY 1 AM (operator, 2026-10-24: "make sure nba recaps go out no
 # later than 1am") ─────────────────────────────────────────────────────────────
 # Every three hours meant a slate whose last game went final at 00:40 could
@@ -9029,6 +9067,13 @@ async def on_ready():
                         os.getenv("NBA_PRESEASON", "0"))
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA rescan loop (other sports unaffected)")
+    try:
+        if NBA_TASKS_ENABLED and not nba_rotation_loop.is_running():
+            nba_rotation_loop.start()
+            log.warning("NBA rotation tracking daily at %s ET; weekly snapshot on Mondays",
+                        ", ".join(t.strftime("%H:%M") for t in NBA_ROTATION_TIMES))
+    except Exception:  # noqa: BLE001
+        log.exception("failed to start NBA rotation loop (other sports unaffected)")
     try:
         if NBA_TASKS_ENABLED and not nba_resolve_loop.is_running():
             nba_resolve_loop.start()
