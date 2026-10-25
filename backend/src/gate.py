@@ -45,6 +45,9 @@ PUBLIC_EXACT = {
     "/api/sports",
     "/api/billing/config", "/api/billing/checkout", "/api/billing/webhook",
     "/api/billing/claim", "/api/billing/trial-check", "/api/billing/status",
+    # The card-first trial (2026-10-25): the caller is not a member yet, and
+    # each route checks the Discord session itself.
+    "/api/billing/trial/start", "/api/billing/trial/decide", "/api/billing/trial/accept",
     "/api/billing/portal",            # verifies its own session
     "/api/account/delete",            # verifies its own session
     "/api/player/image",              # a picture, same-origin for the website

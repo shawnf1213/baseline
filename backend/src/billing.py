@@ -250,46 +250,28 @@ def claim_pending_device(discord_id: str = "", email: str = "") -> str:
 
 def create_checkout_session(plan: str, discord_id: str = "",
                             email: str = "", signup_ip: str = "",
-                            device: str = "") -> dict:
-    """Create a Stripe-hosted Checkout Session. Returns {url} or {error}.
+                            device: str = "", source: dict = None) -> dict:
+    """Create a Stripe-hosted Checkout Session at FULL PRICE. Returns {url} or
+    {error}.
+
+    THE FREE TRIAL NO LONGER COMES THROUGH HERE (operator, 2026-10-25). The
+    weekly Payment Link carried it, and a link shows us the card only after the
+    trial already exists — 154 trials from 82 cards and 7 Cash App accounts
+    over Aug 25–Oct 25. The trial is now card first: start_trial below. This
+    function sells a plan outright, and the Payment Links are no longer handed
+    out (PAYMENT_LINKS stays in config_status for the record).
 
     discord_id rides along in metadata so the webhook can link the resulting
     subscription to a Discord account without us having to ask the buyer who
     they are afterwards — the moment they pay, we already know who to grant.
+    `source` is the site's first-touch attribution (src/trials.clean_source).
     """
     if not is_configured():
         return {"error": "billing not configured"}
+    from . import trials
     plan_key = (plan or "").lower()
-
-    # A configured Payment Link wins over building a session, because that is
-    # where the trial and promo terms live — which is exactly why it is withheld
-    # from anyone who has already had one. See trial_available.
-    _trial = trial_available(email=email, ip=signup_ip, device=device)
-    link = PAYMENT_LINKS.get(plan_key) if _trial["allowed"] else ""
-    if PAYMENT_LINKS.get(plan_key) and not _trial["allowed"]:
-        logger.warning("TRIAL_DENIED | plan=%s email=%s ip=%s | %s — routing to "
-                       "full payment", plan_key,
-                       (email or "-")[:60], signup_ip or "-", _trial["reason"])
-    if link:
-        if discord_id:
-            sep = "&" if "?" in link else "?"
-            # Stripe echoes client_reference_id back on
-            # checkout.session.completed, which is the only thread tying this
-            # payment to a Discord account.
-            link = f"{link}{sep}client_reference_id={discord_id}"
-        # No discord_id is fine and expected: someone can buy without ever
-        # touching Discord. They are identified by the EMAIL Stripe collects,
-        # and the checkout session id hands them a logged-in app session on the
-        # way back (see claim_session).
-        # A Payment Link cannot carry arbitrary metadata, so the IP is recorded
-        # HERE against the email/discord we have, and reconciled onto the
-        # subscription when its webhook lands. Weaker than the session path, but
-        # the trial link is a Payment Link and it is the one that gets abused.
-        _remember_pending_ip(discord_id=discord_id, email=email,
-                             ip=signup_ip, device=device)
-        logger.info("payment link issued plan=%s discord=%s ip=%s", plan_key,
-                    discord_id or "-", signup_ip or "-")
-        return {"url": link, "via": "payment_link"}
+    src = trials.clean_source(source)
+    src_label, src_json = trials.source_label(src), trials.source_json(src)
 
     price = PLANS.get(plan_key)
     if not price:
@@ -315,11 +297,13 @@ def create_checkout_session(plan: str, discord_id: str = "",
             # buyer's). Without this the trial-abuse check has nothing to read.
             metadata={"discord_id": discord_id or "", "plan": plan,
                       "signup_ip": signup_ip or "",
-                      "signup_device": device or ""},
+                      "signup_device": device or "",
+                      "source": src_label, "utm": src_json},
             subscription_data={"metadata": {"discord_id": discord_id or "",
                                             "plan": plan,
                                             "signup_ip": signup_ip or "",
-                                            "signup_device": device or ""}},
+                                            "signup_device": device or "",
+                                            "source": src_label, "utm": src_json}},
             **({"customer_email": email} if email else {}),
         )
         logger.info("checkout session created plan=%s discord=%s", plan,
@@ -436,7 +420,7 @@ def apply_event(event) -> dict:
     # next role sync removes the role. Belt and braces on the one transition
     # the owner asked to be strict about.
     if etype == "invoice.payment_failed":
-        sub_id = obj.get("subscription") or ""
+        sub_id = _invoice_sub_id(obj)
         if sub_id:
             db.upsert_subscription({
                 "stripe_customer_id": obj.get("customer") or "",
@@ -444,6 +428,15 @@ def apply_event(event) -> dict:
                 "status": "past_due",
             })
             logger.info("payment failed for %s -> past_due (access revoked)", sub_id)
+        return {"ok": True, "handled": etype}
+
+    # A PAID INVOICE MARKS THE CARD AS ONE THAT HAS PAID — analytics for the
+    # trial gate's memory, never a rule. Off the request thread: it reads the
+    # subscription's payment method from Stripe.
+    if etype == "invoice.paid":
+        sub_id = _invoice_sub_id(obj)
+        if sub_id and (obj.get("amount_paid") or 0) > 0:
+            _in_background(record_identity_for_subscription, sub_id, paid=True)
         return {"ok": True, "handled": etype}
 
     if etype in ("customer.subscription.created",
@@ -461,10 +454,20 @@ def apply_event(event) -> dict:
             "discord_id": md.get("discord_id") or "",
             "current_period_end": _period_end(obj),
             "cancel_at_period_end": 1 if obj.get("cancel_at_period_end") else 0,
+            "source": md.get("source") or "",
+            "utm": md.get("utm") or "",
+            "trial_offer": md.get("trial_offer") or ("trial" if obj.get("trial_start") else ""),
         }
         if not rec["stripe_sub_id"]:
             return {"ok": False, "reason": "event carried no subscription id"}
         saved = db.upsert_subscription(rec)
+        # EVERY SUBSCRIPTION TEACHES THE TRIAL GATE ITS CARD (2026-10-25), from
+        # whichever door it came through — a full-price checkout today makes
+        # that card a returning one tomorrow. Off the request thread: it may
+        # read the payment method from Stripe.
+        if etype == "customer.subscription.created":
+            _in_background(record_identity_for_subscription, rec["stripe_sub_id"],
+                           sub=dict(obj))
         # Signup IP, stamped AFTER the row exists. Prefer the address that rode in
         # on subscription metadata (the session path); fall back to whatever the
         # Payment Link path parked, since a Payment Link cannot carry metadata.
@@ -663,3 +666,347 @@ def resync_from_stripe(limit: int = 100) -> dict:
             logger.exception("resync: failed on one subscription")
     logger.info("resync: %d seen, %d written, %d errors", seen, wrote, errors)
     return {"ok": True, "seen": seen, "written": wrote, "errors": errors}
+
+
+# ── THE CARD-FIRST FREE TRIAL (operator, 2026-10-25) ─────────────────────────
+# The rules live in src/trials.py; this is the Stripe side:
+#
+#   start_trial    -> a Checkout Session in SETUP mode: Stripe saves the card
+#                     (Apple Pay, Cash App …), creates the Customer and charges
+#                     nothing. Back on the site with ?trial_setup={session id}.
+#   decide_trial   -> reads the saved method's fingerprint and funding, applies
+#                     the rules, and either starts the 3-day trial on that card
+#                     or returns the decision with what can be bought instead.
+#   accept_offer   -> the one-tap "subscribe now" on the decision screen: the
+#                     plan starts on the card just saved, $5 first week for a
+#                     returning card (coupon RETURNING_COUPON_ID).
+#
+# Subscriptions are created with an IDEMPOTENCY KEY per checkout, so a refresh
+# or a double tap can never start two — Stripe returns the first.
+_PM_CACHE: dict = {}
+
+
+def _invoice_sub_id(inv) -> str:
+    """The subscription an invoice belongs to. API versions since 2025-03-31
+    moved it from invoice.subscription to parent.subscription_details."""
+    sid = inv.get("subscription") or ""
+    if not sid:
+        sid = (((inv.get("parent") or {}).get("subscription_details") or {})
+               .get("subscription") or "")
+    return sid if isinstance(sid, str) else (sid.get("id") or "")
+
+
+def _in_background(fn, *args, **kwargs) -> None:
+    """Run fn off the request thread; never raises into the caller."""
+    import threading
+
+    def _run():
+        try:
+            fn(*args, **kwargs)
+        except Exception:  # noqa: BLE001
+            logger.exception("background %s failed", getattr(fn, "__name__", fn))
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _payment_method_for(sub: dict) -> dict:
+    """The PaymentMethod behind a subscription: its own default, else the
+    customer's invoice default, else the customer's newest saved method."""
+    pm = sub.get("default_payment_method")
+    if isinstance(pm, dict) and pm.get("id"):
+        return pm
+    cust = sub.get("customer")
+    cust_id = cust.get("id") if isinstance(cust, dict) else cust
+    if not pm and cust_id:
+        c = _stripe.Customer.retrieve(cust_id)
+        pm = ((c.get("invoice_settings") or {}).get("default_payment_method")) if not c.get("deleted") else None
+    if isinstance(pm, str) and pm:
+        if pm not in _PM_CACHE:
+            _PM_CACHE[pm] = _stripe.PaymentMethod.retrieve(pm)
+            if len(_PM_CACHE) > 2000:
+                _PM_CACHE.pop(next(iter(_PM_CACHE)))
+        return _PM_CACHE[pm]
+    if cust_id:
+        listed = (_stripe.PaymentMethod.list(customer=cust_id, limit=3).get("data") or [])
+        return listed[0] if listed else {}
+    return {}
+
+
+def record_identity_for_subscription(sub_id: str, sub: dict = None, paid: bool = False) -> bool:
+    """Teach the trial gate the card behind subscription `sub_id`."""
+    if not is_configured() or not sub_id:
+        return False
+    from . import database as db, trials
+    s = sub or _stripe.Subscription.retrieve(sub_id)
+    ident = trials.payment_identity(_payment_method_for(s))
+    if not ident["ident"]:
+        return False
+    md = s.get("metadata") or {}
+    cust = s.get("customer")
+    return db.identity_record(ident["ident"], sub_id, trial=bool(s.get("trial_start")),
+                              paid=paid, funding=ident["funding"], wallet=ident["wallet"],
+                              customer=cust.get("id") if isinstance(cust, dict) else (cust or ""),
+                              discord_id=md.get("discord_id") or "")
+
+
+def _with_query(url: str, param: str) -> str:
+    return url + ("&" if "?" in url else "?") + param
+
+
+def start_trial(discord_id: str, signup_ip: str = "", device: str = "",
+                source: dict = None) -> dict:
+    """Begin the card-first trial. {url} to Stripe, or {blocked: reason}:
+    no_discord (not signed in through Discord), trials_disabled."""
+    if not TRIALS_ENABLED:
+        return {"blocked": "trials_disabled"}
+    if not is_configured() or not PRICE_WEEKLY:
+        return {"error": "billing not configured"}
+    if not discord_id:
+        return {"blocked": "no_discord"}
+    from . import trials
+    src = trials.clean_source(source)
+    meta = {"flow": "trial", "discord_id": discord_id, "plan": "weekly",
+            "signup_ip": signup_ip or "", "signup_device": device or "",
+            "source": trials.source_label(src), "utm": trials.source_json(src)}
+    try:
+        sess = _stripe.checkout.Session.create(
+            mode="setup", currency="usd", customer_creation="always",
+            client_reference_id=discord_id,
+            success_url=_with_query(SUCCESS_URL, "trial_setup={CHECKOUT_SESSION_ID}"),
+            cancel_url=CANCEL_URL,
+            metadata=meta,
+            setup_intent_data={"metadata": {"flow": "trial", "discord_id": discord_id}},
+            custom_text={"submit": {"message": (
+                "This saves your card for your Baseline free trial. Nothing is "
+                "charged today; your trial details are on the next page.")}},
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("trial setup session failed")
+        return {"error": str(exc)[:200]}
+    logger.info("TRIAL_SETUP | discord=%s ip=%s source=%s", discord_id, signup_ip or "-",
+                meta["source"])
+    return {"url": sess["url"], "setup_session_id": sess["id"]}
+
+
+def _returning_coupon() -> str:
+    """The $5-off-the-first-week coupon, created on first use."""
+    from . import trials
+    try:
+        return _stripe.Coupon.retrieve(trials.RETURNING_COUPON_ID)["id"]
+    except Exception:  # noqa: BLE001 — not created yet
+        c = _stripe.Coupon.create(id=trials.RETURNING_COUPON_ID, amount_off=500,
+                                  currency="usd", duration="once",
+                                  name="Welcome back: first week $5")
+        return c["id"]
+
+
+def _create_subscription(dec: dict, meta: dict, plan: str, *, trial: bool,
+                         coupon: str = "", key: str) -> dict:
+    """Start `plan` on the card a trial checkout saved. Mirrors it locally at
+    once so access does not wait for the webhook."""
+    from . import database as db, trials
+    price = PLANS.get(plan)
+    if not price:
+        raise ValueError(f"no price for plan {plan}")
+    cust, pm = dec["stripe_customer_id"], dec["payment_method"]
+    offer = "trial" if trial else (trials.RETURNING_OFFER if coupon else "")
+    try:   # Checkout attaches the method to the Customer it created; be sure.
+        p = _stripe.PaymentMethod.retrieve(pm)
+        if not p.get("customer"):
+            _stripe.PaymentMethod.attach(pm, customer=cust)
+        _stripe.Customer.modify(cust, invoice_settings={"default_payment_method": pm},
+                                metadata={"discord_id": dec.get("discord_id") or ""})
+    except Exception:  # noqa: BLE001 — the subscription below names the method itself
+        logger.warning("trial: could not set default method on %s", cust)
+    params = dict(
+        customer=cust, items=[{"price": price}], default_payment_method=pm,
+        payment_behavior="allow_incomplete", expand=["latest_invoice"],
+        metadata={"discord_id": dec.get("discord_id") or "", "plan": plan,
+                  "signup_ip": meta.get("signup_ip") or "",
+                  "signup_device": meta.get("signup_device") or "",
+                  "source": dec.get("source") or meta.get("source") or "",
+                  "utm": dec.get("utm") or meta.get("utm") or "",
+                  "trial_offer": offer, "flow": "trial_gate"},
+        idempotency_key=key)
+    if trial:
+        params["trial_period_days"] = trials.TRIAL_DAYS
+    if coupon:
+        params["discounts"] = [{"coupon": coupon}]
+    sub = _stripe.Subscription.create(**params)
+    db.upsert_subscription({
+        "stripe_customer_id": cust, "stripe_sub_id": sub["id"],
+        "status": sub.get("status") or "incomplete", "plan": plan,
+        "discord_id": dec.get("discord_id") or "", "app_email": dec.get("email") or "",
+        "current_period_end": _period_end(sub),
+        "cancel_at_period_end": 1 if sub.get("cancel_at_period_end") else 0,
+        "source": dec.get("source") or "", "utm": dec.get("utm") or "", "trial_offer": offer})
+    if meta.get("signup_ip"):
+        db.set_signup_ip(sub["id"], meta["signup_ip"])
+    if meta.get("signup_device"):
+        db.set_signup_device(sub["id"], meta["signup_device"])
+    inv = sub.get("latest_invoice") or {}
+    db.identity_record(dec.get("ident") or "", sub["id"], trial=trial,
+                       paid=bool(isinstance(inv, dict) and (inv.get("amount_paid") or 0) > 0),
+                       funding=dec.get("funding") or "", wallet=dec.get("wallet") or "",
+                       customer=cust, discord_id=dec.get("discord_id") or "")
+    return sub
+
+
+def _decision_view(dec: dict) -> dict:
+    """What the site is told about a decision — never the fingerprint."""
+    return {"decision": dec.get("decision"), "offer": dec.get("offer") or "",
+            "taken": dec.get("taken") or "", "email": dec.get("email") or ""}
+
+
+def decide_trial(setup_session_id: str, discord_id: str) -> dict:
+    """Apply the trial rules to the card a setup checkout just saved. Starts
+    the trial when the card qualifies. {decision, offer, taken, status?} or
+    {error}."""
+    if not is_configured():
+        return {"error": "billing not configured"}
+    if not (setup_session_id and discord_id):
+        return {"error": "sign in with Discord to continue"}
+    from . import database as db, trials
+    known = db.trial_decision_get(setup_session_id)
+    if known:
+        if known.get("discord_id") != discord_id:
+            return {"error": "this checkout belongs to a different account"}
+        if known.get("decision") == "trial" and not known.get("taken"):
+            # Decided but the subscription never confirmed (an error, or a
+            # second tap racing the first): try again — the idempotency key
+            # makes Stripe hand back the one subscription if it exists.
+            try:
+                md = (_stripe.checkout.Session.retrieve(setup_session_id).get("metadata") or {})
+            except Exception:  # noqa: BLE001
+                return {"error": "unknown checkout"}
+            return _start_decided_trial(known, md)
+        return _decision_view(known)
+    try:
+        sess = _stripe.checkout.Session.retrieve(
+            setup_session_id, expand=["setup_intent.payment_method"])
+    except Exception:  # noqa: BLE001
+        return {"error": "unknown checkout"}
+    md = sess.get("metadata") or {}
+    if sess.get("mode") != "setup" or md.get("flow") != "trial":
+        return {"error": "not a trial checkout"}
+    if md.get("discord_id") != discord_id:
+        return {"error": "this checkout belongs to a different account"}
+    if sess.get("status") != "complete":
+        return {"error": "the card was not saved — try again"}
+    si = sess.get("setup_intent") or {}
+    pm = si.get("payment_method") or {}
+    if isinstance(pm, str):
+        pm = _stripe.PaymentMethod.retrieve(pm)
+    ident = trials.payment_identity(pm)
+    email = ((sess.get("customer_details") or {}).get("email") or "").strip()
+    seen = db.identity_seen(ident["ident"]) if ident["ident"] else False
+    used = db.discord_had_subscription(discord_id)
+    prior = trial_available(email=email, ip=md.get("signup_ip") or "",
+                            device=md.get("signup_device") or "")
+    d = trials.decide(ident=ident["ident"], funding=ident["funding"], identity_seen=seen,
+                      discord_used=used, prior_signup=not prior.get("allowed", True))
+    cust = sess.get("customer")
+    rec = {"setup_session_id": setup_session_id, "discord_id": discord_id, "email": email,
+           "stripe_customer_id": cust.get("id") if isinstance(cust, dict) else (cust or ""),
+           "payment_method": pm.get("id") or "", "ident": ident["ident"],
+           "funding": ident["funding"], "wallet": ident["wallet"],
+           "decision": d["decision"], "offer": d["offer"],
+           "source": md.get("source") or "", "utm": md.get("utm") or ""}
+    row, created = db.trial_decision_put(rec)
+    if not row:
+        return {"error": "could not record the decision — try again"}
+    if created:
+        logger.warning("TRIAL_DECISION | discord=%s decision=%s funding=%s wallet=%s source=%s",
+                       discord_id, d["decision"], ident["funding"] or "-",
+                       ident["wallet"] or "-", rec["source"] or "-")
+    if row.get("decision") != "trial":
+        return _decision_view(row)
+    return _start_decided_trial(row, md)
+
+
+def _start_decided_trial(row: dict, md: dict) -> dict:
+    """The 3-day trial on the saved card, once the rules said yes."""
+    from . import database as db
+    sid = row["setup_session_id"]
+    try:
+        sub = _create_subscription(row, md, "weekly", trial=True, key=f"trial:{sid}")
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("trial subscription failed for %s", row.get("discord_id"))
+        return {"error": "the trial could not start — try again in a moment (%s)"
+                         % str(exc)[:100]}
+    db.trial_decision_taken(sid, "trial", sub["id"])
+    return {"decision": "trial", "offer": "", "taken": "trial",
+            "status": sub.get("status"), "email": row.get("email") or ""}
+
+
+def accept_offer(setup_session_id: str, discord_id: str, plan: str) -> dict:
+    """Start a paid plan on the card a trial checkout saved: weekly ($5 first
+    week when the decision offered it) or monthly. {status, pay_url?} or
+    {error}. pay_url is Stripe's invoice page when the card needs
+    authentication or was declined."""
+    if not is_configured():
+        return {"error": "billing not configured"}
+    plan = (plan or "").lower()
+    if plan not in ("weekly", "monthly"):
+        return {"error": "unknown plan"}
+    from . import database as db, trials
+    dec = db.trial_decision_get(setup_session_id)
+    if not dec or dec.get("discord_id") != discord_id:
+        return {"error": "this checkout belongs to a different account"}
+    if dec.get("decision") == "trial":
+        return {"error": "your free trial has already started"}
+    if dec.get("taken"):
+        return {"status": "already", "taken": dec["taken"]}
+    coupon = _returning_coupon() if (plan == "weekly" and dec.get("offer") == trials.RETURNING_OFFER) else ""
+    taken = "weekly_returning5" if coupon else plan
+    try:
+        sess = _stripe.checkout.Session.retrieve(setup_session_id)
+        sub = _create_subscription(dec, sess.get("metadata") or {}, plan, trial=False,
+                                   coupon=coupon, key=f"accept:{setup_session_id}:{plan}")
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("offer subscription failed for %s", discord_id)
+        return {"error": "the subscription could not start: " + str(exc)[:120]}
+    db.trial_decision_taken(setup_session_id, taken, sub["id"])
+    logger.warning("TRIAL_OFFER_TAKEN | discord=%s taken=%s status=%s", discord_id, taken,
+                   sub.get("status"))
+    out = {"status": sub.get("status"), "taken": taken}
+    if sub.get("status") not in ("active", "trialing"):
+        inv = sub.get("latest_invoice") or {}
+        if isinstance(inv, str):
+            inv = _stripe.Invoice.retrieve(inv)
+        out["pay_url"] = inv.get("hosted_invoice_url") or ""
+    return out
+
+
+def backfill_identities(limit: int = 10000) -> dict:
+    """Teach the trial gate every card already in Stripe's history: each
+    subscription's payment method, whether it was a trial, whether it ever
+    paid. Read-only on Stripe; idempotent here. The admin route runs it once
+    after the deploy that introduced the gate."""
+    if not is_configured():
+        return {"ok": False, "error": "billing not configured"}
+    from . import database as db, trials
+    seen = recorded = no_method = errors = 0
+    for sub in _stripe.Subscription.list(status="all", limit=100).auto_paging_iter():
+        seen += 1
+        if seen > limit:
+            break
+        try:
+            ident = trials.payment_identity(_payment_method_for(sub))
+            if not ident["ident"]:
+                no_method += 1
+                continue
+            paid = any(i.get("status") == "paid" and (i.get("amount_paid") or 0) > 0
+                       for i in _stripe.Invoice.list(subscription=sub["id"], limit=10).get("data") or [])
+            md = sub.get("metadata") or {}
+            if db.identity_record(ident["ident"], sub["id"], trial=bool(sub.get("trial_start")),
+                                  paid=paid, funding=ident["funding"], wallet=ident["wallet"],
+                                  customer=sub.get("customer") or "",
+                                  discord_id=md.get("discord_id") or ""):
+                recorded += 1
+        except Exception:  # noqa: BLE001
+            errors += 1
+            logger.exception("identity backfill failed on one subscription")
+    out = {"ok": True, "subscriptions": seen, "recorded": recorded,
+           "no_method": no_method, "errors": errors}
+    logger.warning("IDENTITY_BACKFILL | %s", out)
+    return out

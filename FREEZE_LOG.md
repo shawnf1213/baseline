@@ -5242,3 +5242,83 @@ the layout are unchanged.
 **Deploy window.** It follows the board: `scripts/railway_deploy.py` refuses
 14:30–15:30 ET (tennis warm 14:45, tennis board and NBA rescan 15:00). It was
 15:30–17:15 while the board posted at 17:00.
+
+## Entry 62 — The free trial is card first: returning cards get a $5 week, prepaid and fingerprint-less cards get no trial; source and pick views recorded (operator 2026-10-25)
+
+**Operator words (2026-10-25).** "Card first." "Block repeat-card trials, but
+instead of the plain 'already used' message, offer returning cards a first
+week for $5, then $10/week (or straight to $30 monthly). Track how many take
+it. We'll revisit after 4 weeks." "No fingerprint → no trial; can still
+subscribe." "Require Discord OAuth link to start a trial; one trial per Discord
+account." "Add UTM parameters to all checkout links and store source on each
+trial/subscription." "Log an event every time a member views a pick (site, app,
+Discord command)." "Add tests for each rule." "Go ahead with the first deploy."
+
+**The evidence (read-only Stripe, Aug 25 – Oct 25).** 154 trials came from 82
+cards plus 7 Cash App buyers. Per card, 30% converted (per trial, 22%).
+- Repeat cards (32 cards, 92 trials) converted 40% and brought $375 of the $571.
+- Prepaid cards converted 1 of 15.
+- 66 of the 82 cards were Apple Pay.
+
+**The flow** (src/trials.py rules, src/billing.py Stripe side):
+- The weekly "free trial" button needs a session from Discord's own sign-in
+  (`trials.oauth_discord_id`; OAuth sessions now carry "o": 1).
+- Stripe Checkout runs in SETUP mode (`currency=usd`,
+  `customer_creation=always`) and saves the card without charging.
+- Back on the site (`?trial_setup=`), `/api/billing/trial/decide` reads
+  `card.fingerprint` / `card.funding` / `card.wallet.type`, or
+  `cashapp.buyer_id`, and applies, in order:
+  1. no fingerprint → no trial;
+  2. a card ever on a trial or subscription → the returning offer, no trial
+     ($5 first week via coupon `baseline-returning-5`, or $30 monthly);
+  3. the Discord account already had a subscription → no trial;
+  4. prepaid → no trial;
+  5. the 2026-09-21 email / IP / device signals → no trial;
+  6. otherwise the 3-day trial starts on that card.
+- Every other outcome shows its own message with one-tap Subscribe buttons that
+  charge the saved card (`/api/billing/trial/accept`). A card needing
+  authentication or declined gets Stripe's invoice page.
+- Subscriptions carry idempotency keys per checkout.
+- Every decision and what was taken is in `trial_decisions`
+  (`GET /api/admin/billing/trials`: returning5 offered vs taken).
+
+**The trial gate's memory.**
+- Postgres `payment_identities`: card fingerprints and Cash App buyer ids, with
+  trial and subscription counts, paid flag, funding and wallet. Idempotent per
+  subscription.
+- Every new subscription teaches it its card through the webhook (any checkout
+  path); paid invoices mark it paid.
+- Backfilled from all of Stripe's history at deploy: 99 identities (92 cards,
+  7 Cash App), 95 with a trial, 35 with two or more, 30 paid, 16 prepaid.
+
+**Other doors.**
+- The weekly Payment Link (which carried the trial) is no longer handed out.
+- `/api/billing/checkout` sells at full price (the site sends `full_price`).
+- An older client asking for "weekly" — the iOS app's "Weekly · free trial" —
+  is sent to the website's trial page (`?subscribe=trial`) instead of being
+  charged.
+- `?subscribe=weekly|monthly` links go straight to full-price checkout (for the
+  restart email).
+
+**Source.** The site keeps the first tagged visit (utm_* / ref), else the
+referring site, for 30 days (`utils/attribution.js`). It is sent with every
+checkout and stored on the Stripe subscription (metadata source / utm) and in
+`subscriptions.source / utm / trial_offer` (new columns). Labels: the
+utm_source, else ref, else x / discord / whop / search … from the referrer,
+else direct.
+
+**Pick views.** `member_events`, kept 180 days, keyed on the session's
+identity (nothing for a visitor without one):
+- Site: the prop pages, once per pick per 10 minutes.
+- Discord: every completed slash command (bot, batched each minute,
+  service token).
+- App: with its next build.
+- Summary: `GET /api/admin/events`.
+
+**Copy.** The Landing card said the trial was "a full week of boards"; it is 3
+days, then $10 a week. Corrected, and it now says the trial starts from a
+Discord sign-in. The paywall says the same.
+
+**Tests.** `backend/tests/test_trial_gate.py` — 36 (each rule, identity
+extraction, the OAuth check, source labelling, and start → decide → accept
+against a fake Stripe). Run: `cd backend && python -m unittest discover -s tests`.

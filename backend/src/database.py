@@ -699,6 +699,87 @@ try:
         # behind one router, which is the case email and IP both get wrong.
         # Hashed for the same reason signup_ip is, and personal data likewise.
         signup_device       = Column(String, default="", index=True)
+        # WHERE THEY CAME FROM (operator, 2026-10-25: "store source on each
+        # trial/subscription"): one word (x, discord, whop, direct …) and the
+        # first-touch tags behind it as JSON. Blank on rows that predate it.
+        source              = Column(String, default="", index=True)
+        utm                 = Column(String, default="")
+        # The offer a subscription started on: "trial", "returning5" (a card
+        # that had already had a trial, first week $5), or "" (full price).
+        trial_offer         = Column(String, default="")
+
+    class PaymentIdentity(Base):
+        """One row per card or Cash App buyer ever seen on a trial or a
+        subscription — the trial gate's memory (operator, 2026-10-25: "Block
+        the trial if that fingerprint has ever had a trial or subscription.
+        Store fingerprints in Postgres").
+
+        `ident` is "card:<card.fingerprint>" or "cashapp:<cashapp.buyer_id>".
+        Stripe's fingerprint is its own opaque hash of the card number — never
+        the number. A card added to Apple Pay or Google Pay carries the
+        DEVICE's token, so the same card on another phone, or typed in by hand,
+        is a different fingerprint (Stripe documents this); the gate catches
+        the repeat it sees, not every repeat that exists.
+
+        sub_ids is the comma list of subscriptions already counted, so a
+        webhook delivered twice cannot count one subscription twice."""
+        __tablename__ = "payment_identities"
+        id                 = Column(Integer, primary_key=True, autoincrement=True)
+        ident              = Column(String, nullable=False, unique=True, index=True)
+        funding            = Column(String, default="")    # credit | debit | prepaid | unknown
+        wallet             = Column(String, default="")    # apple_pay | google_pay | link | cashapp | ""
+        trials             = Column(Integer, default=0)
+        subscriptions      = Column(Integer, default=0)
+        paid               = Column(Integer, default=0)    # 1 once any invoice on it was paid
+        stripe_customer_id = Column(String, default="")
+        discord_id         = Column(String, default="", index=True)
+        sub_ids            = Column(String, default="")
+        first_seen         = Column(DateTime(timezone=True), server_default=func.now())
+        last_seen          = Column(DateTime(timezone=True), server_default=func.now())
+
+    class TrialDecision(Base):
+        """What the card-first trial gate decided for one checkout, and what
+        the person did next — the record behind "track how many take it"
+        (operator, 2026-10-25, the returning card's $5 first week).
+
+        decision: trial | returning | discord_used | prepaid | no_fingerprint
+                  | prior_signup.   offer: "returning5" when the $5 first week
+        was offered.   taken: what they started — trial | weekly |
+        weekly_returning5 | monthly — with its subscription id."""
+        __tablename__ = "trial_decisions"
+        id                 = Column(Integer, primary_key=True, autoincrement=True)
+        setup_session_id   = Column(String, nullable=False, unique=True, index=True)
+        discord_id         = Column(String, default="", index=True)
+        email              = Column(String, default="")
+        stripe_customer_id = Column(String, default="")
+        payment_method     = Column(String, default="")
+        ident              = Column(String, default="", index=True)
+        funding            = Column(String, default="")
+        wallet             = Column(String, default="")
+        decision           = Column(String, default="")
+        offer              = Column(String, default="")
+        taken              = Column(String, default="")
+        stripe_sub_id      = Column(String, default="")
+        source             = Column(String, default="")
+        utm                = Column(String, default="")
+        created_at         = Column(DateTime(timezone=True), server_default=func.now())
+        taken_at           = Column(DateTime(timezone=True), nullable=True)
+
+    class MemberEvent(Base):
+        """A member opening a pick (operator, 2026-10-25: "Log an event every
+        time a member views a pick (site, app, Discord command)"). member_key
+        is the session's identity — "discord:<id>" / "email:<address>" — and
+        nothing is logged for a visitor without one. Kept MEMBER_EVENT_DAYS."""
+        __tablename__ = "member_events"
+        id         = Column(Integer, primary_key=True, autoincrement=True)
+        at         = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+        member_key = Column(String, nullable=False, index=True)
+        surface    = Column(String, default="")    # site | app | discord
+        kind       = Column(String, default="")    # view_pick | command
+        sport      = Column(String, default="")
+        prop       = Column(String, default="")
+        player     = Column(String, default="")
+        ref        = Column(String, default="")
 
     class PreviewSession(Base):
         """One row per anonymous visitor's free look at the app.
@@ -735,6 +816,9 @@ except Exception as exc:  # pragma: no cover — missing dep shouldn't crash the
     Pick = None  # type: ignore
     CacheEntry = None  # type: ignore
     Subscription = None  # type: ignore
+    PaymentIdentity = None  # type: ignore
+    TrialDecision = None  # type: ignore
+    MemberEvent = None  # type: ignore
     PreviewSession = None  # type: ignore
     TennisMatch = None  # type: ignore
     TennisElo = None  # type: ignore
@@ -777,6 +861,11 @@ def init_db() -> None:
                 # and IP, which is an honest gap rather than a guess.
                 conn.execute(text(
                     "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS signup_device VARCHAR"))
+                # source / utm / trial_offer (2026-10-25): blank on older rows —
+                # where they came from was never recorded.
+                for _c in ("source", "utm", "trial_offer"):
+                    conn.execute(text(
+                        "ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS %s VARCHAR" % _c))
                 # Existing rows stay NULL: the inputs were never captured for them
                 # and inventing values would be worse than an honest gap.
                 conn.execute(text(
@@ -1238,6 +1327,11 @@ def upsert_subscription(rec: dict) -> dict:
                 row.discord_id = rec["discord_id"]
             if rec.get("app_email"):
                 row.app_email = rec["app_email"]
+            # Where they came from and the offer they started on — written once
+            # they are known and never blanked by a later event without them.
+            for f in ("source", "utm", "trial_offer"):
+                if rec.get(f) and not (getattr(row, f, "") or ""):
+                    setattr(row, f, str(rec[f])[:800])
             row.updated_at = datetime.now(timezone.utc)
             s.flush()
             return {"id": row.id, "stripe_sub_id": row.stripe_sub_id,
@@ -2651,6 +2745,230 @@ def set_signup_ip(stripe_sub_id: str, ip: str) -> bool:
     except Exception:  # noqa: BLE001
         logger.exception("set_signup_ip failed")
         return False
+
+
+# ── THE CARD-FIRST TRIAL GATE (operator, 2026-10-25) ─────────────────────────
+# See PaymentIdentity / TrialDecision above and src/trials.py for the rules.
+def _identity_dict(r) -> dict:
+    return {"ident": r.ident, "funding": r.funding or "", "wallet": r.wallet or "",
+            "trials": int(r.trials or 0), "subscriptions": int(r.subscriptions or 0),
+            "paid": int(r.paid or 0), "discord_id": r.discord_id or "",
+            "first_seen": r.first_seen.isoformat() if r.first_seen else None}
+
+
+def identity_get(ident: str) -> dict:
+    """The identity row, or {}."""
+    if not _READY or PaymentIdentity is None or not ident:
+        return {}
+    try:
+        with _session() as s:
+            r = s.query(PaymentIdentity).filter(PaymentIdentity.ident == ident).one_or_none()
+            return _identity_dict(r) if r else {}
+    except Exception:  # noqa: BLE001
+        logger.exception("identity_get failed")
+        return {}
+
+
+def identity_seen(ident: str) -> bool:
+    """Has this card / Cash App buyer ever had a trial or a subscription?
+    False on any failure — the caller decides what an unreadable gate means."""
+    r = identity_get(ident)
+    return bool(r and (r["trials"] > 0 or r["subscriptions"] > 0))
+
+
+def identity_record(ident: str, sub_id: str = "", *, trial: bool = False,
+                    paid: bool = False, funding: str = "", wallet: str = "",
+                    customer: str = "", discord_id: str = "") -> bool:
+    """Note that this identity carried subscription `sub_id` (a trial when
+    `trial`), and that it has paid when `paid`. Idempotent per sub_id."""
+    if not _READY or PaymentIdentity is None or not ident:
+        return False
+    for _attempt in range(2):          # a racing first insert loses once, then updates
+        try:
+            with _session() as s:
+                r = s.query(PaymentIdentity).filter(PaymentIdentity.ident == ident).one_or_none()
+                if r is None:
+                    r = PaymentIdentity(ident=ident, trials=0, subscriptions=0, paid=0, sub_ids="")
+                    s.add(r)
+                seen = [x for x in (r.sub_ids or "").split(",") if x]
+                if sub_id and sub_id not in seen:
+                    seen.append(sub_id)
+                    r.sub_ids = ",".join(seen[-40:])
+                    r.subscriptions = int(r.subscriptions or 0) + 1
+                    if trial:
+                        r.trials = int(r.trials or 0) + 1
+                if paid:
+                    r.paid = 1
+                if funding and not r.funding:
+                    r.funding = funding[:20]
+                if wallet and not r.wallet:
+                    r.wallet = wallet[:20]
+                if customer:
+                    r.stripe_customer_id = customer[:64]
+                if discord_id:
+                    r.discord_id = discord_id[:32]
+                r.last_seen = datetime.now(timezone.utc)
+            return True
+        except Exception:  # noqa: BLE001
+            if _attempt:
+                logger.exception("identity_record failed")
+    return False
+
+
+def identity_summary() -> dict:
+    """Counts for the operator: identities, with a trial, with 2+ trials, paid."""
+    if not _READY or PaymentIdentity is None:
+        return {"ready": False}
+    try:
+        with _session() as s:
+            rows = s.query(PaymentIdentity).all()
+            return {"ready": True, "identities": len(rows),
+                    "cards": sum(1 for r in rows if r.ident.startswith("card:")),
+                    "cashapp": sum(1 for r in rows if r.ident.startswith("cashapp:")),
+                    "with_trial": sum(1 for r in rows if (r.trials or 0) > 0),
+                    "repeat_trials": sum(1 for r in rows if (r.trials or 0) > 1),
+                    "paid": sum(1 for r in rows if r.paid),
+                    "prepaid": sum(1 for r in rows if (r.funding or "") == "prepaid")}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("identity_summary failed")
+        return {"ready": True, "error": str(exc)[:160]}
+
+
+def discord_had_subscription(discord_id: str) -> bool:
+    """Has this Discord account ever had a subscription or trial with us?
+    ("one trial per Discord account"). False on any failure."""
+    if not _READY or Subscription is None or not discord_id:
+        return False
+    try:
+        with _session() as s:
+            return s.query(Subscription).filter(Subscription.discord_id == discord_id).first() is not None
+    except Exception:  # noqa: BLE001
+        logger.exception("discord_had_subscription failed")
+        return False
+
+
+def _decision_dict(r) -> dict:
+    return {c: getattr(r, c) for c in (
+        "setup_session_id", "discord_id", "email", "stripe_customer_id", "payment_method",
+        "ident", "funding", "wallet", "decision", "offer", "taken", "stripe_sub_id",
+        "source", "utm")} | {
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+        "taken_at": r.taken_at.isoformat() if r.taken_at else None}
+
+
+def trial_decision_get(setup_session_id: str) -> dict:
+    if not _READY or TrialDecision is None or not setup_session_id:
+        return {}
+    try:
+        with _session() as s:
+            r = (s.query(TrialDecision)
+                   .filter(TrialDecision.setup_session_id == setup_session_id).one_or_none())
+            return _decision_dict(r) if r else {}
+    except Exception:  # noqa: BLE001
+        logger.exception("trial_decision_get failed")
+        return {}
+
+
+def trial_decision_put(rec: dict) -> tuple:
+    """Insert the decision for a checkout once. (row, created): a second call
+    for the same checkout — a refresh, a double tap — gets the first row back
+    with created=False, so only one caller ever acts on it."""
+    if not _READY or TrialDecision is None or not rec.get("setup_session_id"):
+        return ({}, False)
+    try:
+        with _session() as s:
+            r = TrialDecision(**{k: (str(v)[:800] if isinstance(v, str) else v)
+                                 for k, v in rec.items()
+                                 if k in TrialDecision.__table__.columns and k != "id"})
+            s.add(r)
+            s.flush()
+            return (_decision_dict(r), True)
+    except Exception:  # noqa: BLE001 — the unique key: someone else wrote it first
+        return (trial_decision_get(rec["setup_session_id"]), False)
+
+
+def trial_decision_taken(setup_session_id: str, taken: str, stripe_sub_id: str) -> bool:
+    if not _READY or TrialDecision is None:
+        return False
+    try:
+        with _session() as s:
+            r = (s.query(TrialDecision)
+                   .filter(TrialDecision.setup_session_id == setup_session_id).one_or_none())
+            if r is None:
+                return False
+            r.taken, r.stripe_sub_id = taken[:40], (stripe_sub_id or "")[:64]
+            r.taken_at = datetime.now(timezone.utc)
+            return True
+    except Exception:  # noqa: BLE001
+        logger.exception("trial_decision_taken failed")
+        return False
+
+
+def trial_decision_summary(days: int = 60) -> dict:
+    """Decisions and what was taken, last `days` — the $5 offer's take rate."""
+    if not _READY or TrialDecision is None:
+        return {"ready": False}
+    try:
+        from datetime import timedelta
+        from collections import Counter as _C
+        since = datetime.now(timezone.utc) - timedelta(days=int(days))
+        with _session() as s:
+            rows = s.query(TrialDecision).filter(TrialDecision.created_at >= since).all()
+        offered = [r for r in rows if r.offer == "returning5"]
+        return {"ready": True, "days": int(days), "decisions": len(rows),
+                "by_decision": dict(_C(r.decision or "?" for r in rows)),
+                "taken": dict(_C(r.taken or "(nothing)" for r in rows)),
+                "returning5_offered": len(offered),
+                "returning5_taken": sum(1 for r in offered if r.taken == "weekly_returning5"),
+                "returning_went_monthly": sum(1 for r in offered if r.taken == "monthly"),
+                "by_source": dict(_C(r.source or "direct" for r in rows))}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("trial_decision_summary failed")
+        return {"ready": True, "error": str(exc)[:160]}
+
+
+MEMBER_EVENT_DAYS = int(os.getenv("MEMBER_EVENT_DAYS", "180") or 180)
+_EVENTS_PRUNED = {"at": 0.0}
+
+
+def member_events_add(rows: list) -> int:
+    """Append pick-view events; prunes past MEMBER_EVENT_DAYS at most every 6h."""
+    if not _READY or MemberEvent is None or not rows:
+        return 0
+    try:
+        import time as _t
+        from datetime import timedelta
+        with _session() as s:
+            for e in rows:
+                s.add(MemberEvent(**{k: e[k] for k in ("member_key", "surface", "kind", "sport",
+                                                        "prop", "player", "ref") if e.get(k)}))
+            if _t.time() - _EVENTS_PRUNED["at"] > 6 * 3600:
+                _EVENTS_PRUNED["at"] = _t.time()
+                cut = datetime.now(timezone.utc) - timedelta(days=MEMBER_EVENT_DAYS)
+                s.query(MemberEvent).filter(MemberEvent.at < cut).delete(synchronize_session=False)
+        return len(rows)
+    except Exception:  # noqa: BLE001
+        logger.exception("member_events_add failed")
+        return 0
+
+
+def member_events_summary(days: int = 7) -> dict:
+    """Events per surface and kind, and distinct members, last `days`."""
+    if not _READY or MemberEvent is None:
+        return {"ready": False}
+    try:
+        from datetime import timedelta
+        from collections import Counter as _C
+        since = datetime.now(timezone.utc) - timedelta(days=int(days))
+        with _session() as s:
+            rows = s.query(MemberEvent).filter(MemberEvent.at >= since).all()
+        return {"ready": True, "days": int(days), "events": len(rows),
+                "members": len({r.member_key for r in rows}),
+                "by_surface": dict(_C(r.surface or "?" for r in rows)),
+                "by_kind": dict(_C(r.kind or "?" for r in rows))}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("member_events_summary failed")
+        return {"ready": True, "error": str(exc)[:160]}
 
 
 # ── NFL ──────────────────────────────────────────────────────────────────────

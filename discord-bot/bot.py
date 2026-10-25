@@ -8895,6 +8895,12 @@ async def on_ready():
                      "DISCORD_GUILD_ID and DISCORD_PREMIUM_ROLE_IDS)")
     except Exception:
         log.exception("failed to start subscription role sync")
+    try:
+        if not member_events_flush.is_running():
+            member_events_flush.start()
+            log.info("Member pick-view events from slash commands -> /api/events every 60s")
+    except Exception:  # noqa: BLE001
+        log.exception("failed to start member events flush")
 
     # MLB — separate sport, separate channels, separate database. Wrapped so a
     # failure to start MLB can never prevent a tennis loop from starting.
@@ -9226,6 +9232,66 @@ async def on_ready():
                 log.exception("UD startup post failed")
 
     log.info("Logged in as %s (id=%s) — API=%s", client.user, client.user.id, API_BASE)
+
+
+# ── PICK VIEWS FROM DISCORD (operator, 2026-10-25: "Log an event every time a
+# member views a pick (site, app, Discord command)") ────────────────────────────
+# Every completed slash command is one event for discord:<user id>, queued here
+# and posted to the backend once a minute with the service token, so logging
+# never slows a command down. A command's player / prop arguments ride along
+# when it has them. Reading a channel post cannot be seen and is not logged.
+_CMD_EVENTS: list = []
+
+
+def _cmd_sport(name: str) -> str:
+    for prefix in ("nba", "nfl", "mlb"):
+        if name.startswith(prefix):
+            return prefix
+    return "tennis"
+
+
+def _ns_arg(ns, *names) -> str:
+    for n in names:
+        v = getattr(ns, n, None)
+        if v is not None and str(getattr(v, "value", v)).strip():
+            return str(getattr(v, "value", v)).strip()
+    return ""
+
+
+@client.event
+async def on_app_command_completion(interaction: discord.Interaction, command):
+    try:
+        ns = interaction.namespace
+        _CMD_EVENTS.append({
+            "member_key": f"discord:{interaction.user.id}", "surface": "discord",
+            "kind": "command", "sport": _cmd_sport(command.qualified_name),
+            "player": _ns_arg(ns, "player", "player1", "team"),
+            "prop": _ns_arg(ns, "prop", "prop_type", "stat"),
+            "ref": "/" + command.qualified_name})
+        if len(_CMD_EVENTS) > 2000:           # backend unreachable for a long while
+            del _CMD_EVENTS[:1000]
+    except Exception:  # noqa: BLE001 — logging must never touch the command
+        log.exception("member event capture failed")
+
+
+@tasks.loop(seconds=60)
+async def member_events_flush():
+    for _ in range(10):                       # at most 500 events a minute
+        if not _CMD_EVENTS:
+            return
+        batch = _CMD_EVENTS[:50]
+        try:
+            await asyncio.to_thread(_post, "/api/events", {"events": batch}, 20)
+        except Exception as exc:  # noqa: BLE001 — retried next minute
+            log.warning("member events: post failed (%s) — %d queued", str(exc)[:80],
+                        len(_CMD_EVENTS))
+            return
+        del _CMD_EVENTS[:len(batch)]
+
+
+@member_events_flush.before_loop
+async def _before_member_events_flush():
+    await client.wait_until_ready()
 
 
 # ── Connection lifecycle logging (reconnect handled by discord.py itself) ───────

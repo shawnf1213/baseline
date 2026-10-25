@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import PasswordGate from './PasswordGate.jsx'
 import Landing from './Landing.jsx'
 import { AccessContext } from './access'
 import { api, setPreviewPass } from '../utils/api'
+import { currentSource } from '../utils/attribution'
 
 // ── AUTH GATE ────────────────────────────────────────────────────────────────
 // The first thing anyone sees: what Baseline is, and the two ways in — connect
@@ -82,6 +83,110 @@ async function gateOrPreview(fallbackPhase, me) {
   return { phase: fallbackPhase, me }
 }
 
+// ── THE FREE TRIAL, CARD FIRST (operator, 2026-10-25) ────────────────────────
+// The weekly button saves a card on Stripe (nothing charged) and comes back
+// here with ?trial_setup=…; the backend reads the card and either starts the
+// 3-day trial or says why not. Every "why not" gets its own plain message and a
+// one-tap way in on the card just saved — a returning card's first week is $5.
+// A trial needs a Discord sign-in, so a visitor without one is asked to connect
+// first (and the trial picks up where it left off when they come back).
+const TRIAL_AFTER_CONNECT = 'baseline_trial_after_connect'
+
+const DECISIONS = {
+  returning: {
+    title: 'Welcome back',
+    body: <>This card has already had a Baseline free trial, so there isn’t a
+           second one — but your <b>first week back is $5</b>, then $10 a week.
+           Or go straight to monthly for $30.</>,
+    offer: true,
+  },
+  prepaid: {
+    title: 'No free trial on prepaid cards',
+    body: <>Free trials need a debit or credit card. You can still subscribe —
+           $10 a week or $30 a month, cancel any time.</>,
+  },
+  no_fingerprint: {
+    title: 'No free trial on this payment method',
+    body: <>We couldn’t confirm this payment method for a free trial. You can
+           still subscribe — $10 a week or $30 a month, cancel any time.</>,
+  },
+  discord_used: {
+    title: 'This Discord account has had its trial',
+    body: <>It’s one free trial per Discord account. You can still subscribe —
+           $10 a week or $30 a month, cancel any time.</>,
+  },
+  prior_signup: {
+    title: 'A free trial was already used here',
+    body: <>A free trial has already been used on this account or device. You
+           can still subscribe — $10 a week or $30 a month, cancel any time.</>,
+  },
+  no_discord: {
+    title: 'Free trials start with Discord',
+    body: <>Sign in with Discord to start your 3-day free trial — it’s one per
+           Discord account. Or subscribe now without a trial.</>,
+    connect: true,
+  },
+  error: {
+    title: 'Your trial didn’t start',
+    body: <>Something went wrong — nothing was charged.</>,
+    retry: true,
+  },
+}
+
+function TrialDecision({ d, busy, err, onAccept, onSubscribe, onConnect, onBack }) {
+  const c = DECISIONS[d.decision] || DECISIONS.error
+  return (
+    <>
+      <h1 style={{ fontFamily: '"Barlow Condensed", sans-serif', fontSize: 30,
+        fontWeight: 800, color: '#fff', textAlign: 'center', margin: '0 0 12px',
+        letterSpacing: 0.4, lineHeight: 1.1 }}>{c.title}</h1>
+      <p style={{ color: '#a8a8a8', fontSize: 14.5, lineHeight: 1.6,
+        textAlign: 'center', margin: '0 0 22px' }}>{c.body}</p>
+      {d.decision === 'error' && d.message ? (
+        <p style={{ color: '#FFB300', fontSize: 12.5, textAlign: 'center',
+          margin: '-10px 0 18px' }}>{d.message}</p>
+      ) : null}
+
+      {c.connect ? (
+        <>
+          <Btn primary onClick={onConnect} disabled={busy}>Connect Discord</Btn>
+          <Btn onClick={() => onSubscribe('weekly_notrial')} disabled={busy}>
+            Subscribe · $10/week
+          </Btn>
+          <Btn onClick={() => onSubscribe('monthly')} disabled={busy}>Monthly · $30</Btn>
+        </>
+      ) : c.retry ? (
+        <Btn primary onClick={() => onSubscribe('weekly')} disabled={busy}>Try again</Btn>
+      ) : (
+        <>
+          <Btn primary onClick={() => onAccept('weekly')} disabled={busy}>
+            {c.offer ? 'Start for $5' : 'Subscribe · $10/week'}
+          </Btn>
+          <Btn onClick={() => onAccept('monthly')} disabled={busy}>
+            {c.offer ? 'Go monthly · $30' : 'Monthly · $30'}
+          </Btn>
+          <p style={{ color: '#6b6b6b', fontSize: 11.5, textAlign: 'center',
+            margin: '2px 0 0', lineHeight: 1.5 }}>
+            {c.offer ? 'First week $5, then $10 a week. ' : ''}
+            Charged to the card you just saved. Cancel any time from your account.
+          </p>
+        </>
+      )}
+
+      {err ? (
+        <p style={{ color: '#FF6B6B', fontSize: 13, textAlign: 'center',
+          margin: '14px 0 0', lineHeight: 1.5 }}>{err}</p>
+      ) : null}
+
+      <button onClick={onBack} disabled={busy} style={{
+        width: '100%', background: 'transparent', border: 'none', color: '#6b6b6b',
+        fontSize: 12.5, marginTop: 14, cursor: 'pointer' }}>
+        Not now
+      </button>
+    </>
+  )
+}
+
 export default function AuthGate({ children }) {
   const [state, setState] = useState({ phase: 'loading' })
   const [busy, setBusy] = useState(false)
@@ -91,6 +196,10 @@ export default function AuthGate({ children }) {
   // that breaks the moment someone calls it earlier.
   const [invite, setInvite] = useState('')
   const [linkDismissed, setLinkDismissed] = useState(false)
+  // A checkout to start once the page has settled: the trial resuming after a
+  // Discord sign-in, or a ?subscribe= link (the restart email). Set by check(),
+  // run by the effect below subscribe().
+  const autoPlan = useRef('')
 
   const check = useCallback(async () => {
     // A session arriving on the URL is the OAuth callback handing it back.
@@ -133,6 +242,36 @@ export default function AuthGate({ children }) {
       url.searchParams.delete('session_id')
       window.history.replaceState({}, '', url.toString())
     }
+
+    // ── BACK FROM SAVING A CARD FOR THE FREE TRIAL ─────────────────────────
+    // Stripe saved the card and charged nothing. The backend now reads it and
+    // either starts the trial or explains why not — shown on its own screen,
+    // never as a silent bounce back to the paywall.
+    let decision = null
+    const trialSid = url.searchParams.get('trial_setup')
+    if (trialSid) {
+      url.searchParams.delete('trial_setup')
+      window.history.replaceState({}, '', url.toString())
+      try {
+        const d = (await api.post('/api/billing/trial/decide', { setup_session_id: trialSid })).data || {}
+        decision = { ...d, setupSid: trialSid }
+      } catch (e) {
+        decision = { decision: 'error', setupSid: trialSid,
+                     message: e?.response?.data?.detail || '' }
+      }
+    }
+
+    // ── A LINK THAT SUBSCRIBES ─────────────────────────────────────────────
+    // ?subscribe=weekly|monthly (the restart email): straight to checkout at
+    // full price once the page settles — these members have had their trial.
+    // ?subscribe=trial: the card-first free trial (the iOS app's "Weekly · free
+    // trial" opens this).
+    const wants = url.searchParams.get('subscribe')
+    if (wants) {
+      url.searchParams.delete('subscribe')
+      window.history.replaceState({}, '', url.toString())
+      autoPlan.current = { weekly: 'weekly_notrial', monthly: 'monthly', trial: 'weekly' }[wants] || ''
+    }
     let cfg = { ready: false }
     try {
       cfg = (await api.get('/api/auth/config')).data || {}
@@ -154,13 +293,36 @@ export default function AuthGate({ children }) {
     //
     // Now: the landing page renders with no preview call at all, and the clock
     // starts when they press the button asking to see the board.
-    if (!tok) { setState({ phase: 'landing' }); return }
+    if (!tok) {
+      setState(decision ? { phase: 'trial_result', decision } : { phase: 'landing' })
+      return
+    }
     try {
-      const me = (await api.get('/api/auth/me', {
+      const askMe = async () => (await api.get('/api/auth/me', {
         headers: { Authorization: `Bearer ${tok}` },
       })).data || {}
-      if (me.active) { setState({ phase: 'in', me }); return }
-      if (me.authenticated) { setState(await gateOrPreview('paywall', me)); return }
+      let me = await askMe()
+      // The trial was just written; entitlement can trail it by a moment.
+      for (let i = 0; i < 4 && decision?.decision === 'trial' && !me.active; i++) {
+        await new Promise(r => setTimeout(r, 1500))
+        me = await askMe()
+      }
+      if (decision && decision.decision !== 'trial') {
+        setState({ phase: 'trial_result', me, decision })
+        return
+      }
+      if (me.active) { setState({ phase: 'in', me, welcome: decision ? 'trial' : '' }); return }
+      if (me.authenticated) {
+        // Back from the Discord sign-in the trial asked for: carry on with it.
+        try {
+          if (sessionStorage.getItem(TRIAL_AFTER_CONNECT)) {
+            sessionStorage.removeItem(TRIAL_AFTER_CONNECT)
+            autoPlan.current = 'weekly'
+          }
+        } catch { /* storage unavailable — they can press the button again */ }
+        setState(await gateOrPreview('paywall', me))
+        return
+      }
       localStorage.removeItem(SESSION_KEY)
       setState(await gateOrPreview('landing'))
     } catch {
@@ -304,22 +466,75 @@ export default function AuthGate({ children }) {
     setBusy(false)
   }
 
+  // plan: 'weekly' = the free trial (card first), 'weekly_notrial' = $10/week
+  // now, 'monthly' = $30/month now.
   const subscribe = async (plan) => {
     const tok = localStorage.getItem(SESSION_KEY) || ''
     const me = state.me || {}
-    // No Discord required. A buyer with a connected account gets their id
-    // attached so the role syncs too; everyone else is identified by the email
-    // Stripe collects, and the session id on the way back logs them straight in
-    // (see the claim step in check()).
+    const source = currentSource()
     setBusy(true)
     try {
+      if (plan === 'weekly') {
+        const t = (await api.post('/api/billing/trial/start', { source })).data || {}
+        if (t.url) { window.location.href = t.url; return }
+        if (t.blocked === 'no_discord') {
+          setState(s => ({ ...s, phase: 'trial_result', decision: { decision: 'no_discord' } }))
+          setBusy(false)
+          return
+        }
+        // Trials switched off: the weekly plan at full price, as before.
+      }
+      // Full price. No Discord required: a buyer with a connected account gets
+      // their id attached so the role syncs too; everyone else is identified by
+      // the email Stripe collects, and the session id on the way back logs them
+      // straight in (see the claim step in check()).
       const r = (await api.post('/api/billing/checkout', {
-        plan, discord_id: me.discord_id || '',
+        plan: plan === 'monthly' ? 'monthly' : 'weekly', discord_id: me.discord_id || '', source,
+        full_price: true,
       }, { headers: tok ? { Authorization: `Bearer ${tok}` } : {} })).data
       if (r?.url) window.location.href = r.url
       else setBusy(false)
-    } catch { setBusy(false) }
+    } catch (e) {
+      if (plan === 'weekly') {
+        setState(s => ({ ...s, phase: 'trial_result',
+                         decision: { decision: 'error', message: e?.response?.data?.detail || '' } }))
+      }
+      setBusy(false)
+    }
   }
+
+  // The decision screen's buttons: a paid plan on the card the trial checkout
+  // just saved — one tap, no second checkout. pay_url is Stripe's invoice page
+  // when the card needs authenticating or was declined.
+  const [offerErr, setOfferErr] = useState('')
+  const acceptOffer = async (plan) => {
+    const sid = state.decision?.setupSid
+    if (!sid) { subscribe(plan === 'monthly' ? 'monthly' : 'weekly_notrial'); return }
+    setBusy(true)
+    setOfferErr('')
+    try {
+      const r = (await api.post('/api/billing/trial/accept', { setup_session_id: sid, plan })).data || {}
+      if (r.pay_url) { window.location.href = r.pay_url; return }
+      await check()
+    } catch (e) {
+      setOfferErr(e?.response?.data?.detail || 'That didn’t go through — try again.')
+    }
+    setBusy(false)
+  }
+
+  // The trial needs Discord: connect, then carry on with the trial on return.
+  const connectForTrial = () => {
+    try { sessionStorage.setItem(TRIAL_AFTER_CONNECT, '1') } catch { /* see check() */ }
+    connectDiscord()
+  }
+
+  // Run the checkout check() queued once the page has settled.
+  useEffect(() => {
+    if (!autoPlan.current || state.phase === 'loading') return
+    const p = autoPlan.current
+    autoPlan.current = ''
+    subscribe(p)
+  }, [state.phase])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Safety net: if navigation to Stripe has not happened within a few seconds,
   // release the buttons. A disabled screen with no explanation is the worst
@@ -337,6 +552,22 @@ export default function AuthGate({ children }) {
   // Discord auth not configured yet — keep the app usable behind the old gate
   // rather than locking everyone out mid-setup.
   if (state.phase === 'legacy') return <PasswordGate>{children}</PasswordGate>
+
+  // What the trial gate decided about the card just saved, and the way in.
+  if (state.phase === 'trial_result') {
+    return (
+      <Shell>
+        <img src={LOGO} alt="Baseline" style={{ width: 112, display: 'block',
+          margin: '0 auto 22px', filter: 'drop-shadow(0 4px 18px rgba(0,230,118,0.25))' }} />
+        <TrialDecision d={state.decision || {}} busy={busy} err={offerErr}
+                       onAccept={acceptOffer} onSubscribe={subscribe}
+                       onConnect={connectForTrial}
+                       onBack={() => { setOfferErr('')
+                         setState(s => ({ phase: s.me?.authenticated ? 'paywall' : 'landing',
+                                          me: s.me })) }} />
+      </Shell>
+    )
+  }
 
   // FREE LOOK: the whole app, with a bar counting down to the paywall. Showing
   // the real product beats a screenshot tour — but it ends on the server's
@@ -407,6 +638,31 @@ export default function AuthGate({ children }) {
     //               has nobody to grant the role to
     const needsLink = m.email && m.discord_linked === false
     const needsJoin = m.source === 'stripe' && m.in_guild === false && invite
+    // The free trial just started on the card they saved: say so once.
+    if (state.welcome === 'trial' && !linkDismissed) {
+      return (
+        <>
+          <div style={{
+            background: 'linear-gradient(90deg, rgba(0,230,118,0.14), rgba(0,230,118,0.04))',
+            borderBottom: '1px solid rgba(0,230,118,0.35)', padding: '11px 14px',
+            display: 'flex', alignItems: 'center', gap: 12, fontFamily: '"Barlow", sans-serif',
+          }}>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: '#d7ffe9', lineHeight: 1.45 }}>
+              <b>Your 3-day free trial is on.</b> After it, $10 a week — cancel any
+              time from your account.
+              {needsJoin ? <> <a href={invite} target="_blank" rel="noreferrer"
+                style={{ color: '#00E676', fontWeight: 700 }}>Join the Discord</a> for
+                the premium role.</> : null}
+            </div>
+            <button onClick={() => setLinkDismissed(true)} style={{
+              flex: '0 0 auto', background: 'transparent', border: 'none',
+              color: '#8fbfa3', fontSize: 19, cursor: 'pointer', padding: '0 4px',
+            }}>×</button>
+          </div>
+          {children}
+        </>
+      )
+    }
     if (linkDismissed || (!needsLink && !needsJoin)) return children
     return (
       <>
@@ -558,13 +814,14 @@ export default function AuthGate({ children }) {
       </div>
 
       <Btn onClick={() => subscribe('weekly')} disabled={busy}>
-        Weekly · free trial
+        Weekly · 3-day free trial
       </Btn>
-      <Btn onClick={() => subscribe('monthly')} disabled={busy}>Monthly</Btn>
+      <Btn onClick={() => subscribe('monthly')} disabled={busy}>Monthly · $30</Btn>
 
       <p style={{ color: '#6b6b6b', fontSize: 11.5, textAlign: 'center',
                   margin: '2px 0 0', lineHeight: 1.5 }}>
-        No Discord needed — you'll be signed in automatically after checkout.
+        The free trial starts from your Discord sign-in and a card — nothing is
+        charged for 3 days, then $10 a week. Monthly needs no Discord.
       </p>
 
       {state.phase === 'paywall' && (

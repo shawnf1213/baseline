@@ -13,6 +13,7 @@ import { fetchNbaLog, fetchNbaHistory, fetchNbaMatchup, fetchNbaH2h, projectNba,
 import { SlipAdd } from './SlipSheet'
 import { teamLeg, tennisLeg } from './useSlip'
 import { gameTime } from './games'
+import { usePickView } from './pickviews'
 
 // ── THE PROP PAGE (website revamp, 2026-10-21) ───────────────────────────────
 // Operator: "this whole websites setup compared to ours looks like real
@@ -130,6 +131,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
   const team = row?.team || ctx.team || ''
   const opponent = row?.opponent || ctx.opponent || ''
   const position = row?.position || ctx.position || ''
+  usePickView(sport, player, prop, line)
 
   const [log, setLog] = useState(null)
   const [h2h, setH2h] = useState(null)
@@ -489,6 +491,7 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
   const row = mine.find(r => r.propType === prop) || mine[0] || null
   const line = typeof row?.line === 'number' ? row.line : (typeof ctx.line === 'number' ? ctx.line : null)
   const opponent = row?.opponent || ctx.opponent || ''
+  usePickView('tennis', player, prop, line)
 
   const [proj, setProj] = useState(() => (row ? cachedProjection(row) : null) || null)
   const [hs, setHs] = useState(null)

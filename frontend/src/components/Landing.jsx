@@ -383,8 +383,9 @@ export default function Landing({ onConnectDiscord, onSubscribe, onPreview,
                           marginTop: 8 }}>Free trial</div>
             <p style={{ color: '#9a9a9a', fontSize: 14, lineHeight: 1.6,
                         margin: '8px 0 18px' }}>
-              Start free and see a full week of boards before anything is
-              charged. Cancel any time.
+              Three days of every board before anything is charged, then $10
+              a week. Sign in with Discord and add a card — one free trial per
+              person. Cancel any time.
             </p>
             <CTA wide primary disabled={busy}
                  onClick={onSubscribe && (() => onSubscribe('weekly'))}>
@@ -408,8 +409,9 @@ export default function Landing({ onConnectDiscord, onSubscribe, onPreview,
           </Glass>
         </div>
         <p style={{ color: '#616161', fontSize: 12.5, marginTop: 18 }}>
-          Checkout is handled by Stripe — Baseline never sees your card. You're
-          signed in automatically afterwards; no Discord account needed.
+          Checkout is handled by Stripe — Baseline never sees your card. The
+          free trial starts from your Discord sign-in; monthly needs no Discord
+          account, and you're signed in automatically afterwards.
           {invite ? (
             <> Already premium there? <a href={invite} target="_blank"
               rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>

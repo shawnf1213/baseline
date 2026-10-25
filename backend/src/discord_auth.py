@@ -152,7 +152,8 @@ def _b64d(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def make_session(discord_id: str, username: str = "", kind: str = "discord") -> str:
+def make_session(discord_id: str, username: str = "", kind: str = "discord",
+                 oauth: bool = False) -> str:
     """HMAC-signed token: payload.signature.
 
     Signed, NOT encrypted — it carries no secret, only a user id the holder
@@ -167,6 +168,12 @@ def make_session(discord_id: str, username: str = "", kind: str = "discord") -> 
     # before this existed, which is why every reader defaults it to "discord".
     payload = {"sub": discord_id, "u": username, "k": kind,
                "iat": int(time.time())}
+    # `o` = DISCORD ITSELF VOUCHED FOR THIS ID (the OAuth callback). The free
+    # trial needs it (src/trials.oauth_discord_id): a Discord-kind session can
+    # also come from a paid checkout's client_reference_id, which names an id
+    # nobody proved they own.
+    if oauth:
+        payload["o"] = 1
     raw = _b64e(json.dumps(payload, separators=(",", ":")).encode())
     sig = hmac.new(SESSION_SECRET.encode(), raw.encode(), hashlib.sha256).digest()
     return f"{raw}.{_b64e(sig)}"

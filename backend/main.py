@@ -4185,7 +4185,7 @@ def auth_callback(code: str = "", state: str = ""):
         except Exception:  # noqa: BLE001
             logger.exception("failed linking discord to %s", link_email)
 
-    token = discord_auth.make_session(user["id"], user.get("username", ""))
+    token = discord_auth.make_session(user["id"], user.get("username", ""), oauth=True)
     # THE BOUNCE TARGET IS ALLOWLISTED. `r` was taken from the state as-is,
     # and although the state is signed by us, /login accepted any `redirect`
     # the caller supplied — so a crafted login URL could bounce a victim's
@@ -4610,6 +4610,14 @@ async def billing_checkout(req: Request):
     from src import billing
     body = await req.json()
     plan = (body.get("plan") or "").lower()
+    # THE WEEKLY FREE TRIAL IS CARD FIRST NOW (2026-10-25) and lives on the
+    # website (/api/billing/trial/*). The website marks its full-price checkouts
+    # full_price; an older client asking for "weekly" (the iOS app's "Weekly ·
+    # free trial") is sent to the website's trial page rather than charged.
+    if plan == "weekly" and not body.get("full_price") and billing.TRIALS_ENABLED:
+        from urllib.parse import urlparse
+        u = urlparse(billing.SUCCESS_URL)
+        return {"url": f"{u.scheme}://{u.netloc}/?subscribe=trial", "via": "trial_page"}
     ip = _client_ip(req)
     # Remembered against the session id so the webhook — which arrives from
     # Stripe and therefore carries STRIPE's address, not the customer's — can
@@ -4620,6 +4628,7 @@ async def billing_checkout(req: Request):
         email=str(body.get("email") or ""),
         signup_ip=ip,
         device=_device_key(req),
+        source=body.get("source"),
     )
     if out.get("error"):
         raise HTTPException(status_code=400, detail=out["error"])
@@ -4645,6 +4654,145 @@ async def billing_trial_check(req: Request, email: str = ""):
             "reason": res.get("reason"),
             "matched_on": res.get("matched_on") or [],
             "trials_enabled": billing.TRIALS_ENABLED}
+
+
+# ── THE CARD-FIRST FREE TRIAL (operator, 2026-10-25) ─────────────────────────
+# start -> Stripe saves the card (setup mode, nothing charged) -> decide applies
+# the rules (src/trials.py) and starts the trial or says why not -> accept
+# starts a paid plan on that card ($5 first week for a returning card). Public
+# routes (src/gate.py): the visitor is not a member yet. Each one verifies the
+# caller's session itself, and the trial needs a Discord sign-in.
+def _oauth_discord(req: Request) -> str:
+    from src import discord_auth, trials
+    tok = req.headers.get("authorization", "").replace("Bearer ", "").strip()
+    return trials.oauth_discord_id(discord_auth.read_session(tok) or {})
+
+
+async def _json_body(req: Request) -> dict:
+    try:
+        body = await req.json()
+        return body if isinstance(body, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+@app.post("/api/billing/trial/start")
+async def billing_trial_start(req: Request):
+    from src import billing
+    body = await _json_body(req)
+    did, ip, dev = _oauth_discord(req), _client_ip(req), _device_key(req)
+    loop = asyncio.get_event_loop()
+    out = await loop.run_in_executor(None, lambda: billing.start_trial(
+        did, signup_ip=ip, device=dev, source=body.get("source")))
+    if out.get("error"):
+        raise HTTPException(status_code=400, detail=out["error"])
+    return out
+
+
+@app.post("/api/billing/trial/decide")
+async def billing_trial_decide(req: Request):
+    from src import billing
+    body = await _json_body(req)
+    sid = str(body.get("setup_session_id") or "").strip()
+    did = _oauth_discord(req)
+    loop = asyncio.get_event_loop()
+    out = await loop.run_in_executor(None, lambda: billing.decide_trial(sid, did))
+    if out.get("error"):
+        raise HTTPException(status_code=400, detail=out["error"])
+    return out
+
+
+@app.post("/api/billing/trial/accept")
+async def billing_trial_accept(req: Request):
+    from src import billing
+    body = await _json_body(req)
+    sid = str(body.get("setup_session_id") or "").strip()
+    plan = str(body.get("plan") or "").strip().lower()
+    did = _oauth_discord(req)
+    loop = asyncio.get_event_loop()
+    out = await loop.run_in_executor(None, lambda: billing.accept_offer(sid, did, plan))
+    if out.get("error"):
+        raise HTTPException(status_code=400, detail=out["error"])
+    return out
+
+
+@app.post("/api/admin/billing/identities/backfill")
+async def admin_identities_backfill():
+    """Teach the trial gate every card in Stripe's history (once, after the
+    deploy that introduced it). Runs in the background; read the result from
+    GET /api/admin/billing/identities or the IDENTITY_BACKFILL log line."""
+    from src import billing
+    billing._in_background(billing.backfill_identities)
+    return {"started": True}
+
+
+@app.get("/api/admin/billing/identities")
+def admin_identities():
+    from src import database
+    return database.identity_summary()
+
+
+@app.get("/api/admin/billing/trials")
+def admin_trial_decisions(days: int = 60):
+    """The trial gate's decisions and what was taken — including how many
+    returning cards took the $5 first week (operator: "Track how many take it")."""
+    from src import database
+    return database.trial_decision_summary(days)
+
+
+# ── PICK VIEWS (operator, 2026-10-25: "Log an event every time a member views
+# a pick (site, app, Discord command)") ──────────────────────────────────────
+# The site and app post their own views: the member is the session's identity,
+# never a field in the body, and nothing is kept for a visitor without one.
+# The bot posts Discord commands with the service token and names the member
+# itself (discord:<id>). Capped per member so a stuck client cannot flood it.
+_EVENT_LIMIT, _EVENT_SEEN = 400, {}
+_EVENT_FIELDS = {"surface": 12, "kind": 20, "sport": 12, "prop": 40, "player": 80, "ref": 120}
+
+
+@app.post("/api/events")
+async def member_events(req: Request):
+    from src import database, pl as _pl
+    body = await _json_body(req)
+    rows = body.get("events") if isinstance(body.get("events"), list) else []
+    service = is_service_request(req)
+    key = None if service else _pl.user_key(req)
+    if not service and not key:
+        return {"ok": True, "logged": 0}
+    clean = []
+    for e in rows[:50]:
+        if not isinstance(e, dict):
+            continue
+        mk = str(e.get("member_key") or "") if service else key
+        if not mk or not mk.startswith(("discord:", "email:")):
+            continue
+        r = {"member_key": mk[:120]}
+        for f, n in _EVENT_FIELDS.items():
+            v = e.get(f)
+            if isinstance(v, (str, int, float)) and str(v).strip():
+                r[f] = str(v).strip()[:n]
+        if not service:
+            r["surface"] = r.get("surface") if r.get("surface") in ("site", "app") else "site"
+        clean.append(r)
+    hour = int(time.time() // 3600)
+    if not service and clean:
+        n = _EVENT_SEEN.get((key, hour), 0)
+        if n >= _EVENT_LIMIT:
+            return {"ok": True, "logged": 0, "capped": True}
+        clean = clean[:_EVENT_LIMIT - n]
+        _EVENT_SEEN[(key, hour)] = n + len(clean)
+        if len(_EVENT_SEEN) > 20000:
+            for k in [k for k in _EVENT_SEEN if k[1] < hour]:
+                _EVENT_SEEN.pop(k, None)
+    loop = asyncio.get_event_loop()
+    n = await loop.run_in_executor(None, database.member_events_add, clean)
+    return {"ok": True, "logged": n}
+
+
+@app.get("/api/admin/events")
+def admin_member_events(days: int = 7):
+    from src import database
+    return database.member_events_summary(days)
 
 
 @app.post("/api/billing/webhook")
