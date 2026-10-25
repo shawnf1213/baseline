@@ -5212,3 +5212,33 @@ priced player-games, baseline minutes MAE 4.886.
   not ruled on.
 
 The nba package changed (a new module), so both services deploy.
+
+## Entry 61 — Tennis board back to 3 PM; tennis Pairing built the same way as the NBA's (operator 2026-10-25)
+
+**Operator words (2026-10-25).** "push the tennis board scan back to 3pm,
+make sure slips are setup the same way as nba as well".
+
+**Schedule (bot environment, set 14:2x ET with --skip-deploys, bot redeployed
+14:25 ET).** `PICKS_GEN_HOUR=15` (the PrizePicks tennis board 17:00 → 15:00)
+and `PREWARM_HOUR=14` (pre-warm 16:45 → 14:45). The code defaults move with
+them, so code defaults still equal production (Entry 28). The startup log
+confirms: "POTD trigger scheduled at 15:00", "Cache pre-warm scheduled at
+14:45". Nothing else moved:
+- The evening Late Value rescan stays at 20:00 (moved there with the board in
+  Entry 21; not asked to move back).
+- The NBA boards stay at 11:00 and 15:00.
+- The Underdog tennis board stays off (operator, 2026-10-22, per the bot's
+  own startup line).
+
+**Slips.** "Slips" is read as the 🔗 Pairing post (Entry 58), the ready-made
+2-pick slips. The NBA's are the board's plays in board order, one per game, up
+to 6. Tennis also made every leg clear the old 3x bar: confidence 70, Double
+Faults 80, no Aces or Total Games, Tier 3 barred, and the 0.6σ edge floor. So
+tennis pairs skipped board plays the NBA rule would have used. `_tennis_pairing`
+now uses the NBA rule: board order, one per match, up to 6, no extra bar. The
+pairing itself (1+2, 3+4, 5+6, the same-prop swap, the odd play's mate) and
+the layout are unchanged.
+
+**Deploy window.** It follows the board: `scripts/railway_deploy.py` refuses
+14:30–15:30 ET (tennis warm 14:45, tennis board and NBA rescan 15:00). It was
+15:30–17:15 while the board posted at 17:00.

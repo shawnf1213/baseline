@@ -1877,7 +1877,7 @@ POD_MINUTE = int(os.getenv("POD_MINUTE", "50") or "50")
 # ranked list → 3x. (Env override PICKS_GEN_HOUR/MINUTE.)
 # POTD trigger — the board eval starts here and the ranked list + 3x post when it
 # finishes (~10 min later). Independent of the recap, which posts earlier.
-PICKS_GEN_HOUR = int(os.getenv("PICKS_GEN_HOUR", "17") or "17")     # 5:00 PM POTD (FREEZE_LOG 21; default = production, FREEZE_LOG 28)
+PICKS_GEN_HOUR = int(os.getenv("PICKS_GEN_HOUR", "15") or "15")     # 3:00 PM POTD (FREEZE_LOG 61; 5 PM 10/16-10/24; default = production, FREEZE_LOG 28)
 PICKS_GEN_MINUTE = int(os.getenv("PICKS_GEN_MINUTE", "0") or "0")
 # THE SEPARATE "SECOND WAVE" SCAN IS GONE (2026-09-21, user: "not needed any
 # more with the new schedule"). It began as an 11 PM run, moved to 8 AM, then to
@@ -2017,8 +2017,8 @@ ONEOFF_EXT_HM     = (12, 0)     # parked (no extension today)
 #
 # Proxy cost is ~neutral: these fetches already happened as background warming
 # during the generation run. They are moved earlier, not added.
-PREWARM_HOUR   = int(os.getenv("PREWARM_HOUR", "16") or "16")     # 4:45 PM — 15 min
-PREWARM_MINUTE = int(os.getenv("PREWARM_MINUTE", "45") or "45")   # before the 5 PM POTD (FREEZE_LOG 28)
+PREWARM_HOUR   = int(os.getenv("PREWARM_HOUR", "14") or "14")     # 2:45 PM — 15 min
+PREWARM_MINUTE = int(os.getenv("PREWARM_MINUTE", "45") or "45")   # before the 3 PM POTD (FREEZE_LOG 61)
 
 
 def _sched_times(oneoff_hm: tuple, hour: int, minute: int) -> list:
@@ -2845,14 +2845,13 @@ async def _post_pairing(channel, plays: list, pairs: list, *, when, header: str,
 
 
 def _tennis_pairing(ranked: list) -> tuple:
-    """Pairing plays and pairs for a tennis board: board order, one per match,
-    and only plays that clear the leg bar the 3x held its legs to (70, Double
-    Faults 80, no Aces or Total Games, the edge floor) — a pair is staked as
-    one entry, so the noisiest props stay out of it."""
-    plays = pairing_select(
-        ranked, pick_of_day._match_key,
-        eligible=lambda p: ((p.get("confidence") or 0) >= pick_of_day._slip_floor(p.get("prop_type"))
-                            and pick_of_day._edge_sigma_ok(p, pick_of_day.SLIP_MIN_EDGE_SIGMA)))
+    """Pairing plays and pairs for a tennis board, BUILT AS THE NBA's ARE: the
+    board's plays in board order, one per match, up to PAIRING_MAX (operator,
+    2026-10-25: "make sure slips are setup the same way as nba"). Until then a
+    tennis leg also had to clear the old 3x bar (70, Double Faults 80, no Aces
+    or Total Games, the 0.6σ edge floor), so tennis pairs skipped board plays
+    the NBA pairs would have used."""
+    plays = pairing_select(ranked, pick_of_day._match_key)
     return plays, pairing_pairs(plays, lambda p: p.get("prop_type"))
 
 
@@ -8828,7 +8827,7 @@ async def on_ready():
         except Exception:
             log.exception("failed to start daily picks generation loop")
     # The 8 PM rescan — ARMED FOR ONE DATE ONLY (EVENING_RESCAN_DATE). Its own
-    # error boundary so a failure here cannot touch the 5 PM board.
+    # error boundary so a failure here cannot touch the 3 PM board.
     # DIAGNOSTIC (2026-09-24): this guard evaluated False on three consecutive
     # restarts while every term looked true from outside the container —
     # EVENING_RESCAN_DATE was set and agreed between the CLI and the container,

@@ -13,10 +13,10 @@ Operator, 2026-10-05 ("deploy safety"), after two incidents in one session:
   anything is uploaded. The link file is never trusted.
 
   THE WINDOW. The tennis cache pre-warm runs at 14:45 ET and the PrizePicks
-  board posts at 15:00. A deploy restarts the container, which throws away the
-  warmed cache and can land mid-scan, so nothing deploys 14:30-15:30 ET without
-  --force. (The window moved with the board: it was 16:30-17:30 when the board
-  posted at 17:00.)
+  board posts at 15:00, when the NBA rescan also runs. A deploy restarts the
+  container, which throws away the warmed cache and can land mid-scan, so
+  nothing deploys 14:30-15:30 ET without --force. (The window moves with the
+  boards — see WINDOW.)
 
 Never run this in parallel with anything else. It is deliberately slow: it
 confirms the target, it refuses the window, and it runs one upload.
@@ -37,11 +37,12 @@ SERVICES = {
                 "label": "lovely-amazement / baseline-discord-bot"},
 }
 ENV = "production"
-# The window follows the board. Since 2026-10-16 (operator): Underdog pre-warm
-# 15:45, Underdog board 16:30, tennis pre-warm 16:45, tennis board 17:00 —
-# so nothing deploys 15:30–17:15 ET without --force. (It was 14:30–15:30 while
-# the board posted at 15:00, and 16:30–17:30 before that.)
-WINDOW = ((15, 30), (17, 15))      # ET, inclusive start, exclusive end
+# The window follows the boards. Since 2026-10-25 (operator, FREEZE_LOG 61):
+# tennis pre-warm 14:45, tennis board and NBA rescan 15:00 — so nothing deploys
+# 14:30–15:30 ET without --force. The Underdog TENNIS board is off (operator,
+# 2026-10-22); if it comes back, its 15:45 warm and 16:30 board need covering
+# again. (15:30–17:15 while the tennis board posted at 17:00, 10/16–10/24.)
+WINDOW = ((14, 30), (15, 30))      # ET, inclusive start, exclusive end
 
 
 def _et_now() -> _dt.datetime:
@@ -70,9 +71,9 @@ def main(argv: list) -> int:
     print(f"SERVICE  {svc['service']}   ENV {ENV}")
     print(f"TIME     {now:%Y-%m-%d %H:%M} ET")
     if in_window(now) and not force:
-        print("REFUSED  inside the 15:30-17:15 ET no-deploy window (Underdog warm 15:45 / "
-              "board 16:30, tennis warm 16:45 / board 17:00). Re-run after 17:15, or "
-              "pass --force if it cannot wait.")
+        print("REFUSED  inside the 14:30-15:30 ET no-deploy window (tennis warm 14:45, "
+              "tennis board and NBA rescan 15:00). Re-run after 15:30, or pass --force "
+              "if it cannot wait.")
         return 3
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cwd = os.path.join(root, svc["dir"])
