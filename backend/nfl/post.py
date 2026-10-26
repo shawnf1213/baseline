@@ -231,9 +231,14 @@ def build_potd_embed(row: dict, when=None, date_label: str = None):
     return e
 
 
+def additional_title(book: str) -> str:
+    """The game-day rescan's title — tennis's and the NBA's, with the 🏈."""
+    return "🏈 Underdog Additional Plays" if book == "underdog" else "🏈 Additional Plays"
+
+
 def build_board_embed(rows: list, book: str, shadow: bool = True,
                       date_label: str = None, max_plays: int = 8,
-                      when=None, start_rank: int = 1):
+                      when=None, start_rank: int = 1, title_override: str = None):
     """The board embed, in the tennis board's shape.
 
     Returns None when there is nothing to post — an EMPTY board is not an error
@@ -251,7 +256,7 @@ def build_board_embed(rows: list, book: str, shadow: bool = True,
     shown = rows[:max_plays]
     d = when or datetime.datetime.now()
     label = date_label or f"{d.month}/{d.day}"
-    title = f"🏈 {label} {BOOK_LABEL.get(book, book.title())} Board"
+    title = title_override or f"🏈 {label} {BOOK_LABEL.get(book, book.title())} Board"
     e = discord.Embed(
         title=title,
         color=COLOR_SHADOW if shadow else COLOR,

@@ -366,8 +366,42 @@ def projection_mean(u: dict, prop: str, vol: dict, tend: dict, of: float = 1.0):
 
 
 def project(player: str, prop: str, line: float = None, game: dict = None,
-            season: int = None) -> dict:
-    """Project one NFL game prop.
+            season: int = None, version: str = None) -> dict:
+    """Project one NFL game prop under the current model version.
+
+    v2 (2026-10-26, FREEZE_LOG 64) is nfl.model2 — opportunity share x
+    efficiency with availability. v1 is priced beside it on every row and kept
+    as `projection_prev` and in drivers.projection_by_version, the NBA's
+    ladder, so the two are compared on identical lines from the first scan.
+    `version` pins an older build (a re-price); None is the current one.
+    """
+    from . import versions as _ver
+    if not _ver.applies("v2", version):
+        out = project_v1(player, prop, line=line, game=game, season=season)
+        if out and not out.get("skipped"):
+            out["model_version"] = _ver.CHANGES[0][0]
+        return out
+    from . import model2 as _m2
+    out = _m2.project(player, prop, line=line, game=game, season=season)
+    if not out or out.get("skipped"):
+        return out
+    out["model_version"] = _ver.MODEL_VERSION
+    try:
+        prev = project_v1(player, prop, line=line, game=game, season=season)
+    except Exception:  # noqa: BLE001 — the ladder must never cost the price
+        prev = {}
+    pv = prev.get("projection") if prev and not prev.get("skipped") else None
+    out["projection_prev"] = pv
+    out.setdefault("drivers", {})["projection_by_version"] = {
+        _ver.CHANGES[0][0]: pv, _ver.MODEL_VERSION: out.get("projection")}
+    if prev and not prev.get("skipped"):
+        out["v1"] = {k: prev.get(k) for k in ("projection", "lean", "p_over", "p_under")}
+    return out
+
+
+def project_v1(player: str, prop: str, line: float = None, game: dict = None,
+               season: int = None) -> dict:
+    """Project one NFL game prop — MODEL v1 (2026.10.25-nfl-v1).
 
     `game` is a schedule row from client.get_schedule() — it supplies the spread
     and total the mixture needs, plus which side the player is on. Without it the

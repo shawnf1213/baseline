@@ -145,7 +145,7 @@ def publish_scan(book: str = "prizepicks", day=None, window_days: int = None,
     from . import board as _b
     try:
         day = day or _b.slate_date()
-        rows = _b.scan_board(book, one_per_player=False, day=day,
+        rows = _b.scan_board(book, one_per_player=False, day=day, hold_questionable=False,
                              window_days=window_days)
         _share(rows)
         n = publish(rows[:max_rows], book, str(day))
@@ -181,12 +181,20 @@ def publish_upcoming(books=BOOKS, day=None, window_days: int = None,
         for book in books:
             out[book] = {}
             try:
-                rows = _b.scan_board(book, one_per_player=False, day=day,
+                rows = _b.scan_board(book, one_per_player=False, day=day, hold_questionable=False,
                                      window_days=win) or []
             except Exception as exc:  # noqa: BLE001 — one book must not stop the other
                 log.warning("nfl publish_upcoming: %s scan failed: %s", book,
                             str(exc)[:160])
                 continue
+            # EVERY LINE THIS SCAN PRICED, cleared the gates or not, for nightly
+            # grading — the NBA's record (FREEZE_LOG 35) for the NFL; the latest
+            # pre-kickoff pricing wins. Never costs the website its refresh.
+            try:
+                from . import pricedlines as _pl
+                _pl.record(_pl.all_rows(book), book, str(day))
+            except Exception:  # noqa: BLE001 — Rule 2
+                log.exception("nfl publish_upcoming: priced-line record failed")
             _share(rows)
             by_slate = {}
             for r in rows:

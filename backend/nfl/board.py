@@ -47,7 +47,40 @@ MIN_EDGE_SD = float(os.getenv("NFL_MIN_EDGE_SD", "0.10") or 0.10)
 
 # Confidence floor on the side the model likes. 0.50 is a coin flip by
 # definition, so anything near it is not a play regardless of edge.
-MIN_PROB = float(os.getenv("NFL_MIN_PROB", "0.52") or 0.52)
+#
+# ON v2's CALIBRATED SCALE (2026-10-26, FREEZE_LOG 64). v1's 0.52 sat on a
+# probability that showed 85% for plays hitting 58%; v2's is calibrated out of
+# sample (every band within 3 points), so the floors mean what they say. 0.55
+# gates the website board; the Discord list takes POST_MIN_PROB (0.60 — a
+# market-anchored ~54%, dist2.K_MARKET) and the bot's ⭐ bar sits higher still.
+MIN_PROB = float(os.getenv("NFL_MIN_PROB", "0.55") or 0.55)
+POST_MIN_PROB = float(os.getenv("NFL_POST_MIN_PROB", "0.60") or 0.60)
+
+# ── HOLDS (v2) ───────────────────────────────────────────────────────────────
+# A QUESTIONABLE player waits for the game-day rescan, which runs after the
+# inactives: posting him the night before is a coin flip on whether the play
+# exists at all, and his teammates' shares depend on the answer too.
+#
+# THE ROLE-DISAGREEMENT HOLD. v1's worst plays were UNDERs where the book's
+# line sat far above the projection because the book knew about a role change
+# the model did not (Ollie Gordon II 57.5 vs 26.2). v2 reads availability, so
+# most of those are gone — but a line ROLE_GAP x our fair line or more on an
+# UNDER still usually means news we have not seen. The line is a gate here,
+# never an input to the number.
+ROLE_GAP = float(os.getenv("NFL_ROLE_GAP", "1.6") or 1.6)
+# The one line-size segment v2's calibration misses in the overconfident
+# direction: receptions on lines of 2.5 or lower showed 57.5% and hit 53.2%
+# out of sample (n=926). Held rather than posted on a number we know is high.
+LOW_REC_LINE = float(os.getenv("NFL_LOW_REC_LINE", "2.5") or 2.5)
+# Caps on the Discord list (one_per_player path): two per prop, as tennis and
+# the NBA, and two per TEAM — the same passing game twice is one bet. A
+# one-per-game cap would empty every TNF and MNF board, which are one game.
+CAP_PER_PROP = int(os.getenv("NFL_CAP_PER_PROP", "2") or 2)
+CAP_PER_TEAM = int(os.getenv("NFL_CAP_PER_TEAM", "2") or 2)
+
+# Every row the last scan priced, gated or not, with `qualified` — what
+# nfl.pricedlines records so the record is selection-free (FREEZE_LOG 64).
+LAST_SCAN: dict = {}
 
 # ── THE DATA-SUFFICIENCY GATE ────────────────────────────────────────────────
 # A row whose usage window is "prior season only" is priced entirely on LAST
@@ -127,23 +160,31 @@ def _load_posted() -> dict:
         return {}
 
 
-def posted_keys(day: str = None) -> set:
-    """(player, prop) already posted FOR THIS SLATE (an ET game date)."""
+def posted_keys(day: str = None, book: str = None) -> set:
+    """(player, prop) already posted FOR THIS SLATE (an ET game date).
+
+    PER BOOK (2026-10-26). The log had no book, so the Underdog scan — which
+    runs after PrizePicks posts — dropped every player PrizePicks had just
+    posted, and Underdog's five were PrizePicks' leftovers. A legacy entry with
+    no book still counts for both.
+    """
     d = _load_posted().get(day or _et_today()) or []
-    return {(r[0], r[1]) for r in d if isinstance(r, (list, tuple)) and len(r) >= 2}
+    return {(r[0], r[1]) for r in d
+            if isinstance(r, (list, tuple)) and len(r) >= 2
+            and (book is None or len(r) < 3 or not r[2] or r[2] == book)}
 
 
-def posted_players(day: str = None) -> set:
-    """Players already posted for this slate, on ANY prop.
+def posted_players(day: str = None, book: str = None) -> set:
+    """Players already posted for this slate ON THIS BOOK, on ANY prop.
 
     Excluding by PLAYER, not by (player, prop), for the reason the MLB board
     does the same: a receiver's yards and his receptions are the same targets,
     so boarding both is one bet shown twice.
     """
-    return {p for p, _ in posted_keys(day)}
+    return {p for p, _ in posted_keys(day, book)}
 
 
-def record_posted(rows: list, day: str = None) -> None:
+def record_posted(rows: list, day: str = None, book: str = None) -> None:
     """Remember what a board posted, under the SLATE it was about.
 
     `day` is the game date, not the posting date — see posted_players. Never
@@ -154,11 +195,12 @@ def record_posted(rows: list, day: str = None) -> None:
         day = day or _et_today()
         data = _load_posted()
         have = data.get(day) or []
-        seen = {(r[0], r[1]) for r in have if len(r) >= 2}
+        seen = {(r[0], r[1], r[2] if len(r) >= 3 else "") for r in have if len(r) >= 2}
         for r in rows or []:
-            k = (r.get("player"), r.get("prop"))
+            bk = book or r.get("book") or ""
+            k = (r.get("player"), r.get("prop"), bk)
             if k[0] and k not in seen:
-                have.append([k[0], k[1]])
+                have.append([k[0], k[1], bk])
                 seen.add(k)
         data[day] = have
         # Keep only the last few days; this file is a scratch pad, not history.
@@ -207,6 +249,25 @@ def _et_date(kickoff: str):
         # games.csv gives a local kickoff with no zone; it is already ET.
         return dt.date()
     return dt.astimezone(tz).date()
+
+
+def _kickoff_dt(kickoff: str):
+    """Aware datetime of a kickoff, or None (games.csv local times are ET)."""
+    import datetime
+    if not kickoff:
+        return None
+    txt = str(kickoff).strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.datetime.fromisoformat(txt)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        try:
+            from zoneinfo import ZoneInfo
+            dt = dt.replace(tzinfo=ZoneInfo(SLATE_TZ))
+        except Exception:  # noqa: BLE001
+            dt = dt.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=-4)))
+    return dt
 
 
 def slate_date(when=None):
@@ -336,13 +397,19 @@ def _rank_key(r: dict):
 def scan_board(book: str = "prizepicks", season: int = None,
                one_per_player: bool = True,
                exclude_posted: bool = False,
-               day=None, window_days: int = None) -> list:
+               day=None, window_days: int = None,
+               hold_questionable: bool = True, kickoff_before=None) -> list:
     """Price every supported line on ONE book. Returns ranked rows; [] on failure.
 
     Never raises — Rule 2. A book that fails returns an empty board and says so
     in the log, rather than taking the other book or the tennis bot down.
+
+    `hold_questionable` False is the game-day rescan, after the inactives;
+    `kickoff_before` (aware datetime) keeps it to the games whose inactives are
+    out — a 11:40 rescan must not post a 4:25 game's questionable players.
     """
     from . import lines as _lines, props as _props, client as _client
+    LAST_SCAN[book] = {"all_rows": []}
     try:
         posted = _lines.fetch_lines(book)
         if not posted:
@@ -364,6 +431,9 @@ def scan_board(book: str = "prizepicks", season: int = None,
         _day = day or slate_date()
         allg = games
         games = games_on(games, _day, _win)
+        if kickoff_before is not None:
+            games = [g for g in games if _kickoff_dt(g.get("kickoff"))
+                     and _kickoff_dt(g.get("kickoff")) <= kickoff_before]
         log.info("nfl board (%s): slate %s (+%dd) -> %d of %d upcoming game(s)",
                  book, _day, _win, len(games), len(allg))
         if not games and allg:
@@ -455,6 +525,41 @@ def scan_board(book: str = "prizepicks", season: int = None,
                  "slate, %d no usage, %d below volume floor", book, len(rows),
                  len(posted), off_slate, no_usage, skipped)
 
+        LAST_SCAN[book]["all_rows"] = list(rows)
+        for r in rows:
+            r["qualified"] = False
+
+        # ── v2 HOLDS — see QUESTIONABLE / ROLE_GAP above ──────────────────
+        from . import availability as _av
+        try:
+            from . import model2 as _m2
+            from .usage import _norm_player as _np
+            inj = _m2.injuries()
+        except Exception:  # noqa: BLE001 — no report means no holds, never a crash
+            inj, _np = {}, None
+        held = []
+        for r in rows:
+            st = ((inj.get(_np(r.get("player"))) or {}).get("status") if _np else "") or ""
+            r["injury_status"] = st or None
+            fair = r.get("fair_line") or r.get("projection")
+            if hold_questionable and _av.is_questionable(st):
+                r["hold"] = "questionable — waits for the game-day rescan"
+            elif ((r.get("lean") or "").upper() == "UNDER"
+                  and isinstance(fair, (int, float)) and fair > 0
+                  and float(r.get("line") or 0) >= ROLE_GAP * fair):
+                r["hold"] = (f"role disagreement: line {r.get('line')} is "
+                             f"{float(r['line']) / fair:.2f}x our {fair}")
+            elif r.get("prop") == "receptions" and float(r.get("line") or 0) <= LOW_REC_LINE:
+                r["hold"] = ("receptions on a line of 2.5 or lower — v2 measured "
+                             "4 points overconfident there out of sample")
+            if r.get("hold"):
+                held.append(r)
+        if held:
+            log.warning("nfl board (%s): %d play(s) held — %s", book, len(held),
+                        "; ".join(f"{r.get('player')} {r.get('prop')}: {r['hold']}"
+                                  for r in held[:8]))
+            rows = [r for r in rows if not r.get("hold")]
+
         # Filters applied AFTER pricing so the log above reports true coverage.
         # Evidence gate FIRST — see REQUIRE_CURRENT_SEASON. A play with no
         # current-season data behind it is not a weak play, it is an uninformed
@@ -474,11 +579,14 @@ def scan_board(book: str = "prizepicks", season: int = None,
                 log.warning("nfl board (%s): %d play(s) priced on PRIOR-SEASON "
                             "usage only (gate lifted) — rows are labelled",
                             book, len(stale))
+        floor = POST_MIN_PROB if one_per_player else MIN_PROB
         keep = [r for r in rows
-                if (r.get("win_prob") or 0) >= MIN_PROB
+                if (r.get("win_prob") or 0) >= floor
                 and (r.get("edge_sd") or 0) >= MIN_EDGE_SD]
+        for r in keep:
+            r["qualified"] = True
         log.info("nfl board (%s): %d play(s) clear p>=%.2f and edge>=%.2f sd",
-                 book, len(keep), MIN_PROB, MIN_EDGE_SD)
+                 book, len(keep), floor, MIN_EDGE_SD)
         keep.sort(key=_rank_key)
 
         # A LATER SCAN SHOWS WHAT THE EARLIER ONE COULD NOT. Without this the
@@ -490,7 +598,7 @@ def scan_board(book: str = "prizepicks", season: int = None,
             # Friday and again on Sunday morning; keying the repeat guard to the
             # posting date would call those different boards and show the same
             # eight players twice. What must not repeat is a play for a GAME.
-            already = posted_players(str(_day))
+            already = posted_players(str(_day), book)
             if already:
                 before = len(keep)
                 keep = [r for r in keep if r.get("player") not in already]
@@ -508,7 +616,20 @@ def scan_board(book: str = "prizepicks", season: int = None,
             if len(dedup) != len(keep):
                 log.info("nfl board (%s): %d row(s) dropped by one-prop-per-player",
                          book, len(keep) - len(dedup))
-            keep = dedup
+            # CAPS, in rank order — one walk, as tennis (FREEZE_LOG 28).
+            per_prop, per_team, capped = {}, {}, []
+            for r in dedup:
+                p, t = r.get("prop"), r.get("team")
+                if per_prop.get(p, 0) >= CAP_PER_PROP or per_team.get(t, 0) >= CAP_PER_TEAM:
+                    continue
+                per_prop[p] = per_prop.get(p, 0) + 1
+                per_team[t] = per_team.get(t, 0) + 1
+                capped.append(r)
+            if len(capped) != len(dedup):
+                log.info("nfl board (%s): %d row(s) dropped by the caps (%d per "
+                         "prop, %d per team)", book, len(dedup) - len(capped),
+                         CAP_PER_PROP, CAP_PER_TEAM)
+            keep = capped
         return keep
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nfl board (%s) failed: %s", book, exc)

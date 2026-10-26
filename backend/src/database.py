@@ -144,6 +144,10 @@ try:
         # yards_per_carry, targets / catch_rate, pass attempts. See the migration
         # note: without these the record cannot say WHY a projection missed.
         drivers            = Column(String)
+        # Which build priced the pick (nfl/versions.py, 2026-10-25); never
+        # pooled across in any table. "" on every row logged before the
+        # column — not backfilled, nothing can prove which build those were.
+        model_version      = Column(String, default="")
 
     class NflBoardRow(Base):
         """The CURRENT scanned NFL board — every priced line, not just the posted ones.
@@ -891,6 +895,15 @@ def init_db() -> None:
                 # invented for them.
                 conn.execute(text(
                     "ALTER TABLE nfl_picks ADD COLUMN IF NOT EXISTS drivers VARCHAR"))
+                # nfl_picks.model_version (2026-10-25, the NFL rebuild): which
+                # build priced the pick (nfl/versions.py), so no table pools
+                # the rebuilt model with the one the boards were held on. The
+                # rows that exist when the column is added read "" — the
+                # column default, NOT a tag: none of them carried a version,
+                # and naming one for them now would be invented evidence.
+                conn.execute(text(
+                    "ALTER TABLE nfl_picks ADD COLUMN IF NOT EXISTS model_version "
+                    "VARCHAR DEFAULT ''"))
                 # Closing line value — see the column note on Pick. Existing
                 # rows stay NULL; nothing is back-filled, because the closing
                 # line for a match already played cannot be recovered.

@@ -5358,3 +5358,81 @@ already posted, the line watch, the website board refresh, /nflprop.
 `NFL_TASKS_ENABLED` was not used because it would have stopped the recaps
 with it. The default is the production state; the rebuilt model turns the
 boards back on in the same deploy that ships it.
+
+## Entry 64 — NFL model v2 LIVE (2026.10.26-nfl-v2): opportunity share x efficiency with availability; calibrated probability; every priced line graded; game-day rescans; boards back on (operator 2026-10-25)
+
+**Operator words (2026-10-25).** "we need a massive nfl rework". On the plan
+(docs/signals/nfl-rework-phase0-2026-10-25.md): "Live as a new version",
+"it should be ready immediately for the next slate", the game-day inactives
+rescan "Yes, add it", the website NFL projections "Keep showing".
+
+**Model (nfl/model2.py, nfl/availability.py, nfl/dist2.py, nfl/_ratios2.py).**
+- Volume is a SHARE of the team's opportunities — targets, carries,
+  dropbacks — not the player's own past per-game volume. Each past game
+  counts by recency (half-life 3 games, a prior-season game x0.35) and again
+  by how closely its line-up matches this week's: x0.30 per key teammate whose
+  in-or-out differs. Shares of every active player are then normalised within
+  the team (targets 0.99, the backs' measured share of carries, quarterbacks:
+  the starter takes 0.972 of dropbacks — measured per team-game 2024-26).
+- Availability: ESPN's injury report, read fresh (Out, IR, suspension and
+  DOUBTFUL are out); the rotation is who played the team's last two games,
+  plus anyone back on the report with history there.
+- A game a player left early (under half his usual snap share) counts x0.25
+  of a game (Saquon Barkley's week-4 2026 exit).
+- Rates keep a long memory (half-life 10) and are shrunk on their EFFECTIVE
+  count (Kish) — v1 shrank them on recency-weighted counts, 2-3x its own k.
+- Team volume is de-scripted (each past game divided by what its own spread
+  predicted), shrunk to the league, then re-scripted once by this game's spread.
+- Defence: the blended ratings through the last completed week (unchanged).
+- The probability comes from the walk-forward distribution of actual / v2's
+  OWN projection (projection error included), per-prop logit calibration
+  (intercept + slope), and `conf_market` = 0.5 + 0.30 x (P - 0.5) beside it.
+  The PUBLISHED confidence is the calibrated model probability — the
+  framework's own number, as the NBA's (FREEZE_LOG 43: never compressed to the
+  hit rate); `conf_market` rides in the record.
+
+**Board (nfl/board.py, bot.py).**
+- Floors on the calibrated scale: website 0.55, Discord 0.60, ⭐ 0.68.
+- Holds: QUESTIONABLE players wait for the game-day rescan; an UNDER whose line
+  is 1.6x our fair line or more (role disagreement); receptions on lines of 2.5
+  or lower (the one segment calibrated overconfident: 57.5% shown, 53.2% hit).
+- Caps on the Discord list: 2 per prop, 2 per team (one per game would empty
+  every TNF/MNF board, which are one game).
+- Underdog picks its own best plays — the posted log is now per book.
+- Game-day rescans 11:40 / 15:10 / 18:55 ET, each for the games kicking off
+  within 100 minutes (after their inactives): new plays only, "🏈 Additional
+  Plays", no ⭐ — or the board itself when nothing was posted for that slate.
+  It reads the record as well as the container's posted file, so a deploy
+  between the eve board and a rescan cannot re-post the board.
+- `NFL_BOARDS_ENABLED` default back to true in this deploy (FREEZE_LOG 63).
+
+**Measurement (nfl/pricedlines.py, src/nfl_priced.py, nfl/versions.py).**
+Every priced line on both books is recorded (qualified or not, with the hold
+reason) and graded nightly by the posted record's rules; summary per
+model_version at /api/admin/nfl_priced. nfl_picks gains `model_version`. Every
+row carries v1's projection on the same line (`projection_prev`,
+drivers.projection_by_version). A pick's week now comes from its game, not the
+posting clock (store.game_season_week).
+
+**Acceptance — the pre-registered bar, reported as measured (2026-10-26).**
+Operator, shown this scorecard: "Ship v2 live".
+- PASS: beats v1 on the 278 graded 2026 BOOK lines — Brier 0.257 vs 0.283,
+  log loss 0.709 vs 0.776 (rush yards 0.260 vs 0.340).
+- PASS: beats v1 on the production-exact replay (2025-26, 7,195
+  board-relevant player-games, v1 rebuilt as production ran it) — Brier
+  0.2267 vs 0.2296, log loss 0.6451 vs 0.6515. Not every cell: receivers
+  2025 tie (v1's ratio table was fitted on 2023-25, in sample) and 2026 pass
+  yards is slightly worse (n=166). Mean error: pass yards 64.6 -> 57.0, rush
+  26.4 -> 25.3, receiving 23.7 -> 23.5, receptions equal.
+- PASS: no bias by lean — every prop within 2.5 points OVER and UNDER after
+  the per-prop calibration (a slope alone left OVERs 4.6 points overconfident).
+- MARGINAL: calibration — every band within 3.1 points (bar: 3).
+- PARTIAL: line size — receptions on lines of 2.5 or lower are 4 points
+  overconfident (now held from the board); rush yards on lines under 40 are
+  5.5 points UNDER-confident (the safe direction).
+- FAIL as written: "halve the volume error after a teammate absence". Broad
+  (any key teammate in/out changed): targets -1.6%, carries -7.8%, attempts
+  -11.7%. A starter newly out: carries -23% with v1's bias -4.8 -> +0.1;
+  attempts -0.3% with v1's bias -6.2 -> -1.1. v2 removes the systematic
+  undercount that produced the losing UNDERs; the remaining error is
+  game-to-game noise the volume model cannot remove.

@@ -1602,6 +1602,57 @@ async def nba_priced_summary(req: Request, version: str = ""):
     return await loop.run_in_executor(None, _np.summary, version or None)
 
 
+# ── EVERY PRICED NFL LINE (2026-10-25) ───────────────────────────────────────
+# The NBA routes above, for the NFL: the rebuild's selection-free record (only
+# posted plays reach nfl_picks). Same auth — the service token for the bot's
+# writes and reads, service or admin token for the summary. See
+# src/nfl_priced.py and nfl/pricedlines.py.
+@app.post("/api/nfl/priced")
+async def nfl_priced_record(req: Request, payload: dict = Body(...)):
+    """Every priced NFL line from a scheduled scan (bot only, service token):
+    {"book", "slate_date", "rows": [...]}."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    n = await loop.run_in_executor(None, _fp.record, str(payload.get("book") or "prizepicks"),
+                                   str(payload.get("slate_date") or ""), payload.get("rows") or [])
+    return {"written": n}
+
+
+@app.get("/api/nfl/priced/pending")
+async def nfl_priced_pending(req: Request):
+    """Priced NFL lines awaiting the weekly stats (bot only, service token)."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    return {"rows": await loop.run_in_executor(None, _fp.pending)}
+
+
+@app.post("/api/nfl/priced/grade")
+async def nfl_priced_grade(req: Request, payload: dict = Body(...)):
+    """Settled priced NFL lines from the bot's resolve pass (service token)."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    return {"written": await loop.run_in_executor(None, _fp.apply_grades, payload.get("results") or [])}
+
+
+@app.get("/api/admin/nfl_priced")
+async def nfl_priced_summary(req: Request, version: str = ""):
+    """Every graded priced NFL line, per model version: bias, error, the lean's
+    hit rate by confidence band and by lean, cleared-the-gates vs not, posted
+    vs not, P(side) against the hit rate with Brier and log loss."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _fp.summary, version or None)
+
+
 @app.post("/api/nba/calibration")
 async def nba_calibration_set(payload: dict = Body(...)):
     """Store a fit (bot only, service token). Body: {"fit": {...},

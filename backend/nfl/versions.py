@@ -1,0 +1,88 @@
+"""
+NFL model versions — one tag per shipped change, oldest first.
+
+Mirrors nba/versions.py (FREEZE_LOG 20). The NFL rebuild (operator,
+2026-10-25: "we need a massive nfl rework", the boards held meanwhile —
+FREEZE_LOG 63) ships the same way the NBA's did: every change goes out under
+a new NFL model_version, every pick and every priced line is stamped with the
+version that priced it, and no table ever pools across tags.
+
+THE FIRST TAG IS THE MODEL AS IT WAS HELD. Until 2026-10-25 nothing NFL carried
+a version, so the Phase 0 record (docs/signals/nfl-rework-phase0-2026-10-25.md)
+could not say which build produced a number. The first tag names that build
+so the rebuilt one has something to be measured against on the same footing.
+
+HOW A PREVIOUS-VERSION PROJECTION IS BUILT — the NBA's arrangement, for when
+there is a previous version. Every behaviour change in the projector is keyed
+here and asked for through applies(key, version); the live scan prices with
+version=None (everything on), and a re-price with version=previous() switches
+off exactly the newest change. ladder() lists the tags for
+drivers.projection_by_version. With one tag there is nothing to switch off:
+previous() is None and nothing is re-priced.
+
+NEVER POOL ACROSS TAGS (operator rule, 2026-10-15).
+"""
+
+# (tag, change key, one-line description). Append; never reorder or edit a
+# shipped tag — the record carries them.
+CHANGES = [
+    ("2026.10.25-nfl-v1", "v1",
+     "the model as it stood when the boards were held, FREEZE_LOG 63"),
+    ("2026.10.26-nfl-v2", "v2",
+     "opportunity share x efficiency with availability; walk-forward "
+     "distribution, calibrated and market-anchored probability (FREEZE_LOG 64)"),
+]
+
+MODEL_VERSION = CHANGES[-1][0]
+
+# Rows logged before any tag was stored. nfl_picks rows from before the column
+# keep "" — they are NOT backfilled with the first tag, because nothing can
+# prove which build priced them (the v1 code moved through September and
+# October without a marker).
+PRE_TAG = ""
+
+
+def tags() -> list:
+    return [t for t, _, _ in CHANGES]
+
+
+def index(tag: str = None) -> int:
+    """Position of a tag in CHANGES; the newest when tag is None or unknown."""
+    if tag is None:
+        return len(CHANGES) - 1
+    for i, (t, _, _) in enumerate(CHANGES):
+        if t == tag:
+            return i
+    return len(CHANGES) - 1
+
+
+def previous(tag: str = None):
+    """The tag before `tag` (default: before the current one), or None."""
+    i = index(tag)
+    return CHANGES[i - 1][0] if i > 0 else None
+
+
+def applies(key: str, version: str = None) -> bool:
+    """Is the change `key` in effect when pricing as `version`?
+
+    version None means the current build — every change on. An unknown key
+    is treated as always on, so a typo cannot silently switch a live change
+    off; the verification scripts assert every key they expect.
+    """
+    for i, (_, k, _) in enumerate(CHANGES):
+        if k == key:
+            return i <= index(version)
+    return True
+
+
+def describe(tag: str = None) -> str:
+    i = index(tag)
+    return CHANGES[i][2]
+
+
+def ladder(since: str = None) -> list:
+    """The tags from `since` (default: the first) up to the current one,
+    oldest first — what a scan re-prices each row under for
+    drivers.projection_by_version once there is more than one tag."""
+    i0 = index(since) if since else 0
+    return [t for t, _, _ in CHANGES[i0:]]

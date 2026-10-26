@@ -71,71 +71,115 @@ def available() -> bool:
     return bool(d.get("ready"))
 
 
+def _drivers_json(r: dict) -> str:
+    """The projector's drivers plus the matchup tendencies, as JSON that is
+    never cut mid-document. The old [:4000] slice could leave an unparseable
+    tail; now the tendencies go first if the document is too long, and the
+    drivers alone are capped as a last resort.
+
+    Module level so nfl/pricedlines.py writes the SAME document on every
+    priced line that log_board writes on a posted pick."""
+    d = dict(r.get("drivers") or {})
+    # The expected value behind the published fair line — see props.project.
+    # model_projection is the fair line since 2026-10-12; a bias analysis
+    # wants the mean, so it rides here.
+    if isinstance(r.get("projection_mean"), (int, float)):
+        d["projection_mean"] = r["projection_mean"]
+    if r.get("tendencies"):
+        d["tendencies"] = r["tendencies"]
+    s = _json.dumps(d, default=str)
+    if len(s) > 8000:
+        d.pop("tendencies", None)
+        s = _json.dumps(d, default=str)
+    if len(s) > 8000:
+        s = _json.dumps({"_truncated": True,
+                         **{k: v for k, v in d.items()
+                            if isinstance(v, (int, float, str))}},
+                        default=str)[:8000]
+    return s
+
+
+def game_season_week(r: dict, slate_date=None) -> tuple:
+    """(season, week) of the GAME a row is about, never of the clock.
+
+    THE WEEK WAS THE POSTING PROCESS'S. log_board stamped current_week() of
+    whatever machine posted, and recap.resolve matches the weekly stats on
+    that number: a Thursday game posted on Wednesday by a process on ET time
+    (an on-demand post) carried the PREVIOUS week, and the grader then found
+    the player's previous game and settled the pick on it. The NFL week runs
+    Thursday to Wednesday, so any eve-of-game post on an ET clock is exposed;
+    production's UTC clock only hid it for the 22:00 boards.
+
+    Now: the ET date of the row's kickoff (board._et_date, the date every
+    slate keys on), else the slate date (an ET game date), and only with
+    neither the clock, as before."""
+    import datetime as _dt
+    from . import client as _c
+    d = None
+    if r.get("kickoff"):
+        try:
+            from .board import _et_date
+            d = _et_date(r.get("kickoff"))
+        except Exception:  # noqa: BLE001 — fall back to the slate date
+            d = None
+    if d is None and slate_date:
+        try:
+            d = _dt.date.fromisoformat(str(slate_date)[:10])
+        except ValueError:
+            d = None
+    return _c.current_season(d), _c.current_week(d)
+
+
 def log_board(rows: list, book: str, slate_date: str, potd_player=None,
               shadow: bool = True, season=None, week=None) -> int:
     """Persist a posted board. Returns rows written; 0 when unavailable.
 
     The backend dedupes on (book, slate_date, player, prop_type), so a retry or
     a second post of the same board cannot double-count a play into the record.
+
+    season / week, when passed, override every row's; otherwise each row takes
+    its own game's (game_season_week). model_version is the row's own stamp,
+    else the build posting it (nfl/versions.py).
     """
     if not rows:
         return 0
     try:
-        from . import client as _c
-        season = season or _c.current_season()
-        week = week or _c.current_week()
-
-        def _drivers_json(r: dict) -> str:
-            """The projector's drivers plus the matchup tendencies, as JSON
-            that is never cut mid-document. The old [:4000] slice could leave
-            an unparseable tail; now the tendencies go first if the document
-            is too long, and the drivers alone are capped as a last resort."""
-            d = dict(r.get("drivers") or {})
-            # The expected value behind the published fair line — see
-            # props.project. model_projection is the fair line since
-            # 2026-10-12; a bias analysis wants the mean, so it rides here.
-            if isinstance(r.get("projection_mean"), (int, float)):
-                d["projection_mean"] = r["projection_mean"]
-            if r.get("tendencies"):
-                d["tendencies"] = r["tendencies"]
-            s = _json.dumps(d, default=str)
-            if len(s) > 8000:
-                d.pop("tendencies", None)
-                s = _json.dumps(d, default=str)
-            if len(s) > 8000:
-                s = _json.dumps({"_truncated": True,
-                                 **{k: v for k, v in d.items()
-                                    if isinstance(v, (int, float, str))}},
-                                default=str)[:8000]
-            return s
-
-        payload = [{
-            "book": book, "slate_date": slate_date,
-            "player": r.get("player"), "team": r.get("team") or "",
-            "opponent": r.get("opponent") or "",
-            "prop_type": r.get("prop"), "line": r.get("line"),
-            "model_projection": r.get("projection"), "lean": r.get("lean"),
-            "confidence": r.get("win_prob"), "edge": r.get("edge"),
-            "is_potd": 1 if r.get("player") == potd_player else 0,
-            "usage_window": r.get("window") or "",
-            "prior_season_only": 1 if r.get("prior_season_only") else 0,
-            "shadow": 1 if shadow else 0,
-            "season": season, "week": week,
-            # THE MODEL'S INPUTS, KEPT. The projector already returns these
-            # (carries / carry_share / yards_per_carry, targets / catch_rate)
-            # and post.py reads them to render the card — then they were dropped
-            # on the floor. Measured 2026-09-27 over 142 graded picks,
-            # rush_yards over-projects by 31% of the line while receptions
-            # under-projects by 20%; those point in opposite directions, so the
-            # question is whether the volume term or the efficiency term is
-            # wrong, and only the drivers can answer it. json.dumps rather than a
-            # column each: the keys differ per prop and this is diagnostic data,
-            # not something queried in a hot path.
-            # Plus `tendencies` — the opponent's coverage and pressure habits
-            # and this offence's own (nfl/tendencies.py). Logged for the
-            # record to grade against; rendered nowhere (operator, 2026-10-11).
-            "drivers": _drivers_json(r),
-        } for r in rows if r.get("player")]
+        from . import versions as _v
+        payload = []
+        for r in rows:
+            if not r.get("player"):
+                continue
+            _season, _week = game_season_week(r, slate_date)
+            payload.append({
+                "book": book, "slate_date": slate_date,
+                "player": r.get("player"), "team": r.get("team") or "",
+                "opponent": r.get("opponent") or "",
+                "prop_type": r.get("prop"), "line": r.get("line"),
+                "model_projection": r.get("projection"), "lean": r.get("lean"),
+                "confidence": r.get("win_prob"), "edge": r.get("edge"),
+                "is_potd": 1 if r.get("player") == potd_player else 0,
+                "usage_window": r.get("window") or "",
+                "prior_season_only": 1 if r.get("prior_season_only") else 0,
+                "shadow": 1 if shadow else 0,
+                "season": season or _season, "week": week or _week,
+                # Which build priced it (nfl/versions.py) — never pooled across.
+                "model_version": r.get("model_version") or _v.MODEL_VERSION,
+                # THE MODEL'S INPUTS, KEPT. The projector already returns these
+                # (carries / carry_share / yards_per_carry, targets / catch_rate)
+                # and post.py reads them to render the card — then they were
+                # dropped on the floor. Measured 2026-09-27 over 142 graded
+                # picks, rush_yards over-projects by 31% of the line while
+                # receptions under-projects by 20%; those point in opposite
+                # directions, so the question is whether the volume term or the
+                # efficiency term is wrong, and only the drivers can answer it.
+                # json.dumps rather than a column each: the keys differ per prop
+                # and this is diagnostic data, not something queried in a hot
+                # path. Plus `tendencies` — the opponent's coverage and pressure
+                # habits and this offence's own (nfl/tendencies.py). Logged for
+                # the record to grade against; rendered nowhere (operator,
+                # 2026-10-11).
+                "drivers": _drivers_json(r),
+            })
         d = _post("/api/nfl/results/log", {"picks": payload})
         n = int(d.get("written") or 0)
         log.info("nfl store: logged %d of %d pick(s) for %s %s",
