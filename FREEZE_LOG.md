@@ -5436,3 +5436,75 @@ Operator, shown this scorecard: "Ship v2 live".
   attempts -0.3% with v1's bias -6.2 -> -1.1. v2 removes the systematic
   undercount that produced the losing UNDERs; the remaining error is
   game-to-game noise the volume model cannot remove.
+
+## Entry 65 — Tennis `2026.10.26-fs-scenario`: scenario games follow the players' level; Fantasy Score's double faults are returner-aware and follow the scoreline (operator 2026-10-26)
+
+**Operator words (2026-10-26).** On Alexandra Eala UNDER 22.5 Fantasy Score
+(proj 21.0, 68%), who beat Mika Stojsavljević (WTA #411, wildcard) 6-1 6-2:
+"fantasy score still not entirely fixed, eala is too good of a player ... to be
+forced into double faults by this low caliber player, and to not have a huge
+game differential, even if the confidence is low this should always be an over
+lean not an under". Then: "it was a main tour event but a low tier one, eala
+was playing a challenger opponent"; "Fix the inputs, then ship"; "Switch FS
+now" (the returner-aware double-fault model); "i dont want this shipped out
+until that match lean flips to an over"; and, shown that it does not flip,
+"ship anyway dont stop until deploy i approve all changes".
+
+**What was measured.**
+- *Margins.* On 93,067 replayed best-of-three results (FREEZE_LOG 40's leak-free
+  Elo) with both players' 365-day levels (the level program's records): the
+  pooled win-probability cells are right at tour level (straight-sets margin
+  within ±0.2 games for ATP and WTA) and for tour-v-Challenger matches (WTA
+  -0.04), too narrow between lower-level players (ATP straight sets:
+  Challenger v Challenger loser games -0.39, ITF v ITF -0.77) and slightly
+  too wide tour-v-tour (+0.15 to +0.23). Eala's exact bucket (WTA tour-level
+  favourite 88-100% v Challenger/ITF level): actual straight-sets margin 7.78,
+  fitted 7.77 — her margin was priced right.
+- *Double faults by scenario.* 107,825 player-matches from the stored match
+  statistics (read through /api/admin/stat_corpus), each against the player's
+  own leave-one-out rate per service game: straight-sets win x0.886 WTA /
+  x0.902 ATP, decider win x0.958 / x0.912, decider loss x1.023 / x1.033,
+  straight-sets loss x1.139 / x1.152 — on top of each scenario's service games
+  (per match a straight-sets win carries x0.75 of a player's average). A
+  player's own version does not persist (correlation of the straight-sets
+  ratio between 2024-25H1 and 2025H2-26: WTA 0.14, ATP 0.03), so the tour's
+  multipliers apply to everyone. Aces per service game rise in a straight-sets
+  win (x1.22 / x1.16) by about what the shorter match removes (per match x1.03
+  / x0.99), so aces stay at face value as ruled earlier. Eala's own high
+  double-fault days (6, 7, 5, 7) were all three-set losses, against opponents
+  she was 31%-75% to beat; her straight-sets matches averaged 1.0.
+- *The match itself, directly.* 132 real matches of Eala's type (WTA
+  tour-level favourite at Elo 84-92% v a Challenger/ITF-level opponent, tour
+  events), actual Fantasy Score with real aces and double faults: OVER 22.5 in
+  43.9% (favourites averaging 3+ double faults: 41.9%).
+
+**The change.**
+- `props.scenario_games(levels=(player, opponent))`: the LOSER's games in each
+  scenario move by b0 + b1·dm + b2·dm·logit(q), dm = 2 − mean of the two
+  365-day levels, q the scenario winner's probability (best of three only;
+  holdout from 2025-07: worst group bias ATP 0.77 -> 0.11, WTA 0.35 -> 0.12).
+  Fantasy Score, Player Total Games Won and the game spread all pass the
+  levels (main.py `_level_pair`, src/elo/levels.level_of), so the three props
+  still read one scoreline. `SCEN_LEVEL_ADJ=0` turns it off.
+- Fantasy Score's double faults: the returner-aware `df-serve-1` mean on the
+  match's own length with its negative-binomial variance (the posted Double
+  Faults prop keeps its chain until its 11/02 test), split by scenario in the
+  mixture — rate x scenario service games x the multiplier (`df_svc` = Total
+  Games / 2, the service games the count was built on).
+- The calibrated Fantasy Score confidence stays in SHADOW: on the version the
+  boards ran (n = 42 unselected plays, 52.4% hit at 54.1% stated) the map is
+  near the identity and would have shown Eala at ~70%, not lower.
+- MODEL_VERSION -> `2026.10.26-fs-scenario`. No bias correction was live on
+  the old version (none had 50 graded plays), so nothing else moves; the
+  calibration shadow maps start again from the identity (FREEZE_LOG 33).
+
+**Eala's line, honestly.** P(OVER 22.5) at the priced 85.9% win probability:
+32.9% before, 38.4% after (41.7% at 88%) — matching the 42-44% the real matches
+show. It still leans UNDER, at about 60% rather than 68%; the operator shipped
+it knowing that.
+
+**Verification.** 6,056 outputs of every changed function compared against
+the deployed props.py with the new arguments absent: 0 different (byte
+identical); 86 unit tests (11 new: tests/test_fs_scenario.py); a live
+before/after snapshot of 13 board lines (Total Games and Break Points must not
+move; Fantasy Score and Player Total Games Won do).

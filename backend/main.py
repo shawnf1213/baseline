@@ -185,6 +185,19 @@ def _prop_bias_cached() -> dict:
     return _bias_cache["val"]
 
 
+def _level_pair(req):
+    """(player, opponent) 365-day levels (src/elo/levels.level_of: tour 2,
+    Challenger / WTA 125 1, ITF 0) for the level-aware scenario games
+    (FREEZE_LOG 65), or None when either is unknown — the pooled cells then
+    stand, exactly as before. Never raises."""
+    try:
+        from src.elo import levels as _lvl
+        a, b = _lvl.level_of(req.player_id), _lvl.level_of(req.opponent_id)
+        return (float(a), float(b)) if isinstance(a, (int, float)) and isinstance(b, (int, float)) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 # ---------------------------------------------------------------------------
 # App
 # ---------------------------------------------------------------------------
@@ -6263,6 +6276,31 @@ async def prop_calculate(req: PropRequest, request: Request):
                     _df_r = dict(_df_r, projection=round(_fs_rated_detail["double_faults"], 2),
                                  df_model=_fs_rated_detail.get("ace_model"))
                     _fs_df_var = _fs_rated_detail.get("df_var")
+            # ── FANTASY SCORE'S DOUBLE FAULTS (FREEZE_LOG 65) ────────────────
+            # The returner-aware serve-level model (df-serve-1, FREEZE_LOG 32) on
+            # this match's own length replaces the point model's count here, with
+            # its negative-binomial variance (operator, 2026-10-26: "Switch FS
+            # now"). The mixture then splits it by scenario — a straight-sets win
+            # carries fewer double faults than a lost decider — from the service
+            # games it was built on (df_svc = Total Games / 2). The posted Double
+            # Faults prop keeps its own chain until its 11/02 test.
+            _fs_df_svc = None
+            try:
+                from src import df_ratings as _dfr_fs
+                _fs_dfs, _fs_dfs_why = _dfr_fs.project(req, _tg_r.get("projection"), cpr,
+                                                       court_for_calc, _indoor_known, None)
+                if _fs_dfs and isinstance(_fs_dfs.get("mean"), (int, float)):
+                    _fs_dfm = float(_fs_dfs["mean"])
+                    _df_r = dict(_df_r, projection=round(_fs_dfm, 2), df_model=_dfr_fs.MODEL)
+                    _fs_df_var = _fs_dfm + float(_fs_dfs.get("nb_alpha") or _dfr_fs.NB_ALPHA) * _fs_dfm ** 2
+                else:
+                    logger.info("FS_DF | %s | df-serve unavailable (%s) — point model kept",
+                                req.player_name or "player", _fs_dfs_why)
+            except Exception:  # noqa: BLE001 — never cost the projection
+                logger.exception("FS_DF | df-serve failed — point model kept")
+            if isinstance(_tg_r.get("projection"), (int, float)) and _tg_r["projection"] > 0:
+                _fs_df_svc = float(_tg_r["projection"]) / 2.0
+            _fs_levels = _level_pair(req)
             if isinstance(_fs_rated, (int, float)):
                 _fs_ace_bias = 0.0
                 if _BIAS_CORRECTION_ON:
@@ -6392,7 +6430,11 @@ async def prop_calculate(req: PropRequest, request: Request):
                 hold_gap=_fs_hold_gap,
                 trace=_ctrace,
                 ace_var=_fs_ace_var, df_var=_fs_df_var,
+                levels=_fs_levels, df_svc=_fs_df_svc,
             )
+            result["fs_df_model"] = _df_r.get("df_model") or "chain"
+            result["fs_df_svc"] = round(_fs_df_svc, 2) if _fs_df_svc else None
+            result["fs_levels"] = ([round(x, 3) for x in _fs_levels] if _fs_levels else None)
             # Carry win prob forward for the guard/display, like PTGW does.
             for _k in ("p1_win_prob", "p2_win_prob"):
                 result.setdefault(_k, _tg_r.get(_k))
@@ -6587,6 +6629,7 @@ async def prop_calculate(req: PropRequest, request: Request):
                     tour=req.tour, match_format=match_fmt,
                     prop_line=req.prop_line,
                     trace=_ctrace,
+                    levels=_level_pair(req),                 # FREEZE_LOG 65
                 )
                 result["ptgw_model_wp"] = round(_ptgw_model_wp, 4)
                 result["ptgw_market_wp"] = round(_ptgw_mkt_wp, 4) if _ptgw_anchored else None
@@ -7958,7 +8001,8 @@ async def prop_calculate(req: PropRequest, request: Request):
                             ("%.3f" % _sp_mkt) if isinstance(_sp_mkt, (int, float)) else "None",
                             _spread_wp, _gc, _scen)
             _spread_res = game_spread_mixture(
-                _scen, req.spread, tour=req.tour, match_format=match_fmt)
+                _scen, req.spread, tour=req.tour, match_format=match_fmt,
+                levels=_level_pair(req))                     # FREEZE_LOG 65
             if _spread_res:
                 logger.info("GAME_SPREAD | %s %s%.1f | p_cover=%.3f margin_proj=%+.2f",
                             req.player_name, "+" if _spread_res["spread"] > 0 else "",
@@ -8062,7 +8106,8 @@ async def prop_calculate(req: PropRequest, request: Request):
                             tour=req.tour, match_format=match_fmt,
                             player_name=req.player_name or "player",
                             player_games_margin=_L.get("_fs_games_margin"),
-                            mean_hold=_L.get("_fs_mean_hold"), hold_gap=_L.get("_fs_hold_gap"))
+                            mean_hold=_L.get("_fs_mean_hold"), hold_gap=_L.get("_fs_hold_gap"),
+                            levels=_L.get("_fs_levels"), df_svc=_L.get("_fs_df_svc"))
                         out.update(raw=r.get("projection"), p_over=r.get("fs_p_over", r.get("p_over")),
                                    note="games margin held at the posted value")
                     elif req.prop_type == "Player Total Games Won":
@@ -8072,7 +8117,7 @@ async def prop_calculate(req: PropRequest, request: Request):
                             bp_won=_L["bp_result"].get("projection"),
                             p1_win_prob=wpc * 100.0, p2_win_prob=tg.get("p2_win_prob"),
                             expected_sets=es_used, tour=req.tour, match_format=match_fmt,
-                            prop_line=req.prop_line)
+                            prop_line=req.prop_line, levels=_level_pair(req))
                         out.update(raw=r.get("projection"), p_over=r.get("p_over", r.get("ptgw_p_over")))
                     elif req.prop_type == "Break Points Won":
                         _bpb = (_L["_bp_base"] * float(bp_mult)

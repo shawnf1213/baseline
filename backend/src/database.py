@@ -81,7 +81,11 @@ DATABASE_URL = _RAW_URL
 # strength (its top end), so the biggest servers stop running short.
 # 2026-10-22 (FREEZE_LOG 55): service games come from BREAKS — both players'
 # hold rates set the games per set, so two big servers get longer sets.
-MODEL_VERSION = "2026.10.22-ace-breaks"
+# 2026-10-26 (FREEZE_LOG 65): the scenario games move with the two players'
+# 365-day level (Fantasy Score, Player Total Games Won, game spread), and
+# Fantasy Score's double faults come from the returner-aware serve model,
+# split by scenario (fewer in a straight-sets win, more in a lost decider).
+MODEL_VERSION = "2026.10.26-fs-scenario"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

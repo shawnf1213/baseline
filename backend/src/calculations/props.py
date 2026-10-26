@@ -2691,11 +2691,43 @@ def _scen_cell(tour: str, key: str, q: float) -> tuple:
             max(0.30, sd0 + d_sd * (x - x0)))
 
 
-def scenario_games(p_sel, tour="ATP", match_format="best_of_3") -> dict:
+# ── THE LOSER'S GAMES MOVE WITH THE PLAYERS' LEVEL (FREEZE_LOG 65) ───────────
+# The win-probability cells (FREEZE_LOG 40) were fitted on every level pooled.
+# Measured on 61,000 completed best-of-three matches with both players' 365-day
+# levels (src/elo/levels: tour 2, Challenger / WTA 125 1, ITF 0), holdout from
+# 2025-07: the WINNER's games are right everywhere; the LOSER's are not. Between
+# lower-level players the loser takes fewer games than the pooled cell (ATP
+# straight sets: Challenger v Challenger -0.39, ITF v ITF -0.77) and in
+# tour-v-tour matches slightly more (+0.15 to +0.23). Tour v Challenger was
+# already right (-0.04 WTA), which is why the shift follows the MEAN of the
+# two levels, not the loser's alone — that form over-corrected it to +0.23.
+#     loser games += b0 + b1*dm + b2*dm*logit(q),  dm = 2 - (L_player+L_opp)/2
+# q is the scenario winner's probability. Best of three only (the fit's sample).
+SCEN_LEVEL_ADJ = (os.getenv("SCEN_LEVEL_ADJ", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
+# Double faults per service game by scenario, against the player's own rate —
+# see fantasy_score_mixture (FREEZE_LOG 65).
+_DF_SCEN_RATE = {"WTA": {"S1": 0.886, "S2": 0.958, "S3": 1.023, "S4": 1.139},
+                 "ATP": {"S1": 0.902, "S2": 0.912, "S3": 1.033, "S4": 1.152}}
+_SCEN_LEVEL_BETA = {"ATP": {"2": (0.1304, -0.5450, -0.0073), "3": (0.0210, -0.4400, -0.0013)},
+                    "WTA": {"2": (0.1666, -0.2782, -0.0321), "3": (0.1564, -0.2324, -0.0143)}}
+
+
+def _level_loser_shift(tour, sets, q_winner, levels) -> float:
+    lp, lo = levels
+    b0, b1, b2 = _SCEN_LEVEL_BETA[tour][sets]
+    dm = 2.0 - (float(lp) + float(lo)) / 2.0
+    q = max(0.02, min(0.98, float(q_winner)))
+    return b0 + b1 * dm + b2 * dm * math.log(q / (1.0 - q))
+
+
+def scenario_games(p_sel, tour="ATP", match_format="best_of_3", levels=None) -> dict:
     """{scenario: ((own_mu, own_sd), (opp_mu, opp_sd))} for the SELECTED player
     at match-win probability p_sel — the games each side takes in each of the
     four scenarios. ONE source for PTGW, Fantasy Score and the game spread, so
     no two props can read the same match differently.
+
+    `levels` (player, opponent) — the two 365-day levels — moves the loser's
+    games by the measured level shift above; None leaves the cells untouched.
 
     With PTGW_SCEN_BY_WP off, or in best of five, this is the pooled table
     with the opponent read from the mirror scenario — exactly the old values."""
@@ -2707,15 +2739,24 @@ def scenario_games(p_sel, tour="ATP", match_format="best_of_3") -> dict:
         mirror = {"S1": "S4", "S2": "S3", "S3": "S2", "S4": "S1"}
         return {s: (scen[s], scen[mirror[s]]) for s in ("S1", "S2", "S3", "S4")}
     p = max(0.02, min(0.98, float(p_sel)))
-    return {"S1": (_scen_cell(tk, "W2", p), _scen_cell(tk, "L2", p)),
-            "S2": (_scen_cell(tk, "W3", p), _scen_cell(tk, "L3", p)),
-            "S3": (_scen_cell(tk, "L3", 1.0 - p), _scen_cell(tk, "W3", 1.0 - p)),
-            "S4": (_scen_cell(tk, "L2", 1.0 - p), _scen_cell(tk, "W2", 1.0 - p))}
+    out = {"S1": (_scen_cell(tk, "W2", p), _scen_cell(tk, "L2", p)),
+           "S2": (_scen_cell(tk, "W3", p), _scen_cell(tk, "L3", p)),
+           "S3": (_scen_cell(tk, "L3", 1.0 - p), _scen_cell(tk, "W3", 1.0 - p)),
+           "S4": (_scen_cell(tk, "L2", 1.0 - p), _scen_cell(tk, "W2", 1.0 - p))}
+    if (SCEN_LEVEL_ADJ and levels is not None and tk in _SCEN_LEVEL_BETA
+            and all(isinstance(x, (int, float)) for x in levels)):
+        def _sh(cell, sets, q):
+            return (max(0.0, cell[0] + _level_loser_shift(tk, sets, q, levels)), cell[1])
+        out["S1"] = (out["S1"][0], _sh(out["S1"][1], "2", p))          # opponent loses 0-2
+        out["S2"] = (out["S2"][0], _sh(out["S2"][1], "3", p))          # opponent loses 1-2
+        out["S3"] = (_sh(out["S3"][0], "3", 1.0 - p), out["S3"][1])    # player loses 1-2
+        out["S4"] = (_sh(out["S4"][0], "2", 1.0 - p), out["S4"][1])    # player loses 0-2
+    return out
 
 
 def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3",
                           mean_hold=None, games_combined=None, level="main",
-                          hold_gap=None):
+                          hold_gap=None, levels=None):
     """Return the PTGW scenario mixture for the SELECTED player.
 
     p_sel           the selected player's match-win probability (0-1)
@@ -2752,7 +2793,7 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
     }
     # Each scenario's games for both sides, at THIS match's win probability
     # (FREEZE_LOG 40) — the pooled table when PTGW_SCEN_BY_WP is off.
-    sg = scenario_games(p_sel, tour, match_format)
+    sg = scenario_games(p_sel, tour, match_format, levels=levels)
     # HARD STRUCTURAL FLOOR: a match WINNER always wins at least (sets-to-win × 6)
     # games — 18 in BO5, 12 in BO3 — because every set won needs ≥6 games. So for
     # the two win scenarios, P(games > line) is EXACTLY 1.0 whenever the line sits
@@ -2925,7 +2966,7 @@ def ptgw_scenario_mixture(p_sel, prop_line, tour="ATP", match_format="best_of_3"
 _SPREAD_MIRROR = {"S1": "S4", "S2": "S3", "S3": "S2", "S4": "S1"}
 
 
-def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_of_3"):
+def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_of_3", levels=None):
     """P(selected player covers `spread`) on the game handicap.
 
     scenario_probs  the ALREADY-COMPUTED {S1..S4} from the match's scenario
@@ -2948,7 +2989,7 @@ def game_spread_mixture(scenario_probs, spread, tour="ATP", match_format="best_o
     # PTGW and Fantasy Score use for this match.
     _p_win = sum(v for k, v in scenario_probs.items()
                  if k in ("S1", "S2") and isinstance(v, (int, float)))
-    sg = scenario_games(_p_win if _p_win > 0 else 0.5, tour, match_format)
+    sg = scenario_games(_p_win if _p_win > 0 else 0.5, tour, match_format, levels=levels)
 
     need = -spread                      # covers when margin > need
     p_cover = 0.0
@@ -3028,7 +3069,7 @@ def _mixture_median(p_over_at, lo, hi, iters=30):
 
 
 def ptgw_fair_line(p_sel, tour="ATP", match_format="best_of_3", mean_hold=None,
-                   games_combined=None, level="main", hold_gap=None):
+                   games_combined=None, level="main", hold_gap=None, levels=None):
     """Median (fair line) of the PTGW scenario mixture — the displayed projection.
 
     games_combined must be threaded through: it is what rescales the scenario
@@ -3039,7 +3080,8 @@ def ptgw_fair_line(p_sel, tour="ATP", match_format="best_of_3", mean_hold=None,
         lambda x: ptgw_scenario_mixture(p_sel, x, tour, match_format,
                                         mean_hold=mean_hold,
                                         games_combined=games_combined,
-                                        level=level, hold_gap=hold_gap)["p_over"],
+                                        level=level, hold_gap=hold_gap,
+                                        levels=levels)["p_over"],
         0.0, 30.0)
 
 
@@ -3391,7 +3433,7 @@ def _fs_describe(lean, line, projection, breakdown, who):
 def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                           tour="ATP", match_format="best_of_3",
                           player_games_margin=None, mean_hold=None, hold_gap=None,
-                          ace_var=None, df_var=None):
+                          ace_var=None, df_var=None, levels=None, df_svc=None):
     """Scenario mixture for a player's Fantasy Score. Returns P(over line), the
     mixture mean, and the scenario breakdown. p_sel = the player's match-win
     probability (0-1); ace_proj / df_proj = the player's MATCH ace / double-fault
@@ -3432,11 +3474,32 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
     # opponent's games in the same scenario, read at THIS match's win
     # probability (FREEZE_LOG 40); with the flat table that is the mirror cell.
     fitted_margin, games_var = {}, {}
-    sg = scenario_games(p_sel, tour, match_format)
+    sg = scenario_games(p_sel, tour, match_format, levels=levels)
     for s in ("S1", "S2", "S3", "S4"):
         (gw_mu, gw_sd), (gl_mu, gl_sd) = sg[s]
         fitted_margin[s] = gw_mu - gl_mu
         games_var[s] = gw_sd ** 2 + gl_sd ** 2
+    # ── DOUBLE FAULTS FOLLOW THE SCORELINE (FREEZE_LOG 65) ──────────────────
+    # A bad serving day is what turns a match into a lost set, so a player's
+    # double faults are NOT one number across the scenarios. Measured on
+    # 107,825 player-matches against each player's own rate per service game:
+    # straight-sets win x0.886 WTA / x0.902 ATP, decider win x0.958 / x0.912,
+    # decider loss x1.023 / x1.033, straight-sets loss x1.139 / x1.152 — on top
+    # of the scenario's own service games. A player's OWN version of that
+    # pattern does not persist (correlation 0.14 WTA, 0.03 ATP between halves),
+    # so the tour's applies to everyone. `df_svc` is the service-game count the
+    # double-fault projection was built on (Total Games / 2); with it the
+    # per-scenario count is that rate x the scenario's service games x the
+    # multiplier. None keeps one count in every scenario (the old behaviour).
+    # Aces stay at face value: their rate rises in a straight-sets win by about
+    # what the shorter match takes away (x1.03 / x0.99 per match), as ruled.
+    d_by = {s: df_proj for s in ("S1", "S2", "S3", "S4")}
+    if (isinstance(df_svc, (int, float)) and df_svc > 0
+            and isinstance(df_proj, (int, float)) and df_proj > 0):
+        _rate = float(df_proj) / float(df_svc)
+        _mult = _DF_SCEN_RATE.get(tour if tour in _DF_SCEN_RATE else "ATP")
+        d_by = {s: _rate * ((sg[s][0][0] + sg[s][1][0]) / 2.0) * _mult[s]
+                for s in ("S1", "S2", "S3", "S4")}
     # Games margin per scenario = CENTER + breakability-scaled SHAPE.
     #   CENTER = the player's own holds+breaks games edge (unconditional mean) when
     #     supplied, else the tour mean. It already nets out break-backs.
@@ -3506,14 +3569,16 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
         # +4.0 FS in every scenario. (Was scaled by scenario set-count, which damped
         # the ace weight in the common 2-set scenario — 8 aces became ~+2.5. The user
         # reads FS as "projection in, 0.5 each out"; no scaling, no cap on ace weight.)
-        a_mu, d_mu = ace_proj, df_proj
+        a_mu, d_mu = ace_proj, d_by[s]
         # Poisson-style variance approximation for counts (var ≈ mean, floored),
         # unless the count model supplies its own: the point-level model's
         # negative binomial (FREEZE_LOG 49) carries the big-ace games a Poisson
-        # spread leaves out.
+        # spread leaves out. A scenario's double-fault variance scales with its
+        # own count.
         a_var = (float(ace_var) if isinstance(ace_var, (int, float)) and ace_var > 0
                  else max(a_mu, 0.5))
-        d_var = (float(df_var) if isinstance(df_var, (int, float)) and df_var > 0
+        d_var = ((float(df_var) * (d_mu / float(df_proj)) if df_proj else float(df_var))
+                 if isinstance(df_var, (int, float)) and df_var > 0
                  else max(d_mu, 0.5))
         fs_mu = (10.0 + games_margin_mu + 3.0 * set_margin[s] + 0.5 * (a_mu - d_mu))
         fs_var = games_var[s] + 0.25 * (a_var + d_var)
@@ -3535,7 +3600,7 @@ def fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, prop_line,
 
 def fs_fair_line(p_sel, ace_proj, df_proj, expected_sets, tour="ATP",
                  match_format="best_of_3", player_games_margin=None, mean_hold=None,
-                 hold_gap=None, ace_var=None, df_var=None):
+                 hold_gap=None, ace_var=None, df_var=None, levels=None, df_svc=None):
     """Median (fair line) of the FS scenario mixture — the displayed projection."""
     return _mixture_median(
         lambda x: fantasy_score_mixture(p_sel, ace_proj, df_proj, expected_sets, x,
@@ -3543,14 +3608,16 @@ def fs_fair_line(p_sel, ace_proj, df_proj, expected_sets, tour="ATP",
                                         player_games_margin=player_games_margin,
                                         mean_hold=mean_hold,
                                         hold_gap=hold_gap, ace_var=ace_var,
-                                        df_var=df_var)["p_over"],
+                                        df_var=df_var, levels=levels,
+                                        df_svc=df_svc)["p_over"],
         -10.0, 45.0)
 
 
 def project_fantasy_score(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                           tour="ATP", match_format="best_of_3", player_name="",
                           player_games_margin=None, mean_hold=None, hold_gap=None,
-                          trace: list = None, ace_var=None, df_var=None) -> dict:
+                          trace: list = None, ace_var=None, df_var=None,
+                          levels=None, df_svc=None) -> dict:
     """Project a player's Fantasy Score via the scenario mixture. Returns the
     displayed projection (mixture mean) plus p_over / p_under and the implied
     match claim, mirroring the PTGW contract so main.py can grade it identically.
@@ -3563,14 +3630,16 @@ def project_fantasy_score(p_sel, ace_proj, df_proj, expected_sets, prop_line,
                                 tour=tour, match_format=match_format,
                                 player_games_margin=player_games_margin,
                                 mean_hold=mean_hold, hold_gap=hold_gap,
-                                ace_var=ace_var, df_var=df_var)
+                                ace_var=ace_var, df_var=df_var,
+                                levels=levels, df_svc=df_svc)
     # DISPLAYED projection = the MEDIAN (fair line), not the mean: FS is bimodal
     # and the mean lands in the empty valley between the win and loss bands — a
     # score that almost never occurs. The median IS a real, 50/50 value. The mean
     # is retained internally as fs_mixture_mean.
     fair_line = fs_fair_line(p_sel, ace_proj, df_proj, expected_sets, tour, match_format,
                              player_games_margin=player_games_margin, mean_hold=mean_hold,
-                             hold_gap=hold_gap, ace_var=ace_var, df_var=df_var)
+                             hold_gap=hold_gap, ace_var=ace_var, df_var=df_var,
+                             levels=levels, df_svc=df_svc)
     projection = fair_line
     who = player_name or "player"
     lean = "OVER" if mix["p_over"] >= 0.5 else "UNDER"
@@ -3628,9 +3697,13 @@ def project_player_games_won(
     match_format: str = "best_of_3",
     prop_line: float = None,
     trace: list = None,
+    levels=None,
 ) -> dict:
     """Project how many INDIVIDUAL games the SELECTED player wins in the match
     (distinct from the combined Total Games prop).
+
+    `levels` (player, opponent) — 365-day levels for the level-aware scenario
+    games (FREEZE_LOG 65); None leaves them pooled.
 
     Built from the match's SET STRUCTURE so the two players' projections are
     physically self-consistent — they imply the SAME number of sets and always
@@ -3723,7 +3796,8 @@ def project_player_games_won(
         _gc_p3 = games_combined if PTGW_P3_FROM_TOTAL else None
         mix = ptgw_scenario_mixture(p_sel, prop_line, tour=tour, match_format=match_format,
                                     mean_hold=_pg_mean_hold, hold_gap=_pg_hold_gap,
-                                    games_combined=_gc_p3, level=_pg_lvl)
+                                    games_combined=_gc_p3, level=_pg_lvl,
+                                    levels=levels)
         # DISPLAYED projection = the mixture MEAN, RENORMALISED so the two
         # players' projections add up to the match that was actually modelled.
         #
@@ -3759,7 +3833,8 @@ def project_player_games_won(
             1.0 - p_sel, prop_line, tour=tour, match_format=match_format,
             mean_hold=_pg_mean_hold, hold_gap=_pg_hold_gap,
             games_combined=_gc_p3,
-            level=_pg_lvl)["mixture_mean"]
+            level=_pg_lvl,
+            levels=(tuple(reversed(levels)) if levels is not None else None))["mixture_mean"]
         _pair_mean = _own_mean + _opp_mean
         if _pair_mean > 1e-6 and games_combined > 0:
             projection = _own_mean * (games_combined / _pair_mean)
