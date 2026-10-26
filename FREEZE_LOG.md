@@ -5322,3 +5322,39 @@ Discord sign-in. The paywall says the same.
 **Tests.** `backend/tests/test_trial_gate.py` — 36 (each rule, identity
 extraction, the OAuth check, source labelling, and start → decide → accept
 against a fake Stripe). Run: `cd backend && python -m unittest discover -s tests`.
+
+## Entry 63 — NFL Discord boards held until the rebuilt model ships (operator 2026-10-25)
+
+**Operator words (2026-10-25).** "we need a massive nfl rework", then, asked
+whether to hold the boards while it is rebuilt: "Hold until the fix".
+
+**The evidence (read-only, every graded row in nfl_picks, weeks 1–7, 283
+lines, 171 of them posted).**
+- The books' own line was closer to the result than our projection on every
+  prop. Mean absolute error, model vs line: receiving yards 24.6 vs 23.5,
+  receptions 2.04 vs 1.88, rush yards 29.1 vs 20.8, pass yards 73.9 vs 69.4.
+  The projection was the closer of the two on 42% of lines (rush yards 27%).
+- Our distance from the line carried almost no information: regressing
+  (result − line) on (projection − line) gives slope +0.12, r +0.05; rush
+  yards points the wrong way (−0.33).
+- The misses are VOLUME, not efficiency. On graded UNDERs with drivers:
+  rush yards projected 9.1 carries vs 16.6 actual (yards per carry 4.10 vs
+  4.29); pass yards 25.6 attempts vs 34.0; receptions 5.1 targets vs 6.6.
+  Worst cases are backups promoted by an injury: Ollie Gordon II 7.2 carries
+  projected → 25, Braelon Allen 7.0 → 24, Chuba Hubbard 9.4 → 20 and
+  11.4 → 28, Tyler Huntley 19.2 attempts → 34, Sam Darnold 27.1 → 51.
+- It grows through the season as injuries accumulate: mean bias
+  (projection − result) −6.4 in week 3, −8.4, −3.3, −11.8, −18.5 in week 7.
+- Confidence is not calibrated: shown 57.5% → 42% realised, 67% → 44%,
+  72% → 55%, 77% → 54%, 85% → 58%.
+- Posted record: 96-74 (56.5%), weeks 6–7 at 17-16 and 8-13.
+- Since 2026-09-21 only POSTED plays reach nfl_picks, so there is no
+  selection-free record a fix can be measured on.
+
+**The change.** `NFL_BOARDS_ENABLED` (bot, default false) gates
+`nfl_daily_boards` only: on an eve night it logs "NFL board: HELD" and posts
+nothing. Everything else keeps running — grading and recaps of the plays
+already posted, the line watch, the website board refresh, /nflprop.
+`NFL_TASKS_ENABLED` was not used because it would have stopped the recaps
+with it. The default is the production state; the rebuilt model turns the
+boards back on in the same deploy that ships it.

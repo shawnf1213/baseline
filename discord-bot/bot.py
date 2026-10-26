@@ -4275,6 +4275,16 @@ async def _mlb_one_shot_test():
 # games are played — no switch to flip.
 NFL_TASKS_ENABLED = os.getenv("NFL_TASKS_ENABLED", "true").strip().lower() in (
     "1", "true", "yes", "on")
+# ── THE DISCORD BOARDS ARE HELD (operator, 2026-10-25: "Hold until the fix") ──
+# The scheduled boards only — nothing else NFL stops. Grading, recaps, the line
+# watch and the website board keep running, which is why this is not
+# NFL_TASKS_ENABLED: that one would have taken the recaps of the plays already
+# posted down with it. Held because the record measured the model worse than
+# the books' own lines on every prop, with the misses in VOLUME on players whose
+# role had changed (FREEZE_LOG 63). The default is the production state; the
+# rebuilt model turns it back on in the same deploy that ships it.
+NFL_BOARDS_ENABLED = os.getenv("NFL_BOARDS_ENABLED", "false").strip().lower() in (
+    "1", "true", "yes", "on")
 NFL_BOARD_HOUR = int(os.getenv("NFL_BOARD_HOUR", "22") or "22")
 NFL_BOARD_MINUTE = int(os.getenv("NFL_BOARD_MINUTE", "0") or "0")
 
@@ -4537,6 +4547,11 @@ async def nfl_daily_boards():
                  today, sorted(NFL_BOARD_EVES))
         return
     slate = today + _dt.timedelta(days=1)
+    if not NFL_BOARDS_ENABLED:
+        log.warning("NFL board: HELD for the %s slate (%s) — NFL_BOARDS_ENABLED "
+                    "is off (operator 2026-10-25, FREEZE_LOG 63); nothing posted",
+                    slate, tag)
+        return
     log.warning("NFL board: posting tonight for the %s slate (%s)", slate, tag)
     for book in ("prizepicks", "underdog"):
         # window_days=0 pins the board to that ONE slate. Without it the scan
@@ -9007,10 +9022,12 @@ async def on_ready():
             _N = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
             _days = ", ".join(f"{_N[d]}->{_N[(d + 1) % 7]} {tag}"
                               for d, tag in sorted(NFL_BOARD_EVES.items()))
-            log.warning("NFL boards scheduled %s at %02d:%02d %s -> pp=%s ud=%s",
+            log.warning("NFL boards scheduled %s at %02d:%02d %s -> pp=%s ud=%s%s",
                         _days, NFL_BOARD_HOUR, NFL_BOARD_MINUTE, POD_TZINFO,
                         os.getenv("NFL_PP_CHANNEL_ID", "1546942099268706417"),
-                        os.getenv("NFL_UD_CHANNEL_ID", "1546942176259346482"))
+                        os.getenv("NFL_UD_CHANNEL_ID", "1546942176259346482"),
+                        "" if NFL_BOARDS_ENABLED else
+                        " — HELD (NFL_BOARDS_ENABLED off): nothing will post")
         elif not NFL_TASKS_ENABLED:
             log.warning("NFL tasks OFF (set NFL_TASKS_ENABLED=true)")
     except Exception:  # noqa: BLE001
