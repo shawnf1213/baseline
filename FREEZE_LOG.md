@@ -5508,3 +5508,26 @@ the deployed props.py with the new arguments absent: 0 different (byte
 identical); 86 unit tests (11 new: tests/test_fs_scenario.py); a live
 before/after snapshot of 13 board lines (Total Games and Break Points must not
 move; Fantasy Score and Player Total Games Won do).
+
+## Entry 66 — NFL: the game-day rescans are removed; a one-off board at 11:00 ET today (operator 2026-10-26)
+
+**Operator words (2026-10-26).** "nfl needs a one off scan scheduled for 11am
+today, no rescans for nfl that doesn't exist".
+
+**The change (discord-bot/bot.py, backend/nfl/board.py, nfl/post.py).**
+- The game-day rescans of entry 64 (11:40 / 15:10 / 18:55 ET, "🏈 Additional
+  Plays") are gone: the `nfl_gameday_rescan` loop and its startup,
+  `NFL_RESCAN_TIMES` / `NFL_RESCAN_LEAD_MIN`, the rescan path in
+  `_nfl_post_board`, `scan_board(kickoff_before=)` and
+  `nfl.post.additional_title`. One Discord board per slate, the eve board.
+- The questionable hold stays, so a questionable player is now never posted
+  on Discord (nothing posts after the inactives). The website board still
+  lists him. His teammates are priced as if he plays — only Out, IR,
+  Doubtful and suspended take a player out.
+- `NFL_ONEOFF_AT` = "YYYY-MM-DD HH:MM" ET (bot env) posts that day's board
+  once, on both books, through the eve board's own path: the same floors,
+  holds, caps and ⭐ bar. A time already past is ignored, so a restart cannot
+  repeat it, and it starts once per process. Set to "2026-10-26 11:00" for
+  today's MNF board. The eve board for it was held on 10/25 (entry 63), so
+  nothing has posted for this slate.
+- No model change. The NFL version stays 2026.10.26-nfl-v2.

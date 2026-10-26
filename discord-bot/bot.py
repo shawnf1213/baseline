@@ -4278,7 +4278,7 @@ NFL_TASKS_ENABLED = os.getenv("NFL_TASKS_ENABLED", "true").strip().lower() in (
 # ── THE DISCORD BOARDS' SWITCH ───────────────────────────────────────────────
 # Held 2026-10-25 ("Hold until the fix", FREEZE_LOG 63) and back ON with model
 # v2 (2026-10-26, operator: "Ship v2 live", FREEZE_LOG 64). The scheduled
-# boards and the game-day rescans only — grading, recaps, the line watch and
+# boards and the NFL_ONEOFF_AT board only — grading, recaps, the line watch and
 # the website board run either way, which is why this is not NFL_TASKS_ENABLED:
 # that one would take the recaps of the plays already posted down with it.
 NFL_BOARDS_ENABLED = os.getenv("NFL_BOARDS_ENABLED", "true").strip().lower() in (
@@ -4395,8 +4395,7 @@ def _nfl_import(module_name: str):
 
 
 async def _nfl_post_board(book: str, day=None, window_days: int = None,
-                          label: str = "", title_tag: str = "",
-                          rescan: bool = False, kickoff_before=None) -> None:
+                          label: str = "", title_tag: str = "") -> None:
     """Scan one book for a SLATE and post it. Never raises.
 
     `day` is the ET game date this board is about, which is not the day it is
@@ -4404,11 +4403,8 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
     about Monday. Passing it explicitly is what keeps those straight — and what
     lets the repeat guard know a Sunday play was already shown on Friday.
 
-    `rescan` is the GAME-DAY pass after the inactives (operator, 2026-10-25:
-    "Yes, add it"), tennis's and the NBA's Additional Plays: questionable
-    players are no longer held, only plays not already posted for this book
-    and slate go out, from #1, no ⭐, titled "Additional Plays". If nothing was
-    posted for the slate yet — a held eve board — it posts as the board itself.
+    ONE BOARD PER SLATE, NO RESCANS (operator, 2026-10-26: "no rescans for nfl
+    that doesn't exist" — the game-day rescans of FREEZE_LOG 64 are removed).
     """
     if not AUTOPOST_ENABLED:
         # MASTER SWITCH backstop, the same one _post_daily_picks carries. It
@@ -4422,23 +4418,8 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
         npost = _nfl_import("nfl.post")
         shadow = not getattr(_nfl_import("nfl"), "NFL_ENABLED", False)
         day = day or nb.slate_date()
-        before = set(await asyncio.to_thread(nb.posted_players, str(day), book))
-        if rescan:
-            # THE RECORD TOO, not only the container's posted.json — a deploy
-            # between the eve board and the rescan wipes that file, and the
-            # rescan would re-post the whole board (the NBA reads its record
-            # for the same reason, _nba_posted_before).
-            try:
-                _rec = await asyncio.to_thread(_nfl_import("nfl.store").picks_for,
-                                               str(day), book)
-                before |= {p.get("player") for p in (_rec or []) if p.get("player")}
-            except Exception:  # noqa: BLE001 — the file still guards
-                log.exception("NFL rescan (%s): could not read the record", book)
-        additional = bool(rescan and before)
         rows = await asyncio.to_thread(nb.scan_board, book, None, True, True,
-                                       day, window_days, not rescan, kickoff_before)
-        if additional and rows:
-            rows = [r for r in rows if r.get("player") not in before]
+                                       day, window_days)
         try:   # every priced line, graded later — not just what posts (FREEZE_LOG 64)
             npl = _nfl_import("nfl.pricedlines")
             await asyncio.to_thread(npl.record, npl.all_rows(book), book, str(day))
@@ -4448,9 +4429,6 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
             await asyncio.to_thread(_nfl_import("projshare").put_rows, "nfl", rows or [])
         except Exception:  # noqa: BLE001 — Rule 2
             log.exception("NFL projection share (%s) failed", book)
-        if additional and rows:
-            log.info("NFL rescan (%s): %d new play(s) beyond the %d already posted "
-                     "for %s", book, len(rows), len(before), day)
         if not rows:
             log.warning("NFL %sboard (%s): nothing cleared the filters for %s "
                         "— not posting. Early in the season this is expected: "
@@ -4484,17 +4462,9 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
         # the slot is empty. The slot never silently vanishes; see the tennis
         # twin in _post_daily_picks.
         _p0 = _nfl_win_prob(shown[0]) if shown else None
-        has_star = (not additional and isinstance(_p0, (int, float))
-                    and _p0 >= NFL_POTD_MIN_PROB)
+        has_star = isinstance(_p0, (int, float)) and _p0 >= NFL_POTD_MIN_PROB
         _no_potd_line = None
-        if additional:
-            potd = None
-            embed = npost.build_board_embed(shown, book, shadow=shadow,
-                                            start_rank=1, when=day,
-                                            date_label=_dl,
-                                            max_plays=NFL_MAX_PLAYS,
-                                            title_override=npost.additional_title(book))
-        elif has_star:
+        if has_star:
             potd = npost.build_potd_embed(shown[0], when=day, date_label=_dl)
             embed = npost.build_board_embed(shown[1:], book, shadow=shadow,
                                             start_rank=2, when=day,
@@ -4524,19 +4494,16 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
         _content = "@everyone" + (f"\n{_no_potd_line}" if _no_potd_line else "")
         await ch.send(content=_content, embeds=embeds,
                       allowed_mentions=discord.AllowedMentions(everyone=True))
-        log.warning("NFL %s%s (%s) posted %d of %d play(s) for %s to %s "
-                    "(star=%s, shadow=%s)", label,
-                    "additional plays" if additional else "board", book,
-                    len(shown), len(rows), day, cid, has_star, shadow)
-        push_notify.notify("board", "nfl",
-                           "NFL additional plays" if additional else f"NFL {label}board is up",
+        log.warning("NFL %sboard (%s) posted %d of %d play(s) for %s to %s "
+                    "(star=%s, shadow=%s)", label, book, len(shown), len(rows),
+                    day, cid, has_star, shadow)
+        push_notify.notify("board", "nfl", f"NFL {label}board is up",
                            f"{len(shown)} play{'s' if len(shown) != 1 else ''} on "
                            f"{'Underdog' if book == 'underdog' else 'PrizePicks'} for {day} — tap to see the board.")
         # Hand the POSTED rows to the line watch so alerts track what readers
         # were actually shown, and record those — recording all 168 scanned rows
-        # would blacklist the whole slate from any later scan. A rescan ADDS to
-        # the watch; the eve board's plays stay on it.
-        _NFL_WATCH[book] = ((_NFL_WATCH.get(book) or []) + shown) if additional else shown
+        # would blacklist the whole slate from any later scan.
+        _NFL_WATCH[book] = shown
         await asyncio.to_thread(nb.record_posted, shown, str(day), book)
         # Persist for the recap. NOT posted anywhere — the recap is built but
         # deliberately not wired to the track-record channel yet (user).
@@ -4607,66 +4574,42 @@ async def _before_nfl_boards():
     await client.wait_until_ready()
 
 
-# ── THE GAME-DAY RESCAN, AFTER THE INACTIVES (operator, 2026-10-25: "Yes, add
-# it") ─────────────────────────────────────────────────────────────────────────
-# The eve board posts the night before and never saw a Sunday inactive list.
-# Inactives are named about 90 minutes before kickoff, so each rescan covers
-# only the games kicking off within NFL_RESCAN_LEAD_MIN of it:
-#     11:40 ET  -> the 1:00 games      15:10 ET -> the 4:05/4:25 games
-#     18:55 ET  -> SNF, MNF and TNF (8:15/8:20)
-# 15:10, not 15:00: the tennis board posts at 15:00 and owns that minute.
-# The NBA 3 PM rescan's shape: new plays only, "Additional Plays", no ⭐ — or
-# the board itself when nothing was posted for the slate (a held eve board).
-NFL_RESCAN_TIMES = os.getenv("NFL_RESCAN_TIMES", "11:40,15:10,18:55")
-NFL_RESCAN_LEAD_MIN = int(os.getenv("NFL_RESCAN_LEAD_MIN", "100") or "100")
+# ── A ONE-OFF NFL BOARD (operator, 2026-10-26: "nfl needs a one off scan
+# scheduled for 11am today, no rescans for nfl that doesn't exist") ──────────────
+# NFL_ONEOFF_AT = "YYYY-MM-DD HH:MM" (ET) posts that day's NFL board once, at
+# that time, on both books — the board an eve night did not post (10/26: the
+# MNF board, held on the 25th by FREEZE_LOG 63). A time already past is
+# ignored, so a later restart cannot repeat it. There are NO NFL rescans: the
+# game-day passes of FREEZE_LOG 64 were removed the same day.
+NFL_ONEOFF_AT = (os.getenv("NFL_ONEOFF_AT", "") or "").strip()
 _NFL_DAY_TAG = {0: "MNF", 3: "TNF", 6: "Sunday Slate"}
+_NFL_ONEOFF = {"started": False}
 
 
-def _nfl_rescan_times() -> list:
-    out = []
-    for part in NFL_RESCAN_TIMES.split(","):
-        h, _, m = part.strip().partition(":")
-        if h.isdigit() and m.isdigit():
-            out.append(datetime.time(hour=int(h), minute=int(m), tzinfo=POD_TZINFO))
-    return out or [datetime.time(hour=11, minute=40, tzinfo=POD_TZINFO)]
-
-
-@tasks.loop(time=_nfl_rescan_times())
-async def nfl_gameday_rescan():
+async def _nfl_oneoff() -> None:
+    try:
+        at = datetime.datetime.strptime(NFL_ONEOFF_AT, "%Y-%m-%d %H:%M").replace(tzinfo=POD_TZINFO)
+    except ValueError:
+        log.warning("NFL one-off: NFL_ONEOFF_AT %r is not 'YYYY-MM-DD HH:MM' — ignored",
+                    NFL_ONEOFF_AT)
+        return
+    wait = (at - datetime.datetime.now(POD_TZINFO)).total_seconds()
+    if wait <= 0:
+        log.info("NFL one-off: %s ET has passed — nothing scheduled", NFL_ONEOFF_AT)
+        return
+    log.warning("NFL one-off: board scheduled for %s ET (in %.0f min)", NFL_ONEOFF_AT, wait / 60)
+    await asyncio.sleep(wait)
     if not NFL_TASKS_ENABLED or not NFL_BOARDS_ENABLED:
+        log.warning("NFL one-off: boards are off — not posting")
         return
     try:
-        nb = _nfl_import("nfl.board")
-        nc = _nfl_import("nfl.client")
-        today = nb.slate_date()
-        cutoff = (datetime.datetime.now(datetime.timezone.utc)
-                  + datetime.timedelta(minutes=NFL_RESCAN_LEAD_MIN))
-        games = await asyncio.to_thread(nc.upcoming_week)
-        due = [g for g in games or []
-               if nb._et_date(g.get("kickoff")) == today
-               and nb._kickoff_dt(g.get("kickoff"))
-               and nb._kickoff_dt(g.get("kickoff")) <= cutoff]
-        if not due:
-            log.info("NFL rescan: no game kicks off within %d min — nothing to do",
-                     NFL_RESCAN_LEAD_MIN)
-            return
-        # The report FRESH — this pass exists to read it after the inactives.
-        await asyncio.to_thread(_nfl_import("nfl.model2").injuries, 0)
-        tag = _NFL_DAY_TAG.get(today.weekday(), "")
-        log.warning("NFL rescan: %d game(s) due before %s — %s", len(due),
-                    cutoff.isoformat(timespec="minutes"),
-                    ", ".join(str(g.get("name")) for g in due)[:300])
+        day = at.date()
+        tag = _NFL_DAY_TAG.get(day.weekday(), "")
         for book in ("prizepicks", "underdog"):
-            await _nfl_post_board(book, day=today, window_days=0,
-                                  label=f"{tag} " if tag else "", title_tag=tag,
-                                  rescan=True, kickoff_before=cutoff)
+            await _nfl_post_board(book, day=day, window_days=0,
+                                  label=f"{tag} " if tag else "", title_tag=tag)
     except Exception:  # noqa: BLE001 — Rule 2, and tennis must never be reached
-        log.exception("NFL game-day rescan failed (tennis unaffected)")
-
-
-@nfl_gameday_rescan.before_loop
-async def _before_nfl_rescan():
-    await client.wait_until_ready()
+        log.exception("NFL one-off board failed (tennis unaffected)")
 
 
 # ── THE NBA BOARD — DAILY, BECAUSE THIS SPORT PLAYS NIGHTLY ──────────────────
@@ -9129,10 +9072,10 @@ async def on_ready():
     # start below is its own error boundary, and a broken NFL module can reach
     # neither the other sports nor tennis.
     try:
-        if NFL_TASKS_ENABLED and not nfl_gameday_rescan.is_running():
-            nfl_gameday_rescan.start()
-            log.warning("NFL game-day rescans scheduled %s ET (games within %d min)",
-                        NFL_RESCAN_TIMES, NFL_RESCAN_LEAD_MIN)
+        # on_ready can fire again on a reconnect — the one-off starts ONCE.
+        if NFL_TASKS_ENABLED and NFL_ONEOFF_AT and not _NFL_ONEOFF["started"]:
+            _NFL_ONEOFF["started"] = True
+            asyncio.create_task(_nfl_oneoff())
         if NFL_TASKS_ENABLED and not nfl_daily_boards.is_running():
             nfl_daily_boards.start()
             _N = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

@@ -11,7 +11,9 @@ THIS ONE REPLAYS EACH WEEK AS IT STOOD:
 - every input is cut strictly before the week being priced (team volume,
   shares, rates, the blended defence ratings through week-1);
 - the ACTIVE SET is who actually took an offensive snap that week — the
-  equivalent of knowing the inactives, which the game-day rescan does;
+  equivalent of knowing the inactives. The live board does NOT know them (no
+  game-day rescan since 2026-10-26): it holds questionable players and prices
+  their teammates as if they play;
 - v1 is rebuilt the way production built it on that date: usage with
   before_week, team tendency from the weeks before (no leak), the same blended
   ratings, matchup layer 1.0 (production has no in-season coverage file).

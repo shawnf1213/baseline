@@ -231,11 +231,6 @@ def build_potd_embed(row: dict, when=None, date_label: str = None):
     return e
 
 
-def additional_title(book: str) -> str:
-    """The game-day rescan's title — tennis's and the NBA's, with the 🏈."""
-    return "🏈 Underdog Additional Plays" if book == "underdog" else "🏈 Additional Plays"
-
-
 def build_board_embed(rows: list, book: str, shadow: bool = True,
                       date_label: str = None, max_plays: int = 8,
                       when=None, start_rank: int = 1, title_override: str = None):

@@ -57,9 +57,10 @@ MIN_PROB = float(os.getenv("NFL_MIN_PROB", "0.55") or 0.55)
 POST_MIN_PROB = float(os.getenv("NFL_POST_MIN_PROB", "0.60") or 0.60)
 
 # ── HOLDS (v2) ───────────────────────────────────────────────────────────────
-# A QUESTIONABLE player waits for the game-day rescan, which runs after the
-# inactives: posting him the night before is a coin flip on whether the play
-# exists at all, and his teammates' shares depend on the answer too.
+# A QUESTIONABLE player is held off the Discord board: it posts before the
+# inactives, so posting him is a coin flip on whether the play exists at all.
+# There is no game-day rescan to post him later (operator, 2026-10-26: "no
+# rescans for nfl that doesn't exist"). The website board still lists him.
 #
 # THE ROLE-DISAGREEMENT HOLD. v1's worst plays were UNDERs where the book's
 # line sat far above the projection because the book knew about a role change
@@ -251,25 +252,6 @@ def _et_date(kickoff: str):
     return dt.astimezone(tz).date()
 
 
-def _kickoff_dt(kickoff: str):
-    """Aware datetime of a kickoff, or None (games.csv local times are ET)."""
-    import datetime
-    if not kickoff:
-        return None
-    txt = str(kickoff).strip().replace("Z", "+00:00")
-    try:
-        dt = datetime.datetime.fromisoformat(txt)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        try:
-            from zoneinfo import ZoneInfo
-            dt = dt.replace(tzinfo=ZoneInfo(SLATE_TZ))
-        except Exception:  # noqa: BLE001
-            dt = dt.replace(tzinfo=datetime.timezone(datetime.timedelta(hours=-4)))
-    return dt
-
-
 def slate_date(when=None):
     """Today's ET date — the default slate a board is about."""
     import datetime
@@ -398,15 +380,14 @@ def scan_board(book: str = "prizepicks", season: int = None,
                one_per_player: bool = True,
                exclude_posted: bool = False,
                day=None, window_days: int = None,
-               hold_questionable: bool = True, kickoff_before=None) -> list:
+               hold_questionable: bool = True) -> list:
     """Price every supported line on ONE book. Returns ranked rows; [] on failure.
 
     Never raises — Rule 2. A book that fails returns an empty board and says so
     in the log, rather than taking the other book or the tennis bot down.
 
-    `hold_questionable` False is the game-day rescan, after the inactives;
-    `kickoff_before` (aware datetime) keeps it to the games whose inactives are
-    out — a 11:40 rescan must not post a 4:25 game's questionable players.
+    `hold_questionable` False is the website's full board (nfl.publish), which
+    lists every line; the Discord board holds questionable players.
     """
     from . import lines as _lines, props as _props, client as _client
     LAST_SCAN[book] = {"all_rows": []}
@@ -431,9 +412,6 @@ def scan_board(book: str = "prizepicks", season: int = None,
         _day = day or slate_date()
         allg = games
         games = games_on(games, _day, _win)
-        if kickoff_before is not None:
-            games = [g for g in games if _kickoff_dt(g.get("kickoff"))
-                     and _kickoff_dt(g.get("kickoff")) <= kickoff_before]
         log.info("nfl board (%s): slate %s (+%dd) -> %d of %d upcoming game(s)",
                  book, _day, _win, len(games), len(allg))
         if not games and allg:
@@ -543,7 +521,7 @@ def scan_board(book: str = "prizepicks", season: int = None,
             r["injury_status"] = st or None
             fair = r.get("fair_line") or r.get("projection")
             if hold_questionable and _av.is_questionable(st):
-                r["hold"] = "questionable — waits for the game-day rescan"
+                r["hold"] = "questionable — may not play; not posted before the inactives"
             elif ((r.get("lean") or "").upper() == "UNDER"
                   and isinstance(fair, (int, float)) and fair > 0
                   and float(r.get("line") or 0) >= ROLE_GAP * fair):

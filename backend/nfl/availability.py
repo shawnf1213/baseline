@@ -48,7 +48,7 @@ def injuries() -> dict:
     """{normalised player name: entry} from ESPN's NFL injury report, read FRESH.
 
     Each entry: {name, status, team, position, detail, reported, comment}.
-    No cache on purpose — the game-day rescan reads it right before it posts.
+    No cache on purpose — every board reads it right before it posts.
     """
     try:
         from core import proxy as _px
