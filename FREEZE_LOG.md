@@ -5550,6 +5550,18 @@ message: no model change.
 - Each slip is headed just "Tennis 10/26" / "NBA 10/26" / "NFL 10/26". No book
   line and no title words (operator, after the test-channel preview: "the header
   for all sports should just be ie: 'Tennis 10/26', 'NBA 10/26'").
+- The board's two slips share ONE @everyone, on the first slip.
+- The rescans stay, as one more slip each (operator: "there should only be one
+  @everyone ping, then there should still be a rescan but instead it is
+  another slip", then "the rescans should have a ping"):
+  - the NBA 3 PM rescan and the tennis Late Value each post the best pair not
+    already shown that day (players / plays and, for tennis, matches);
+  - each rescan slip carries its own @everyone;
+  - nothing from a rescan is logged;
+  - NFL has no rescan (entry 66).
+- What a slip showed is held in the bot's memory for 18 hours, so a restart
+  between a board and its rescan could let the rescan repeat a slip play.
+  Deploys avoid that window.
 - Both are built the Pairing way: board order, one per match or game across
   both slips. On a one-game NFL slate (TNF/MNF) they are one per player.
 - No ⭐ earned → one post: the no-POTD line and the best pair.
@@ -5557,9 +5569,7 @@ message: no model change.
   logged or graded (the Pairing rule of entry 58).
 - Nothing else posts automatically:
   - no board list and no Pairing list;
-  - no NBA 3 PM rescan post (it still scans, for priced lines, the website
-    table and the availability DM of the posted ⭐);
-  - no tennis Late Value or added plays;
+  - no added-plays list (the rescans post their one slip instead);
   - no line alerts (the tennis monitor still records closing lines);
   - no daily slate post.
 - Unchanged: recaps, MLB, the website and the app.
