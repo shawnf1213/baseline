@@ -11,14 +11,18 @@ day, and a player plays at most one game a day, so it is a per-game flag for
 one request per game date. (Verified 2026-10-24: playergamelogs ignores the
 same filter and returns every row for both values.)
 
-TRACKED NIGHTLY, UPDATED WEEKLY.
+TRACKED NIGHTLY, REBUILT EVERY MORNING (weekly until 2026-10-27).
   track()    the bot's nightly pass: each game date this season whose starters
              the backend does not hold in full yet (normally just last night),
              one request apiece, stored on the backend for both services.
-  refresh()  the Monday pass, after the NBA week (Monday-Sunday) closes:
-             track, then build the snapshot as of the end of Sunday and store
-             it, and print each team's starting five and role changes in the
-             Monday log.
+  daily()    every morning pass since 2026-10-27 (operator: "i also want all
+             rosters, roles, and minutes for every team this season found and
+             inputted, use this seasons games only as much as possible before
+             falling back to old data"): track, then build the snapshot as of
+             LAST NIGHT and store it, and print every team's roster — role,
+             games, starts and minutes this season — in the log.
+  refresh()  the same build as of a given day (the Monday pass used it for
+             the week just closed; daily() calls it for yesterday).
 
 THE SNAPSHOT, per player: his role (starter or bench — the role of at least
 two of his last three games), the date that run began, his games and mean
@@ -27,12 +31,15 @@ CHANGE_MIN_GAMES straight there), the run's single off-role games, and last
 season's games and minutes in the role he holds now. Per team: the starting
 five and the bench, each in minutes order.
 
-NOT IN THE MINUTES (YET). Replayed on all of 2025-26 with the real per-game
-starters and this weekly cadence (docs/signals/nba-rotation-study-2026-10-25.md),
-no use of the snapshot sharpened the minutes base: the best moved its error
-4.886 -> 4.883 minutes, and taking spot starts or a changed role's old games
-out of the minutes made it worse (4.906). The decayed last ten already reads
-a role change about as fast as a weekly snapshot can. FREEZE_LOG 60.
+IN THE MINUTES SINCE 2026.10.27-role-prior, through the early-season prior
+only (usage._early_usage): a player whose role this season differs from last
+season's takes last season's minutes in the role he holds now (or no prior).
+That was the one use of the snapshot that helped in the replay of all of
+2025-26 with the real per-game starters (docs/signals/nba-rotation-study-
+2026-10-25.md): it fired on 5.9% of player-games and cut their error 4.936 ->
+4.917. Taking spot starts or a changed role's old games OUT of the minutes made
+them worse (4.906 against 4.886), so the minutes blend still reads every game.
+FREEZE_LOG 60, 69.
 
 Rule 2: never raises.
 """
@@ -285,9 +292,14 @@ def build(as_of: _dt.date, season: int = None, starters: dict = None,
             prev_run, _ = _run(known[end:], not is_starter)
             role_min = [float(r["min"]) for r in run]
             role = "starter" if is_starter else "bench"
+            all_min = [float(r["min"]) for r in rows]
             e = {"player": str(rows[0].get("player_name") or ""), "as_of": snap["as_of"],
                  "team": _c.normalize_team(str(rows[0].get("team_abbreviation") or "")),
                  "games": len(rows), "starts": sum(1 for _, f in known if f),
+                 # This season's minutes, every game he played (2026-10-27).
+                 "minutes_season": round(sum(all_min) / len(all_min), 2),
+                 "minutes_last3": round(sum(all_min[:3]) / len(all_min[:3]), 2),
+                 "last_game": rows[0]["game_date"].date().isoformat(),
                  "role": role, "since": run[-1]["game_date"].date().isoformat(),
                  "role_games": len(run),
                  "role_minutes": round(sum(role_min) / len(role_min), 2),
@@ -316,6 +328,11 @@ def build(as_of: _dt.date, season: int = None, starters: dict = None,
         for t in snap["teams"].values():
             for k in ("starters", "bench"):
                 t[k].sort(key=lambda p: -snap["players"][p]["role_minutes"])
+        # Each team's games this season (2026-10-27), the denominator of every
+        # player's games and starts in its roster.
+        for tm, g in d.groupby(d["team_abbreviation"].astype(str).map(_c.normalize_team)):
+            if tm in snap["teams"]:
+                snap["teams"][tm]["games"] = int(g["game_id"].nunique())
         return snap
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba rotation build failed: %s", exc)
@@ -361,6 +378,36 @@ def refresh(as_of: _dt.date = None, force: bool = False) -> dict:
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.exception("nba rotation refresh failed: %s", exc)
     return out
+
+
+def daily(today: _dt.date = None) -> dict:
+    """The morning pass since 2026-10-27: track, then rebuild and store the
+    snapshot as of LAST NIGHT (forced, so the second pass of the morning picks
+    up a late box score the first one missed). Same result shape as
+    refresh()."""
+    if today is None:
+        from zoneinfo import ZoneInfo
+        today = _dt.datetime.now(ZoneInfo("America/New_York")).date()
+    return refresh(as_of=today - _dt.timedelta(days=1), force=True)
+
+
+def roster_lines(res: dict, snap: dict = None) -> list:
+    """Every team's roster this season, one log line per team: each player's
+    role, games / starts of the team's games, and minutes this season (last 3
+    in brackets), starters first, each group in minutes order."""
+    s = snap if snap is not None else current()
+    ps = (s or {}).get("players") or {}
+    L = [f"NBA ROSTERS | as of {res.get('as_of')} | ok={res.get('ok')} | players {res.get('players')} | "
+         f"teams {len((s or {}).get('teams') or {})} | missing starter days "
+         f"{len(res.get('missing_days') or [])}"]
+    for team, t in sorted(((s or {}).get("teams") or {}).items()):
+        def _fmt(p):
+            e = ps[p]
+            return (f"{e['player']} {e['role'][0].upper()} {e['games']}g/{e['starts']}st "
+                    f"{e.get('minutes_season', e['role_minutes']):.1f} ({e.get('minutes_last3', 0):.1f})")
+        L.append(f"NBA ROSTERS | {team} ({t.get('games', '?')} games) | "
+                 + "; ".join(_fmt(p) for p in t["starters"] + t["bench"]))
+    return L
 
 
 def current(fresh: bool = False) -> dict:

@@ -23,11 +23,23 @@ the team played. The player's own appearances are the denominator, so a
 game he also missed is not evidence about him.
 
 THE SAMPLE RULE. At least MIN_ABSENT games with T absent and MIN_PRESENT
-with T present, from the current regular season; when the current season
-is too short (every October) the prior regular season is read for the same
-pairing on the same team. Under the rule the term is 1.000 and the basis
-says "below sample — no adjustment", which the log carries. There is no
-flat fallback: the operator asked for none.
+with T present, from the CURRENT regular season only (2026.10.27-absences-
+this-season). Under the rule the term is 1.000 and the basis says "below
+sample — no adjustment", which the log carries. There is no flat fallback:
+the operator asked for none.
+
+LAST SEASON IS NO LONGER READ. Until 2026.10.27 a pairing too short this
+season (every October) was read off the PRIOR season for the same pairing on
+the same team. Replayed selection-free over the opening weeks of 2024-25,
+2025-26 and 2026-27 that fallback made minutes worse every season (MAE 4.64
+-> 5.03, 4.66 -> 4.86, 5.03 -> 5.36 where it applied), pointed the right way
+52-55% of the time, sat at the clamp about a third of the time, and made the
+per-minute points, rebounds and assists 1-5% worse: last season's games
+without a teammate come from another roster, other roles and the spring's
+rest and tank weeks. Operator 2026-10-27: "fix everything now and i want it
+live ... use this seasons games only as much as possible before falling back
+to old data" — and here the old data is worse than no adjustment, so below
+this season's sample the answer is the 10/16 rule: no adjustment, logged.
 
 SHRUNK AND CLAMPED. Each ratio is pulled toward 1 by n/(n+K) with K = 5
 (five games of evidence count half), several absent teammates multiply,
@@ -161,13 +173,18 @@ def adjust(team: str, player: str, inj: dict, slate_date: str,
         out["absent"] = [a["name"] for a in absent]
         season = season or _c.current_season()
         me = _c._norm_name(player)
-        key = (_c.normalize_team(team), me, tuple(sorted(a["key"] for a in absent)), season)
+        this_only = _v.applies("absences_current_season", version)
+        # The version is part of the key: the board re-prices every row as
+        # the previous tag too, and that number must not come from this one.
+        key = (_c.normalize_team(team), me, tuple(sorted(a["key"] for a in absent)), season,
+               this_only)
         hit = _cache.get(key)
         if hit is not None and (time.time() - _cache_at.get(key, 0)) < CACHE_TTL:
             return dict(hit)
 
-        frames = [("current", _c.load("player_game_logs", season)),
-                  ("prior", _c.load("player_game_logs", season - 1))]
+        frames = [("current", _c.load("player_game_logs", season))]
+        if not this_only:
+            frames.append(("prior", _c.load("player_game_logs", season - 1)))
         mins_f, rates = 1.0, {s: 1.0 for s in STATS}
         notes, any_applied = [], False
         for a in absent:
@@ -188,7 +205,8 @@ def adjust(team: str, player: str, inj: dict, slate_date: str,
                                              "season": (used[0] if used else None),
                                              "applied": False}
                 notes.append(f"{a['name']} {a['status']}: below sample "
-                             f"({n_abs} games without him, need {MIN_ABSENT}; "
+                             f"({n_abs} games without him"
+                             f"{' this season' if this_only else ''}, need {MIN_ABSENT}; "
                              f"{n_pres} with, need {MIN_PRESENT}) — no adjustment")
                 continue
             label, p, r = used

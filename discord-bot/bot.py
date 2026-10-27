@@ -5435,11 +5435,16 @@ async def _before_nba_rescan():
 # for projections") ─────────────────────────────────────────────────────────────
 # nba/rotation.py. Every morning the starters of the night before are recorded
 # (one stats.nba.com request per game date; a date read before its late box
-# scores were in is read again on the next pass). On Mondays the snapshot of
-# the week just closed (Monday-Sunday) is built and stored, and the minutes
-# base reads it from then until the next Monday. Two passes a morning, both
-# before the 11:00 board, so a failed first read is retried in time. Railway
-# logs only — nothing posts.
+# scores were in is read again on the next pass), and since 2026-10-27 the
+# snapshot is rebuilt EVERY morning as of last night (operator: "i also want
+# all rosters, roles, and minutes for every team this season found and
+# inputted, use this seasons games only as much as possible before falling
+# back to old data") — it was weekly. The early-season minutes prior reads
+# this season's role from it (2026.10.27-role-prior). Every team's roster,
+# roles and minutes print in the log each morning; the starting fives and role
+# changes on Mondays as before. Two passes a morning, both before the 11:00
+# board, so a failed first read is retried in time. Railway logs only —
+# nothing posts.
 NBA_ROTATION_TIMES = [datetime.time(hour=5, minute=40, tzinfo=POD_TZINFO),
                       datetime.time(hour=9, minute=40, tzinfo=POD_TZINFO)]
 
@@ -5450,15 +5455,15 @@ async def nba_rotation_loop():
         return
     try:
         nrot = _nba_import("nba.rotation")
-        if datetime.datetime.now(POD_TZINFO).weekday() == 0:      # Monday: the weekly update
-            res = await asyncio.to_thread(nrot.refresh)
-            if res.get("ok") and not res.get("skipped"):
+        res = await asyncio.to_thread(nrot.daily)
+        if res.get("ok"):
+            for line in nrot.roster_lines(res):
+                log.info(line)
+            if datetime.datetime.now(POD_TZINFO).weekday() == 0:  # Monday: the weekly read
                 for line in nrot.lines(res):
                     log.info(line)
-            elif not res.get("ok"):
-                log.warning("NBA rotation weekly update not stored: %s", res)
         else:
-            await asyncio.to_thread(nrot.track)
+            log.warning("NBA rotation daily update not stored: %s", res)
     except Exception:  # noqa: BLE001 — Rule 2: boards never depend on this
         log.exception("NBA rotation pass failed (boards unaffected)")
 
@@ -5466,6 +5471,20 @@ async def nba_rotation_loop():
 @nba_rotation_loop.before_loop
 async def _before_nba_rotation():
     await client.wait_until_ready()
+    # CATCH-UP AT START-UP: a restart after the morning passes would leave the
+    # minutes prior reading an older snapshot until tomorrow, so when the
+    # stored one is not as of last night it is rebuilt once now.
+    try:
+        if NBA_TASKS_ENABLED:
+            nrot = _nba_import("nba.rotation")
+            snap = await asyncio.to_thread(nrot.current, True)
+            y = (datetime.datetime.now(POD_TZINFO).date() - datetime.timedelta(days=1)).isoformat()
+            if str((snap or {}).get("as_of") or "") < y:
+                res = await asyncio.to_thread(nrot.daily)
+                log.warning("NBA rotation catch-up at start-up: as of %s, %s players, stored=%s",
+                            res.get("as_of"), res.get("players"), res.get("ok"))
+    except Exception:  # noqa: BLE001 — Rule 2: boards never depend on this
+        log.exception("NBA rotation catch-up failed (boards unaffected)")
 
 
 # ── RECAPS BY 1 AM (operator, 2026-10-24: "make sure nba recaps go out no
@@ -9520,7 +9539,7 @@ async def on_ready():
     try:
         if NBA_TASKS_ENABLED and not nba_rotation_loop.is_running():
             nba_rotation_loop.start()
-            log.warning("NBA rotation tracking daily at %s ET; weekly snapshot on Mondays",
+            log.warning("NBA rotation tracking and snapshot daily at %s ET (rosters, roles, minutes)",
                         ", ".join(t.strftime("%H:%M") for t in NBA_ROTATION_TIMES))
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA rotation loop (other sports unaffected)")

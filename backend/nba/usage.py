@@ -334,8 +334,45 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
     # same-team players: MAE 5.78 vs 6.23 minutes (2025-26, n=690) and 4.91 vs
     # 5.48 (2024-25, n=699), bias roughly halved both years.
     p_min_raw = sum(prev_min) / len(prev_min)
-    p_min = p_min_raw * (PRIOR_MINUTES_RATIO
-                         if _v.applies("prior_minutes_discount", version) else 1.0)
+    p_disc = PRIOR_MINUTES_RATIO if _v.applies("prior_minutes_discount", version) else 1.0
+    p_min = p_min_raw * p_disc
+
+    # ── THIS SEASON'S ROLE (2026.10.27-role-prior) ──────────────────────────
+    # Operator 2026-10-27: "i also want all rosters, roles, and minutes for
+    # every team this season found and inputted, use this seasons games only
+    # as much as possible before falling back to old data". The role is read
+    # off THIS season's starts through last night (nba/rotation.py, rebuilt
+    # every morning). When it differs from last season's — a bench player now
+    # starting, a starter now on the bench — last season's full-season mean
+    # describes the other role, so the prior becomes last season's minutes IN
+    # THE ROLE HE HOLDS NOW (rotation.PRIOR_ROLE_MIN_GAMES of them), and
+    # without that sample it is dropped, as it is for a team changer. Same
+    # role: unchanged. Replayed on 2025-26 with the real starters
+    # (docs/signals/nba-rotation-study-2026-10-25.md) it fired on 5.9% of
+    # player-games and cut their error 4.936 -> 4.917. Live scans only: the
+    # snapshot is as of last night, so a dated re-run (as_of) does not read it.
+    role_note, role_entry = None, None
+    if n and k_min > 0 and as_of is None and _v.applies("rotation_role_prior", version):
+        try:
+            from . import rotation as _rot
+            role_entry = _rot.entry(cur[0].get("player_id"), key)
+            if (role_entry and role_entry.get("prior_role") and role_entry.get("role")
+                    and role_entry["prior_role"] != role_entry["role"]):
+                pm = role_entry.get("prior_minutes_in_role")
+                if ((role_entry.get("prior_games_in_role") or 0) >= _rot.PRIOR_ROLE_MIN_GAMES
+                        and isinstance(pm, (int, float)) and pm > 0):
+                    p_min_raw = float(pm)
+                    p_min = p_min_raw * p_disc
+                    role_note = (f"{role_entry['role']} this season, {role_entry['prior_role']} last "
+                                 f"season: prior = last season as a {role_entry['role']} "
+                                 f"({role_entry['prior_games_in_role']} games, {pm:.1f} min)")
+                else:
+                    k_min = 0.0
+                    role_note = (f"{role_entry['role']} this season, {role_entry['prior_role']} last "
+                                 f"season, under {_rot.PRIOR_ROLE_MIN_GAMES} games in this role "
+                                 f"then: prior dropped, this season only")
+        except Exception as exc:  # noqa: BLE001 — Rule 2: the role is an input, never a failure
+            log.warning("nba usage: role read failed for %s: %s", player, str(exc)[:120])
     minutes = (((n * c_min) if n else 0.0) + k_min * p_min) / (n + k_min)
 
     tot_prev = sum(prev_min)
@@ -484,6 +521,14 @@ def _early_usage(player: str, key: str, season: int, as_of=None,
         "minutes_prior": round(p_min, 2),
         "minutes_prior_raw": round(p_min_raw, 2),
         "minutes_prior_weight": round(k_min, 2),
+        # This season's role as the prior read it (2026.10.27-role-prior):
+        # None when no role was read (opening night, a dated re-run, an
+        # earlier version, or the snapshot does not know him).
+        "minutes_role": ({"role": role_entry.get("role"), "prior_role": role_entry.get("prior_role"),
+                          "since": role_entry.get("since"), "role_games": role_entry.get("role_games"),
+                          "starts": role_entry.get("starts"), "as_of": role_entry.get("as_of"),
+                          "used": role_note}
+                         if role_entry else None),
         "minutes_sd": round(min_sd, 2),
         "minutes_cv": round(min_cv, 3),
         "minutes_series": [round(x, 1) for x in cur_min[:RECENT_N]],

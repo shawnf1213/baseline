@@ -12,11 +12,16 @@ That blend stays as the BASE — it is the player's established workload and
 it is what the sigma bands were fitted on — and the terms below move it, each
 one bounded, each one named on the row:
 
-    ROLE / TREND     the last three games against the blend. Three games
-                     all on the same side of it by five minutes or more is a
-                     role change (into or out of the starting five, a new
-                     closing role, a demotion), and the base moves halfway
-                     to the last three. Two hot games do not qualify.
+    ROLE / TREND     the last TWO games against the blend (three before
+                     2026.10.27-trend-last2). Both on the same side of it by
+                     five minutes or more is a role change (into or out of
+                     the starting five, a new closing role, a demotion), and
+                     the base moves halfway to their average. Replayed on
+                     every game of 2024-25 and 2025-26, two games read a role
+                     change sooner and beat three in every game-number
+                     bucket (operator 2026-10-27: "use this seasons games
+                     only as much as possible before falling back to old
+                     data").
     RESTRICTION      the injury report's own words — "minutes restriction",
                      "minute limit", "limited minutes", "restricted" — on a
                      player who is listed and expected to play cap him at
@@ -49,8 +54,10 @@ import re
 
 log = logging.getLogger("baseline.nba.minutes")
 
-# Role / trend.
+# Role / trend. TREND_GAMES_FAST from 2026.10.27-trend-last2; the old
+# three-game read stays for the earlier versions' re-price.
 TREND_GAMES = 3
+TREND_GAMES_FAST = 2
 TREND_MIN_DELTA = float(os.getenv("NBA_MIN_TREND_DELTA", "5.0") or 5.0)
 TREND_WEIGHT = 0.5
 
@@ -115,18 +122,23 @@ def project(usage: dict, game: dict = None, inj_entry: dict = None,
         m = base
 
         # ── ROLE / TREND ─────────────────────────────────────────────────
-        last3 = (usage or {}).get("minutes_last3")
         series = list((usage or {}).get("minutes_series") or [])
-        if isinstance(last3, (int, float)) and len(series) >= TREND_GAMES:
-            recent = series[:TREND_GAMES]
-            d = float(last3) - base
+        if _v.applies("trend_last2", version):
+            n_tr = TREND_GAMES_FAST
+            lastk = (sum(series[:n_tr]) / n_tr) if len(series) >= n_tr else None
+        else:
+            n_tr = TREND_GAMES
+            lastk = (usage or {}).get("minutes_last3")
+        if isinstance(lastk, (int, float)) and len(series) >= n_tr:
+            recent = series[:n_tr]
+            d = float(lastk) - base
             same_side = (all(x - base >= TREND_MIN_DELTA for x in recent)
                          or all(base - x >= TREND_MIN_DELTA for x in recent))
             if abs(d) >= TREND_MIN_DELTA and same_side:
                 shift = TREND_WEIGHT * d
                 m += shift
                 comps["role_trend"] = round(shift, 2)
-                notes.append(f"role shift: last {TREND_GAMES} avg {last3:.1f} vs "
+                notes.append(f"role shift: last {n_tr} avg {lastk:.1f} vs "
                              f"blend {base:.1f} → {'+' if shift >= 0 else ''}{shift:.1f}")
 
         # ── RESTRICTION / RETURN ─────────────────────────────────────────

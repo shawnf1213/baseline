@@ -61,6 +61,16 @@ def _row(r: dict) -> dict:
         "edge": _num(r.get("edge"), 3), "edge_sd": _num(r.get("edge_sd"), 3),
         "confidence": _num(r.get("confidence"), 1),
         "minutes": _num(r.get("minutes"), 2), "rotation": r.get("rotation") or "",
+        # The minutes derivation, so every graded line can be read for the
+        # minutes error with and without each term (2026.10.27): the usage
+        # blend, what the minutes model made of it, the teammate-absence
+        # factor applied on top, and this season's role.
+        "minutes_base": _num(r.get("minutes_base"), 2),
+        "minutes_components": r.get("minutes_components") or {},
+        "minutes_absence_factor": _num((r.get("absences") or {}).get("minutes_factor")
+                                       if (r.get("absences") or {}).get("applied") else 1.0),
+        "minutes_role": ((r.get("minutes_role") or {}).get("role") or ""),
+        "minutes_prev": _num(r.get("minutes_prev"), 2),
         "qualified": bool(r.get("qualified")),
         "early_season": bool(r.get("early_season")),
         "games_current": r.get("games_current"),

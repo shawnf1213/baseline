@@ -89,6 +89,28 @@ CHANGES = [
      "the fair line the lean and the published projection come from, not the "
      "mean — these stats skew up, so the mean stretched OVER edges and shrank "
      "UNDER ones; same investigation"),
+    ("2026.10.27-absences-this-season", "absences_current_season",
+     "a listed-out teammate's effect on minutes and per-minute rates is read "
+     "from THIS season's games only (min 5 absent / 10 present, shrunk, "
+     "clamped, as before); below that sample, no adjustment. Last season's "
+     "games without him (the October fallback) are no longer read: replayed "
+     "over three seasons' opening weeks they made minutes worse every year "
+     "(5.03 -> 5.36, 4.66 -> 4.86, 4.64 -> 5.03 min where they applied) and "
+     "points / rebounds / assists per minute 1-5% worse; operator 2026-10-27 "
+     "'fix everything now and i want it live'"),
+    ("2026.10.27-trend-last2", "trend_last2",
+     "the role / trend term reads the LAST TWO games (both 5+ minutes off the "
+     "blend on the same side: move halfway to their average), not the last "
+     "three: better in every game-number bucket of 2024-25 and 2025-26 "
+     "(about -0.04 minutes of error overall); operator 2026-10-27 'use this "
+     "seasons games only as much as possible before falling back to old data'"),
+    ("2026.10.27-role-prior", "rotation_role_prior",
+     "early season, a player whose role THIS season (starter or bench, from "
+     "this season's starts through last night) differs from last season's "
+     "takes last season's minutes IN THAT ROLE as the prior (10+ games), "
+     "otherwise no prior; the rotation snapshot (every team's roster, roles "
+     "and minutes this season) is rebuilt every morning instead of weekly; "
+     "same operator words"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

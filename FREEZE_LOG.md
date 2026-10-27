@@ -5612,3 +5612,108 @@ strongest plays, one being the potd, should be the slips".
 - Phone push text now says what actually posted ("Two 2-pick slips …" on a
   no-⭐ board).
 - Everything else in entry 67 stands: grading, pings, headers, suppression.
+
+## Entry 69 — NBA minutes: teammate absences from THIS season only, the trend reads the last two games, this season's role sets the early-season prior; rosters, roles and minutes rebuilt every morning (operator 2026-10-27)
+
+**Operator words.** After the read-only minutes investigation (report in the
+session scratchpad, `minutes/minutes_report.md`): "fix everything now and i
+want it live, i also want all rosters, roles, and minutes for every team this
+season found and inputted, use this seasons games only as much as possible
+before falling back to old data".
+
+**Model version.** Three tags, one per change, so `projection_by_version`
+shows each: `2026.10.27-absences-this-season`, `2026.10.27-trend-last2`,
+`2026.10.27-role-prior` (MODEL_VERSION). Every earlier tag re-prices exactly
+as before.
+
+**1. Teammate absences read this season only (`nba/absences.py`).**
+- The pairing sample rule is unchanged (5 games without, 10 with, shrunk
+  n/(n+5), clamped ±15% minutes / ±20% rates), but it is met from the CURRENT
+  regular season or not at all. Below it: no adjustment, logged, which is the
+  operator's 10/16 rule ("fall back to no adjustment and log it", entry 20
+  item 4). The prior-season fallback was a build choice on 10/16, not a
+  ruling.
+- Why. Replayed selection-free (production `_pairing`/`_ratios`, absences
+  approximated from the box scores) on the opening weeks of three seasons,
+  minutes MAE where a pairing applied, without → with the fallback:
+  2026-27 5.026 → 5.356 (n=432), 2025-26 4.655 → 4.857 (n=2,074), 2024-25
+  4.637 → 5.025 (n=1,818). Bias +0.42 → +1.40 / −0.47 → +0.43 / −0.54 →
+  +0.65. Right direction 52-55%, at the clamp ~⅓ of the time. Per-minute
+  points / rebounds / assists 1-5% worse every season. Charlotte 10/26: last
+  season's games without LaMelo Ball put Diabaté at −15% and Kalkbrenner at
+  +15%; they played 35 and 13.
+- Every shrink/clamp variant (K 5/20/50, ±15%/±5%) sat between production
+  and no factor; none beat no factor on 2026-27.
+- The cache key now carries the version, so the board's previous-tag
+  re-price cannot read this tag's result.
+- It switches itself back on as pairings reach the sample this season
+  (mid-November on).
+
+**2. The trend term reads the last two games (`nba/minutes.py`).**
+- Both of the last two games 5+ minutes off the blend on the same side →
+  move halfway to their average (was: all of the last three).
+- Why ("use this seasons games only as much as possible"). Replayed on every
+  game of 2024-25 and 2025-26 (production base with the faded prior, the
+  standard blend after game 30): better in all 14 game-number buckets, by
+  0.008-0.072 minutes (most 2-4 SE), bias nearer zero in 12 of 14. Opening
+  weeks: 4.723 → 4.695 and 4.736 → 4.709; 2026-27 so far unchanged (it does
+  not fire yet).
+
+**3. This season's role sets the early-season prior (`nba/usage.py`).**
+- When a player's role THIS season (starter or bench, from his starts
+  through last night) differs from last season's, the prior is last season's
+  minutes in the role he holds now (10+ games in it), else no prior — the
+  team-changer rule. Same role: unchanged. Live scans only (a dated re-run
+  does not read the snapshot).
+- Why. The one use of the rotation snapshot that helped in the 10/25 replay
+  of 2025-26 with the real starters (`docs/signals/nba-rotation-study-
+  2026-10-25.md`): fired on 5.9% of player-games, MAE there 4.936 → 4.917.
+  Taking spot starts or a changed role's old games out of the minutes was
+  worse (4.906 vs 4.886) and stays out.
+- The pick carries `minutes_role` (role, prior role, since, starts, what the
+  prior did).
+
+**4. Rosters, roles and minutes rebuilt every morning (`nba/rotation.py`,
+bot `nba_rotation_loop`).**
+- The snapshot was built weekly (entry 60). It is now rebuilt and stored at
+  both morning passes (05:40, 09:40 ET) as of LAST NIGHT, and once at bot
+  start-up when the stored one is older. Each player: team, role, games,
+  starts, this season's mean and last-3 minutes, last game, last season's
+  role and minutes in this role. Each team: games, starters and bench in
+  minutes order.
+- Every team's roster prints in the Railway log each morning
+  (`NBA ROSTERS | ...`); the starting fives / role changes still print on
+  Mondays.
+
+**What was tested and NOT shipped, with numbers (same replays).**
+- Using this season only for the base (dropping last season once he has
+  played) is WORSE in all three seasons: 4.723 → 4.769, 4.736 → 4.775,
+  4.878 → 4.968; prior worth 0.5 game is a wash; worth 2-4 games is worse.
+  One or two games are too noisy alone, so last season stays worth one game
+  in the base, fading out over games 20-30 — "as much as possible" is where
+  the error is lowest.
+- Down-weighting blowout games in the base: ≤ 0.02 min, worse on 2026-27,
+  +0.3 to +0.5 bias on starters.
+
+**Recording.** Every priced line (graded nightly) now also stores
+`minutes_base`, `minutes_components`, `minutes_absence_factor`,
+`minutes_role` and `minutes_prev`, so the minutes error with and without each
+term can be read per version from the priced lines.
+
+**Pre-registered read (one week, by 2026-11-03).** On graded priced lines of
+the new version vs the previous version's re-priced minutes: minutes MAE no
+worse on lines with a listed-out teammate (n ≥ 300), and overall. Never judged
+by W-L.
+
+**Verification before deploy.** 20 synthetic checks (scratchpad
+`minutes/verify69.py`): below this season's sample → 1.000 with the stated
+basis; the previous tag still reads last season; the cache split by version;
+this season's own sample applies; the two-game trend fires / does not fire on
+the right series; the role prior replaces, drops, or leaves the prior on
+changed / thin / same / missing / failing reads; dated re-runs untouched; the
+priced row fields; the snapshot's roster, roles, minutes and team games.
+
+**Next, ordered by the operator 2026-10-27** ("that build is going to be done
+immediately"): the OPPONENT's injuries on every prop — a missing defender who
+guards the player, and the game-script / blowout effect of a missing star on
+both teams' minutes.

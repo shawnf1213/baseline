@@ -343,6 +343,9 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "minutes_basis": mm.get("basis"),
             "minutes_components": mm.get("components") or {},
             "minutes_restricted": bool(mm.get("restricted")),
+            # This season's role behind the early-season prior
+            # (2026.10.27-role-prior); None when none was read.
+            "minutes_role": u.get("minutes_role"),
             "minutes_cv": u.get("minutes_cv"),
             "rotation": u.get("rotation"),
             # The market term, headline figures for the card.
