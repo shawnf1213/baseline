@@ -71,6 +71,9 @@ def _row(r: dict) -> dict:
                                        if (r.get("absences") or {}).get("applied") else 1.0),
         "minutes_role": ((r.get("minutes_role") or {}).get("role") or ""),
         "minutes_prev": _num(r.get("minutes_prev"), 2),
+        # The opponent's absences at his position (2026.10.27-opponent-absences).
+        "opp_absent_delta": _num((r.get("opponent_absences") or {}).get("delta"), 3),
+        "opp_absent_out": list((r.get("opponent_absences") or {}).get("out") or [])[:6],
         "qualified": bool(r.get("qualified")),
         "early_season": bool(r.get("early_season")),
         "games_current": r.get("games_current"),

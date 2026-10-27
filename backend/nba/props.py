@@ -215,6 +215,19 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 return vac.get("factor", 1.0)
             vac_conf, vac_out = vac, vac
 
+        # ── OPPONENT ABSENCES (operator, 2026-10-27) ─────────────────────────
+        # The opponent's regulars at his position out tonight, beyond the
+        # usual count in his games this season, scale his per-minute rates —
+        # see nba/opponents.py. The game-script side of a missing star is in
+        # the minutes, through the spread (2026.10.27-blowout-fit).
+        from . import opponents as _opps
+        oa = _opps.adjust(player, team, opponent, inj,
+                          _slate.isoformat() if _slate else None, u, position=pos,
+                          season=season, version=version, as_of=as_of)
+
+        def _opp_for(st):
+            return float((oa.get("factors") or {}).get(st, 1.0)) if oa.get("applied") else 1.0
+
         # ── THE MINUTES FLOOR ────────────────────────────────────────────────
         # Below this the SHAPE of every distribution is different, not merely
         # noisier — a 7-minute player's rebound total is a coin flip between 0
@@ -251,7 +264,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                      if game else {"factor": 1.0})
             shot = _shots.expected(u, mins, {
                 "pace": pace.get("factor", 1.0), "home": _hf_pts.get("factor", 1.0),
-                "rest": rest_f, "vac_pts": _vac_for("pts"), "vac_3": _vac_for("fg3m"),
+                "rest": rest_f, "vac_pts": _vac_for("pts") * _opp_for("pts"),
+                "vac_3": _vac_for("fg3m") * _opp_for("fg3m"),
                 "mk_pts": _mk_pts.get("factor", 1.0), "mk_3": _mk_3.get("factor", 1.0)}, sopp)
 
         mu, components, drivers = 0.0, {}, {}
@@ -283,6 +297,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                  * opp.get("factor", 1.0)
                  * hf.get("factor", 1.0)
                  * _vac_for(st)
+                 * _opp_for(st)
                  * rest_f
                  * mk.get("factor", 1.0))
             components[st] = round(v, 2)
@@ -290,6 +305,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 "baseline": round(float(base), 2),
                 "per_minute": round(float(rate), 5),
                 "absence_factor": round(float(_vac_for(st)), 4),
+                "opponent_absence_factor": round(float(_opp_for(st)), 4),
                 "opponent_factor": opp.get("factor", 1.0),
                 "opponent_basis": opp.get("basis"),
                 "opponent_rank": opp.get("rank"),
@@ -370,6 +386,12 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                          "minutes_factor": ab.get("minutes_factor"),
                          "rate_factors": ab.get("rate_factors"),
                          "samples": ab.get("samples"), "basis": ab.get("basis")},
+            # The opponent's absences at his position (2026.10.27-opponent-
+            # absences): who is out, against his games' usual, the factors.
+            "opponent_absences": {"applied": oa.get("applied"), "out": oa.get("out") or [],
+                                  "n_tonight": oa.get("n_tonight"), "base_count": oa.get("base_count"),
+                                  "delta": oa.get("delta"), "position": oa.get("position"),
+                                  "factors": oa.get("factors"), "basis": oa.get("basis")},
             "opponent": opponent,
             "rest": rest,
             "back_to_back": bool(rest.get("back_to_back")),

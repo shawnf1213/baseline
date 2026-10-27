@@ -35,10 +35,13 @@ one bounded, each one named on the row:
                      the minutes where it belongs, so it cannot be applied
                      twice.
     BLOWOUT          a wide spread empties the fourth quarter. From eight
-                     points of spread, a starter loses 1.2 % per point
-                     (floored at −8 %) and a deep-bench player gains 0.8 %
-                     per point (capped at +5 %); rotation players in between
-                     are faded linearly. No spread, no term.
+                     points of spread, a starter loses 0.73 % per point
+                     (floored at −8 %) and a deep-bench player gains 0.94 %
+                     per point (capped at +8 %) — fitted on the real pre-game
+                     spreads of 2024-25 to 2026-27 (2026.10.27-blowout-fit;
+                     1.2 % / 0.8 % / +5 % before, set by hand); rotation
+                     players in between are faded linearly. No spread, no
+                     term.
 
 EVERYTHING IS CLAMPED to [0, 40] minutes and the floor in props.py (the 12
 minutes the shape tables were fitted on) still applies afterwards. The model
@@ -83,6 +86,23 @@ BLOWOUT_STARTER_PER_PT = 0.012
 BLOWOUT_STARTER_FLOOR = -0.08
 BLOWOUT_BENCH_PER_PT = 0.008
 BLOWOUT_BENCH_CAP = 0.05
+# FITTED ON THE REAL PRE-GAME SPREADS (2026.10.27-blowout-fit). The numbers
+# above were set by hand and never fitted (minutes investigation 2026-10-27).
+# Least squares on every player-game of 2024-25 and 2025-26 against ESPN's
+# pre-game spread (2,519 games), base = the production minutes before this
+# term: starters lose 0.73% a point beyond 8, the bench gains 0.94% — the old
+# term cut starters about half as much again as they really lost (at 14+:
+# 0.943 of base against 0.921) and gave the bench less than it got (1.069
+# against 1.050). Error, old term -> fitted: 4.803 -> 4.790, 4.727 -> 4.722,
+# 4.730 -> 4.723 (2024-25, 2025-26, 2026-27 to date); on |spread| > 8 games
+# 4.822 -> 4.787, 4.784 -> 4.769, 4.670 -> 4.647. The spread is what carries a
+# missing star into the minutes (operator 2026-10-27: "star offensive player
+# out against a good defense can lead to blowouts reducing minutes on both
+# sides of the ball"): within a spread band, a missing 28+ minute regular
+# moved starters' minutes only ~1% beyond what the spread already said.
+BLOWOUT_FIT_STARTER_PER_PT = 0.0073
+BLOWOUT_FIT_BENCH_PER_PT = 0.0094
+BLOWOUT_FIT_BENCH_CAP = 0.08
 
 MAX_MINUTES = 40.0
 
@@ -173,8 +193,12 @@ def project(usage: dict, game: dict = None, inj_entry: dict = None,
         if isinstance(sh, (int, float)) and abs(float(sh)) > BLOWOUT_FROM:
             pts = abs(float(sh)) - BLOWOUT_FROM
             mix = _role_mix(base)
-            starter_adj = max(BLOWOUT_STARTER_FLOOR, -BLOWOUT_STARTER_PER_PT * pts)
-            bench_adj = min(BLOWOUT_BENCH_CAP, BLOWOUT_BENCH_PER_PT * pts)
+            if _v.applies("blowout_fit", version):
+                starter_adj = max(BLOWOUT_STARTER_FLOOR, -BLOWOUT_FIT_STARTER_PER_PT * pts)
+                bench_adj = min(BLOWOUT_FIT_BENCH_CAP, BLOWOUT_FIT_BENCH_PER_PT * pts)
+            else:
+                starter_adj = max(BLOWOUT_STARTER_FLOOR, -BLOWOUT_STARTER_PER_PT * pts)
+                bench_adj = min(BLOWOUT_BENCH_CAP, BLOWOUT_BENCH_PER_PT * pts)
             adj = bench_adj + (starter_adj - bench_adj) * mix
             comps["blowout"] = round(m * adj, 2)
             m *= (1.0 + adj)

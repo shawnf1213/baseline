@@ -111,6 +111,22 @@ CHANGES = [
      "otherwise no prior; the rotation snapshot (every team's roster, roles "
      "and minutes this season) is rebuilt every morning instead of weekly; "
      "same operator words"),
+    ("2026.10.27-blowout-fit", "blowout_fit",
+     "the blowout term fitted on the real pre-game spreads (ESPN, 2024-25 to "
+     "2026-27): beyond 8 points a starter loses 0.73% of his minutes a point "
+     "(was 1.2%, floor -8%) and the bench gains 0.94% (was 0.8%, cap +8% was "
+     "+5%); the spread is what carries a missing star into both teams' "
+     "minutes; operator 2026-10-27 'star offensive player out against a good "
+     "defense can lead to blowouts reducing minutes on both sides of the ball'"),
+    ("2026.10.27-opponent-absences", "opponent_absences",
+     "the opponent's regulars AT HIS POSITION listed Out/Doubtful tonight, "
+     "beyond the usual count in his games this season, raise his per-minute "
+     "points / rebounds / assists / threes 1.5 / 0.9 / 1.1 / 1.3% each "
+     "(fantasy points in proportion), clamped ±10%; regular = 20+ min over 3+ "
+     "of the team's games this season; replayed on 2024-25 and 2025-26; "
+     "operator 2026-10-27 'opposing team injury can make an offensive player "
+     "stats inflate if the person guarding them is a strong defender and "
+     "they're out'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

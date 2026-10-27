@@ -5717,3 +5717,84 @@ priced row fields; the snapshot's roster, roles, minutes and team games.
 immediately"): the OPPONENT's injuries on every prop — a missing defender who
 guards the player, and the game-script / blowout effect of a missing star on
 both teams' minutes.
+
+## Entry 70 — NBA: the opponent's injuries on every prop — a missing defender at his position lifts his per-minute stats; the blowout term refitted on real spreads carries a missing star into both teams' minutes (operator 2026-10-27)
+
+**Operator words.** "its important to track opposing team injuries for a prop
+as well, star offensive player out against a good defense can lead to
+blowouts reducing minutes on both sides of the ball, opposing team injury can
+make an offensive player stats inflate if the person guarding them is a strong
+defender and they're out ... these are just two examples do you understand
+what im saying" — then, when I said it would follow the minutes release:
+"that build is going to be done immediately you dont decide what gets built
+when i do".
+
+**Model version.** Two tags after entry 69's: `2026.10.27-blowout-fit`,
+`2026.10.27-opponent-absences` (MODEL_VERSION).
+
+**1. The blowout term, fitted (`nba/minutes.py`).**
+- Data: ESPN's pre-game spread for 2,519 of 2,521 regular-season games of
+  2024-25, 2025-26 and 2026-27 to date (the core odds API keeps the pre-game
+  line; the scoreboard drops it). Base = production minutes before this term
+  (faded prior, the two-game trend), every player-game.
+- Starters really lose minutes in lopsided games, less than the hand-set term
+  said: at |spread| 14+ they played 0.943 of base (term: 0.921); the bench
+  gained more (1.069 vs 1.050). Least squares: beyond 8 points, starters
+  −0.73% a point (was −1.2%), floor −8% unchanged; bench +0.94% a point (was
+  +0.8%), cap +8% (was +5%); rotation players faded between, as before.
+- Error, old → fitted: 4.803 → 4.790, 4.727 → 4.722, 4.730 → 4.723 (all
+  player-games, three seasons); on |spread| > 8 games 4.822 → 4.787, 4.784 →
+  4.769, 4.670 → 4.647. A threshold of 6 was also fitted and lost to 8 in all
+  three seasons.
+- The operator's first example. A missing star moves the spread, and the
+  spread now moves both teams' minutes by the measured amounts. Within a
+  spread band, a missing 28+ minute regular moved starters' minutes only ~1%
+  beyond what the spread said (own star out: +2.5% in close games — the
+  teammate side, entry 69), so no second minutes term was added.
+
+**2. The opponent's missing defenders (`nba/opponents.py`, new).**
+- Replayed on 35,347 player-games of 2024-25 and 2025-26 (10+ games of his
+  own, 12+ minutes): with the opponent missing a regular AT HIS POSITION (G/F/C,
+  the defence-vs-position groups), points per minute +4.0%, assists +4.2%,
+  threes +4.2%, rebounds +1.9% against the opponent missing nobody; two or
+  more at his position +5.7% / +6.6% / +7.3% / +2.8%; missing someone
+  elsewhere only +1.4% points. A missing centre the most (opposing centres
+  +10.7% points per minute).
+- Relative to his own base games: delta = the opponent's regulars at his
+  position listed Out/Doubtful tonight − the same count over his games this
+  season (weighted like the base). Factor = 1 + beta × delta, clamped ±10%;
+  beta per stat = the SMALLER of the two seasons' fits (points 1.5%, rebounds
+  0.9%, assists 1.1%, threes 1.3% per missing regular); fantasy points take
+  the three in proportion to his own scoring.
+- Why the smaller beta. Fitted on 2024-25 and scored on 2025-26, all four
+  stats improved (points −3.7 SE); fitted on 2025-26 (larger betas) and scored
+  on 2024-25 it over-corrected slightly. At the smaller betas: 2025-26 points
+  / rebounds / assists / threes MAE −3.7 / −1.9 / −2.0 / −0.9 SE; 2024-25
+  points −0.5 SE, the other three within 1 SE; and in BOTH seasons the
+  under-projection in games where the opponent was missing defenders at his
+  position shrank (points −0.49 → −0.13 and −0.76 → −0.41 a game).
+- This season first. A regular is 20+ minutes over 3+ of the team's games
+  THIS season before tonight, so a player out since opening night (already
+  absent in every game this season) counts for no one. The base count reads
+  this season's games only: last season's late-season absence rate is not
+  imported (same-team players' per-minute points in a season's first ten games
+  ran 1.02× last season's).
+- Not done: "a strong defender" by individual defensive quality — the replay
+  measures the position match and the regular's minutes (20-28 and 28+ moved
+  the same); matchup data (who guards whom, stats.nba.com) is the refinement.
+
+**Recording.** Each pick: `opponent_absences` (who is out at his position,
+tonight vs his games' usual, the factors, the basis) and per-stat
+`opponent_absence_factor` in the drivers; each priced line:
+`opp_absent_delta`, `opp_absent_out`.
+
+**Verification before deploy.** 17 synthetic checks (scratchpad
+`minutes/verify70.py`) — the fitted slopes, floor, cap and the old tag's
+re-price; the opponent factor on a regular at his position, not at another
+position, not on a Questionable, not on a 2-game player, smaller when his
+games already met the absence, off for an earlier tag / no opponent / a dated
+re-run / a failing read; the priced row. Entry 69's 20 checks still pass.
+Live research scan (PrizePicks, 296 priced, nothing posted or recorded): the
+fitted blowout term on 146 rows (Tatum at an 11.5 spread −0.82 minutes, was
+about −1.4); the opponent factor on 8 rows today (early season: few out
+tonight have 3+ games this season).
