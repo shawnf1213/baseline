@@ -24,7 +24,7 @@
 // 70%" means seven of his last ten went over, the same count the website
 // prints.
 import { useEffect, useState } from 'react'
-import { api, fetchHistory, searchPlayers } from './api'
+import { api, searchPlayers } from './api'
 import { normName, propHasHistory } from './picks'
 import type { BoardRow } from './board'
 
@@ -32,7 +32,11 @@ const LIMIT = 4
 const CAP = 200
 const KEEP_MS = 4 * 60 * 60_000
 const RETRY_MS = 60_000
-const READ_MS = 45_000
+// The backend's own budgets (NBA/NFL history 120 s, tennis 60 s): an answer
+// cut off sooner keeps running server-side and is asked for again a minute
+// later (review of 94ae927).
+const READ_MS = 120_000
+const TENNIS_READ_MS = 60_000
 
 // values: newest first; [] = he has no games against it; null = the read failed.
 type Entry = { values: number[] | null; at: number }
@@ -42,7 +46,7 @@ const inflight = new Set<string>()
 let running = 0
 
 export const histKey = (r: BoardRow) => (r.sport === 'tennis'
-  ? `tennis|${r.playerId || `@${normName(r.player)}`}|${r.propType}|${r.line}|${r.surface}`
+  ? `tennis|${normName(r.player)}|${r.propType}|${r.line}|${r.surface}`
   : `${r.sport}|${normName(r.player)}|${r.propType}|${r.line}`)
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -94,7 +98,12 @@ async function fetchValues(r: BoardRow): Promise<number[]> {
   }
   const who = await tennisPlayer(r)
   if (!who) return []
-  const d = await fetchHistory(who.id, who.tour, r.propType, r.surface || '', r.line ?? 0)
+  const d = await api.get<any>('/api/history', { player_id: who.id, tour: who.tour, prop: r.propType,
+                                                surface: r.surface || '', line: r.line ?? 0 }, undefined, TENNIS_READ_MS)
+  // /api/history answers {} when the matches cannot be read (a Sofascore
+  // block): that is a failed read, retried in a minute — not "no log" kept
+  // for four hours (review of 94ae927).
+  if (!d || d.player_matches == null) throw new Error('tennis history unavailable')
   return valuesOf(Array.isArray(d?.last10) ? d.last10 : [])
 }
 

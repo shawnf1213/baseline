@@ -187,13 +187,21 @@ function TennisPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () =>
       if (alive.current !== token) return
       if (!w) { setNotFound(true); return }
       setWho(w)
-      const [f, n, ls] = await Promise.all([
+      // The board lines arrive on their own (two fresh board reads): the
+      // sheet no longer waits for them (review of 94ae927). Only a player
+      // with no scheduled match waits, for the board line's surface.
+      const linesP = boardLinesFor('tennis', p.name, { fresh: true }).catch(() => [] as PlayerLine[])
+      linesP.then(ls => { if (alive.current === token) setLines(ls) })
+      const [f, n] = await Promise.all([
         fetchForm(w.id, w.tour).catch(() => null),
         fetchNextMatch(w.id, w.tour).catch(() => null),
-        boardLinesFor('tennis', p.name, { fresh: true }).catch(() => []),
       ])
       if (alive.current !== token) return
-      setForm(f); setNext(n && n.opponent_name ? n : null); setLines(ls)
+      setForm(f); setNext(n && n.opponent_name ? n : null)
+      // The histories count overs against each prop's board line, so they
+      // wait for the lines; form and the next match are already on screen.
+      const ls = await linesP
+      if (alive.current !== token) return
       const surface = (n?.surface) || ls[0]?.row.surface || 'Hard'
       const histProps = PROP_TYPES.filter(t => t.history)
       setHists(Object.fromEntries(histProps.map(t => [t.key, 'loading'])))
@@ -356,11 +364,12 @@ function NflPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () => vo
   const [lines, setLines] = useState<PlayerLine[]>([])
   useEffect(() => {
     let on = true
-    Promise.all([fetchNflPlayer(p.name).catch(() => null), boardLinesFor('nfl', p.name, { fresh: true }).catch(() => [])])
-      .then(([d, ls]) => {
+    boardLinesFor('nfl', p.name, { fresh: true }).catch(() => [] as PlayerLine[])
+      .then(ls => { if (on) setLines(ls) })
+    fetchNflPlayer(p.name).catch(() => null)
+      .then(d => {
         if (!on) return
         const pr = d?.players?.[0]
-        setLines(ls)
         if (!pr) { setState(d ? 'none' : 'error'); return }
         setProf(pr); setState('ready')
       })
@@ -442,10 +451,11 @@ function NbaPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () => vo
   const [lines, setLines] = useState<PlayerLine[]>([])
   useEffect(() => {
     let on = true
-    Promise.all([fetchNbaPlayer(p.name, 20).catch(() => null), boardLinesFor('nba', p.name, { fresh: true }).catch(() => [])])
-      .then(([d, ls]) => {
+    boardLinesFor('nba', p.name, { fresh: true }).catch(() => [] as PlayerLine[])
+      .then(ls => { if (on) setLines(ls) })
+    fetchNbaPlayer(p.name, 20).catch(() => null)
+      .then(d => {
         if (!on) return
-        setLines(ls)
         if (!d) { setState('error'); return }
         if (!Array.isArray(d.games) || !d.games.length) { setState('none'); return }
         setData(d); setState('ready')

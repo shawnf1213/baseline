@@ -25,7 +25,9 @@ import { BoardRow, boardLinesFor } from './board'
 import { Book, Found, PickRow, etToday, normName, prettyDate, resolvePlayer, resultMeta, samePlayer } from './picks'
 import type { SportKey } from './sports'
 
-export const bookName = (b: string | null | undefined) => (b === 'underdog' ? 'Underdog' : 'PrizePicks')
+// A row with no book is a line typed on the Project tab (J1/J6): "Your line".
+export const bookName = (b: string | null | undefined) =>
+  (b === 'underdog' ? 'Underdog' : b === 'prizepicks' ? 'PrizePicks' : 'Your line')
 export const otherBook = (b: Book): Book => (b === 'underdog' ? 'prizepicks' : 'underdog')
 
 // A row as the prop page reads it. The board's rows carry a position slot

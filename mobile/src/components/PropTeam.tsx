@@ -17,7 +17,7 @@ import { BookLine, ChartPanel, LinesPanel, Panel, PanelLoading, PRow, PropChips,
 import { NbaDrivers, NflDrivers } from './Drivers'
 import { Skeleton } from './Skeleton'
 import { F, T, sideTone } from '@/theme'
-import type { PickRow } from '@/lib/picks'
+import { parseStart, type PickRow } from '@/lib/picks'
 import { gameTime, shortPropLabel } from '@/lib/board'
 import { ProjectHandoff, PropGame, PropRow, clubMeetings, isLive, logPickView, mean, nbaGames, nbaLog, nbaMatchup,
          nbaVs, nflGames, nflLog, nflVs, overRate, seasonLabel, shortDate, teamProjection,
@@ -145,7 +145,7 @@ export function TeamProp({ row, result, siblings, lines, onPick, onProject }: Pr
   const home = typeof res?.home === 'boolean' ? res.home
     : game?.home_abbr && game?.player_team ? game.home_abbr === game.player_team : undefined
   const sub = [team, pos, opponent ? `${venueMark(team, row.matchup, home)} ${opponent}` : '',
-               gameTime(Date.parse(row.startsAt || String(game?.kickoff || '')))].filter(Boolean).join(' · ')
+               gameTime(parseStart(row.startsAt || String(game?.kickoff || '')))].filter(Boolean).join(' · ')
   const goProject = onProject ? () => onProject({ sport, player, team: team || '', prop,
                                                   line: line != null ? String(line) : '' }) : null
 

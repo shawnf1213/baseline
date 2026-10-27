@@ -244,11 +244,9 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
         ...(mode === 'spread' ? { spread: Number(spread) } : {}),
       }, c.signal)
       if (c.signal.aborted) return
+      // The match history is the prop page's own read now (J1): nothing here
+      // fetches it a second time (review of 94ae927).
       setAns({ key: asked, res: data }); success()
-      if (mode === 'prop' && propHasHistory('tennis', prop)) {
-        fetchHistory(player.id, player.tour || tour, prop, surface, ln)
-          .then(h => { if (!c.signal.aborted) setHist({ key: asked, hist: shapeHistory(h) }) }).catch(() => {})
-      }
     } catch (e: any) {
       if (c.signal.aborted) return
       warn()

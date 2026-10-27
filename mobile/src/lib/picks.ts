@@ -106,12 +106,38 @@ export function startTimeLabel(ts?: number | null) {
       { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'
   } catch { return '' }
 }
+// A start time as epoch ms, or null. A date-time WITH a zone (Z, ±hh:mm) is
+// exact; one WITHOUT a zone is on the slates' clock, New York — nflverse's
+// kickoff arrives as "2026-11-01T13:00", Eastern wall time, and Hermes would
+// read it as the phone's own time zone (review of 94ae927: a Pacific phone
+// showed a 1:00 PM ET game at 4:00 PM). US daylight time runs from the second
+// Sunday of March, 2:00, to the first Sunday of November, 2:00.
+export function parseStart(s?: string | null): number | null {
+  const v = String(s || '').trim()
+  if (!v) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(v)
+  if (!m) { const t = Date.parse(v); return Number.isFinite(t) ? t : null }
+  const [y, mo, d, h, mi, se] = m.slice(1).map(x => Number(x || 0))
+  return Date.UTC(y, mo - 1, d, h, mi, se) + (nyDaylight(y, mo, d, h) ? 4 : 5) * 3600_000
+}
+function nthSunday(y: number, month0: number, n: number): number {
+  const first = new Date(Date.UTC(y, month0, 1)).getUTCDay()
+  return 1 + ((7 - first) % 7) + (n - 1) * 7
+}
+function nyDaylight(y: number, mo: number, d: number, h: number): boolean {
+  if (mo < 3 || mo > 11) return false
+  if (mo > 3 && mo < 11) return true
+  if (mo === 3) { const s = nthSunday(y, 2, 2); return d > s || (d === s && h >= 2) }
+  const e = nthSunday(y, 10, 1)
+  return d < e || (d === e && h < 2)
+}
+
 export function kickoffLabel(iso?: string | null) {
   if (!iso) return ''
   try {
-    const d = new Date(iso)
-    if (isNaN(d.getTime())) return ''
-    return d.toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit',
+    const t = parseStart(iso)
+    if (t == null) return ''
+    return new Date(t).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit',
                                        timeZone: 'America/New_York' }) + ' ET'
   } catch { return '' }
 }

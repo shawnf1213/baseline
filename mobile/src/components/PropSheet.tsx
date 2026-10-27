@@ -23,10 +23,17 @@ export function PropSheet({ row, onClose, onNavigate }:
   // "Full projection →" — Project opens on this prop, stamped so the same
   // prop twice re-runs rather than reading as an unchanged hand-off.
   const project = (h: ProjectHandoff) => {
+    const go = () => {
+      setSport(r.sport)
+      router.push({ pathname: '/project', params: { ...h, t: String(Date.now()) } })
+    }
     onClose()
-    onNavigate?.()
-    setSport(r.sport)
-    router.push({ pathname: '/project', params: { ...h, t: String(Date.now()) } })
+    if (!onNavigate) { go(); return }
+    // STACKED ON ANOTHER SHEET: closing both in one render left the one
+    // underneath on screen, blank and stuck — iOS dismisses a presenting
+    // modal's child, not the modal itself (review of 94ae927). This sheet
+    // goes first; once its slide-down is over, the one under it, then Project.
+    setTimeout(() => { onNavigate(); go() }, 450)
   }
   const title = [r.date ? prettyDate(r.date) : '', bookName(r.book)].filter(Boolean).join(' · ')
     + (r.isPotd ? ' · ⭐' : '')

@@ -129,11 +129,9 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
           : 'Not enough data to price this player.'))
         return
       }
+      // The game log is the prop page's own read now (J6): nothing here
+      // fetches it a second time (review of 94ae927).
       setRes(d); success()
-      ;(sport === 'nfl'
-        ? fetchNflPlayer(player.name).then(p => nflHistory(p?.players?.[0], prop, ln))
-        : fetchNbaPlayer(player.name, 10).then(p => nbaHistory(p, prop, ln)))
-        .then(h => { if (!c.signal.aborted) setHist(h) }).catch(() => {})
     } catch (e: any) {
       if (c.signal.aborted) return
       warn()

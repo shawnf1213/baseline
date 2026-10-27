@@ -9,7 +9,7 @@
 // result (NflBoard.jsx / NbaBoard.jsx). Nothing here calls the pricing
 // endpoint — the one-request-at-a-time Project tool is the only caller.
 import { api, fetchLiveBoard, fetchNbaBoard, fetchNbaRecord, fetchNflBoard, fetchNflRecord } from './api'
-import { Book, PROP_TYPES, PickRow, blankRow, etToday, inferTour, normName, propLabel, teamPickRow } from './picks'
+import { Book, PROP_TYPES, PickRow, blankRow, etToday, inferTour, normName, parseStart, propLabel, teamPickRow } from './picks'
 import type { SportKey } from './sports'
 
 // pending = the backend has not priced this row yet; started = the match or
@@ -125,8 +125,8 @@ async function loadBoardRaw(sport: SportKey, book: Book): Promise<BoardData> {
       const row = teamPickRow(sport, merged, book)
       // Priced before kickoff; once the game is under way it is no longer a
       // line anyone can take, so it sinks and dims rather than vanishing.
-      const ko = Date.parse(row.startsAt)
-      const state: BoardState = Number.isFinite(ko) && ko <= now ? 'started' : 'done'
+      const ko = parseStart(row.startsAt)
+      const state: BoardState = ko != null && ko <= now ? 'started' : 'done'
       return { ...row, key: `board|${row.key}`, state,
                availability: str(p.availability).toLowerCase(), position: str(p.position) }
     })
@@ -143,7 +143,7 @@ export type BoardSort = 'start' | 'confidence' | 'edge'
 export type PlayerGroup = { key: string; player: string; opponent: string; rows: BoardRow[]; best: BoardRow;
                             started: boolean }
 
-const startOf = (r: BoardRow) => (r.startTs != null ? r.startTs * 1000 : (Date.parse(r.startsAt) || Infinity))
+const startOf = (r: BoardRow) => (r.startTs != null ? r.startTs * 1000 : (parseStart(r.startsAt) ?? Infinity))
 
 function byCall(sort: BoardSort) {
   return (a: BoardRow, b: BoardRow) => {
@@ -212,7 +212,7 @@ export const TOURS = ['ATP', 'WTA', 'Challenger'] as const
 
 // When a row starts, in ms; null when nobody said.
 export const startMs = (r: BoardRow): number | null =>
-  r.startTs != null ? r.startTs * 1000 : (Date.parse(r.startsAt) || null)
+  r.startTs != null ? r.startTs * 1000 : parseStart(r.startsAt)
 
 // "Tue 7:00 PM" on the slates' clock (Eastern), the website's gameTime.
 export function gameTime(ms: number | null | undefined) {

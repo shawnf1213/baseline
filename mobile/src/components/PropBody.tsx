@@ -45,15 +45,19 @@ export function PropBody({ row, result, onProject }: PropBodyProps) {
   }, [row.sport, row.player])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const here = useMemo(() => slateRows(board, cur, cur.book), [board, cur])
-  const there = useMemo(() => slateRows(board, cur, otherBook(cur.book)), [board, cur])
+  // A typed line (no book, the Project tab) sits beside BOTH books' lines.
+  const there = useMemo(() => (cur.book ? slateRows(board, cur, otherBook(cur.book))
+    : [...slateRows(board, cur, 'prizepicks'), ...slateRows(board, cur, 'underdog')]), [board, cur])
   const own = useMemo(() => here.find(r => r.propType === cur.propType && r.line === cur.line)
     || here.find(r => r.propType === cur.propType) || null, [here, cur])
   const view = useMemo(() => fillFrom(cur, own), [cur, own])
   const siblings = useMemo(() => [...here].sort((a, b) => (b.confidence ?? -1) - (a.confidence ?? -1)), [here])
-  const other = there.find(r => r.propType === cur.propType) || null
+  const others = (cur.book ? [otherBook(cur.book)] : (['prizepicks', 'underdog'] as const))
+    .map(b => there.find(r => r.book === b && r.propType === cur.propType))
+    .filter((r): r is BoardRow => !!r)
   const lines: BookLine[] = [
     { book: cur.book, line: view.line, lean: view.lean },
-    ...(other ? [{ book: other.book, line: other.line, lean: other.lean }] : []),
+    ...others.map(o => ({ book: o.book, line: o.line, lean: o.lean })),
   ]
 
   const Page = cur.sport === 'tennis' ? TennisProp : TeamProp
