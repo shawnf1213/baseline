@@ -2868,11 +2868,12 @@ def _tennis_pairing(ranked: list) -> tuple:
 # the day and a pair, and then another slip with 2 plays not including the pick
 # of the day". With POTD_PAIR_ONLY on, each tennis / NBA / NFL board is:
 #
-#   post 1 (@everyone)  ⭐ Pick of the Day + Pair — the ⭐ play, marked, and
-#                       the best play from another match / game
-#   post 2 (no ping)    🎟️ 2-Pick Slip — the next pair, no ⭐ play
+#   post 1 (@everyone)  the ⭐ play, marked, and the best play from another
+#                       match / game
+#   post 2 (no ping)    the next pair, no ⭐ play
 #
-# built the Pairing way (board order, one per match / game across both slips).
+# each headed just "Tennis 10/26" / "NBA 10/26" / "NFL 10/26", and built the
+# Pairing way (board order, one per match / game across both slips).
 # No ⭐ earned -> one post: the no-POTD line and the best pair. Nothing else
 # posts: no board list, no Pairing list, no NBA 3 PM rescan, no tennis Late
 # Value or added plays, no line alerts, no daily slate post. Recaps still post
@@ -2897,16 +2898,16 @@ def potd_slips(rows: list, game_of, prop_of, star=None) -> tuple:
     return first, ([rest[pairs[0][0]], rest[pairs[0][1]]] if pairs else [])
 
 
-def slip_embed(legs: list, *, when, header: str, leg, star=None) -> discord.Embed:
-    """A slip: its two legs, one line each; the ⭐ leg marked and titled."""
-    title = "⭐ Pick of the Day + Pair" if star is not None else "🎟️ 2-Pick Slip"
-    e = discord.Embed(title=f"{title} — {when.month}/{when.day}", color=COLOR_PAIRING)
-    e.set_author(name=header)
+def slip_embed(legs: list, *, when, sport: str, leg, star=None) -> discord.Embed:
+    """A slip: its two legs, one line each, the ⭐ leg marked. The header is
+    just the sport and the date (operator, 2026-10-26: "the header for all
+    sports should just be ie: 'Tennis 10/26', 'NBA 10/26'")."""
+    e = discord.Embed(title=f"{sport} {when.month}/{when.day}", color=COLOR_PAIRING)
     e.description = "\n".join(("⭐ " if x is star else "") + leg(x) for x in legs)
     return _stamped_footer(e, when=when)
 
 
-async def _post_potd_slips(ch, star, first: list, second: list, *, when, header: str,
+async def _post_potd_slips(ch, star, first: list, second: list, *, when, sport: str,
                            leg, label: str) -> bool:
     """Send the ⭐ slip (@everyone) and then the second slip (no ping) — or,
     with no ⭐ slip, the second slip alone under the ping (and the no-POTD line
@@ -2914,11 +2915,11 @@ async def _post_potd_slips(ch, star, first: list, second: list, *, when, header:
     Returns whether anything posted. Raises like the sends it wraps."""
     posts = []
     if first:
-        posts.append(slip_embed(first, when=when, header=header, leg=leg, star=star))
+        posts.append(slip_embed(first, when=when, sport=sport, leg=leg, star=star))
     elif star is not None:
-        posts.append(slip_embed([star], when=when, header=header, leg=leg, star=star))
+        posts.append(slip_embed([star], when=when, sport=sport, leg=leg, star=star))
     if second:
-        posts.append(slip_embed(second, when=when, header=header, leg=leg))
+        posts.append(slip_embed(second, when=when, sport=sport, leg=leg))
     if not posts:
         log.info("POTD slips (%s): no ⭐ and fewer than two plays — nothing posted", label)
         return False
@@ -2959,8 +2960,7 @@ async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool) 
     first, second = potd_slips(ranked, pick_of_day._match_key,
                                lambda p: p.get("prop_type"), star=star)
     when = _slate_date([star] if star else (second or ranked))
-    if not await _post_potd_slips(channel, star, first, second, when=when,
-                                  header="🎾 Tennis · PrizePicks",
+    if not await _post_potd_slips(channel, star, first, second, when=when, sport="Tennis",
                                   leg=_tennis_pairing_leg, label="tennis prizepicks"):
         return "nothing posted (no ⭐, no slip)"
     if track:
@@ -4611,9 +4611,7 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
                      else (lambda r: ("player", r.get("player"))))
             first, second = potd_slips(rows, _game, lambda r: r.get("prop"), star=star)
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
-            if not await _post_potd_slips(ch, star, first, second, when=day,
-                                          header=f"🏈 NFL · {_bk}"
-                                                 + (f" · {title_tag}" if title_tag else ""),
+            if not await _post_potd_slips(ch, star, first, second, when=day, sport="NFL",
                                           leg=_nfl_pairing_leg, label=f"nfl {book}"):
                 return
             push_notify.notify("board", "nfl",
@@ -5133,8 +5131,7 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
             first, second = potd_slips(top, _nba_game_of, lambda r: r.get("prop"), star=star)
             if await _post_potd_slips(ch, star, first, second,
-                                      when=datetime.date.fromisoformat(slate),
-                                      header=f"🏀 NBA · {_bk}",
+                                      when=datetime.date.fromisoformat(slate), sport="NBA",
                                       leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL),
                                       label=f"nba {book}"):
                 push_notify.notify(

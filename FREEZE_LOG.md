@@ -5544,9 +5544,12 @@ message: no model change.
 
 **The change (discord-bot/bot.py, `POTD_PAIR_ONLY`, default on).**
 - Each tennis / NBA / NFL board is two posts:
-  1. "⭐ Pick of the Day + Pair" (@everyone): the ⭐ play, marked, and the best
-     play from another match or game.
-  2. "🎟️ 2-Pick Slip" (no ping): the next pair, without the ⭐ play.
+  1. @everyone: the ⭐ play, marked, and the best play from another match or
+     game.
+  2. No ping: the next pair, without the ⭐ play.
+- Each slip is headed just "Tennis 10/26" / "NBA 10/26" / "NFL 10/26". No book
+  line and no title words (operator, after the test-channel preview: "the header
+  for all sports should just be ie: 'Tennis 10/26', 'NBA 10/26'").
 - Both are built the Pairing way: board order, one per match or game across
   both slips. On a one-game NFL slate (TNF/MNF) they are one per player.
 - No ⭐ earned → one post: the no-POTD line and the best pair.
