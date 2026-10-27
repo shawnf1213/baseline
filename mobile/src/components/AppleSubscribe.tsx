@@ -21,8 +21,28 @@ import { F, T } from '@/theme'
 
 const PERIOD: Record<string, string> = { day: 'day', week: 'week', month: 'month', year: 'year' }
 
+// THE BILLING PERIOD FROM THE UNIT AND ITS COUNT. StoreKit reports a weekly
+// plan as SEVEN DAYS — build 12 printed the unit alone and showed the weekly
+// plan as "$10.00 / day" (2026-10-27). Seven days reads as a week; any other
+// count is spelled out ("3 months").
+function periodText(unit?: string | null, count?: string | number | null, fallback = 'month'): string {
+  let u = PERIOD[String(unit || '')] || ''
+  let n = Number(count || 1) || 1
+  if (!u) return fallback
+  if (u === 'day' && n % 7 === 0) { u = 'week'; n = n / 7 }
+  return n === 1 ? u : `${n} ${u}s`
+}
+
+// THE PLAN TAPPED BEFORE SIGNING IN. A signed-out tap goes to sign-in and the
+// purchase sheet opens by itself once the account is there (operator
+// 2026-10-27: "Sign in, then straight to Apple"). Ten minutes, then forgotten;
+// never acted on for an account that turns out to be a member already.
+let pending: { sku: string; at: number } | null = null
+const PENDING_MS = 10 * 60 * 1000
+
 function planLines(p: any): { title: string; price: string; trial: string | null } {
-  const unit = PERIOD[p?.subscriptionPeriodUnitIOS] || (p?.id === IAP_WEEKLY ? 'week' : 'month')
+  const unit = periodText(p?.subscriptionPeriodUnitIOS, p?.subscriptionPeriodNumberIOS,
+                          p?.id === IAP_WEEKLY ? 'week' : 'month')
   const price = `${p?.displayPrice ?? ''} / ${unit}`
   let trial: string | null = null
   const intro = (p?.subscriptionOffers || []).find((o: any) => o?.type === 'introductory' && o?.paymentMode === 'free-trial')
@@ -44,6 +64,8 @@ export function AppleSubscribe() {
 function AppleSubscribeIOS() {
   const { useIAP, isUserCancelledError, getAvailablePurchases, requestPurchase } = require('expo-iap')
   const { status, apply, me } = useSession()
+  // By the account, not the screen state: a preview runs signed in or out.
+  const signedIn = !!me?.authenticated
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -62,16 +84,24 @@ function AppleSubscribeIOS() {
   // The purchase itself is turned into a membership by AppleSync (below, app-wide);
   // this screen leaves on its own once the session turns active.
   useEffect(() => {
-    if (status === 'active') setBusy(null)
+    if (status === 'active') { setBusy(null); pending = null }
   }, [status])
 
+  // Back from sign-in with a plan already chosen: open Apple's sheet for it
+  // once the plans have loaded — the second tap the visitor already made.
+  useEffect(() => {
+    if (!pending || !signedIn || status !== 'locked' || !connected || !(subscriptions || []).length) return
+    const p = pending
+    pending = null
+    if (Date.now() - p.at < PENDING_MS) buy(p.sku)
+  }, [signedIn, status, connected, subscriptions])  // eslint-disable-line react-hooks/exhaustive-deps
+
   const plans = IAP_SKUS.map(id => (subscriptions || []).find((p: any) => p.id === id)).filter(Boolean)
-  // By the account, not the screen state: a preview runs signed in or out.
-  const signedIn = !!me?.authenticated
 
   const buy = async (sku: string) => {
     setErr(null); setNote(null)
-    if (!signedIn) { router.push('/sign-in'); return }
+    if (!signedIn) { pending = { sku, at: Date.now() }; router.push('/sign-in'); return }
+    pending = null
     setBusy(sku)
     try {
       const tok = await accountToken()
@@ -105,7 +135,7 @@ function AppleSubscribeIOS() {
       <Text style={s.h}>Subscribe</Text>
       <Muted size={12}>
         {signedIn ? 'Billed through your Apple ID. Unlocks the app on this account right away.'
-                  : 'Sign in or create your account first: the membership belongs to your Baseline account.'}
+                  : 'First sign in or create your account (the membership belongs to your Baseline account), then Apple’s purchase sheet opens.'}
       </Muted>
       {!connected || plans.length === 0 ? (
         <Muted size={12} style={{ marginTop: 10 }}>{connected ? 'Loading plans…' : 'Connecting to the App Store…'}</Muted>
@@ -118,7 +148,7 @@ function AppleSubscribeIOS() {
               <Text style={s.planPrice}>{l.price}</Text>
             </View>
             {l.trial ? <Text style={s.trial}>{l.trial}</Text> : null}
-            <Button label={signedIn ? (l.trial ? 'Start free trial' : `Subscribe ${l.title.toLowerCase()}`) : 'Sign in to subscribe'}
+            <Button label={l.trial ? 'Start free trial' : `Subscribe ${l.title.toLowerCase()}`}
                     onPress={() => buy(p.id)} busy={busy === p.id} disabled={busy !== null} style={{ marginTop: 8 }} />
           </View>
         )
