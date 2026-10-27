@@ -5873,3 +5873,25 @@ sign-in uses the same endpoint, so it opens there too. Review notes updated
 to the new button names. Build 11 (EAS 9746284a) was cancelled before
 finishing so the reviewed build carries this copy; the rebuild is EAS
 cdd059e2.
+
+## Entry 73 — The tennis board pricer priced nothing from 10/22 to 10/27; fixed (operator report 2026-10-27)
+
+**Operator words.** "tennis fetching is slow on the website, and not fetching
+at all on the app currently".
+
+**Cause.** Slow mode (522163d, 2026-10-22) gave `prop_calculate` a second
+required argument, the web request, to read its X-Proj-Manual header. The
+backend board pricer (`src/board_pricer.py`) calls that endpoint function
+in-process and kept passing the PropRequest alone, so every row raised
+TypeError, was filed as a transient failure and retried every pass — the live
+board reported `last_pass_failed` = every row, `priced` 0. The app reads only
+backend-priced tennis rows, so it showed no tennis projections; the website
+fell back to pricing each row itself (~40 s each through the proxy).
+Side effect: the board's priced plays (FREEZE_LOG 29, the bias-correction
+sample) were not recorded from these pricings for those five days.
+
+**Fix (4aede2d).** The pricer passes a bare internal request (no X-Proj-Manual
+header, so slow mode lets it through as before 10/22); a failing row is now
+logged and kept on the pricer status (`last_error`) instead of only in the
+row record. Verified live 13:27 ET: rows pricing again (7 PrizePicks, 8
+Underdog four minutes into the first pass), no error. Model unchanged.
