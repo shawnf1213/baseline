@@ -4462,7 +4462,11 @@ async def magic_verify(req: Request):
     email = magic_link.read_token(str(body.get("token") or ""))
     if not email:
         raise HTTPException(status_code=400, detail="link expired or invalid")
-    if not discord_auth.access_for_email(email).get("active"):
+    # OPEN SIGN-UP (operator 2026-10-27, FREEZE_LOG 72): a verified address
+    # signs in with or without a membership — without one it lands on the
+    # paywall (the app's locked screen), where it can buy. Members-only again
+    # when EMAIL_OPEN_SIGNUP=0.
+    if not magic_link.OPEN_SIGNUP and not discord_auth.access_for_email(email).get("active"):
         raise HTTPException(status_code=403, detail="no active subscription")
     return {"session": discord_auth.make_session(email, email.split("@")[0],
                                                  kind="email"),
@@ -4484,7 +4488,11 @@ async def magic_code(req: Request):
     if not out.get("email"):
         raise HTTPException(status_code=400, detail=out.get("error") or "invalid code")
     email = out["email"]
-    if not discord_auth.access_for_email(email).get("active"):
+    # OPEN SIGN-UP (operator 2026-10-27, FREEZE_LOG 72): a verified address
+    # signs in with or without a membership — without one it lands on the
+    # paywall (the app's locked screen), where it can buy. Members-only again
+    # when EMAIL_OPEN_SIGNUP=0.
+    if not magic_link.OPEN_SIGNUP and not discord_auth.access_for_email(email).get("active"):
         raise HTTPException(status_code=403, detail="no active subscription")
     return {"session": discord_auth.make_session(email, email.split("@")[0],
                                                  kind="email"),
