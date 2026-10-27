@@ -28,6 +28,11 @@ export const API_BASE = BASE
 let _tokenSource: () => Promise<string | null> = async () => null
 export function setTokenSource(fn: () => Promise<string | null>) { _tokenSource = fn }
 
+// THE 60-SECOND PREVIEW (lib/preview.ts): while one runs, every call carries
+// the backend's signed pass, which the member gate accepts until it expires.
+let _previewPass: { pass: string; until: number } | null = null
+export function setPreviewPass(p: { pass: string; until: number } | null) { _previewPass = p }
+
 export class ApiError extends Error {
   status: number
   body: unknown
@@ -44,15 +49,17 @@ const LONG_MS = 300_000   // pricing — matches calcProp's 5-minute budget on t
 
 async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string,
                           opts: { body?: unknown; params?: Record<string, any>;
-                                  timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
+                                  timeoutMs?: number; signal?: AbortSignal;
+                                  headers?: Record<string, string> } = {}): Promise<T> {
   const url = new URL(BASE + path)
   for (const [k, v] of Object.entries(opts.params || {})) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v))
   }
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers || {}) }
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
   const tok = await _tokenSource()
   if (tok) headers.Authorization = `Bearer ${tok}`
+  if (_previewPass && Date.now() < _previewPass.until) headers['x-preview-pass'] = _previewPass.pass
 
   // Timeout via AbortController, composed with a caller's own signal so a
   // screen unmounting still cancels an in-flight pricing call.
@@ -75,8 +82,9 @@ async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string,
 }
 
 export const api = {
-  get:  <T,>(path: string, params?: Record<string, any>, signal?: AbortSignal, timeoutMs?: number) =>
-          request<T>('GET', path, { params, signal, timeoutMs }),
+  get:  <T,>(path: string, params?: Record<string, any>, signal?: AbortSignal, timeoutMs?: number,
+             headers?: Record<string, string>) =>
+          request<T>('GET', path, { params, signal, timeoutMs, headers }),
   post: <T,>(path: string, body?: unknown, signal?: AbortSignal) =>
           request<T>('POST', path, { body, signal }),
   // Pricing endpoints only — the long budget. Everything else stays short so

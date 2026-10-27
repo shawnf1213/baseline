@@ -11,6 +11,7 @@ import { SymbolView } from 'expo-symbols'
 import { F, T } from '@/theme'
 import { useSession } from '@/lib/session'
 import type { Symbol } from '@/components/ui'
+import { PreviewBar } from '@/components/PreviewBar'
 
 const TABS: { name: string; label: string; icon: Symbol; glyph: string }[] = [
   { name: 'index',    label: 'Board',    icon: 'list.bullet.rectangle.portrait.fill', glyph: '▦' },
@@ -23,11 +24,15 @@ export default function TabsLayout() {
   // THE MEMBER GATE. Nothing under (tabs) renders for anyone but an active
   // member; the other two states are sent to their own screens. `loading`
   // shows the ground colour rather than a flash of either.
+  // 'preview' (the 60-second look, lib/preview.ts) renders the tabs with the
+  // preview bar over them, and falls back to one of the two screens above when
+  // its clock runs out.
   const { status } = useSession()
   if (status === 'loading') return <View style={{ flex: 1, backgroundColor: T.bg }} />
   if (status === 'signed-out') return <Redirect href="/welcome" />
   if (status === 'locked') return <Redirect href="/locked" />
   return (
+    <View style={{ flex: 1, backgroundColor: T.bg }}>
     <Tabs screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: T.green,
@@ -51,5 +56,7 @@ export default function TabsLayout() {
         }} />
       ))}
     </Tabs>
+    <PreviewBar />
+    </View>
   )
 }

@@ -43,7 +43,7 @@ export function AppleSubscribe() {
 
 function AppleSubscribeIOS() {
   const { useIAP, isUserCancelledError, getAvailablePurchases, requestPurchase } = require('expo-iap')
-  const { status, apply } = useSession()
+  const { status, apply, me } = useSession()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -66,7 +66,8 @@ function AppleSubscribeIOS() {
   }, [status])
 
   const plans = IAP_SKUS.map(id => (subscriptions || []).find((p: any) => p.id === id)).filter(Boolean)
-  const signedIn = status === 'locked' || status === 'active'
+  // By the account, not the screen state: a preview runs signed in or out.
+  const signedIn = !!me?.authenticated
 
   const buy = async (sku: string) => {
     setErr(null); setNote(null)
@@ -153,13 +154,16 @@ export function AppleSync() {
 
 function AppleSyncIOS() {
   const { useIAP, getAvailablePurchases } = require('expo-iap')
-  const { status, apply } = useSession()
-  const statusRef = useRef(status)
-  statusRef.current = status
+  const { status, apply, me } = useSession()
+  const authed = !!me?.authenticated
+  const authedRef = useRef(authed)
+  authedRef.current = authed
   const { finishTransaction } = useIAP({
     onPurchaseSuccess: async (purchase: any) => {
       if (!isOurs(purchase?.productId) || !purchase?.purchaseToken) return
-      if (statusRef.current === 'signed-out' || statusRef.current === 'loading') return
+      // No account to attach it to yet: left unfinished, StoreKit delivers it
+      // again next launch, after sign-in.
+      if (!authedRef.current) return
       try {
         const me = await reportPurchases([purchase.purchaseToken])
         if (me) apply(me)
@@ -169,7 +173,7 @@ function AppleSyncIOS() {
   })
   const done = useRef(false)
   useEffect(() => {
-    if (status === 'loading' || status === 'signed-out' || done.current) return
+    if (status === 'loading' || !authed || done.current) return
     done.current = true
     ;(async () => {
       try {
@@ -179,7 +183,7 @@ function AppleSyncIOS() {
         if (me) apply(me)
       } catch { /* best effort */ }
     })()
-  }, [status])
+  }, [status, authed])
   return null
 }
 

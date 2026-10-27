@@ -6,13 +6,18 @@
 //   signed-out   no session token in the keychain
 //   locked       a session, but /api/auth/me says active: false
 //   active       a session with an active membership (or the reviewer flag)
-// plus `loading` while the first check runs behind the splash.
+// plus `loading` while the first check runs behind the splash, and
+//   preview      the 60-second look at the whole app before buying
+//                (lib/preview.ts, operator 2026-10-27); it ends on its own
+//                clock and the state falls back to signed-out or locked.
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { fetchMe, Me, signOut as _signOut } from './auth'
 import { registerForPush, unregisterPush } from './push'
+import { setPreviewPass } from './api'
+import { requestPreview } from './preview'
 
-type Status = 'loading' | 'signed-out' | 'locked' | 'active'
+type Status = 'loading' | 'signed-out' | 'locked' | 'active' | 'preview'
 type Ctx = {
   status: Status
   me: Me | null
@@ -20,6 +25,11 @@ type Ctx = {
   refresh: () => Promise<void>
   apply: (me: Me) => void
   signOut: () => Promise<void>
+  // The preview: when it ends (ms), whether one just ended, start / end it.
+  previewUntil: number | null
+  previewEnded: boolean
+  startPreview: () => Promise<{ ok: boolean; message?: string }>
+  endPreview: () => void
 }
 
 const SessionCtx = createContext<Ctx | null>(null)
@@ -33,11 +43,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null)
   const [status, setStatus] = useState<Status>('loading')
   const [error, setError] = useState<string | null>(null)
+  const [previewUntil, setPreviewUntil] = useState<number | null>(null)
+  const [previewEnded, setPreviewEnded] = useState(false)
+  const meRef = useRef<Me | null>(null)
+  meRef.current = me
+  const untilRef = useRef<number | null>(null)
+  untilRef.current = previewUntil
+
+  // A preview in progress keeps the 'preview' state through a re-check; an
+  // active membership (bought mid-preview) ends it.
+  const settle = useCallback((m: Me | null) => {
+    const live = untilRef.current != null && Date.now() < untilRef.current
+    if (live && !m?.active) { setStatus('preview'); return }
+    if (live && m?.active) { setPreviewPass(null); setPreviewUntil(null) }
+    setStatus(statusOf(m))
+  }, [])
 
   const refresh = useCallback(async () => {
+    if (untilRef.current != null && Date.now() >= untilRef.current) {
+      // Ended while the app was in the background (timers pause there).
+      setPreviewPass(null); setPreviewUntil(null); setPreviewEnded(true)
+    }
     try {
       const m = await fetchMe()
-      setMe(m); setStatus(statusOf(m)); setError(null)
+      setMe(m); settle(m); setError(null)
     } catch {
       // Offline or backend down: keep whatever state we had rather than
       // bouncing a paying member to the sign-in screen. A never-checked
@@ -45,15 +74,45 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setError('Could not reach Baseline')
       setStatus(s => (s === 'loading' ? 'signed-out' : s))
     }
-  }, [])
+  }, [settle])
 
-  const apply = useCallback((m: Me) => { setMe(m); setStatus(statusOf(m)); setError(null) }, [])
+  const apply = useCallback((m: Me) => { setMe(m); settle(m); setError(null) }, [settle])
   // The device is forgotten by the backend BEFORE the session is cleared —
   // the unregister call needs it — so a signed-out phone gets nothing.
   const signOut = useCallback(async () => {
     try { await unregisterPush() } catch { /* best effort */ }
+    setPreviewPass(null); setPreviewUntil(null)
     await _signOut(); setMe(null); setStatus('signed-out')
   }, [])
+
+  const endPreview = useCallback((ended = false) => {
+    setPreviewPass(null); setPreviewUntil(null)
+    if (ended) setPreviewEnded(true)
+    setStatus(statusOf(meRef.current))
+  }, [])
+
+  const startPreview = useCallback(async () => {
+    try {
+      const r = await requestPreview()
+      const left = Math.max(0, Math.floor(r?.remaining_seconds || 0))
+      if (!r?.allowed || !r?.pass || left <= 0) {
+        return { ok: false, message: 'This device has already had its free preview.' }
+      }
+      const until = Date.now() + left * 1000
+      setPreviewPass({ pass: r.pass, until })
+      setPreviewUntil(until); setPreviewEnded(false); setStatus('preview')
+      return { ok: true }
+    } catch {
+      return { ok: false, message: 'The preview is not available right now. Try again in a moment.' }
+    }
+  }, [])
+
+  // The preview's own clock: back to the paywall the moment it runs out.
+  useEffect(() => {
+    if (previewUntil == null) return
+    const t = setTimeout(() => endPreview(true), Math.max(0, previewUntil - Date.now()))
+    return () => clearTimeout(t)
+  }, [previewUntil, endPreview])
 
   useEffect(() => { refresh() }, [refresh])
 
@@ -76,8 +135,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => sub.remove()
   }, [refresh])
 
-  const value = useMemo(() => ({ status, me, error, refresh, apply, signOut }),
-                        [status, me, error, refresh, apply, signOut])
+  const value = useMemo(() => ({ status, me, error, refresh, apply, signOut,
+                                 previewUntil, previewEnded, startPreview,
+                                 endPreview: () => endPreview(false) }),
+                        [status, me, error, refresh, apply, signOut,
+                         previewUntil, previewEnded, startPreview, endPreview])
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>
 }
 

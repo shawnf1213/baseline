@@ -4597,6 +4597,23 @@ def _visitor_key(req: Request) -> str:
     return hashlib.sha256(f"{secret}|{_client_ip(req)}".encode()).hexdigest()
 
 
+def _preview_key(req: Request) -> str:
+    """The free-look clock's key. THE iOS APP sends its install id (a random
+    UUID kept in the keychain, which survives a reinstall) as x-app-device:
+    keyed by address, every phone behind one carrier NAT — and every App
+    Review device on Apple's network — would share a single 60 seconds, and
+    the first to look would spend it for all of them (operator 2026-10-27:
+    "there should be a preview of the app as well that lasts 60 seconds,
+    people want to see what they're buying before they buy it"). The website
+    keeps its address key. Hashed with the app secret like the address."""
+    dev = (req.headers.get("x-app-device") or "").strip().lower()
+    if len(dev) == 36 and dev.count("-") == 4 and all(c in "0123456789abcdef-" for c in dev):
+        import hashlib
+        secret = os.getenv("APP_SESSION_SECRET", "") or "baseline"
+        return hashlib.sha256(f"{secret}|app|{dev}".encode()).hexdigest()
+    return _visitor_key(req)
+
+
 # How long an anonymous visitor may browse before the paywall closes.
 # 60s (was 120) — operator, 2026-09-13. Long enough to see that the board is
 # real and the numbers are specific, short enough that it is a look rather than
@@ -4622,7 +4639,7 @@ async def preview_status(req: Request):
     falls back to the preview when there is no subscription behind it.
     """
     from src import database
-    out = database.preview_touch(_visitor_key(req), PREVIEW_WINDOW_SECONDS,
+    out = database.preview_touch(_preview_key(req), PREVIEW_WINDOW_SECONDS,
                                  reset_hours=PREVIEW_RESET_HOURS)
     allowed = bool(out.get("allowed"))
     remaining = int(out.get("remaining") or 0)

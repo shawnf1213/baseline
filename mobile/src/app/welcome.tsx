@@ -21,6 +21,7 @@ import { isUSStorefront } from '@/lib/region'
 import { availablePlans, BillingConfig, fetchBillingConfig, openCheckout, Plan } from '@/lib/billing'
 import { IAP_ENABLED } from '@/lib/iap'
 import { AppleSubscribe } from '@/components/AppleSubscribe'
+import { PreviewButton } from '@/components/PreviewBar'
 import { F, T } from '@/theme'
 
 const PLAN_LABEL: Record<Plan, string> = { weekly: 'Weekly · free trial', monthly: 'Monthly' }
@@ -126,6 +127,8 @@ export default function Welcome() {
           </>
         )}
       </Card>
+
+      <PreviewButton />
 
       <AppleSubscribe />
 

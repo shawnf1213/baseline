@@ -41,7 +41,10 @@ function sourceLabel(me: any) {
 }
 
 export function AccountButton({ onPress }: { onPress: () => void }) {
-  const { me } = useSession()
+  const { me, status } = useSession()
+  // No account menu during the 60-second preview: the preview bar is the way
+  // out (to subscribe or sign in), and a signed-out look has no account.
+  if (status === 'preview') return null
   const who = me?.username || me?.email || ''
   return (
     <Pressable onPress={() => { tap(); onPress() }} hitSlop={8} style={s.btn} accessibilityLabel="Account">

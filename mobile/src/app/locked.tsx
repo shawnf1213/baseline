@@ -12,6 +12,7 @@ import { isUSStorefront } from '@/lib/region'
 import { availablePlans, BillingConfig, fetchBillingConfig, openCheckout, Plan } from '@/lib/billing'
 import { IAP_ENABLED } from '@/lib/iap'
 import { AppleSubscribe } from '@/components/AppleSubscribe'
+import { PreviewButton } from '@/components/PreviewBar'
 import { F, T } from '@/theme'
 import { FooterLinks } from './welcome'
 
@@ -63,6 +64,8 @@ export default function Locked() {
       {!inServer && me?.invite_url ? (
         <Muted size={12} style={{ marginTop: 10 }}>Members need to be in the Baseline Discord server for the role to apply.</Muted>
       ) : null}
+
+      <PreviewButton />
 
       <AppleSubscribe />
 
