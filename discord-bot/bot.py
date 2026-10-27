@@ -1879,6 +1879,21 @@ POD_MINUTE = int(os.getenv("POD_MINUTE", "50") or "50")
 # finishes (~10 min later). Independent of the recap, which posts earlier.
 PICKS_GEN_HOUR = int(os.getenv("PICKS_GEN_HOUR", "15") or "15")     # 3:00 PM POTD (FREEZE_LOG 61; 5 PM 10/16-10/24; default = production, FREEZE_LOG 28)
 PICKS_GEN_MINUTE = int(os.getenv("PICKS_GEN_MINUTE", "0") or "0")
+# ── THE TENNIS BOARD WAITS FOR A BOARD (operator, 2026-10-27) ────────────────
+# "the tennis board is not very full for matches tonight, instead of giving a
+# definitive time, can you instead poll the board every hour and until at least
+# 3 break point props are up or enough of value there is post the slips".
+# From the usual slot (PICKS_GEN_HOUR) every hour through TENNIS_POLL_LAST_HOUR
+# the board is evaluated, and the slips post at the FIRST poll where PrizePicks
+# lists TENNIS_GATE_BP+ Break Points Won lines OR TENNIS_GATE_PLAYS+ qualifying
+# plays from different matches (enough for both slips). Below both, nothing
+# posts and the next hour looks again; the last poll posts as the fixed-time
+# board did, so a day is never silent. A posted card ends the polling (the
+# duplicate guard). TENNIS_BOARD_POLL=0 restores the single fixed-time post.
+TENNIS_BOARD_POLL = os.getenv("TENNIS_BOARD_POLL", "1").strip().lower() in ("1", "true", "yes", "on")
+TENNIS_POLL_LAST_HOUR = int(os.getenv("TENNIS_POLL_LAST_HOUR", "22") or "22")
+TENNIS_GATE_BP = int(os.getenv("TENNIS_GATE_BP", "3") or "3")
+TENNIS_GATE_PLAYS = int(os.getenv("TENNIS_GATE_PLAYS", "4") or "4")
 # THE SEPARATE "SECOND WAVE" SCAN IS GONE (2026-09-21, user: "not needed any
 # more with the new schedule"). It began as an 11 PM run, moved to 8 AM, then to
 # midnight — each time to catch a board the previous drop was too early to see.
@@ -3512,7 +3527,8 @@ def _recent_pick_keys(hours: int = 12) -> set:
         return set()
 
 
-async def _post_daily_picks(channel, track: bool = True) -> str:
+async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
+                            alert: bool = True) -> str:
     """Post the daily RANKED LIST (⭐ #1 = Pick of the Day, then 2..N of every
     qualifying play), then the 🔗 Pairing post immediately after (it replaced
     the Baseline 3x on 2026-10-24). Evaluates the board here, at trigger time.
@@ -3524,7 +3540,11 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     False and this always regenerated inline — the branch was dead code that read
     like a live optimisation, and it implied a pre-generation step that did not
     exist. Cache warmth is now handled honestly by daily_cache_prewarm 30 minutes
-    ahead; the board is evaluated exactly ONCE here, against that warm cache."""
+    ahead; the board is evaluated exactly ONCE here, against that warm cache.
+
+    ``gate`` (the hourly poll, 2026-10-27) returns "waiting …" without posting
+    while the board is below the poll's gate; ``alert=False`` keeps an
+    unreadable board out of #admin-alert."""
     if not AUTOPOST_ENABLED:
         # MASTER SWITCH backstop — covers every board-posting caller (daily trigger,
         # extra run, on-start post). No board is generated or posted while off.
@@ -3541,6 +3561,7 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
     # This run's shadow picks, copied before any await so a later or overlapping
     # _rank_board cannot clear or extend them underneath (FREEZE_LOG 28).
     _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
+    _board_props = list(getattr(pick_of_day, "LAST_BOARD_PROPS", []) or [])
     ranked = bundle.get("ranked") or []
     thin_slate = bool(bundle.get("thin_slate"))
     has_star = bool(bundle.get("has_star"))
@@ -3573,11 +3594,44 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
         if ranked:
             ranked, has_star = pick_of_day._promote_star(ranked)
 
+    # THE HOURLY POLL'S GATE (operator 2026-10-27, TENNIS_BOARD_POLL): post only
+    # once the board has TENNIS_GATE_BP+ Break Points Won lines or
+    # TENNIS_GATE_PLAYS+ qualifying plays from different matches. Waiting says
+    # nothing in public — no "no qualifying plays" notice and no admin alert on
+    # an unreadable board; the next hour looks again. The lines are counted on
+    # the board this scan parsed (standard lines, one per player).
+    if gate:
+        if bundle.get("ranked") is None:
+            log.warning("tennis board poll: the PrizePicks board could not be read — "
+                        "next look in an hour")
+            return "board unavailable — waiting"
+        _bp = sum(1 for p in _board_props if p.get("prop_type") == "Break Points Won")
+        _value = len({pick_of_day._match_key(p) for p in ranked})
+        if _bp < TENNIS_GATE_BP and _value < TENNIS_GATE_PLAYS:
+            log.info("tennis board poll: waiting — %d Break Points Won line(s) (need %d), "
+                     "%d qualifying play(s) from different matches (need %d); next look in "
+                     "an hour", _bp, TENNIS_GATE_BP, _value, TENNIS_GATE_PLAYS)
+            return f"waiting ({_bp} BP lines, {_value} plays)"
+        if not ranked:
+            log.info("tennis board poll: %d Break Points Won line(s) but nothing qualifies "
+                     "yet — next look in an hour", _bp)
+            return f"waiting ({_bp} BP lines, nothing qualifies)"
+        log.info("tennis board poll: posting — %d Break Points Won line(s), %d qualifying "
+                 "play(s) from different matches", _bp, _value)
+        # One attempt per card, as the fixed-time trigger made: a send that fails
+        # part-way is never retried as a second board an hour later.
+        _TENNIS_POLL_POSTED["card"] = _tennis_next_card()
+
     if not ranked:
         # The board could not be READ (fetch failed, PrizePicks 429, empty
         # response) — that is not "nothing cleared our floor", and saying so in
         # public is a false claim (FREEZE_LOG 25). Tell the operator instead.
         if bundle.get("ranked") is None:
+            if not alert:
+                # The hourly poll's last look (#admin-alert is NBA-only).
+                log.warning("daily picks: the PrizePicks board could not be read — "
+                            "nothing posted")
+                return "board unavailable — nothing posted"
             log.warning("daily picks: the PrizePicks board could not be read — no "
                         "public post; admin alerted")
             try:
@@ -7219,6 +7273,89 @@ async def _before_extension_pod_run():
     await client.wait_until_ready()
 
 
+# The card the hourly poll has posted (or begun to post), in this process.
+# get_record returns {} when the backend read fails, which reads as "nothing
+# posted yet" — without this, one failed read in a later hour, or a post that
+# failed before its plays were logged, would put up a second board.
+_TENNIS_POLL_POSTED = {"card": ""}
+
+
+def _tennis_next_card() -> str:
+    """The card the next tennis post builds: tomorrow's from noon ET onward,
+    today's before (2026-08-03 — the rule _slate_date_of applies to a pick)."""
+    _now_et = datetime.datetime.now(POD_TZINFO)
+    return ((_now_et + datetime.timedelta(days=1)) if _now_et.hour >= 12
+            else _now_et).strftime("%Y-%m-%d")
+
+
+async def _tennis_card_posted() -> bool:
+    """Has a board already posted for the card the next post would build? The
+    POTD trigger's duplicate guard (2026-08-03: SLATE dates, not generation
+    dates), shared with the hourly poll and the Late Value. False when the
+    record cannot be read and this process has not posted the card itself."""
+    _target_slate = _tennis_next_card()
+    if _TENNIS_POLL_POSTED["card"] == _target_slate:
+        return True
+    try:
+        _rec_g = await asyncio.to_thread(results_tracker.get_record)
+        for _q in (_rec_g or {}).get("picks", []):
+            if (_q.get("pick_group") or "potd") != "potd" or _q.get("excluded_from_record"):
+                continue
+            if _slate_date_of(_q) == _target_slate:
+                return True
+    except Exception:  # noqa: BLE001
+        pass
+    return False
+
+
+@tasks.loop(time=[datetime.time(hour=_h, minute=PICKS_GEN_MINUTE, tzinfo=POD_TZINFO)
+                  for _h in range(PICKS_GEN_HOUR, max(PICKS_GEN_HOUR, TENNIS_POLL_LAST_HOUR) + 1)])
+async def tennis_board_poll():
+    """The tennis board, posted when there is a board (TENNIS_BOARD_POLL,
+    operator 2026-10-27): every hour from PICKS_GEN_HOUR through
+    TENNIS_POLL_LAST_HOUR until the gate in _post_daily_picks opens; the last
+    hour posts as the fixed-time trigger did. The one-off schedule date keeps
+    daily_picks_generate's own slot."""
+    if not TENNIS_BOARD_POLL or not POD_CHANNEL_ID:
+        return
+    _now = datetime.datetime.now(POD_TZINFO)
+    _today = _now.strftime("%Y-%m-%d")
+    if _today == ONEOFF_SCHED_DATE:
+        return
+    if not AUTOPOST_ENABLED:
+        log.info("tennis board poll: automated posting DISABLED (AUTOPOST_ENABLED off)")
+        return
+    if _tennis_held_today():
+        log.warning("tennis board poll: HELD for %s (TENNIS_HOLD_DATES) — nothing posted", _today)
+        return
+    try:
+        channel = client.get_channel(POD_CHANNEL_ID)
+        if channel is None:
+            log.warning("tennis board poll: channel %s not found", POD_CHANNEL_ID)
+            return
+        if POD_SKIP_DATE and _today == POD_SKIP_DATE:
+            if _now.hour == PICKS_GEN_HOUR:     # the notice once, at the first poll
+                e = discord.Embed(description=MSG_POD_SKIP, color=COLOR_NEUTRAL)
+                e.set_author(name="🎾 Baseline Ranked Plays")
+                await channel.send(content="@everyone", embed=e, allowed_mentions=EVERYONE_MENTION)
+                log.info("tennis board poll: skip-date %s — posted no-value notice", POD_SKIP_DATE)
+            return
+        if await _tennis_card_posted():
+            log.info("tennis board poll: this card's board is already posted — done for the day")
+            return
+        last = _now.hour >= TENNIS_POLL_LAST_HOUR
+        status = await _post_daily_picks(channel, track=True, gate=not last, alert=False)
+        log.info("tennis board poll (%02d:%02d%s): %s", _now.hour, _now.minute,
+                 ", last poll" if last else "", status)
+    except Exception:  # noqa: BLE001
+        log.exception("tennis board poll failed")
+
+
+@tennis_board_poll.before_loop
+async def _before_tennis_board_poll():
+    await client.wait_until_ready()
+
+
 @tasks.loop(time=_sched_times(ONEOFF_POTD_HM, PICKS_GEN_HOUR, PICKS_GEN_MINUTE))
 async def daily_picks_generate():
     """THE POTD TRIGGER — evaluates the board and posts the ⭐ Pick of the Day +
@@ -7232,6 +7369,8 @@ async def daily_picks_generate():
         return
     if not POD_CHANNEL_ID:
         return
+    if TENNIS_BOARD_POLL and datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d") != ONEOFF_SCHED_DATE:
+        return      # the hourly poll posts the board (tennis_board_poll, 2026-10-27)
     if not AUTOPOST_ENABLED:
         log.info("POTD trigger: automated posting DISABLED (AUTOPOST_ENABLED off) — "
                  "not generating or posting the board")
@@ -7381,6 +7520,12 @@ async def evening_rescan():
     if _tennis_held_today():
         log.warning("evening rescan: HELD for %s (TENNIS_HOLD_DATES) — nothing posted",
                     datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d"))
+        return
+    # The Late Value follows the day's slips; while the hourly poll is still
+    # waiting for a board it would be the day's first post (2026-10-27).
+    if TENNIS_BOARD_POLL and not await _tennis_card_posted():
+        log.info("evening rescan: the day's tennis slips have not posted yet (the board "
+                 "poll is still waiting) — nothing posted")
         return
     try:
         channel = client.get_channel(POD_CHANNEL_ID)
@@ -9284,6 +9429,16 @@ async def on_ready():
                      POD_CHANNEL_ID)
         except Exception:
             log.exception("failed to start daily picks generation loop")
+    if POD_CHANNEL_ID and TENNIS_BOARD_POLL and not tennis_board_poll.is_running():
+        try:
+            tennis_board_poll.start()
+            log.warning("TENNIS BOARD POLL ON (operator 2026-10-27): hourly %02d:%02d-%02d:%02d ET, "
+                        "posts at the first poll with %d+ Break Points Won lines or %d+ qualifying "
+                        "plays from different matches; the last poll posts as before",
+                        PICKS_GEN_HOUR, PICKS_GEN_MINUTE, TENNIS_POLL_LAST_HOUR, PICKS_GEN_MINUTE,
+                        TENNIS_GATE_BP, TENNIS_GATE_PLAYS)
+        except Exception:
+            log.exception("failed to start the tennis board poll")
     # The 8 PM rescan — ARMED FOR ONE DATE ONLY (EVENING_RESCAN_DATE). Its own
     # error boundary so a failure here cannot touch the 3 PM board.
     # DIAGNOSTIC (2026-09-24): this guard evaluated False on three consecutive

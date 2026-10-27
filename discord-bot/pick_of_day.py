@@ -689,6 +689,11 @@ SHADOW_PROPS_BY_BOOK = {
 # FREEZE_LOG 28: set as the run returns; each caller that logs it copies it right
 # after its _rank_board call ("shadow" on PrizePicks, "underdog-shadow" on Underdog).
 LAST_SHADOW_PICKS: list = []
+# The PrizePicks board the last self-fetching _rank_board run parsed (standard
+# lines, every prop). The hourly tennis poll's gate (bot.py, 2026-10-27) counts
+# its Break Points Won lines from it, copied right after its run, rather than
+# fetching the board a second time.
+LAST_BOARD_PROPS: list = []
 
 
 def _is_excluded(name: str) -> bool:
@@ -1816,6 +1821,7 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
     if props is None:
         board = await asyncio.to_thread(_fetch_board)
         props = _parse_board(board)
+        LAST_BOARD_PROPS[:] = props
     if not props:
         # A PAIR, like every other return. Every caller unpacks two values, so a
         # bare None raised a TypeError that generate_ranked_and_slip swallowed into

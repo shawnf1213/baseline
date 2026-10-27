@@ -5926,3 +5926,46 @@ through the API (CANCELING).
 **To resubmit.** TestFlight test of the review build → a screenshot of the
 Subscribe card on each subscription → attach both subscriptions to version
 1.0 → Submit for Review.
+
+## Entry 75 — Tennis: the board posts when there is a board — hourly from 15:00, at the first look with 3+ Break Points Won lines or 4 plays from different matches (operator 2026-10-27)
+
+**Operator words.** "the tennis board is not very full for matches tonight,
+instead of giving a definitive time, can you instead poll the board every hour
+and until at least 3 break point props are up or enough of value there is post
+the slips". For today: "Hold today's 3 PM post (Recommended)" — the 15:00
+board was held (TENNIS_HOLD_DATES=2026-10-27, bot restart 14:28) and today's
+slips post at the first hourly look that qualifies once this is live.
+
+**What changed (bot only; the model, the scan and the selection are untouched).**
+- `tennis_board_poll` looks at :00 every hour from PICKS_GEN_HOUR (15:00)
+  through TENNIS_POLL_LAST_HOUR (22:00) ET. Each look runs the full scan, as
+  the fixed-time trigger did, and posts the ⭐ slip + slip (FREEZE_LOG 67/68)
+  at the first look where PrizePicks lists TENNIS_GATE_BP (3) or more Break
+  Points Won lines (standard lines, one per player) OR the scan has
+  TENNIS_GATE_PLAYS (4) or more qualifying plays from different matches.
+  "Enough of value" is read as enough for both two-leg slips. Below both,
+  nothing posts and nothing is said; the next hour looks again. The 22:00 look
+  posts what there is, as the fixed time did (the no-play notice when nothing
+  qualifies), so a day is never silent.
+- One post per card: the duplicate guard (slate dates, 2026-08-03) ends the
+  polling once the card's plays are in the record, and an in-process marker set
+  when the gate opens covers a failed record read and a send that fails
+  part-way — one attempt per card, like the fixed-time trigger.
+- `daily_picks_generate` (the fixed 15:00 post) stands down while
+  TENNIS_BOARD_POLL is on (except on ONEOFF_SCHED_DATE).
+- The Late Value (20:00) runs only after the day's slips have posted; while the
+  poll is still waiting it posts nothing.
+- Nothing from the poll goes to #admin-alert (NBA-only), including an
+  unreadable board at the last look; its state is in the bot log
+  ("tennis board poll: …").
+- The gate counts Break Points Won on the board the scan itself parsed
+  (`pick_of_day.LAST_BOARD_PROPS`), so a look costs one PrizePicks fetch.
+- Settings: TENNIS_BOARD_POLL=1 (0 = the single fixed-time post again),
+  TENNIS_POLL_LAST_HOUR=22, TENNIS_GATE_BP=3, TENNIS_GATE_PLAYS=4.
+
+**Verified offline** (the real bot module, the scan stubbed): waits on an
+unreadable board, on 2 BP lines + 3 plays, and on 5 plays from 3 matches;
+posts on 3 BP lines and on 4 plays from 4 matches; stops after one post with
+every record read failing; the 15:00 trigger stands down; the Late Value waits
+for the slips; looks at 15:00–22:00 America/New_York. At 14:45 ET the board
+listed 31 standard tennis lines over 18 matches, 3 of them Break Points Won.
