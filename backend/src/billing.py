@@ -546,6 +546,9 @@ def has_access(discord_id: str = "", email: str = "",
         "plan": row.get("plan") or "",
         "period_end": end.isoformat() if end else None,
         "cancels_at_period_end": bool(row.get("cancel_at_period_end")),
+        # Where it was bought: an App Store subscription (src/apple_iap.py)
+        # is managed in the App Store, never in Stripe's portal.
+        "provider": "apple" if str(row.get("stripe_customer_id") or "").startswith("apple") else "stripe",
     }
 
 

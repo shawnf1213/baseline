@@ -50,6 +50,10 @@ PUBLIC_EXACT = {
     "/api/billing/trial/start", "/api/billing/trial/decide", "/api/billing/trial/accept",
     "/api/billing/portal",            # verifies its own session
     "/api/account/delete",            # verifies its own session
+    # Apple In-App Purchase (2026-10-27): the buyer is not a member yet, and
+    # the token/verify routes check the session themselves; Apple's
+    # notifications are verified by their signature chain.
+    "/api/iap/apple/token", "/api/iap/apple/verify", "/api/iap/apple/notifications",
     "/api/player/image",              # a picture, same-origin for the website
     "/api/player/image/credit",       # where that picture came from (attribution)
     "/api/admin/enforce",             # admin-token checked in the handler

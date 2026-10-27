@@ -5094,6 +5094,54 @@ def billing_subscribers(token: str = ""):
             "grant": sets["grant"], "revoke": sets["revoke"], "debug": diag}
 
 
+# ── APPLE IN-APP PURCHASE (App Review 3.1.1, operator 2026-10-27) ────────────
+# The same membership, bought through the App Store — src/apple_iap.py. The
+# member calls verify their own session (the identity comes from the signed
+# session, never the body); Apple's notifications are verified by signature.
+@app.post("/api/iap/apple/token")
+async def iap_apple_token(req: Request):
+    """The appAccountToken the app hands StoreKit for this member's purchase."""
+    from src import apple_iap
+    sub, kind = _session_identity(req)
+    return {"token": apple_iap.account_token(kind, sub)}
+
+
+@app.post("/api/iap/apple/verify")
+async def iap_apple_verify(req: Request, payload: dict = Body(...)):
+    """Signed StoreKit 2 transactions from the app (a purchase, a renewal it
+    saw, or Restore Purchases), recorded against the signed-in member; returns
+    the same access answer /api/auth/me gives, read fresh."""
+    from src import apple_iap, discord_auth, gate
+    sub, kind = _session_identity(req)
+    signed = (payload or {}).get("transactions") or []
+    if isinstance(signed, str):
+        signed = [signed]
+    loop = asyncio.get_running_loop()
+    res = await loop.run_in_executor(None, apple_iap.verify_purchase, list(signed), kind, sub)
+    tok = req.headers.get("authorization", "").replace("Bearer ", "").strip()
+    gate.forget(tok)
+    if kind == "email":
+        access = discord_auth.access_for_email(sub)
+    else:
+        discord_auth.invalidate(sub)
+        data = discord_auth.read_session(tok) or {}
+        access = discord_auth.access_for(sub, data.get("u", ""))
+    access["authenticated"] = True
+    return {"verified": res, "me": access}
+
+
+@app.post("/api/iap/apple/notifications")
+async def iap_apple_notifications(payload: dict = Body(...)):
+    """App Store Server Notifications V2 (production and sandbox URLs both
+    point here). Always 200 once the body is read, so Apple does not retry a
+    notification we have already judged; the outcome is logged."""
+    from src import apple_iap
+    loop = asyncio.get_running_loop()
+    res = await loop.run_in_executor(None, apple_iap.handle_notification,
+                                     str((payload or {}).get("signedPayload") or ""))
+    return {"ok": True, "result": res}
+
+
 @app.post("/api/billing/portal")
 async def billing_portal(req: Request):
     """Stripe-hosted portal so a subscriber can change their card or cancel.
@@ -5121,6 +5169,10 @@ async def billing_portal(req: Request):
            if (data.get("k") or "discord") == "email"
            else database.find_subscription(discord_id=str(data["sub"])))
     customer = (sub or {}).get("stripe_customer_id") or ""
+    # An Apple subscription is managed by Apple (src/apple_iap.py): the app
+    # opens the App Store's own subscription settings, never Stripe's portal.
+    if customer.startswith("apple"):
+        return {"apple": True, "url": "https://apps.apple.com/account/subscriptions"}
     if not customer:
         # Someone entitled through Discord/Whop/a comp has no Stripe customer,
         # so there is nothing for Stripe to manage. Say that plainly rather than

@@ -1,6 +1,7 @@
-// Signed in, not entitled. Says what Baseline is and, on the US storefront
-// only, offers the way in (ruling 2). Nothing on it has to be removed for the
-// non-US case — the Subscribe card is added, not subtracted.
+// Signed in, not entitled. Says what Baseline is and offers the way in: Apple
+// In-App Purchase on every storefront (App Review 3.1.1, 2026-10-27 — see
+// lib/iap.ts), and on the US storefront only, the website's Stripe checkout
+// as well (ruling 2; Apple allows the link there alongside its own purchase).
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { Redirect, router } from 'expo-router'
@@ -9,6 +10,8 @@ import { Button, Card, Disclaimer, Muted } from '@/components/ui'
 import { useSession } from '@/lib/session'
 import { isUSStorefront } from '@/lib/region'
 import { availablePlans, BillingConfig, fetchBillingConfig, openCheckout, Plan } from '@/lib/billing'
+import { IAP_ENABLED } from '@/lib/iap'
+import { AppleSubscribe } from '@/components/AppleSubscribe'
 import { F, T } from '@/theme'
 import { FooterLinks } from './welcome'
 
@@ -61,12 +64,15 @@ export default function Locked() {
         <Muted size={12} style={{ marginTop: 10 }}>Members need to be in the Baseline Discord server for the role to apply.</Muted>
       ) : null}
 
+      <AppleSubscribe />
+
       {plans.length > 0 ? (
         <Card style={{ marginTop: T.s3 }}>
-          <Text style={s.h}>Subscribe</Text>
+          <Text style={s.h}>{IAP_ENABLED ? 'Or subscribe on the web' : 'Subscribe'}</Text>
           <Muted size={12}>Opens secure checkout in your browser. Your membership activates here as soon as it completes.</Muted>
           {plans.map(p => (
-            <Button key={p} label={PLAN_LABEL[p]} onPress={() => buy(p)} busy={buying === p} disabled={buying !== null} style={{ marginTop: T.s2 }} />
+            <Button key={p} label={PLAN_LABEL[p]} kind={IAP_ENABLED ? 'ghost' : 'primary'} onPress={() => buy(p)}
+                    busy={buying === p} disabled={buying !== null} style={{ marginTop: T.s2 }} />
           ))}
           {buyErr ? <Text style={s.err}>{buyErr}</Text> : null}
         </Card>

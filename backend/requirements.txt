@@ -14,3 +14,6 @@ stripe==12.5.1
 # load fails and the NFL endpoints return 'no data' rather than an
 # import error, which is the hardest version of this bug to find.
 pyarrow>=15.0.0
+# Apple In-App Purchase: verifying the App Store's signed transactions and
+# notifications against Apple Root CA - G3 (src/apple_iap.py, 2026-10-27).
+cryptography>=42.0.0

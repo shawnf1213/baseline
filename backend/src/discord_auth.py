@@ -333,10 +333,12 @@ def access_for_email(email: str) -> dict:
     except Exception:  # noqa: BLE001
         logger.exception("email entitlement lookup failed — denying")
         return {"active": False, "reason": "lookup_failed", "owner": False}
+    apple = sub.get("provider") == "apple"
     return {
         "active": bool(sub.get("active")),
-        "reason": "stripe_subscription" if sub.get("active") else "no_subscription",
-        "owner": False, "source": "stripe" if sub.get("active") else None,
+        "reason": (("apple_subscription" if apple else "stripe_subscription")
+                   if sub.get("active") else "no_subscription"),
+        "owner": False, "source": (("apple" if apple else "stripe") if sub.get("active") else None),
         "plan": sub.get("plan") or "", "period_end": sub.get("period_end"),
         "cancels_at_period_end": sub.get("cancels_at_period_end", False),
         "subscription_status": sub.get("status") or "none",
@@ -403,13 +405,15 @@ def access_for(discord_id: str, username: str = "") -> dict:
         sub = {"active": False, "status": "lookup_failed"}
 
     if sub.get("active"):
-        return {"active": True, "reason": "stripe_subscription", "owner": False,
+        apple = sub.get("provider") == "apple"
+        return {"active": True, "reason": "apple_subscription" if apple else "stripe_subscription",
+                "owner": False,
                 # roles is () for a non-member and a tuple for a member, so this
                 # distinguishes "subscribed and in the server, just no role yet"
                 # from "subscribed and never joined" — different problems with
                 # different fixes.
                 "in_guild": bool(roles),
-                "source": "stripe", "plan": sub.get("plan") or "",
+                "source": "apple" if apple else "stripe", "plan": sub.get("plan") or "",
                 "period_end": sub.get("period_end"),
                 "cancels_at_period_end": sub.get("cancels_at_period_end", False),
                 "discord_id": discord_id, "username": username}

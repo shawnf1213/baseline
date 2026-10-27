@@ -1,7 +1,8 @@
 // Welcome — the first screen a brand-new download sees. Reachable with no
-// session at all: what Baseline does, the public record, and — on the US
-// storefront only — the way in. Outside the US: description, record and
-// sign-in; no purchase button, no purchase wording.
+// session at all: what Baseline does, the public record, and the way in —
+// Apple In-App Purchase on every storefront (App Review 3.1.1, 2026-10-27; it
+// asks for a sign-in first, because the membership is the account's — see
+// lib/iap.ts), plus, on the US storefront only, the website's Stripe checkout.
 //
 // THE RECORD IS THE PUBLIC ONE. /api/results/summary is the endpoint the
 // landing page reads, deliberately public, a few hundred bytes. Pick of the
@@ -18,6 +19,8 @@ import { useSession } from '@/lib/session'
 import { fetchSummary } from '@/lib/api'
 import { isUSStorefront } from '@/lib/region'
 import { availablePlans, BillingConfig, fetchBillingConfig, openCheckout, Plan } from '@/lib/billing'
+import { IAP_ENABLED } from '@/lib/iap'
+import { AppleSubscribe } from '@/components/AppleSubscribe'
 import { F, T } from '@/theme'
 
 const PLAN_LABEL: Record<Plan, string> = { weekly: 'Weekly · free trial', monthly: 'Monthly' }
@@ -124,13 +127,15 @@ export default function Welcome() {
         )}
       </Card>
 
+      <AppleSubscribe />
+
       {plans.length > 0 ? (
         <Card style={{ marginTop: T.s3 }}>
-          <Text style={s.h}>Subscribe</Text>
+          <Text style={s.h}>{IAP_ENABLED ? 'Or subscribe on the web' : 'Subscribe'}</Text>
           <Muted size={12}>Checkout opens in your browser.</Muted>
           {plans.map(p => (
-            <Button key={p} label={PLAN_LABEL[p]} onPress={() => buy(p)} busy={buying === p} disabled={buying !== null}
-                    style={{ marginTop: T.s2 }} />
+            <Button key={p} label={PLAN_LABEL[p]} kind={IAP_ENABLED ? 'ghost' : 'primary'} onPress={() => buy(p)}
+                    busy={buying === p} disabled={buying !== null} style={{ marginTop: T.s2 }} />
           ))}
           <View style={s.note}>
             <Text style={s.noteText}>

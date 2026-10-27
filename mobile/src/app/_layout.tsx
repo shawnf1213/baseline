@@ -24,6 +24,7 @@ import { T } from '@/theme'
 import { SessionProvider } from '@/lib/session'
 import { SportProvider } from '@/lib/sports'
 import { PushRouter } from '@/components/PushRouter'
+import { AppleSync } from '@/components/AppleSubscribe'
 
 SplashScreen.preventAutoHideAsync()
 
@@ -55,6 +56,8 @@ export default function RootLayout() {
     <SessionProvider>
       <SportProvider>
         <PushRouter />
+        {/* Apple purchases become a membership here, app-wide (lib/iap.ts). */}
+        <AppleSync />
         <ThemeProvider value={NAV_THEME}>
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: T.bg } }}>

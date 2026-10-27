@@ -1,6 +1,7 @@
 // The account sheet — who you are, how you're entitled, and what an account
 // can do: re-check membership, manage the subscription where it was bought
-// (Stripe, or Whop for role-based members), notification preferences, sign
+// (Stripe, the App Store for an In-App Purchase, or Whop for role-based
+// members), notification preferences, sign
 // out, delete account (Apple requires in-app deletion). Plus the responsible-
 // gambling helpline and the privacy / support pages.
 //
@@ -18,6 +19,7 @@ import { ApiError, billingPortalUrl, deleteAccount } from '@/lib/api'
 import { useSession } from '@/lib/session'
 import { unregisterPush } from '@/lib/push'
 import { tap, warn } from '@/lib/haptics'
+import { APPLE_SUBSCRIPTIONS_URL } from '@/lib/iap'
 
 // Whop members hold the Discord premium role; their subscription lives in
 // Whop's own member hub. The backend reports such members as source
@@ -32,6 +34,7 @@ function sourceLabel(me: any) {
   if (me?.owner) return 'Owner'
   const r = String(me?.reason || me?.source || '').toLowerCase()
   if (r.includes('reviewer')) return 'Reviewer access'
+  if (r.includes('apple')) return 'Subscription (App Store)'
   if (r.includes('stripe') || r.includes('subscription')) return 'Subscription (Stripe)'
   if (r.includes('role') || r.includes('discord') || r.includes('premium')) return 'Premium via Discord'
   return me?.active ? 'Active membership' : 'No active membership'
@@ -54,6 +57,7 @@ export function AccountSheet({ open, onClose, children }:
   const [msg, setMsg] = useState<string | null>(null)
   const source = String(me?.source || '').toLowerCase()
   const viaStripe = source === 'stripe'
+  const viaApple = source === 'apple'
   const viaWhop = !me?.owner && source === 'discord'
 
   const check = async () => {
@@ -89,7 +93,7 @@ export function AccountSheet({ open, onClose, children }:
 
   const del = () => {
     Alert.alert('Delete your account?',
-      'This removes your personal data from Baseline and cannot be undone. A paid subscription is not cancelled by this — manage it on Stripe or Whop first if you want it stopped.',
+      'This removes your personal data from Baseline and cannot be undone. A paid subscription is not cancelled by this — cancel it on Stripe, Whop or in your App Store settings first if you want it stopped.',
       [{ text: 'Cancel', style: 'cancel' },
        { text: 'Delete', style: 'destructive', onPress: async () => {
          setBusy('delete'); setMsg(null)
@@ -127,6 +131,9 @@ export function AccountSheet({ open, onClose, children }:
         <Row title={busy === 'portal' ? 'Opening Stripe…' : 'Manage subscription'}
              sub="Cancel, change your card, or view invoices on Stripe. Opens in your browser."
              onPress={portal} disabled={!!busy} />
+      ) : viaApple ? (
+        <Row title="Manage subscription" sub="Billed through your Apple ID. Cancel or change your plan in the App Store."
+             onPress={() => openUrl(APPLE_SUBSCRIPTIONS_URL)} disabled={!!busy} />
       ) : viaWhop ? (
         <Row title="Manage on Whop" sub="Your membership is through Whop. Cancel or change it there. Opens in your browser."
              onPress={() => openUrl(WHOP_MANAGE_URL)} disabled={!!busy} />

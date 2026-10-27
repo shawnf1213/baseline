@@ -1390,6 +1390,25 @@ def find_subscription(discord_id: str = "", email: str = "") -> dict:
     return {}
 
 
+def subscription_by_sub_id(stripe_sub_id: str) -> dict:
+    """One subscription row by its id ("sub_..." or "apple:<original id>"), or {}."""
+    if not _READY or Subscription is None or not stripe_sub_id:
+        return {}
+    try:
+        with _session() as s:
+            r = (s.query(Subscription)
+                  .filter(Subscription.stripe_sub_id == stripe_sub_id).one_or_none())
+            if r is None:
+                return {}
+            return {"stripe_customer_id": r.stripe_customer_id, "stripe_sub_id": r.stripe_sub_id,
+                    "status": r.status, "plan": r.plan, "discord_id": r.discord_id,
+                    "app_email": r.app_email, "current_period_end": r.current_period_end,
+                    "cancel_at_period_end": r.cancel_at_period_end}
+    except Exception:
+        logger.exception("subscription_by_sub_id failed")
+    return {}
+
+
 def subscriptions_debug() -> dict:
     """Row count and a redacted sample. Never exposed without the sync token."""
     if not _READY or Subscription is None:
@@ -1473,6 +1492,10 @@ def subscription_role_sets() -> dict:
                 did = (r.discord_id or "").strip()
                 if not did:
                     continue
+                # A sandbox Apple purchase (App Review, TestFlight) unlocks
+                # the app only — never the role (src/apple_iap.py).
+                if (r.stripe_customer_id or "") == "apple-sandbox":
+                    continue
                 end = r.current_period_end
                 if end is not None and end.tzinfo is None:
                     end = end.replace(tzinfo=timezone.utc)
@@ -1554,6 +1577,8 @@ def active_subscriber_discord_ids() -> list:
         with _session() as s:
             for r in s.query(Subscription).all():
                 if not r.discord_id:
+                    continue
+                if (r.stripe_customer_id or "") == "apple-sandbox":
                     continue
                 if (r.status or "") not in ("active", "trialing"):
                     continue

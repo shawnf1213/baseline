@@ -80,6 +80,17 @@ _CODE_KEY = "magic_code:{}"
 # The value is set in Railway and never appears in this repo or in logs.
 REVIEWER_CODE = os.getenv("APP_REVIEWER_CODE", "").strip()
 REVIEWER_CODE_MIN_LEN = 12
+
+# ── THE APP STORE REVIEWER'S PURCHASE ACCOUNT (2026-10-27) ───────────────────
+# The review account above is a member by configuration, so it never sees the
+# paywall — and App Review must be able to buy the In-App Purchase (guideline
+# 3.1.1). This second fixed code signs in as an address with NO membership:
+# the reviewer lands on the Subscribe screen and buys in Apple's sandbox, and
+# src/apple_iap.py unlocks the account for its sandbox window. It opens
+# nothing by itself — no reviewer flag, no owner, no admin — and is disabled
+# unless both values are set and the code is REVIEWER_CODE_MIN_LEN+ long.
+PURCHASE_REVIEW_EMAIL = os.getenv("APP_REVIEWER_PURCHASE_EMAIL", "").strip().lower()
+PURCHASE_REVIEW_CODE = os.getenv("APP_REVIEWER_PURCHASE_CODE", "").strip()
 _last_sent: dict = {}
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s.]+\.[^@\s]+$")
@@ -283,6 +294,12 @@ def verify_code(email: str, code: str) -> dict:
     # session is issued FOR THE REVIEW ADDRESS whatever was typed. Compared
     # constant-time on the raw (trimmed) input — the fixed code is not six
     # digits.
+    # The purchase-review account: same handling (any typed address), its own
+    # code, and a session for an address with no membership — see above.
+    if (PURCHASE_REVIEW_EMAIL and len(PURCHASE_REVIEW_CODE) >= REVIEWER_CODE_MIN_LEN
+            and hmac.compare_digest(str(code or "").strip(), PURCHASE_REVIEW_CODE)):
+        logger.info("purchase-review account signed in with its fixed code")
+        return {"email": PURCHASE_REVIEW_EMAIL}
     try:
         from . import discord_auth
         reviewer_addrs = sorted(discord_auth.REVIEWER_EMAILS)
