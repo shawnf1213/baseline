@@ -5798,3 +5798,60 @@ Live research scan (PrizePicks, 296 priced, nothing posted or recorded): the
 fitted blowout term on 146 rows (Tatum at an 11.5 spread −0.82 minutes, was
 about −1.4); the opponent factor on 8 rows today (early season: few out
 tonight have 3+ games this season).
+
+## Entry 71 — iOS: Apple In-App Purchase for the membership, the Gambling age rating, a 60-second preview (App Review 2026-10-27; operator 2026-10-27)
+
+**App Review (version 1.0, build 10, rejected 2026-10-27).**
+- 2.3.6: "you must select 'Yes' for 'Gambling'".
+- 3.1.1: "The app accesses digital content purchased outside the app, such as
+  Subscriptions, but that content isn't available to purchase using In-App
+  Purchase." The reviewer's screenshot was the welcome screen's Subscribe card
+  (Stripe in the browser).
+
+**Operator answers (2026-10-27).** Download Apple's root certificate: yes. An
+Apple subscriber gets the Discord role: "Yes, full membership". Prices: "Same
+as website". Set Gambling via the API: yes. Then: "continue on with needed
+apple fixes"; "there should be a preview of the app as well that lasts 60
+seconds, people want to see what they're buying before they buy it".
+
+**Done.**
+- Age rating: `gambling: true` on BaselineEV's declaration (ASC API, 200).
+- App Store Connect: group "Baseline Membership" — `com.baselineev.app.weekly`
+  ($10.00 US / $14.00 CA, 3-day free trial) and `com.baselineev.app.monthly`
+  ($30.00 / $40.00); the app is sold in the US and Canada only. App Store
+  Server Notifications V2 (production + sandbox) point at
+  `/api/iap/apple/notifications`.
+- Backend (`src/apple_iap.py`, 5ce216f): StoreKit 2 transactions and
+  notifications verified against Apple Root CA - G3 (pinned SHA-256
+  63343ABF…E9179, `src/certs/`); recorded in `subscriptions` as
+  `apple:<originalTransactionId>` (customer "apple" / "apple-sandbox"), so
+  has_access, the gate and the role sync need no second path; an older
+  transaction never shortens a period; refunds cancel at once; sandbox
+  purchases unlock the app for 24 h and never reach the role sync. Access
+  answers say source/reason "apple"; the portal hands Apple subscribers to the
+  App Store. 18 offline checks with a stand-in CA (`verify_iap.py`).
+- A second review sign-in with NO membership (`APP_REVIEWER_PURCHASE_EMAIL`
+  / `_CODE`, 16 chars, in Railway and mobile/.secrets) so the reviewer reaches
+  the paywall and can buy; the member review account is unchanged.
+- App (5ce216f, 8cd8e91, 093c883): expo-iap 6.1.1; Subscribe-with-Apple card
+  on welcome and locked (StoreKit's own prices/periods/trial, Restore, the
+  auto-renew terms, Terms of Use + Privacy links); an app-wide purchase sync
+  that finishes a transaction only after the backend has it; the Stripe card
+  stays US-only as "Or subscribe on the web"; the account sheet labels
+  "Subscription (App Store)" and opens Apple's subscription settings.
+- The 60-second preview: the website's free look (server clock + signed pass)
+  on the phone, keyed by a keychain install id (`x-app-device`) instead of the
+  address so carrier-NAT phones and App Review devices do not share one
+  minute; a countdown bar over the tabs with Subscribe; back to the paywall
+  when it ends. Production's `PREVIEW_WINDOW_SECONDS` was 120 against the 9/13
+  ruling and entry 39 ("60 s"); set to 60 (website too). The 24-hour reopen
+  (`PREVIEW_RESET_HOURS=24`) is unchanged.
+- Review notes rewritten (3,516 chars: what changed, account A, account B and
+  how to buy, features, services) and the description's "bought on
+  baselineev.com" replaced by a Membership paragraph with the Terms and
+  Privacy links.
+
+**Still needed before resubmitting.** The operator's Paid Apps Agreement
+(App Store Connect → Business; nothing can be sold or reviewed without it); a
+review screenshot on each subscription (from build 11 on TestFlight); the
+subscriptions attached to the version; then Submit.
