@@ -150,7 +150,7 @@ export default function Welcome() {
         </Card>
       ) : null}
 
-      <Button label="Already a member? Sign in" kind="ghost" onPress={() => router.push('/sign-in')} style={{ marginTop: T.s4 }} />
+      <Button label="Sign in or create an account" kind="ghost" onPress={() => router.push('/sign-in')} style={{ marginTop: T.s4 }} />
 
       <Disclaimer />
       <FooterLinks />

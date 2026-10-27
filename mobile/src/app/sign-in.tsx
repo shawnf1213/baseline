@@ -54,7 +54,7 @@ export default function SignIn() {
     <Screen>
       <View style={s.brand}>
         <Text style={s.wordmark}>BASE<Text style={{ color: T.green }}>LINE</Text></Text>
-        <Muted size={13}>Sign in to your membership</Muted>
+        <Muted size={13}>Sign in or create your account</Muted>
       </View>
 
       {step === 'choose' ? (
@@ -62,12 +62,15 @@ export default function SignIn() {
           <Button label="Continue with Discord" onPress={() => discord(false)} busy={busy} />
           <Button label="Use a different Discord account" kind="quiet" onPress={() => discord(true)} disabled={busy} />
           <View style={s.or}><View style={s.rule} /><Muted>or</Muted><View style={s.rule} /></View>
-          <Button label="Sign in with email" kind="ghost" onPress={() => setStep('email')} disabled={busy} />
+          <Button label="Continue with email" kind="ghost" onPress={() => setStep('email')} disabled={busy} />
           <Button label="Back" kind="quiet" onPress={back} disabled={busy} />
         </>
       ) : step === 'email' ? (
         <Card>
-          <Text style={s.label}>Email on your subscription</Text>
+          <Text style={s.label}>Your email</Text>
+          {/* Open sign-up since 2026-10-27 (operator): any address gets a
+              code; a new one becomes an account with no membership yet. */}
+          <Muted size={12} style={{ marginBottom: 8 }}>New here? The code creates your account.</Muted>
           <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
                      keyboardType="email-address" textContentType="emailAddress" autoComplete="email"
                      placeholder="you@example.com" placeholderTextColor={T.muted2} style={s.input} editable={!busy} />
@@ -91,7 +94,7 @@ export default function SignIn() {
       ) : (
         <Card>
           <Text style={s.label}>Check your inbox</Text>
-          <Muted>If that address has a membership, a 6-digit code is on its way. It works once, for 10 minutes. If this account has a password, enter it here instead.</Muted>
+          <Muted>A 6-digit code is on its way to {email.trim() || 'your inbox'}. It works once, for 10 minutes. If this account has a password, enter it here instead.</Muted>
           {/* Not number-pad and not capped at six: the emailed code is six
               digits, but an account's password is longer and not numeric,
               and the field accepts both. */}

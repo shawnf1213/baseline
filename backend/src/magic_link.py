@@ -195,8 +195,41 @@ def _send(email: str, link: str, code: str = "") -> bool:
     return False
 
 
-def request_link(email: str) -> dict:
-    """Send a sign-in link IF that address has a live subscription.
+# ── OPEN SIGN-UP (operator 2026-10-27) ────────────────────────────────────────
+# Until 2026-10-27 a code went only to an address with a membership, so a new
+# person could create an account in the iOS app only through Discord — and
+# with the membership now sold in the app (Apple In-App Purchase, an account
+# purchase), Discord would be the only way to sign up, which App Review
+# guideline 4.8 does not allow for a third-party login. Operator, asked: "Yes,
+# open email sign-up". Any valid address now gets a code and signs in to an
+# account with no membership (the paywall). Bounded so it cannot be turned on
+# somebody's inbox: one email a minute and DAILY_CAP a day per address, and
+# IP_HOURLY_CAP an hour per requesting address.
+OPEN_SIGNUP = os.getenv("EMAIL_OPEN_SIGNUP", "1").strip().lower() in ("1", "true", "yes", "on")
+DAILY_CAP = 6
+IP_HOURLY_CAP = 12
+_daily: dict = {}
+_by_ip: dict = {}
+
+
+def _over_caps(addr: str, ip: str, now: float) -> bool:
+    day = [t for t in _daily.get(addr, []) if now - t < 86400]
+    hour = [t for t in _by_ip.get(ip, []) if now - t < 3600] if ip else []
+    if len(day) >= DAILY_CAP or (ip and len(hour) >= IP_HOURLY_CAP):
+        return True
+    _daily[addr] = day + [now]
+    if ip:
+        _by_ip[ip] = hour + [now]
+    if len(_daily) > 20000:
+        _daily.clear()
+    if len(_by_ip) > 20000:
+        _by_ip.clear()
+    return False
+
+
+def request_link(email: str, ip: str = "") -> dict:
+    """Send a sign-in link and code to the address (any valid address since
+    2026-10-27 — see OPEN SIGN-UP; before, only to a live subscription).
 
     THE RESPONSE IS IDENTICAL EITHER WAY, on purpose. Reporting "no subscription
     for that email" would turn this into an oracle for testing addresses against
@@ -215,6 +248,9 @@ def request_link(email: str) -> dict:
     if now - _last_sent.get(addr, 0) < _THROTTLE_SECONDS:
         return generic                             # silently succeed; no send
     _last_sent[addr] = now
+    if OPEN_SIGNUP and _over_caps(addr, ip, now):
+        logger.warning("magic link: cap reached (address or requester) — not sent")
+        return generic
 
     try:
         from . import billing
@@ -235,12 +271,12 @@ def request_link(email: str) -> dict:
         except Exception:  # noqa: BLE001
             pass
 
-    if entitled:
+    if entitled or OPEN_SIGNUP:
         link = f"{APP_URL}{'&' if '?' in APP_URL else '?'}magic={make_token(addr)}"
         code = _issue_code(addr)
         ok = _send(addr, link, code)
-        logger.info("magic link requested for a subscriber, sent=%s code=%s",
-                    ok, bool(code))
+        logger.info("magic link requested (%s), sent=%s code=%s",
+                    "subscriber" if entitled else "new or lapsed account", ok, bool(code))
     else:
         # No subscription. Nothing is sent and nothing is disclosed.
         logger.info("magic link requested for an address with no subscription")

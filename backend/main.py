@@ -4443,7 +4443,7 @@ async def magic_request(req: Request):
     """
     from src import magic_link
     body = await req.json()
-    out = magic_link.request_link(str(body.get("email") or ""))
+    out = magic_link.request_link(str(body.get("email") or ""), ip=_client_ip(req))
     if not out.get("ok"):
         raise HTTPException(status_code=400, detail=out.get("error") or "bad request")
     return {"ok": True}
