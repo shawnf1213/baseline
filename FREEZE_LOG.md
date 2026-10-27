@@ -5895,3 +5895,34 @@ header, so slow mode lets it through as before 10/22); a failing row is now
 logged and kept on the pricer status (`last_error`) instead of only in the
 row record. Verified live 13:27 ET: rows pricing again (7 PrizePicks, 8
 Underdog four minutes into the first pass), no error. Model unchanged.
+
+## Entry 74 — Build 12 pulled from review; the review build fixes "/ day", sign-in-then-purchase and non-member sign-in (operator 2026-10-27)
+
+**What the operator's TestFlight test of build 12 showed.** The weekly plan
+read "$10.00 / day" (StoreKit reports a week as 7 days; the card printed the
+unit alone); "Sign in to subscribe" stopped at the sign-in screen; and a
+verified non-member email got "no active subscription" — /magic/verify and
+/magic/code still refused non-members although request_link sent them a code
+(so App Review's purchase account B could not have signed in either). The
+operator had resubmitted build 12 without the subscriptions attached (both
+MISSING_METADATA, no review screenshot).
+
+**Operator answers.** "Pull it and resubmit fixed (Recommended)"; "Sign in,
+then straight to Apple (Recommended)". Build 12's submission was cancelled
+through the API (CANCELING).
+
+**Fixes.**
+- Backend (6f771a2): with open sign-up on, both sign-in endpoints issue a
+  session for any verified address; members-only again with
+  EMAIL_OPEN_SIGNUP=0. Live 13:50 ET.
+- App (8db6439): the period comes from StoreKit's unit AND count (7 days =
+  week); a signed-out tap remembers the plan (10 minutes) and opens Apple's
+  purchase sheet once signed in, never for an account that is already a
+  member; the signed-out buttons carry the plan's label.
+- The review build is cut from build 12's code on branch `ios-1.0-review`
+  (worktree E:\tmp\ios-release: e63738d + the card fix + the web-checkout
+  note), WITHOUT the UI port, which stays on TestFlight (build 14, 94ae927).
+
+**To resubmit.** TestFlight test of the review build → a screenshot of the
+Subscribe card on each subscription → attach both subscriptions to version
+1.0 → Submit for Review.
