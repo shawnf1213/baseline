@@ -5855,3 +5855,21 @@ seconds, people want to see what they're buying before they buy it".
 (App Store Connect → Business; nothing can be sold or reviewed without it); a
 review screenshot on each subscription (from build 11 on TestFlight); the
 subscriptions attached to the version; then Submit.
+
+## Entry 72 — Open email sign-up: any address gets a sign-in code (operator 2026-10-27)
+
+**Operator words.** Asked whether to let anyone create an account in the app
+with just their email (new users could only sign up through Discord, a 4.8
+risk now that the membership is sold in the app): "Yes, open email sign-up".
+
+**Change (946680c).** `magic_link.request_link` sends the link and code to any
+valid address (was: a live subscription or the review address); the account
+it creates has no membership and lands on the paywall. Bounds: one email a
+minute and 6 a day per address, 12 an hour per requesting IP;
+`EMAIL_OPEN_SIGNUP=0` restores members-only. The response stays identical
+either way. App copy: "Sign in or create an account", "Continue with email",
+"Your email — New here? The code creates your account." The website's email
+sign-in uses the same endpoint, so it opens there too. Review notes updated
+to the new button names. Build 11 (EAS 9746284a) was cancelled before
+finishing so the reviewed build carries this copy; the rebuild is EAS
+cdd059e2.
