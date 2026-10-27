@@ -431,6 +431,33 @@ export type Found = { id: string; name: string; tour: 'ATP' | 'WTA'; currentRank
 export const normName = (s: string) =>
   (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
+// THE SAME PLAYER, BY THE BACKEND PRICER'S RULE — board_pricer._same_player
+// via the website's project.js (FREEZE_LOG 26/28): the same name; a shared
+// surname word (not the first word, not a particle) AND the same first
+// initial; or every word of the shorter name in the longer, two words or
+// more. "Zhang Zhizhen" is "Zhizhen Zhang"; "Xinyu Wang" is not "Aoran Wang".
+const PARTICLES = new Set(['van', 'von', 'der', 'den', 'de', 'da', 'di', 'del',
+                           'la', 'le', 'dos', 'das', 'du'])
+export function samePlayer(a: string, b: string) {
+  const na = normName(a), nb = normName(b)
+  if (!na || !nb) return false
+  if (na === nb) return true
+  const wa = na.replace(/-/g, ' ').split(/\s+/).filter(Boolean)
+  const wb = nb.replace(/-/g, ' ').split(/\s+/).filter(Boolean)
+  if (!wa.length || !wb.length) return false
+  const sur = (w: string[]) => new Set(w.slice(1).filter(t => t.length >= 3 && !PARTICLES.has(t)))
+  const sb = sur(wb)
+  if ([...sur(wa)].some(t => sb.has(t)) && wa[0][0] === wb[0][0]) return true
+  const xa = new Set(wa.filter(t => t.length > 1)), xb = new Set(wb.filter(t => t.length > 1))
+  const [short, long] = xa.size <= xb.size ? [xa, xb] : [xb, xa]
+  return short.size >= 2 && [...short].every(t => long.has(t))
+}
+
+// EXACT NAME FIRST, then a hit that is plausibly the same player — NEVER the
+// first search result (website port 2026-10-27, item J4). The first-hit
+// fallback is how "Zhang Zhizhen" took an unrelated WTA id in the backend
+// pricer (FREEZE_LOG 27): one player's prop priced off another's numbers. No
+// match is no id, and the caller asks the reader to pick the player instead.
 export async function resolvePlayer(name: string, tourGuess: string): Promise<Found | null> {
   const first: 'ATP' | 'WTA' = tourGuess === 'WTA' ? 'WTA' : 'ATP'
   const order: ('ATP' | 'WTA')[] = first === 'ATP' ? ['ATP', 'WTA'] : ['WTA', 'ATP']
@@ -441,7 +468,8 @@ export async function resolvePlayer(name: string, tourGuess: string): Promise<Fo
     if (Array.isArray(rows)) all.push(...rows.map(r => ({ ...r, _tour: t })))
     if (all.some(r => normName(r?.name) === normName(name))) break
   }
-  const hit = all.find(r => normName(r?.name) === normName(name)) || all[0]
+  const hit = all.find(r => normName(r?.name) === normName(name))
+    || all.find(r => samePlayer(name, String(r?.name || ''))) || null
   if (!hit?.id) return null
   const tour: 'ATP' | 'WTA' = hit.gender === 'F' ? 'WTA' : hit.gender === 'M' ? 'ATP' : hit._tour
   return { id: String(hit.id), name: String(hit.name || name), tour, currentRank: num(hit.currentRank) }

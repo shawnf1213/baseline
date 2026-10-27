@@ -7,6 +7,15 @@
 // /api/nba/player). The heavy tennis stats call (20+ s cold) is loaded last
 // and shown with its own placeholder so the rest of the sheet is usable at
 // once.
+//
+// THE BOARD AS IT STANDS NOW (website 2026-10-19, app 2026-10-27). The lines on
+// him are read fresh when the sheet opens, not from the board's five-minute
+// copy, so a line that moved since the board loaded shows as it is now. Each
+// one opens the prop page, stacked on this sheet; leaving it for Project
+// closes both.
+//
+// HIT RATES COUNT OVER THE LINE (operator, 2026-10-27), whatever the lean —
+// the windows and the game charts here count overs, as the prop page does.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
@@ -17,9 +26,10 @@ import { PlayerAvatar } from './Avatar'
 import { CardGlow } from './Glow'
 import { Divider, Figures, GameChart, HitWindows, Meter } from './charts'
 import { H2HCard, VsOpponentCard } from './Matchup'
+import { PropSheet } from './PropSheet'
 import { fetchForm, fetchHistory, fetchNbaPlayer, fetchNextMatch, fetchNflPlayer, fetchStats } from '@/lib/api'
 import { PlayerLine, boardLinesFor } from '@/lib/board'
-import { Found, Hist, NBA_PROPS, NFL_PROPS, PROP_TYPES, fmt, fmtLine, nbaHistory, nflHistory, prettyDate,
+import { Found, Hist, NBA_PROPS, NFL_PROPS, PROP_TYPES, PickRow, fmt, fmtLine, nbaHistory, nflHistory, prettyDate,
          propLabel, resolvePlayer, shapeHistory, startTimeLabel } from '@/lib/picks'
 import { SportKey, useSport } from '@/lib/sports'
 import { useRecent, useSaved, playerKey } from '@/lib/saved'
@@ -32,7 +42,10 @@ export type PlayerRef = { sport: SportKey; name: string; id?: string | null; tou
 export function PlayerSheet({ player, onClose }: { player: PlayerRef | null; onClose: () => void }) {
   const { has, toggle } = useSaved()
   const { push } = useRecent()
+  // The board line opened as a prop page over this sheet.
+  const [prop, setProp] = useState<PickRow | null>(null)
   useEffect(() => { if (player) push({ sport: player.sport, name: player.name, id: player.id, tour: player.tour, team: player.team, rank: player.rank }) }, [player?.sport, player?.name])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setProp(null) }, [player?.sport, player?.name])
   if (!player) return <Sheet open={false} onClose={onClose}><View /></Sheet>
   const key = playerKey(player.sport, player.name)
   const saved = has(key)
@@ -47,10 +60,11 @@ export function PlayerSheet({ player, onClose }: { player: PlayerRef | null; onC
            title={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Text style={s.title} numberOfLines={1}>{player.name}</Text>{heart}
                   </View>}>
-      {player.sport === 'tennis' ? <TennisPlayer p={player} onClose={onClose} />
-        : player.sport === 'nfl' ? <NflPlayer p={player} onClose={onClose} />
-        : <NbaPlayer p={player} onClose={onClose} />}
+      {player.sport === 'tennis' ? <TennisPlayer p={player} onClose={onClose} onOpenLine={setProp} />
+        : player.sport === 'nfl' ? <NflPlayer p={player} onClose={onClose} onOpenLine={setProp} />
+        : <NbaPlayer p={player} onClose={onClose} onOpenLine={setProp} />}
       <Disclaimer />
+      <PropSheet row={prop} onClose={() => setProp(null)} onNavigate={onClose} />
     </Sheet>
   )
 }
@@ -81,11 +95,41 @@ function K({ children, right }: { children: string; right?: string }) {
   )
 }
 
+// The lines on the board for him, one per prop and number. A tap opens the
+// prop page on that line.
+function BoardLines({ sport, lines, onOpen }: { sport: SportKey; lines: PlayerLine[]; onOpen: (r: PickRow) => void }) {
+  if (!lines.length) return null
+  return (
+    <>
+      <K right={`${lines.length} line${lines.length === 1 ? '' : 's'}`}>On the board</K>
+      {lines.map(l => {
+        const side = sideTone(l.lean)
+        const priced = l.row.projection != null
+        return (
+          <Card key={`${l.book}|${l.propType}|${l.line}`} onPress={() => { tap(); onOpen(l.row) }} style={s.lineRow}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={s.propTitle}>{propLabel(sport, l.propType)}</Text>
+              <Muted size={12}>{[l.row.opponent ? `vs ${l.row.opponent}` : '', l.book === 'underdog' ? 'Underdog' : 'PrizePicks'].filter(Boolean).join(' · ')}</Muted>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={[s.call, { color: priced ? side.tone : T.muted }]}>{priced ? `${l.lean || '—'} ${fmtLine(l.line)}` : `line ${fmtLine(l.line)}`}</Text>
+              <Muted size={11}>{priced ? `Baseline ${fmt(l.row.projection)} · conf ${l.row.confidence != null ? Math.round(l.row.confidence) : '—'}` : 'not priced yet'}</Muted>
+            </View>
+            <Text style={s.chev}>›</Text>
+          </Card>
+        )
+      })}
+    </>
+  )
+}
+
 // One prop's history card: the line on the board (or the player's average),
-// how often our side landed, the game chart, and a jump to Project.
-function PropHistory({ sport, name, propKey, hist, line, lean, gamesWord, surface, loading, onProject }:
+// how often it went over, the game chart, and a jump to Project. With a board
+// line the card opens that line's prop page.
+function PropHistory({ sport, name, propKey, hist, line, lean, gamesWord, surface, loading, onProject, onOpen }:
   { sport: SportKey; name: string; propKey: string; hist: Hist | null; line: PlayerLine | null;
-    lean: string; gamesWord: string; surface?: string; loading?: boolean; onProject: () => void }) {
+    lean: string; gamesWord: string; surface?: string; loading?: boolean; onProject: () => void;
+    onOpen?: (r: PickRow) => void }) {
   const label = propLabel(sport, propKey)
   if (loading) return <Card style={{ marginBottom: 10 }}><Skeleton w="40%" h={14} /><Skeleton h={90} r={10} style={{ marginTop: 10 }} /></Card>
   if (!hist || !hist.games.length) {
@@ -102,17 +146,18 @@ function PropHistory({ sport, name, propKey, hist, line, lean, gamesWord, surfac
   const haveSide = !!line && (lean === 'OVER' || lean === 'UNDER')
   const side = sideTone(haveSide ? lean : '')
   return (
-    <Card style={{ marginBottom: 10 }}>
+    <Card style={{ marginBottom: 10 }} onPress={line && onOpen ? () => { tap(); onOpen(line.row) } : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <Text style={[s.propTitle, { flex: 1 }]}>{label}</Text>
         {line ? <Pill tone={side.tone}>{haveSide ? `${lean} ${fmtLine(line.line)}` : `line ${fmtLine(line.line)}`}</Pill>
               : <Muted size={12}>avg {fmt(hist.average)}</Muted>}
+        {line && onOpen ? <Text style={s.chev}>›</Text> : null}
       </View>
       {ref != null ? (
         <View style={{ marginTop: 10 }}>
-          <HitWindows hist={hist} lean={haveSide ? lean : 'OVER'} line={ref} gamesWord={gamesWord} season={!!line} />
+          <HitWindows hist={hist} lean="OVER" line={ref} gamesWord={gamesWord} season={!!line} />
           <View style={{ height: 12 }} />
-          <GameChart hist={hist} line={ref} lean={haveSide ? lean : 'OVER'} gamesWord={gamesWord} />
+          <GameChart hist={hist} line={ref} lean="OVER" gamesWord={gamesWord} />
         </View>
       ) : null}
       {line ? <Button label="Project this line" kind="quiet" onPress={onProject} style={{ marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 0 }} /> : null}
@@ -123,7 +168,7 @@ function PropHistory({ sport, name, propKey, hist, line, lean, gamesWord, surfac
 const lineFor = (lines: PlayerLine[], prop: string) => lines.find(l => l.propType === prop) || null
 
 // ── TENNIS ──────────────────────────────────────────────────────────────────
-function TennisPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
+function TennisPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () => void; onOpenLine: (r: PickRow) => void }) {
   const { setSport } = useSport()
   const [who, setWho] = useState<Found | null>(p.id ? { id: p.id, name: p.name, tour: p.tour === 'WTA' ? 'WTA' : 'ATP', currentRank: p.rank ?? null } : null)
   const [notFound, setNotFound] = useState(false)
@@ -145,7 +190,7 @@ function TennisPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
       const [f, n, ls] = await Promise.all([
         fetchForm(w.id, w.tour).catch(() => null),
         fetchNextMatch(w.id, w.tour).catch(() => null),
-        boardLinesFor('tennis', p.name).catch(() => []),
+        boardLinesFor('tennis', p.name, { fresh: true }).catch(() => []),
       ])
       if (alive.current !== token) return
       setForm(f); setNext(n && n.opponent_name ? n : null); setLines(ls)
@@ -188,27 +233,7 @@ function TennisPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
         </Card>
       ) : null}
 
-      {lines.length ? (
-        <>
-          <K right={`${lines.length} line${lines.length === 1 ? '' : 's'}`}>On the board</K>
-          {lines.map(l => {
-            const side = sideTone(l.lean)
-            const priced = l.row.projection != null
-            return (
-              <Card key={`${l.book}|${l.propType}|${l.line}`} onPress={() => openProject(l)} style={s.lineRow}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.propTitle}>{propLabel('tennis', l.propType)}</Text>
-                  <Muted size={12}>vs {l.row.opponent} · {l.book === 'underdog' ? 'Underdog' : 'PrizePicks'}</Muted>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={[s.call, { color: priced ? side.tone : T.muted }]}>{priced ? `${l.lean || '—'} ${fmtLine(l.line)}` : `line ${fmtLine(l.line)}`}</Text>
-                  <Muted size={11}>{priced ? `Baseline ${fmt(l.row.projection)} · conf ${l.row.confidence != null ? Math.round(l.row.confidence) : '—'}` : 'not priced yet'}</Muted>
-                </View>
-              </Card>
-            )
-          })}
-        </>
-      ) : null}
+      <BoardLines sport="tennis" lines={lines} onOpen={onOpenLine} />
 
       <K right={form?.streak_len ? `${form.streak_type}${form.streak_len} streak` : undefined}>Recent form</K>
       {form == null ? <Card><Skeleton h={54} r={10} /></Card> : !Array.isArray(form.last10) || !form.last10.length ? (
@@ -249,7 +274,7 @@ function TennisPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
         const l = lineFor(lines, t.key)
         return <PropHistory key={t.key} sport="tennis" name={p.name} propKey={t.key} hist={h === 'loading' ? null : (h ?? null)}
                             loading={h === 'loading' || h === undefined} line={l} lean={l?.lean || ''} gamesWord="matches" surface={surface}
-                            onProject={() => l && openProject(l)} />
+                            onProject={() => l && openProject(l)} onOpen={onOpenLine} />
       })}
 
       <K>Surface splits</K>
@@ -324,14 +349,14 @@ function SurfaceSplits({ stats }: { stats: any }) {
 }
 
 // ── NFL ─────────────────────────────────────────────────────────────────────
-function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
+function NflPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () => void; onOpenLine: (r: PickRow) => void }) {
   const { setSport } = useSport()
   const [prof, setProf] = useState<any>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'none' | 'error'>('loading')
   const [lines, setLines] = useState<PlayerLine[]>([])
   useEffect(() => {
     let on = true
-    Promise.all([fetchNflPlayer(p.name).catch(() => null), boardLinesFor('nfl', p.name).catch(() => [])])
+    Promise.all([fetchNflPlayer(p.name).catch(() => null), boardLinesFor('nfl', p.name, { fresh: true }).catch(() => [])])
       .then(([d, ls]) => {
         if (!on) return
         const pr = d?.players?.[0]
@@ -357,6 +382,7 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
     <View>
       <Header sport="nfl" team={prof?.team || p.team} name={p.name} badges={[prof?.position || p.position, prof?.team || p.team,
         profile.depth_pos && profile.depth_rank ? `${profile.depth_pos}${profile.depth_rank}` : null]} />
+      <BoardLines sport="nfl" lines={lines} onOpen={onOpenLine} />
       {state === 'loading' ? <Card style={{ marginTop: 8 }}><Skeleton h={70} r={10} /></Card>
         : state === 'none' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>No published profile yet.</Muted></Card>
         : state === 'error' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>Couldn't load this player right now.</Muted></Card>
@@ -392,7 +418,7 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
               const l = lineFor(lines, t.key)
               const hist = nflHistory(prof, t.key, l?.line ?? null)
               return <PropHistory key={t.key} sport="nfl" name={p.name} propKey={t.key} hist={hist} line={l} lean={l?.lean || ''}
-                                  gamesWord="games" onProject={() => openProject(t.key, l?.line)} />
+                                  gamesWord="games" onProject={() => openProject(t.key, l?.line)} onOpen={onOpenLine} />
             })}
           </>
         )}
@@ -400,7 +426,7 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
         <>
           <K>{`Against ${opponent}`}</K>
           <VsOpponentCard sport="nfl" player={p.name} opponent={opponent} prop={leadProp}
-                          line={lines[0]?.line ?? null} lean={lines[0]?.lean || ''} />
+                          line={lines[0]?.line ?? null} lean="OVER" />
           <H2HCard sport="nfl" team={prof?.team || p.team} opponent={opponent} />
         </>
       ) : null}
@@ -409,14 +435,14 @@ function NflPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
 }
 
 // ── NBA ─────────────────────────────────────────────────────────────────────
-function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
+function NbaPlayer({ p, onClose, onOpenLine }: { p: PlayerRef; onClose: () => void; onOpenLine: (r: PickRow) => void }) {
   const { setSport } = useSport()
   const [data, setData] = useState<any>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'none' | 'error'>('loading')
   const [lines, setLines] = useState<PlayerLine[]>([])
   useEffect(() => {
     let on = true
-    Promise.all([fetchNbaPlayer(p.name, 20).catch(() => null), boardLinesFor('nba', p.name).catch(() => [])])
+    Promise.all([fetchNbaPlayer(p.name, 20).catch(() => null), boardLinesFor('nba', p.name, { fresh: true }).catch(() => [])])
       .then(([d, ls]) => {
         if (!on) return
         setLines(ls)
@@ -440,6 +466,7 @@ function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
     <View>
       <Header sport="nba" team={p.team || teamFromLog} name={p.name} badges={[p.team || teamFromLog, usage?.position || null,
         typeof usage?.rotation === 'string' ? `rotation ${usage.rotation}` : null]} />
+      <BoardLines sport="nba" lines={lines} onOpen={onOpenLine} />
       {state === 'loading' ? <Card style={{ marginTop: 8 }}><Skeleton h={70} r={10} /></Card>
         : state === 'none' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>No game log for this player yet.</Muted></Card>
         : state === 'error' ? <Card style={{ marginTop: 8 }}><Muted size={12.5}>Couldn't load this player right now.</Muted></Card>
@@ -463,7 +490,7 @@ function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
               const l = lineFor(lines, t.key)
               const hist = nbaHistory(data, t.key, l?.line ?? null)
               return <PropHistory key={t.key} sport="nba" name={p.name} propKey={t.key} hist={hist} line={l} lean={l?.lean || ''}
-                                  gamesWord="games" onProject={() => openProject(t.key, l?.line)} />
+                                  gamesWord="games" onProject={() => openProject(t.key, l?.line)} onOpen={onOpenLine} />
             })}
           </>
         )}
@@ -471,7 +498,7 @@ function NbaPlayer({ p, onClose }: { p: PlayerRef; onClose: () => void }) {
         <>
           <K>{`Against ${opponent}`}</K>
           <VsOpponentCard sport="nba" player={p.name} opponent={opponent} prop={lines[0]?.propType || 'pts'}
-                          line={lines[0]?.line ?? null} lean={lines[0]?.lean || ''} />
+                          line={lines[0]?.line ?? null} lean="OVER" />
           <H2HCard sport="nba" team={p.team || teamFromLog} opponent={opponent} />
         </>
       ) : null}
@@ -497,6 +524,7 @@ const s = StyleSheet.create({
   statV: { fontFamily: F.bodySemi, fontSize: 12.5, color: T.white },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8, paddingVertical: 12 },
   call: { fontFamily: F.condHeavy, fontSize: 17, letterSpacing: 0.5 },
+  chev: { fontFamily: F.body, fontSize: 20, color: T.muted2, marginLeft: -2 },
   formCell: { width: 72, alignItems: 'center', padding: 8, borderRadius: T.r1, borderWidth: 1, borderColor: T.glassLine,
               backgroundColor: 'rgba(255,255,255,0.025)' },
   wl: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },

@@ -1,10 +1,19 @@
-// Project, for NFL and NBA: the same question as tennis asked of a different
-// sport. One player (the opponent is a fact from the schedule, not a choice),
-// a prop from /api/{sport}/props, the book line, Run. The verdict card reads
-// only the fields the Discord card shows — never a confidence breakdown.
+// Project, for NFL and NBA, in three modes (website port 2026-10-27, J5):
+//   Prop       the same question as tennis asked of a different sport. One
+//              player (the opponent is a fact from the schedule, not a
+//              choice), a prop from /api/{sport}/props, the book line, Run.
+//   Spread     GameMarkets: the NBA team model, the NFL market's spread.
+//   Moneyline  the same answer read as each side's chance to win.
+// EACH MODE KEEPS WHAT WAS TYPED AND ANSWERED while another shows: the Prop
+// builder stays mounted, and Spread/Moneyline mount on their first visit and
+// stay. A hand-off from the board or a pick is always a prop, so a new
+// hand-off returns the screen to Prop.
+//
+// The Prop verdict card reads only the fields the Discord card shows — never
+// a confidence breakdown or the model inputs.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { Button, Card, Empty, Muted } from './ui'
+import { Button, Card, Empty, Muted, Segmented } from './ui'
 import { Skeleton } from './Skeleton'
 import { Sheet } from './Sheet'
 import { OptionSheet } from './OptionSheet'
@@ -13,17 +22,50 @@ import { H2HCard, VsOpponentCard } from './Matchup'
 import { BigLine, ConfRing, FactTile, NumField, SelectField, Tile, pb } from './projectBits'
 import { PlayerAvatar } from './Avatar'
 import { CardGlow } from './Glow'
-import { ApiError, fetchNbaPlayer, fetchNbaProps, fetchNflPlayer, fetchNflProps, projectNba, projectNfl,
+import { GameMarkets } from './GameMarkets'
+import { PropBody } from './PropBody'
+import { fetchNbaPlayer, fetchNbaProps, fetchNflPlayer, fetchNflProps, projectNba, projectNfl,
          searchNba, searchNfl } from '@/lib/api'
-import { Hist, NBA_PROPS, NFL_PROPS, fmt, fmtLine, fmtSigned, nbaHistory, nflHistory, propLabel } from '@/lib/picks'
+import { Book, Hist, NBA_PROPS, NFL_PROPS, blankRow, fmt, fmtLine, fmtSigned, nbaHistory, nflHistory, propLabel } from '@/lib/picks'
+import { errorText, pricingStart, usePricingBusy } from '@/lib/projectdata'
 import type { SportKey } from '@/lib/sports'
 import { F, T, sideTone } from '@/theme'
 import { success, tap, warn } from '@/lib/haptics'
 
 type Player = { name: string; team: string; position?: string; games?: number | null }
 type Prop = { key: string; label: string }
+type TeamMode = 'prop' | 'spread' | 'moneyline'
+const TEAM_MODES: { key: TeamMode; label: string }[] = [
+  { key: 'prop', label: 'Prop' }, { key: 'spread', label: 'Spread' }, { key: 'moneyline', label: 'Moneyline' }]
 
 export function TeamProject({ sport, params }: { sport: SportKey; params: Record<string, string | undefined> }) {
+  const [mode, setMode] = useState<TeamMode>('prop')
+  const [gamesOpened, setGamesOpened] = useState(false)
+  // A NEW HAND-OFF RETURNS TO PROP, set during render rather than in an
+  // effect so the hand-off's own render already shows the Prop builder.
+  const [tapSeen, setTapSeen] = useState(params?.t)
+  if (params?.t && params.sport === sport && params.t !== tapSeen) {
+    setTapSeen(params.t)
+    setMode('prop')
+  }
+  const pick = (k: TeamMode) => { setMode(k); if (k !== 'prop') setGamesOpened(true) }
+  return (
+    <>
+      <Segmented options={TEAM_MODES} value={mode} onChange={pick} compact />
+      <View style={{ display: mode === 'prop' ? 'flex' : 'none' }}>
+        <PropProject sport={sport} params={params} />
+      </View>
+      {gamesOpened ? (
+        <View style={{ display: mode === 'prop' ? 'none' : 'flex' }}>
+          <GameMarkets sport={sport} mode={mode === 'moneyline' ? 'moneyline' : 'spread'} />
+        </View>
+      ) : null}
+    </>
+  )
+}
+
+// ── PROP ────────────────────────────────────────────────────────────────────
+function PropProject({ sport, params }: { sport: SportKey; params: Record<string, string | undefined> }) {
   const [props, setProps] = useState<Prop[] | null>(null)
   const [avail, setAvail] = useState<boolean | null>(null)
   const [prop, setProp] = useState<string>(sport === 'nfl' ? 'receiving_yards' : 'pts')
@@ -36,6 +78,9 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
   const [hist, setHist] = useState<Hist | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [autoRun, setAutoRun] = useState(false)
+  // One pricing request in flight per session — across this builder and the
+  // Spread/Moneyline one mounted beside it (lib/projectdata).
+  const anyBusy = usePricingBusy()
   const ctl = useRef<AbortController | null>(null)
   useEffect(() => () => { ctl.current?.abort() }, [])
 
@@ -64,11 +109,13 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
 
   const isNum = (v: string) => v !== '' && !isNaN(Number(v))
   const ready = !!player && !!prop && isNum(line)
-  const missing = !player ? 'Add a player' : !isNum(line) ? 'Enter the book line' : 'Run projection'
+  const missing = !player ? 'Add a player' : !isNum(line) ? 'Enter the book line'
+    : anyBusy && !busy ? 'Another projection is running' : 'Run projection'
 
   const run = async () => {
-    if (!ready || busy || !player) return
-    tap(); setBusy(true); clearResult()
+    if (!ready || busy || anyBusy || !player) return
+    tap(); setAutoRun(false); setBusy(true); clearResult()
+    const done = pricingStart()
     const c = new AbortController(); ctl.current = c
     const ln = Number(line)
     try {
@@ -90,35 +137,23 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
     } catch (e: any) {
       if (c.signal.aborted) return
       warn()
-      setErr(e instanceof ApiError ? ((e.body as any)?.detail || `Projection failed (HTTP ${e.status})`)
-        : e?.name === 'AbortError' ? 'The projection took too long — try again.' : (e?.message || 'Projection failed'))
-    } finally { if (ctl.current === c) { setBusy(false); ctl.current = null } }
+      setErr(errorText(e))
+    } finally {
+      done()
+      if (ctl.current === c) { setBusy(false); ctl.current = null }
+    }
   }
-  useEffect(() => { if (autoRun && ready && !busy) { setAutoRun(false); run() } }, [autoRun, ready])  // eslint-disable-line react-hooks/exhaustive-deps
+  // A hand-off waits for any other run to finish rather than being dropped.
+  useEffect(() => {
+    if (autoRun && ready && !busy && !anyBusy) { setAutoRun(false); run() }
+  }, [autoRun, ready, busy, anyBusy])  // eslint-disable-line react-hooks/exhaustive-deps
+  // A waiting run belongs to the question as it stood; an emptied form does
+  // not fire it later, half-typed, when it fills again.
+  useEffect(() => { if (autoRun && !ready) setAutoRun(false) }, [autoRun, ready])
 
-  const proj: number | null = typeof res?.projection === 'number' ? res.projection : null
-  const ln = Number(line)
-  // THE EDGE IS MEASURED FROM THE FAIR LINE, the same reference the lean
-  // uses, as the board has since 2026-09-24. The projection is a MEAN and the
-  // lean comes from P(over) of a right-skewed distribution, so measuring the
-  // edge from the mean printed "25.1 UNDER 21.5, edge +3.6" on a receiving
-  // prop — a subscriber read it as backwards (2026-10-12). Falls back to the
-  // mean only when no fair line came back.
-  const fair = typeof res?.fair_line === 'number' ? res.fair_line : null
-  const ref = fair != null ? fair : proj
-  const edge = ref != null && isNum(line) ? Math.round((ref - ln) * 10) / 10 : null
-  const lean: string = res?.lean || (edge == null ? '' : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : '')
-  const side = sideTone(lean)
   const game = res?.game || {}
   const label = props?.find(p => p.key === prop)?.label || propLabel(sport, prop)
   const opponentName: string | null = sport === 'nfl' ? (game.opponent_team || res?.opponent || null) : (res?.opponent || null)
-  const hitPct = useMemo(() => {
-    if (!hist?.games.length || !isNum(line)) return null
-    const hits = hist.games.filter(g => lean === 'UNDER' ? g.value < ln : g.value > ln).length
-    return Math.round((hits / hist.games.length) * 100)
-  }, [hist, lean, line])  // eslint-disable-line react-hooks/exhaustive-deps
-
-  const teamAbbr: string | null = res?.team || player?.team || null
 
   if (avail === false) {
     return <Empty title={`${sport.toUpperCase()} pricing unavailable`} />
@@ -130,7 +165,7 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
         <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
           <Tile label="Player" name={player?.name} sport={sport} team={player?.team}
                 sub={[player?.position, player?.team].filter(Boolean).join(' · ')}
-                onPress={() => setPicking(true)} onClear={() => { setPlayer(null); clearResult() }} />
+                onPress={() => setPicking(true)} onClear={() => { setPlayer(null); setAutoRun(false); clearResult() }} />
           <View style={pb.vs}><Text style={pb.vsText}>VS</Text></View>
           <FactTile label="Opponent comes from the schedule" name={opponentName} sport={sport} sub={game.matchup || 'opponent'} />
         </View>
@@ -139,7 +174,8 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
           <SelectField label="Prop" value={label} onPress={() => setSheet(true)} style={{ flex: 1 }} />
           <NumField label="Book line" value={line} onChange={setLine} placeholder={sport === 'nfl' ? '50.5' : '24.5'} />
         </View>
-        <Button label={busy ? 'Projecting…' : missing} onPress={run} disabled={!ready} busy={busy} style={{ marginTop: T.s4 }} />
+        <Button label={busy ? 'Projecting…' : missing} onPress={run} disabled={!ready || anyBusy} busy={busy}
+                style={{ marginTop: T.s4 }} />
       </Card>
 
       {busy ? (
@@ -156,108 +192,51 @@ export function TeamProject({ sport, params }: { sport: SportKey; params: Record
       {err && !busy ? <Empty title="Couldn't project this one" hint={err} /> : null}
 
       {res && !busy && player ? (
-        <>
-          <Card style={[pb.verdict, { borderColor: `${side.tone}55` }]}>
-            <CardGlow color={side.tone} strength={0.24} />
-            <Text style={pb.headName} numberOfLines={1}>{player.name}</Text>
-            <Muted size={12.5}>
-              {[res.position || player.position, game.matchup || (opponentName ? `vs ${opponentName}` : ''),
-                game.kickoff ? String(game.kickoff).slice(5, 10) : ''].filter(Boolean).join(' · ')}
-            </Muted>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: T.s4 }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={pb.k}>{label}</Text>
-                <BigLine value={fmt(proj)} badge={lean || '—'} tone={side.tone} />
-                <Text style={pb.under}>
-                  Book line <Text style={{ color: T.white, fontFamily: F.bodySemi }}>{fmtLine(ln)}</Text>
-                  {edge != null ? <> · edge <Text style={{ color: side.tone, fontFamily: F.bodySemi }}>{fmtSigned(edge)}</Text></> : null}
-                </Text>
-              </View>
-              <ConfRing conf={typeof res.confidence === 'number' ? res.confidence : null} tone={side.tone} />
-            </View>
-            <View style={{ marginTop: T.s3 }}><EdgeScale line={isNum(line) ? ln : null} proj={proj} tone={side.tone} /></View>
-            <Divider />
-            <Figures cells={sport === 'nfl' ? [
-              ['Chance of over', typeof res.p_over === 'number' ? `${Math.round(res.p_over * 100)}%` : '—', T.white,
-               typeof res.p_over === 'number' ? res.p_over * 100 : null],
-              ['Spread', game.player_spread != null ? `${game.player_spread > 0 ? '+' : ''}${game.player_spread}` : '—', T.white, null],
-              ['Game total', game.total != null ? String(game.total) : '—', T.white, null],
-              ['Games in sample', res.games_in_window != null ? String(res.games_in_window) : '—', T.muted, null],
-            ] : [
-              ['Chance of over', typeof res.p_over === 'number' ? `${Math.round(res.p_over * 100)}%` : '—', T.white,
-               typeof res.p_over === 'number' ? res.p_over * 100 : null],
-              ['Projected minutes', typeof res.minutes === 'number' ? res.minutes.toFixed(0) : '—', T.white, null],
-              ['Rotation', res.rotation ? String(res.rotation) : '—', res.rotation === 'volatile' ? T.amber : T.muted, null],
-              ['Games in sample', res.games_in_window != null ? String(res.games_in_window) : '—', T.muted, null],
-            ]} />
-          </Card>
-
-          <Drivers sport={sport} res={res} />
-
-          {opponentName ? (
-            <>
-              <VsOpponentCard sport={sport} player={player.name} opponent={opponentName}
-                              prop={prop} line={isNum(line) ? ln : null} lean={lean} />
-              <H2HCard sport={sport} team={teamAbbr} opponent={opponentName} />
-            </>
-          ) : null}
-
-          {hist ? (
-            <Card style={{ marginTop: 10 }}>
-              <Text style={[pb.k, { marginBottom: 10 }]}>Recent form</Text>
-              <HitWindows hist={hist} lean={lean || 'OVER'} line={isNum(line) ? ln : null} gamesWord="games" />
-              <View style={{ height: 14 }} />
-              <GameChart hist={hist} line={isNum(line) ? ln : null} lean={lean || 'OVER'} gamesWord="games" />
-            </Card>
-          ) : <Card style={{ marginTop: 10 }}><Skeleton h={120} r={10} /></Card>}
-          <Muted size={10.5} style={{ textAlign: 'center', marginTop: 16 }}>Projections are for informational purposes only.</Muted>
-        </>
+        <PropResult sport={sport} res={res} player={player} prop={prop} label={label} line={line}
+                    hist={hist} opponentName={opponentName} />
       ) : null}
 
       {!res && !busy && !err ? <Empty title="Pick a player" hint="Choose a player, a prop and the book line." /> : null}
 
       <TeamPicker open={picking} sport={sport} onClose={() => setPicking(false)}
-                  onPick={p => { setPlayer(p); clearResult(); setPicking(false) }} />
+                  onPick={p => { setPlayer(p); setAutoRun(false); clearResult(); setPicking(false) }} />
       <OptionSheet open={sheet} title="Prop" options={(props || []).map(p => ({ value: p.key, label: p.label }))}
                    value={prop} onSelect={v => { setProp(v); clearResult() }} onClose={() => setSheet(false)} />
     </>
   )
 }
 
-// What the number is built from — the drivers, as numbers. The opponent's
-// defensive rank and the factor applied to the rate ride as two more cells;
-// no sentence (every explanatory line left the app on 2026-10-12).
-function Drivers({ sport, res }: { sport: SportKey; res: any }) {
-  const d = res?.drivers || {}
-  const rows: [string, number][] = []
-  for (const [k, v] of Object.entries(d)) {
-    if (typeof v === 'number') rows.push([k, v])
-    else if (v && typeof v === 'object') for (const [k2, v2] of Object.entries(v as any)) if (typeof v2 === 'number') rows.push([`${k} ${k2}`, v2])
-  }
-  if (sport === 'nfl') {
-    if (typeof res?.opponent_factor === 'number') rows.push(['opponent factor', res.opponent_factor])
-    if (typeof res?.opponent_rank?.rank === 'number') rows.push(['defence rank', res.opponent_rank.rank])
-  } else {
-    if (typeof res?.pace_factor === 'number') rows.push(['pace factor', res.pace_factor])
-    if (typeof res?.usage_vacuum === 'number') rows.push(['usage vacuum', res.usage_vacuum])
-  }
-  const label = (k: string) => k.replace(/_/g, ' ')
-  const fmtDriver = (k: string, x: number) =>
-    (k === 'defence rank' ? String(x) : x > 0 && x < 1 ? `${Math.round(x * 100)}%` : x.toFixed(2))
-  if (!rows.length) return null
-  return (
-    <Card style={{ marginTop: 10 }}>
-      <Text style={[pb.k, { marginBottom: 10 }]}>What the number is built from</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {rows.slice(0, 10).map(([k, x]) => (
-          <View key={k} style={{ minWidth: '30%' }}>
-            <Text style={pb.k} numberOfLines={1}>{label(k)}</Text>
-            <Text style={{ fontFamily: F.condHeavy, fontSize: 18, color: T.white }}>{fmtDriver(k, x)}</Text>
-          </View>
-        ))}
-      </View>
-    </Card>
-  )
+// Today's date in New York, the slate calendar the board and picks use.
+const etToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+
+// ── THE PROP RESULT (J6, 2026-10-27) ────────────────────────────────────────
+// The prop page's body — header tiles, hit chart, what the number is built
+// from, the opponent's defence and past meetings — the same one the Board and
+// Picks open (components/PropBody), handed the answer just run so nothing is
+// priced twice. The line is the one typed here, so it reads "Your line".
+function PropResult({ sport, res, player, prop, line, opponentName }:
+  { sport: SportKey; res: any; player: Player; prop: string; label?: string; line: string; hist?: Hist | null;
+    opponentName: string | null }) {
+  const row = useMemo(() => {
+    const r = blankRow(sport, '' as Book, etToday())
+    const ln = line !== '' && !isNaN(Number(line)) ? Number(line) : null
+    const proj: number | null = typeof res?.projection === 'number' ? res.projection : null
+    // The edge from the FAIR line, the reference the lean uses (2026-09-24).
+    const fair = typeof res?.fair_line === 'number' ? res.fair_line : null
+    const ref = fair != null ? fair : proj
+    const edge = ref != null && ln != null ? Math.round((ref - ln) * 10) / 10 : null
+    const game = res?.game || {}
+    Object.assign(r, {
+      key: `project|${sport}|${player.name}|${prop}|${line}`,
+      player: player.name, team: res?.team || player.team || null,
+      opponent: opponentName || res?.opponent || '', propType: prop, line: ln, projection: proj, edge,
+      lean: res?.lean || (edge == null ? '' : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : ''),
+      confidence: typeof res?.confidence === 'number' ? res.confidence : null,
+      startsAt: game.tipoff || game.kickoff || '',
+    })
+    return r
+  }, [sport, res, player.name, player.team, prop, line, opponentName])  // eslint-disable-line react-hooks/exhaustive-deps
+  return <PropBody row={row} result={res} />
 }
 
 function TeamPicker({ open, sport, onPick, onClose }:
@@ -309,9 +288,6 @@ const s = StyleSheet.create({
            fontSize: 17, marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: 10,
          borderRadius: T.r1, marginBottom: 4 },
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.07)',
-            alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontFamily: F.condBold, fontSize: 11, color: T.muted },
   name: { flex: 1, fontFamily: F.bodyMed, fontSize: 16, color: T.white },
   sub: { fontFamily: F.condBold, fontSize: 12, color: T.muted2 },
 })

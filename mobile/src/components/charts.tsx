@@ -1,11 +1,13 @@
 // The visual pieces a pick's evidence is drawn with: the line-versus-
 // projection scale, a confidence meter, the hit windows as rings, the game
-// log with the book line and the average drawn through it, and the
-// serve/return table.
+// log with the book line and the average drawn through it, and the pieces
+// the Project tab compares two sides with (duel rows, tiles, split bars).
 import { ReactNode } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { Ring } from './Ring'
+import { Card } from './ui'
+import { BigLine, pb } from './projectBits'
 import { F, T } from '@/theme'
 import { Hist, fmt, fmtLine } from '@/lib/picks'
 
@@ -158,117 +160,184 @@ export function GameChart({ hist, line, lean, gamesWord = 'matches' }:
   )
 }
 
-// ── SERVE & RETURN ──────────────────────────────────────────────────────────
-// The same rows the Discord card prints (bot.py::_prop_stats), same precision.
-const pct = (v: unknown) => (typeof v === 'number' ? `${v.toFixed(0)}%` : '—')
-const num = (v: unknown) => (typeof v === 'number' ? v.toFixed(1) : '—')
-const tb = (r: unknown) => (typeof r !== 'number' ? '—' : `${r.toFixed(0)}%${r > 35 ? ' · specialist' : ''}`)
-type Row = [string, string]
+// ── THE EVIDENCE, MADE TO COMPARE ───────────────────────────────────────────
+// The website's 2026-10-23 layout (operator: "increase the appeal from these
+// sections"), for Serve & return, the match context and the team ratings. A
+// stat both sides carry is ONE row: the two values facing each other over a
+// pair of bars growing out from the middle, the better side lit where
+// "better" is unambiguous — everything else is drawn, never judged. A stat
+// only one side carries is a tile under that side. A win probability is one
+// split bar. WHAT is shown is the caller's; these only decide how it reads.
+const LIT = T.green, DIM = 'rgba(255,255,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
 
-export function statRows(prop: string, res: any, surface: string): [Row[], Row[]] {
-  const ps = res?.player_stats || {}
-  const os = res?.opponent_stats || {}
-  const sfx = surface && surface !== 'All' ? ` (${surface})` : ''
-  let p: Row[], o: Row[]
-  switch (prop) {
-    case 'Aces':
-      p = [[`Aces per match${sfx}`, num(ps.aces)], ['1st serve in', pct(ps.first_serve_pct)],
-           ['1st serve points won', pct(ps.first_serve_pts_won)]]
-      o = [[`Aces allowed per match${sfx}`, num(res.opponent_ace_against)],
-           ['Return pts won vs 1st', pct(os.return_first_serve_pts_won)],
-           [`Own aces per match${sfx}`, num(os.aces)]]
-      break
-    case 'Double Faults':
-      p = [['Double faults per match', num(ps.double_faults)], ['2nd serve points won', pct(ps.second_serve_pts_won)],
-           ['1st serve in', pct(ps.first_serve_pct)]]
-      o = [['Return pts won vs 2nd', pct(os.return_second_serve_pts_won)],
-           ['Double faults per match', num(os.double_faults)]]
-      break
-    case 'Break Points Won':
-      p = [['Break points created per match', num(res.bp_generated_per_match)],
-           ['Created, quality-adjusted', num(res.bp_generated_quality_adj)],
-           ['Break point conversion', pct(res.bp_blended_conv_pct ?? ps.bp_converted)],
-           ['Service games held', pct(ps.service_games_won_pct)],
-           ['Return games won', pct(ps.return_games_won_pct)]]
-      o = [['Break points faced per match', num(res.bp_blended_opp_faced)],
-           ['Service games held', pct(os.service_games_won_pct)],
-           ['Hold rate', pct(res.opp_hold_rate_pct)],
-           ['Server quality', String(res.opp_server_quality_tier || res.opp_serve_tier || '—')],
-           ['1st serve points won', pct(os.first_serve_pts_won)],
-           ['2nd serve points won', pct(os.second_serve_pts_won)]]
-      break
-    case 'Break Points Saved':
-      p = [['Service games held', pct(ps.service_games_won_pct)],
-           ['Hold vs this opponent', pct(res.bps_effective_hold)],
-           ['Break points saved', pct(res.bps_save_rate ?? ps.bp_saved)],
-           ['Break points faced per match', num(ps.bp_faced_count)],
-           ['Projected break points faced', num(res.bps_faced_proj)]]
-      o = [['Return games won', pct(os.return_games_won_pct)],
-           ['Break points created per match', num(os.return_bp_opportunities)],
-           ['Break point conversion', pct(os.bp_converted)],
-           ['Service games held', pct(os.service_games_won_pct)]]
-      break
-    case 'Player Total Games Won':
-      p = [['Hold rate', pct(res.player_hold_rate)], ['Break rate vs opponent', pct(res.player_break_rate)]]
-      o = [['Hold rate', pct(res.opp_hold_rate_g)], ['Win rate', pct(os.win_rate)]]
-      break
-    case 'Fantasy Score':
-      p = [['Projected aces', num(res.fs_ace_proj)], ['Projected double faults', num(res.fs_df_proj)],
-           [`Aces per match${sfx}`, num(ps.aces)], ['Double faults per match', num(ps.double_faults)],
-           ['1st serve in', pct(ps.first_serve_pct)], ['1st serve points won', pct(ps.first_serve_pts_won)],
-           ['2nd serve points won', pct(ps.second_serve_pts_won)], ['Win rate', pct(ps.win_rate)]]
-      o = [[`Aces allowed per match${sfx}`, num(res.opponent_ace_against)],
-           ['Double faults per match', num(os.double_faults)],
-           ['Return pts won vs 1st', pct(os.return_first_serve_pts_won)],
-           ['Return pts won vs 2nd', pct(os.return_second_serve_pts_won)],
-           ['1st serve points won', pct(os.first_serve_pts_won)],
-           ['2nd serve points won', pct(os.second_serve_pts_won)], ['Win rate', pct(os.win_rate)]]
-      break
-    default:   // Total Games
-      p = [['1st serve points won', pct(ps.first_serve_pts_won)],
-           ['2nd serve points won', pct(ps.second_serve_pts_won)], ['Win rate', pct(ps.win_rate)]]
-      o = [['1st serve points won', pct(os.first_serve_pts_won)],
-           ['2nd serve points won', pct(os.second_serve_pts_won)], ['Win rate', pct(os.win_rate)]]
-  }
-  if (prop !== 'Break Points Saved') {
-    if (res?.player_tiebreak_rate != null) p.push(['Tiebreak rate', tb(res.player_tiebreak_rate)])
-    if (res?.opponent_tiebreak_rate != null) o.push(['Tiebreak rate', tb(res.opponent_tiebreak_rate)])
-  }
-  return [p, o]
-}
-
-const hand = (h: unknown) => {
-  const u = String(h || '').toUpperCase()
-  return u.startsWith('L') ? 'Left-handed' : u.startsWith('R') ? 'Right-handed' : null
-}
-
-function StatColumn({ name, rows, arch, hd, serve }:
-  { name: string; rows: Row[]; arch?: string; hd?: string | null; serve?: string }) {
+// The card these sit in: the glass card with a green hairline across the top
+// and a lit dot before its title. `footer` is a credit or a legend.
+export function Evidence({ title, footer, children, style }:
+  { title: string; footer?: string | null; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
-    <View style={{ flex: 1, minWidth: 0 }}>
-      <Text style={c.colName} numberOfLines={1}>{name}</Text>
-      {rows.map(([k, v]) => (
-        <View key={k} style={c.statRow}>
-          <Text style={c.statK} numberOfLines={2}>{k}</Text>
-          <Text style={c.statV}>{v}</Text>
-        </View>
-      ))}
-      {serve ? <Text style={c.note}>{serve}</Text> : null}
-      {arch ? <Text style={[c.note, { fontStyle: 'italic' }]}>{arch}</Text> : null}
-      {hd ? <Text style={[c.note, { color: T.muted2 }]}>{hd}</Text> : null}
+    <Card style={[{ marginTop: 10, overflow: 'hidden' }, style]}>
+      <LinearGradient pointerEvents="none" colors={[`${T.green}00`, `${T.green}80`, `${T.green}00`]}
+                      start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={c.evTop} />
+      <View style={c.evHead}>
+        <View style={c.evDot} />
+        <Text style={c.evTitle}>{title}</Text>
+      </View>
+      {children}
+      {footer ? <Text style={c.evFoot}>{footer}</Text> : null}
+    </Card>
+  )
+}
+
+// A small chip: a serve profile, a rank, a court setting. Lit = green.
+export function Tag({ children, lit }: { children: ReactNode; lit?: boolean }) {
+  return (
+    <View style={[c.tag, lit && c.tagOn]}>
+      <Text style={[c.tagText, lit && { color: T.green }]} numberOfLines={1}>{children}</Text>
     </View>
   )
 }
 
-export function StatBlock({ prop, res, surface, playerName, opponentName }:
-  { prop: string; res: any; surface: string; playerName: string; opponentName: string }) {
-  const [pRows, oRows] = statRows(prop, res, surface)
+// One side of a duel. `raw` sizes the bar (a percentage draws against 100, a
+// count against the larger of the two); `text` is what is read, so its
+// precision is the caller's rule. `sub` prints under the value (a rank).
+export type Duel = { text?: string | null; raw?: number | null; kind?: 'pct' | 'num' | 'text';
+                     sub?: string; specialist?: boolean }
+
+// `dir` 1 = higher is better, -1 = lower is better, 0 = neutral (never lit).
+export function DuelRow({ label, a, b, dir = 0 }:
+  { label: string; a?: Duel | null; b?: Duel | null; dir?: number }) {
+  const av = typeof a?.raw === 'number' && Number.isFinite(a.raw) ? a.raw : null
+  const bv = typeof b?.raw === 'number' && Number.isFinite(b.raw) ? b.raw : null
+  const kind = a?.kind || b?.kind
+  const max = Math.max(av ?? 0, bv ?? 0)
+  const size = (v: number | null) =>
+    Math.max(0, Math.min(100, v == null ? 0 : kind === 'pct' ? v : max > 0 ? (v / max) * 100 : 0))
+  const win: 'a' | 'b' | null = dir !== 0 && av != null && bv != null && av !== bv
+    ? ((av - bv) * dir > 0 ? 'a' : 'b') : null
+  const tone = (sd: 'a' | 'b') => (win === sd ? LIT : win ? DIM : EVEN)
+  const val = (r: Duel | null | undefined, sd: 'a' | 'b') => (
+    <View style={{ flex: 1, minWidth: 0, alignItems: sd === 'b' ? 'flex-end' : 'flex-start' }}>
+      <Text style={[c.duelV, { color: win === sd ? T.green : win ? T.muted : T.white }]} numberOfLines={1}>
+        {r?.text ?? '—'}
+      </Text>
+      {r?.specialist ? <Text style={c.special}>{'\u{1F3AF}'} Specialist</Text> : null}
+      {r?.sub ? <Text style={c.duelSub}>{r.sub}</Text> : null}
+    </View>
+  )
   return (
-    <View style={{ flexDirection: 'row', gap: 14 }}>
-      <StatColumn name={playerName} rows={pRows} arch={res?.player_archetype}
-                  hd={hand(res?.player_handedness)} serve={res?.player_serve_profile} />
-      <StatColumn name={opponentName} rows={oRows} arch={res?.opponent_archetype}
-                  hd={hand(res?.opponent_handedness)} serve={res?.opponent_serve_profile} />
+    <View style={c.duel}>
+      <View style={c.duelHead}>
+        {val(a, 'a')}
+        <Text style={c.duelK} numberOfLines={2}>{label}</Text>
+        {val(b, 'b')}
+      </View>
+      {av != null || bv != null ? (
+        <View style={{ flexDirection: 'row', gap: 4, marginTop: 8 }}>
+          {/* the left bar grows out from the middle toward its own side */}
+          <View style={[c.duelTrack, { alignItems: 'flex-end' }]}>
+            <View style={[c.duelFill, { width: `${size(av)}%`, backgroundColor: tone('a') }]} />
+          </View>
+          <View style={c.duelTrack}>
+            <View style={[c.duelFill, { width: `${size(bv)}%`, backgroundColor: tone('b') }]} />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+// A stat only one side carries. `accent` = one of the projections themselves.
+export function MiniTile({ label, text, accent, style }:
+  { label: string; text: string; accent?: boolean; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[c.mini, accent && c.miniOn, style]}>
+      <Text style={c.miniK} numberOfLines={2}>{label}</Text>
+      <Text style={[c.miniV, accent && { color: T.green }]} numberOfLines={1}
+            adjustsFontSizeToFit minimumFontScale={0.7}>{text}</Text>
+    </View>
+  )
+}
+
+// A win probability as one bar: the left side's share from the left, the
+// right side's the rest, the favourite lit. `p` is 0–100.
+export function SplitBar({ label, p }: { label: string; p: number | null | undefined }) {
+  const has = typeof p === 'number' && Number.isFinite(p)
+  const pv = has ? Math.max(0, Math.min(100, p as number)) : 0
+  const favP = has && pv >= 100 - pv
+  const text = (v: number) => (has ? `${v.toFixed(0)}%` : '—')
+  const lit = (flex: number) => (
+    <LinearGradient colors={[T.greenDim, T.green]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex }} />
+  )
+  const grey = (flex: number) => <View style={{ flex, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+  return (
+    <View style={c.duel}>
+      <View style={[c.duelHead, { alignItems: 'baseline' }]}>
+        <Text style={[c.splitV, { flex: 1, color: !has ? T.white : favP ? T.green : T.muted }]}>{text(pv)}</Text>
+        <Text style={c.duelK} numberOfLines={2}>{label}</Text>
+        <Text style={[c.splitV, { flex: 1, textAlign: 'right', color: !has ? T.white : favP ? T.muted : T.green }]}>
+          {text(100 - pv)}
+        </Text>
+      </View>
+      {has ? (
+        <View style={c.splitTrack}>
+          {favP ? lit(pv) : grey(pv)}
+          <View style={c.splitGap} />
+          {favP ? grey(100 - pv) : lit(100 - pv)}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+// The two sides across the top of a card: face (or abbreviation), name, chips;
+// the right side mirrored so its numbers sit under it.
+export type VsSide = { name: string; avatar: ReactNode; sub?: string | null; tags?: string[] }
+export function VsHead({ left, right }: { left: VsSide; right: VsSide }) {
+  const side = (x: VsSide, mirror: boolean) => (
+    <View style={{ flex: 1, minWidth: 0, alignItems: mirror ? 'flex-end' : 'flex-start' }}>
+      <View style={{ flexDirection: mirror ? 'row-reverse' : 'row', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
+        {x.avatar}
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Text style={[c.vsName, mirror && { textAlign: 'right' }]} numberOfLines={2}>{x.name}</Text>
+          {x.sub ? <Text style={[c.vsSub, mirror && { textAlign: 'right' }]} numberOfLines={1}>{x.sub}</Text> : null}
+        </View>
+      </View>
+      {x.tags?.length ? (
+        <View style={[c.tagRow, mirror && { justifyContent: 'flex-end' }]}>
+          {x.tags.map(t => <Tag key={t}>{t}</Tag>)}
+        </View>
+      ) : null}
+    </View>
+  )
+  return (
+    <View style={c.vsRow}>
+      {side(left, false)}
+      <View style={c.vsDot}><Text style={c.vsDotText}>VS</Text></View>
+      {side(right, true)}
+    </View>
+  )
+}
+
+// The headline of a probability verdict — a spread's cover chance, a match's
+// or a game's win chance: what is asked, the chance as the big number with
+// its badge, the working under it, and the same chance as a ring.
+export function BigVerdict({ label, value, badge, tone, ring, sub }:
+  { label: string; value: number | null | undefined; badge: string; tone: string; ring: string; sub?: ReactNode }) {
+  const has = typeof value === 'number' && Number.isFinite(value)
+  const v = has ? Math.round(value as number) : null
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: T.s4 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={pb.k}>{label}</Text>
+        <BigLine value={v != null ? `${v}%` : '—'} badge={badge} tone={tone} />
+        {sub ? <Text style={pb.under}>{sub}</Text> : null}
+      </View>
+      {v != null ? (
+        <Ring value={v} size={86} stroke={7} tone={tone}>
+          <Text style={c.ringBig}>{v}</Text>
+          <Text style={c.ringCap}>{ring}</Text>
+        </Ring>
+      ) : null}
     </View>
   )
 }
@@ -322,11 +391,46 @@ const c = StyleSheet.create({
   legendDash: { width: 16, borderTopWidth: 1.5, borderStyle: 'dashed' },
   barVal: { fontFamily: F.condBold, fontSize: 10.5, marginBottom: 3 },
   axis: { fontFamily: F.body, fontSize: 8.5, color: T.muted2 },
-  colName: { fontFamily: F.condBold, fontSize: 13, color: T.white, marginBottom: 8 },
-  statRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8,
-             marginBottom: 6 },
-  statK: { fontFamily: F.body, fontSize: 11.5, color: T.muted2, flex: 1, lineHeight: 15 },
-  statV: { fontFamily: F.bodySemi, fontSize: 12, color: T.white, textAlign: 'right' },
-  note: { fontFamily: F.body, fontSize: 11, color: T.muted, marginTop: 4 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: T.glassLine, marginVertical: T.s3 },
+  // ── the comparison pieces
+  evTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 2 },
+  evHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
+  evDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T.green, shadowColor: T.green,
+           shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
+  evTitle: { fontFamily: F.condBlack, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase', color: T.muted },
+  evFoot: { fontFamily: F.body, fontSize: 10.5, color: T.muted2, marginTop: 12, lineHeight: 15 },
+  tag: { flexShrink: 1, maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
+         borderWidth: 1, borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.04)' },
+  tagOn: { borderColor: `${T.green}59`, backgroundColor: `${T.green}14` },
+  tagText: { fontFamily: F.bodySemi, fontSize: 10.5, lineHeight: 14, color: T.muted },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
+  duel: { paddingTop: 10, paddingBottom: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine },
+  duelHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  duelK: { maxWidth: '46%', fontFamily: F.condBold, fontSize: 10.5, letterSpacing: 1.1, lineHeight: 13,
+           textTransform: 'uppercase', color: T.muted2, textAlign: 'center' },
+  duelV: { fontFamily: F.condHeavy, fontSize: 20, lineHeight: 23, fontVariant: ['tabular-nums'] },
+  duelSub: { fontFamily: F.condBold, fontSize: 9.5, letterSpacing: 1, textTransform: 'uppercase',
+             color: T.muted2, marginTop: 2 },
+  special: { fontFamily: F.condBold, fontSize: 9, letterSpacing: 1, textTransform: 'uppercase',
+             color: T.amber, marginTop: 2 },
+  duelTrack: { flex: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
+  duelFill: { height: 5, borderRadius: 3 },
+  mini: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 11, borderRadius: 12, borderWidth: 1,
+          borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.03)' },
+  miniOn: { borderColor: `${T.green}52`, backgroundColor: `${T.green}12` },
+  miniK: { fontFamily: F.condBold, fontSize: 9.5, letterSpacing: 1.1, lineHeight: 12, textTransform: 'uppercase',
+           color: T.muted2 },
+  miniV: { fontFamily: F.condHeavy, fontSize: 22, lineHeight: 25, color: T.white, marginTop: 5,
+           fontVariant: ['tabular-nums'] },
+  splitV: { fontFamily: F.condHeavy, fontSize: 28, lineHeight: 30, fontVariant: ['tabular-nums'] },
+  splitTrack: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 9 },
+  splitGap: { width: 3, backgroundColor: T.ground },
+  vsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 14 },
+  vsName: { fontFamily: F.condBlack, fontSize: 15, lineHeight: 17, color: T.white },
+  vsSub: { fontFamily: F.body, fontSize: 10.5, color: T.muted2, marginTop: 1 },
+  vsDot: { width: 30, height: 30, borderRadius: 15, marginTop: 3, alignItems: 'center', justifyContent: 'center',
+           borderWidth: 1, borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.03)' },
+  vsDotText: { fontFamily: F.condBlack, fontSize: 11, letterSpacing: 1, color: T.muted2 },
+  ringBig: { fontFamily: F.condHeavy, fontSize: 24, lineHeight: 26, color: T.white },
+  ringCap: { fontFamily: F.condBold, fontSize: 9, letterSpacing: 1, textTransform: 'uppercase', color: T.muted2 },
 })

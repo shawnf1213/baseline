@@ -1,3 +1,7 @@
+// RETIRED 2026-10-27: the Board is the website's screener now (one row per
+// prop, components/ScreenerRow.tsx) and nothing renders this card. Left in
+// place, unused, until it is deleted.
+//
 // One card per player on the board — the website's PlayerGroup
 // (frontend/src/mobile/BoardTab.jsx) rebuilt for touch. Closed, it carries the
 // player's best play and how many props he has; a tap drops the rest down,

@@ -1,12 +1,20 @@
 // Project — price any matchup with the same engine that builds the board.
 // Tennis: /api/prop/calculate (the bot's /prop). NFL and NBA: their own
-// pricing endpoints, in TeamProject. One card to set it up, one button, one
-// verdict card, and the evidence under it.
+// pricing endpoints, in TeamProject (Prop / Spread / Moneyline). One card to
+// set it up, one button, one verdict card, and the evidence under it.
 //
 // ONE PRICING REQUEST IN FLIGHT PER SESSION (operator ruling 7): the Run
-// button is disabled while a request is out, and leaving the screen aborts
-// it. A cold player can take up to a minute on the backend, so the wait has
-// its own placeholder and a line saying why.
+// button is disabled while a request is out (lib/projectdata), and leaving
+// the screen aborts it. A cold player can take up to a minute on the backend,
+// so the wait has its own placeholder and a line saying why.
+//
+// PRICED THE BOT'S WAY (website port 2026-10-27, J4; the website's FREEZE_LOG
+// 28 work). Every hand-off re-checks the scheduled match and its auto-run
+// waits for that check; the request carries the scheduled venue (as given
+// when the picker does not list it), `qualifying` read off the raw tournament
+// string, `indoor` only when the schedule says TRUE, and the scheduled start —
+// pick_of_day._evaluate's payload. An answer is shown only while the form
+// still asks the question it answers.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
@@ -16,24 +24,37 @@ import { Skeleton } from '@/components/Skeleton'
 import { PlayerPicker, PickedPlayer } from '@/components/PlayerPicker'
 import { OptionSheet } from '@/components/OptionSheet'
 import { TeamProject } from '@/components/TeamProject'
+import { ServeReturn } from '@/components/ServeReturn'
+import { MatchContext } from '@/components/MatchContext'
 import { BigLine, ConfRing, NumField, SelectField, Tile, pb } from '@/components/projectBits'
 import { CardGlow } from '@/components/Glow'
 import { HeaderAccount } from '@/components/HeaderAccount'
-import { Divider, EdgeScale, Figures, GameChart, HitWindows, StatBlock } from '@/components/charts'
-import { ApiError, calcProp, fetchHistory, fetchNextMatch } from '@/lib/api'
-import { resolveCourtName, useCourts } from '@/lib/courts'
+import { PropBody } from '@/components/PropBody'
+import { BigVerdict, Divider, EdgeScale, Figures, GameChart, HitWindows } from '@/components/charts'
+import { calcProp, fetchHistory, fetchNextMatch } from '@/lib/api'
+import { resolveCourtName, useCourts, venueFor } from '@/lib/courts'
 import { Hist, PROP_TYPES, SURFACES, fmt, fmtLine, fmtSigned, propHasHistory, shapeHistory,
          shortProp } from '@/lib/picks'
+import { errorText, lineText, pricingStart, usePricingBusy } from '@/lib/projectdata'
+import { blankRow, Book } from '@/lib/picks'
 import { SportSwitch, useSport } from '@/lib/sports'
 import { F, T, sideTone } from '@/theme'
 import { success, tap, warn } from '@/lib/haptics'
 
 type Mode = 'prop' | 'spread' | 'match'
 type Tour = 'ATP' | 'WTA'
+// The scheduled match one check found, for one pair and one hand-off.
+type Sched = { key: string; pair: string; surface: string; tournament: string; indoor: boolean | null;
+               court: string; start: number | null }
 const MODES: { key: Mode; label: string }[] = [
   { key: 'prop', label: 'Prop' }, { key: 'spread', label: 'Spread' }, { key: 'match', label: 'Match' }]
 const TOURS: { key: Tour; label: string }[] = [{ key: 'ATP', label: 'ATP' }, { key: 'WTA', label: 'WTA' }]
 const PROP_OPTIONS = PROP_TYPES.map(p => ({ value: p.key, label: p.key }))
+
+const isNum = (v: string) => v !== '' && !isNaN(Number(v))
+// Competitiveness arrives as a LABEL ("Clear favorite"), not a number; a
+// rounded label printed "NaN%" (J10).
+const compText = (v: unknown) => (typeof v === 'number' ? `${Math.round(v)}%` : typeof v === 'string' && v ? v : '—')
 
 export default function Project() {
   const params = useLocalSearchParams<Record<string, string>>()
@@ -42,7 +63,9 @@ export default function Project() {
     <Screen>
       <PageTitle right={<HeaderAccount />}>Project</PageTitle>
       <SportSwitch />
-      {sport === 'tennis' ? <TennisProject params={params} /> : <TeamProject sport={sport} params={params} />}
+      {/* Keyed by sport, so the NFL and NBA builders never share one prop,
+          player or answer. */}
+      {sport === 'tennis' ? <TennisProject params={params} /> : <TeamProject key={sport} sport={sport} params={params} />}
     </Screen>
   )
 }
@@ -55,78 +78,152 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
   const [opponent, setOpponent] = useState<PickedPlayer | null>(null)
   const [prop, setProp] = useState<string>(PROP_TYPES[0].key)
   const [surface, setSurface] = useState<string>('Hard')
+  // '' = no specific venue: the generic surface pace, the bot's court=None.
   const [court, setCourt] = useState('')
+  // The raw tournament string a handed-over or scheduled court was resolved
+  // FROM. The picker shows the venue's name, and the name drops the draw — a
+  // qualifying event's "…, Qualifying" resolves to the main event's venue —
+  // while the bot reads `qualifying` off the raw string.
+  const [courtFrom, setCourtFrom] = useState({ value: '', raw: '' })
   const [line, setLine] = useState('')
   const [spread, setSpread] = useState('')
   const [picking, setPicking] = useState<'player' | 'opponent' | null>(null)
   const [sheet, setSheet] = useState<'prop' | 'court' | null>(null)
   const [busy, setBusy] = useState(false)
-  const [res, setRes] = useState<any>(null)
-  const [hist, setHist] = useState<Hist | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [scheduled, setScheduled] = useState<{ surface: string; tournament: string } | null>(null)
+  // Held with the question they answer, and shown only under it (askKey).
+  const [ans, setAns] = useState<{ key: string; res?: any; err?: string } | null>(null)
+  const [histRaw, setHist] = useState<{ key: string; hist: Hist } | null>(null)
+  // A hand-off — or a Run tapped while the schedule check is out — waiting.
   const [autoRun, setAutoRun] = useState(false)
-  const alignedFor = useRef<string | null>(null)
+  // Which hand-off filled the form (its `t` stamp). Each one re-checks the
+  // scheduled match, even for the pair already on screen.
+  const [handoff, setHandoff] = useState('')
+  const [scheduled, setScheduled] = useState<Sched | null>(null)
+  // The last check (pair + hand-off) that FINISHED, found or not.
+  const [checkedFor, setCheckedFor] = useState<string | null>(null)
+  const anyBusy = usePricingBusy()
   const ctl = useRef<AbortController | null>(null)
 
   // Leaving the screen cancels whatever is in flight.
   useEffect(() => () => { ctl.current?.abort() }, [])
 
-  const clearResult = () => { setRes(null); setHist(null); setErr(null) }
   const switchTour = (t: Tour) => {
     if (t === tour) return
-    setTour(t); setCourt(''); setPlayer(null); setOpponent(null); clearResult()
+    setTour(t); setCourt(''); setPlayer(null); setOpponent(null); setAutoRun(false)
   }
 
   // ── ARRIVED FROM A PICK ───────────────────────────────────────────────────
   // The sheet hands over names, ids (when it could resolve them), surface,
-  // tournament, prop and line. With both ids the projection runs on its own.
+  // tournament, prop and line. With both ids and a line the projection runs
+  // on its own — once the scheduled match has been checked (below).
   useEffect(() => {
     if (!params?.t || (params.sport && params.sport !== 'tennis')) return
     const t: Tour = params.tour === 'WTA' ? 'WTA' : 'ATP'
+    const sf = params.surface || surface
     setMode('prop'); setTour(t)
     if (params.surface) setSurface(params.surface)
-    setCourt(resolveCourtName(params.court || '', courts, t, params.surface || 'Hard'))
+    // RESOLVED TO A PICKER NAME, else SENT AS GIVEN — never as no venue. The
+    // slate's string ("Shanghai, China") is what the backend resolves to its
+    // pace index; an empty court throws that away.
+    const handed = venueFor(params.court || '', courts, t, sf)
+    setCourt(handed)
+    setCourtFrom({ value: handed, raw: params.court || '' })
     if (params.prop) setProp(params.prop)
     setLine(params.line || '')
     setPlayer(params.playerId ? { id: params.playerId, name: params.player || '', tour: t, currentRank: null } : null)
     setOpponent(params.opponentId ? { id: params.opponentId, name: params.opponent || '', tour: t, currentRank: null } : null)
-    clearResult()
+    setAns(null); setHist(null)
+    // Without both ids the form arrives filled and the reader picks the
+    // players: nothing fires a projection against someone we guessed at.
     setAutoRun(Boolean(params.playerId && params.opponentId && params.line))
+    setHandoff(params.t)
   }, [params?.t])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── THE SURFACE COMES FROM THE SCHEDULED MATCH ────────────────────────────
+  // ── THE SURFACE AND VENUE COME FROM THE SCHEDULED MATCH ───────────────────
+  // Once per pair per hand-off, so a deliberate change afterwards sticks (the
+  // chips still answer "what would this be on clay").
+  const pairKey = player?.id && opponent?.id ? `${player.id}|${opponent.id}` : ''
+  const checkKey = pairKey ? `${pairKey}|${handoff}` : ''
+  // A scheduled match only ever describes the pair it was fetched for.
+  const sched = scheduled?.pair === pairKey ? scheduled : null
+  const courtRaw = court && court === courtFrom.value ? courtFrom.raw : court
+  // The bot's two venue flags. `indoor` holds only while the form still
+  // prices the scheduled surface and venue: a what-if at another court is not
+  // that court's roof.
+  const qualifying = /qualif/i.test(courtRaw)
+  const indoor = sched?.indoor === true && court === sched.court && (!sched.surface || sched.surface === surface)
+  const start = sched?.start ?? null
+
   useEffect(() => {
-    if (!player?.id || !opponent?.id) { setScheduled(null); return }
-    const key = `${player.id}|${opponent.id}`
-    if (alignedFor.current === key) return
+    if (!checkKey || !player || !opponent) return undefined
+    if (scheduled?.key === checkKey) return undefined
     let alive = true
-    fetchNextMatch(player.id, player.tour || tour).then(nm => {
-      if (!alive || !nm || String(nm.opponent_id || '') !== String(opponent.id)) return
-      alignedFor.current = key
-      setScheduled({ surface: nm.surface || '', tournament: nm.tournament || '' })
-      if (nm.surface && nm.surface !== surface) { setSurface(nm.surface); clearResult() }
-      setCourt(resolveCourtName(nm.tournament, courts, player.tour || tour, nm.surface || surface))
-    }).catch(() => {})
+    const t = player.tour || tour
+    fetchNextMatch(player.id, t).then(nm => {
+      if (!alive) return
+      // Only trusted when it is THIS matchup — after a withdrawal the
+      // player's next match is someone else's.
+      if (nm && String(nm.opponent_id || '') === String(opponent.id)) {
+        const sf = nm.surface || surface
+        // The scheduled match's own venue, resolved for its own surface and
+        // sent as given when the picker does not list it. With no venue named
+        // at all, a changed surface re-resolves the court on screen for the
+        // new surface (cleared if nothing resolves there) — never a court left
+        // over from the other surface.
+        let venue = venueFor(nm.tournament || '', courts, t, sf)
+        let raw = nm.tournament || ''
+        if (!venue) {
+          venue = sf === surface ? court : resolveCourtName(courtRaw, courts, t, sf)
+          raw = courtRaw
+        }
+        setScheduled({ key: checkKey, pair: pairKey, surface: nm.surface || '', tournament: nm.tournament || '',
+                       indoor: typeof nm.indoor === 'boolean' ? nm.indoor : null, court: venue,
+                       start: typeof nm.start_timestamp === 'number' && nm.start_timestamp > 0 ? nm.start_timestamp : null })
+        if (sf !== surface) setSurface(sf)
+        setCourt(venue)
+        setCourtFrom({ value: venue, raw })
+      }
+      setCheckedFor(checkKey)
+    }).catch(() => { if (alive) setCheckedFor(checkKey) })
     return () => { alive = false }
-  }, [player?.id, opponent?.id])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [checkKey])   // eslint-disable-line react-hooks/exhaustive-deps
+  const checking = !!checkKey && checkedFor !== checkKey && scheduled?.key !== checkKey
 
   const courtOptions = useMemo(() => {
     const list = courts?.[tour]?.[surface] || []
-    return [{ value: '', label: 'No specific venue', sub: 'generic surface pace' }]
+    const opts = [{ value: '', label: 'No specific venue', sub: 'generic surface pace' }]
       .concat(list.map(c => ({ value: c.name, label: c.name, sub: c.cpr != null ? `pace ${c.cpr}` : '' })))
-  }, [courts, tour, surface])
+    // A handed-over or scheduled venue the list spells differently is still
+    // what will be sent, so it is listed: what is shown is what is sent.
+    if (court && !opts.some(o => o.value === court)) opts.push({ value: court, label: court, sub: 'as scheduled' })
+    return opts
+  }, [courts, tour, surface, court])
 
-  const isNum = (v: string) => v !== '' && !isNaN(Number(v))
   const ready = !!player && !!opponent && (mode === 'prop' ? isNum(line) : mode === 'spread' ? isNum(spread) : true)
   const missing = !player ? 'Add a player' : !opponent ? 'Add an opponent'
     : mode === 'prop' && !isNum(line) ? 'Enter the book line'
     : mode === 'spread' && !isNum(spread) ? 'Enter the games spread' : 'Run projection'
 
+  // ── AN ANSWER IS SHOWN ONLY UNDER ITS OWN QUESTION (J4) ───────────────────
+  // A hand-off used to auto-run before the schedule check finished, so a
+  // number priced on the handed-over surface could land after the check had
+  // corrected it and sit under the corrected surface. Everything the request
+  // carries is in the key: an answer, error or game log whose matchup, venue,
+  // flags, mode, prop or line no longer match the form is not displayed — and
+  // shows again if the form returns to that question.
+  const askKey = JSON.stringify([mode, pairKey, player?.tour || tour, surface, court, indoor, qualifying,
+    mode === 'prop' ? prop : '', mode === 'prop' ? (isNum(line) ? Number(line) : line) : '',
+    mode === 'spread' ? (isNum(spread) ? Number(spread) : spread) : ''])
+  const res = ans?.key === askKey ? ans.res ?? null : null
+  const err = ans?.key === askKey ? ans.err ?? null : null
+  const hist = histRaw?.key === askKey ? histRaw.hist : null
+
   const run = async () => {
-    if (!ready || busy || !player || !opponent) return
-    tap()
-    setBusy(true); clearResult()
+    if (!ready || busy || anyBusy || !player || !opponent) return
+    setAutoRun(false)
+    const asked = askKey
+    const done = pricingStart()
+    setBusy(true)
     const c = new AbortController()
     ctl.current = c
     const ln = Number(line)
@@ -135,52 +232,68 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
         player_id: player.id, opponent_id: opponent.id,
         player_name: player.name, opponent_name: opponent.name,
         tour: player.tour || tour, surface, court,
+        qualifying,
+        ...(indoor ? { indoor: true } : {}),
+        // The scheduled start of THIS pair's match, as the bot sends it — the
+        // backend reads it for its schedule and weather readings only.
+        ...(start != null ? { start_timestamp: start } : {}),
+        // Total Games is the family the match and spread answers settle on, so
+        // those modes ask for it and read the match-level fields off it.
         prop_type: mode === 'prop' ? prop : 'Total Games',
         prop_line: mode === 'prop' ? ln : 0,
         ...(mode === 'spread' ? { spread: Number(spread) } : {}),
       }, c.signal)
       if (c.signal.aborted) return
-      setRes(data); success()
+      setAns({ key: asked, res: data }); success()
       if (mode === 'prop' && propHasHistory('tennis', prop)) {
         fetchHistory(player.id, player.tour || tour, prop, surface, ln)
-          .then(h => { if (!c.signal.aborted) setHist(shapeHistory(h)) }).catch(() => {})
+          .then(h => { if (!c.signal.aborted) setHist({ key: asked, hist: shapeHistory(h) }) }).catch(() => {})
       }
     } catch (e: any) {
       if (c.signal.aborted) return
       warn()
-      setErr(e instanceof ApiError ? ((e.body as any)?.detail || `Projection failed (HTTP ${e.status})`)
-        : e?.name === 'AbortError' ? 'The projection took too long — try again.'
-        : (e?.message || 'Projection failed'))
+      setAns({ key: asked, err: errorText(e) })
     } finally {
+      done()
       if (ctl.current === c) { setBusy(false); ctl.current = null }
     }
   }
-  useEffect(() => { if (autoRun && ready && !busy) { setAutoRun(false); run() } }, [autoRun, ready])  // eslint-disable-line react-hooks/exhaustive-deps
+  // A Run tapped while this pair's schedule check is still out waits for it,
+  // as a hand-off does, so the number is priced on the scheduled surface and
+  // venue rather than on whatever the form held a moment before.
+  const go = () => {
+    if (!ready || busy || anyBusy) return
+    tap()
+    if (checking) { setAutoRun(true); return }
+    run()
+  }
+  // AFTER run(), and not before the schedule check for this pair and hand-off
+  // has finished, found or not. `busy` is watched too, so a hand-off that
+  // lands mid-run still runs once that run ends.
+  useEffect(() => {
+    if (autoRun && ready && !busy && !anyBusy && !checking) { setAutoRun(false); run() }
+  }, [autoRun, ready, busy, anyBusy, checking])  // eslint-disable-line react-hooks/exhaustive-deps
+  // A waiting run belongs to the question as it stood. A form the reader has
+  // since emptied does not fire it later, half-typed, when it fills again.
+  useEffect(() => { if (autoRun && !ready) setAutoRun(false) }, [autoRun, ready])
 
-  const proj = typeof res?.model_projection === 'number' ? res.model_projection : null
-  const ln = Number(line)
-  const edge = proj != null && isNum(line) ? Math.round((proj - ln) * 10) / 10 : null
-  const lean: string = res?.lean || (edge == null ? '' : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : '')
-  const side = sideTone(lean)
-  const hitPct = useMemo(() => {
-    if (!hist?.games.length || !isNum(line)) return null
-    const hits = hist.games.filter(g => lean === 'UNDER' ? g.value < ln : g.value > ln).length
-    return Math.round((hits / hist.games.length) * 100)
-  }, [hist, lean, line])  // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = autoRun && checking
+  const runLabel = busy ? 'Projecting…' : !ready ? missing : waiting ? 'Checking the schedule…'
+    : anyBusy ? 'Another projection is running' : 'Run projection'
 
   return (
     <>
-      <Segmented options={MODES} value={mode} onChange={m => { setMode(m); clearResult() }} compact />
+      <Segmented options={MODES} value={mode} onChange={setMode} compact />
 
       {/* ── THE MATCHUP ── */}
       <Card>
         <Segmented options={TOURS} value={tour} onChange={switchTour} compact />
         <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
           <Tile label="Player" name={player?.name} sport="tennis" sub={player?.currentRank ? `#${player.currentRank}` : undefined}
-                onPress={() => setPicking('player')} onClear={() => { setPlayer(null); clearResult() }} />
+                onPress={() => setPicking('player')} onClear={() => { setPlayer(null); setAutoRun(false) }} />
           <View style={pb.vs}><Text style={pb.vsText}>VS</Text></View>
           <Tile label="Opponent" name={opponent?.name} sport="tennis" sub={opponent?.currentRank ? `#${opponent.currentRank}` : undefined}
-                onPress={() => setPicking('opponent')} onClear={() => { setOpponent(null); clearResult() }} />
+                onPress={() => setPicking('opponent')} onClear={() => { setOpponent(null); setAutoRun(false) }} />
         </View>
 
         <Divider />
@@ -205,19 +318,19 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
 
         <View style={{ flexDirection: 'row', gap: 8, marginTop: T.s3, flexWrap: 'wrap' }}>
           {SURFACES.map(sf => (
-            <Chip key={sf} active={surface === sf} onPress={() => { setSurface(sf); setCourt(''); clearResult() }}>{sf}</Chip>
+            <Chip key={sf} active={surface === sf} onPress={() => { setSurface(sf); setCourt('') }}>{sf}</Chip>
           ))}
         </View>
         <SelectField label="Venue" value={court || 'No specific venue'} onPress={() => setSheet('court')} style={{ marginTop: 10 }} />
-        {scheduled?.surface ? (
-          <Text style={[pb.sched, scheduled.surface !== surface && { color: T.amber }]}>
-            {scheduled.surface === surface
-              ? `Scheduled: ${scheduled.surface}${scheduled.tournament ? ` · ${scheduled.tournament}` : ''}`
-              : `This match is scheduled on ${scheduled.surface}${scheduled.tournament ? ` (${scheduled.tournament})` : ''} — you are projecting it on ${surface}.`}
+        {sched?.surface ? (
+          <Text style={[pb.sched, sched.surface !== surface && { color: T.amber }]}>
+            {sched.surface === surface
+              ? `Scheduled: ${sched.surface}${sched.tournament ? ` · ${sched.tournament}` : ''}`
+              : `This match is scheduled on ${sched.surface}${sched.tournament ? ` (${sched.tournament})` : ''} — you are projecting it on ${surface}.`}
           </Text>
         ) : null}
 
-        <Button label={busy ? 'Projecting…' : missing} onPress={run} disabled={!ready} busy={busy}
+        <Button label={runLabel} onPress={go} disabled={!ready || anyBusy || waiting} busy={busy}
                 style={{ marginTop: T.s4 }} />
       </Card>
 
@@ -229,6 +342,7 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
             </View>
             <Skeleton w={76} h={76} r={38} />
           </View>
+          <Muted size={11.5} style={{ marginTop: 12 }}>A player not seen today can take a minute to pull.</Muted>
         </Card>
       ) : null}
 
@@ -238,51 +352,19 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
         <>
           {mode === 'spread' ? <SpreadVerdict res={res} spread={spread} player={player} opponent={opponent} surface={surface} court={court} />
            : mode === 'match' ? <MatchVerdict res={res} player={player} opponent={opponent} surface={surface} court={court} />
-           : (
-            <Card style={[pb.verdict, { borderColor: `${side.tone}55` }]}>
-              <CardGlow color={side.tone} strength={0.24} />
-              <Head player={player} opponent={opponent} surface={surface} court={court} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: T.s4 }}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={pb.k}>{shortProp(prop)}</Text>
-                  <BigLine value={fmt(proj)} badge={lean || '—'} tone={side.tone} />
-                  <Text style={pb.under}>
-                    Book line <Text style={{ color: T.white, fontFamily: F.bodySemi }}>{fmtLine(ln)}</Text>
-                    {edge != null ? <> · edge <Text style={{ color: side.tone, fontFamily: F.bodySemi }}>{fmtSigned(edge)}</Text></> : null}
-                  </Text>
-                </View>
-                <ConfRing conf={res.confidence} tone={side.tone} />
-              </View>
-              <View style={{ marginTop: T.s3 }}><EdgeScale line={isNum(line) ? ln : null} proj={proj} tone={side.tone} /></View>
-              <Divider />
-              <Figures cells={[
-                ['Last 10 hit', hitPct != null ? `${hitPct}%` : '—',
-                 hitPct == null ? T.muted2 : hitPct >= 70 ? T.green : hitPct >= 50 ? T.amber : T.red, hitPct],
-                ['Win probability', res.p1_win_prob != null ? `${Math.round(res.p1_win_prob)}%` : '—', T.white, res.p1_win_prob ?? null],
-                ['Season average', hist?.average != null ? fmt(hist.average) : '—', T.white, null],
-                ['Matches in sample', hist?.sample != null ? String(hist.sample) : '—', T.muted, null],
-              ]} />
-            </Card>
-          )}
+           : <PropResult res={res} hist={hist} prop={prop} line={line} player={player} opponent={opponent}
+                         surface={surface} court={court} />}
 
+          {/* The evidence behind the number — the rows Discord shows. PROP
+              ONLY: a serve table under a match verdict answers a question
+              that verdict did not ask. */}
           {mode === 'prop' ? (
-            <>
-              <Card style={{ marginTop: 10 }}>
-                <Text style={[pb.k, { marginBottom: 10 }]}>Serve & return</Text>
-                <StatBlock prop={prop} res={res} surface={surface} playerName={player.name} opponentName={opponent.name} />
-              </Card>
-              {hist ? (
-                <Card style={{ marginTop: 10 }}>
-                  <Text style={[pb.k, { marginBottom: 10 }]}>Recent form</Text>
-                  <HitWindows hist={hist} lean={lean} line={isNum(line) ? ln : null} />
-                  <View style={{ height: 14 }} />
-                  <GameChart hist={hist} line={isNum(line) ? ln : null} lean={lean} />
-                </Card>
-              ) : propHasHistory('tennis', prop) ? (
-                <Card style={{ marginTop: 10 }}><Skeleton h={120} r={10} /></Card>
-              ) : null}
-            </>
+            <ServeReturn prop={prop} res={res} surface={surface} playerName={player.name} opponentName={opponent.name} />
           ) : null}
+
+          {/* Ratings, market, schedule and conditions — in every mode, since
+              they describe the match rather than one prop. Readings only. */}
+          <MatchContext ctx={res.match_context} playerName={player.name} opponentName={opponent.name} />
 
           {res.explanation ? (
             <Card style={{ marginTop: 10 }}>
@@ -294,7 +376,7 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
         </>
       ) : null}
 
-      {!res && !busy && !err ? (
+      {!res && !busy && !err && (!player || !opponent) ? (
         <Empty title="Pick a matchup"
                hint={mode === 'prop' ? 'Choose both players, a prop and the book line.' : 'Choose both players.'} />
       ) : null}
@@ -302,14 +384,16 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
       <PlayerPicker open={picking !== null} label={picking === 'opponent' ? 'Opponent' : 'Player'} tour={tour}
                     onClose={() => setPicking(null)}
                     onPick={p => {
+                      // Not switchTour: that clears both players, and this
+                      // fires BECAUSE one was just chosen.
                       if (picking === 'player') { setPlayer(p); if (p.tour !== tour) { setTour(p.tour); setCourt('') } }
                       else setOpponent(p)
-                      clearResult(); setPicking(null)
+                      setAutoRun(false); setPicking(null)
                     }} />
       <OptionSheet open={sheet === 'prop'} title="Prop" options={PROP_OPTIONS} value={prop}
-                   onSelect={v => { setProp(v); clearResult() }} onClose={() => setSheet(null)} />
+                   onSelect={setProp} onClose={() => setSheet(null)} />
       <OptionSheet open={sheet === 'court'} title={`Venue · ${tour} ${surface}`} options={courtOptions} value={court}
-                   onSelect={v => { setCourt(v); clearResult() }} onClose={() => setSheet(null)} />
+                   onSelect={setCourt} onClose={() => setSheet(null)} />
     </>
   )
 }
@@ -325,27 +409,63 @@ function Head({ player, opponent, surface, court }:
   )
 }
 
+// Today's date in New York, the slate calendar the board and picks use.
+const etToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
+
+// ── THE TENNIS PROP RESULT (J1, 2026-10-27) ─────────────────────────────────
+// The prop page's body — header tiles, hit chart with its windows, lines,
+// head-to-head — the same one the Board and Picks open (components/PropBody),
+// handed the answer just run so nothing is priced twice. The line is the one
+// typed here, so it reads "Your line", not a book's.
+function PropResult({ res, prop, line, player, opponent, surface, court }:
+  { res: any; hist?: Hist | null; prop: string; line: string; player: PickedPlayer; opponent: PickedPlayer;
+    surface: string; court: string }) {
+  const row = useMemo(() => {
+    const r = blankRow('tennis', '' as Book, etToday())
+    const proj = typeof res?.model_projection === 'number' ? res.model_projection : null
+    const ln = isNum(line) ? Number(line) : null
+    const edge = proj != null && ln != null ? Math.round((proj - ln) * 10) / 10 : null
+    Object.assign(r, {
+      key: `project|tennis|${player.id}|${opponent.id}|${prop}|${line}`,
+      player: player.name, opponent: opponent.name, playerId: String(player.id), opponentId: String(opponent.id),
+      tour: player.tour, tourInferred: false, surface, tournament: court, propType: prop, line: ln,
+      projection: proj, edge,
+      lean: res?.lean || (edge == null ? '' : edge > 0 ? 'OVER' : edge < 0 ? 'UNDER' : ''),
+      confidence: typeof res?.confidence === 'number' ? res.confidence : null,
+    })
+    return r
+  }, [res, prop, line, player.id, opponent.id, surface, court])  // eslint-disable-line react-hooks/exhaustive-deps
+  return <PropBody row={row} result={res} />
+}
+
 function SpreadVerdict({ res, spread, player, opponent, surface, court }:
   { res: any; spread: string; player: PickedPlayer; opponent: PickedPlayer; surface: string; court: string }) {
   const cover = typeof res.spread_p_cover === 'number' ? res.spread_p_cover * 100 : null
   const covers = cover != null && cover >= 50
   const tone = cover == null ? T.muted2 : covers ? T.green : T.red
-  const sp = Number(spread)
   const margin = res.spread_margin_proj
+  // NO ANSWER IS NOT "DOES NOT COVER" (J10): with no cover probability back,
+  // the badge used to give a verdict the model never gave.
+  const badge = cover == null ? 'No answer' : covers ? 'Covers' : 'No cover'
+  // The win probability the SPREAD was priced on (J10). It blends the market
+  // moneyline the way the games-won and break-point props do, so the cover
+  // answer and this number describe one match.
+  const wp = typeof res.spread_win_prob === 'number' ? res.spread_win_prob
+    : typeof res.p1_win_prob === 'number' ? res.p1_win_prob : null
+  const comp = res.competitiveness
   return (
     <Card style={[pb.verdict, { borderColor: `${tone}55` }]}>
       <CardGlow color={tone} strength={0.24} />
       <Head player={player} opponent={opponent} surface={surface} court={court} />
-      <Text style={[pb.k, { marginTop: T.s4 }]}>Games spread {sp > 0 ? '+' : ''}{sp}</Text>
-      <BigLine value={cover != null ? `${Math.round(cover)}%` : '—'} badge={covers ? 'Covers' : 'Does not cover'} tone={tone} />
-      <Text style={pb.under}>Projected margin <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
-        {typeof margin === 'number' ? `${margin > 0 ? '+' : ''}${margin.toFixed(1)} games` : '—'}</Text></Text>
+      <BigVerdict label={`Games spread ${lineText(Number(spread))}`} value={cover} badge={badge} tone={tone} ring="cover"
+                  sub={<>Projected margin <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
+                    {cover != null && typeof margin === 'number' ? `${fmtSigned(margin)} games` : '—'}</Text></>} />
       <Divider />
       <Figures cells={[
-        ['Win probability', res.p1_win_prob != null ? `${Math.round(res.p1_win_prob)}%` : '—', T.white, res.p1_win_prob ?? null],
-        ['Expected sets', res.expected_sets != null ? res.expected_sets.toFixed(2) : '—', T.white, null],
+        ['Win probability', wp != null ? `${Math.round(wp)}%` : '—', T.white, wp],
+        ['Expected sets', typeof res.expected_sets === 'number' ? res.expected_sets.toFixed(2) : '—', T.white, null],
         ['Format', res.match_format_label || '—', T.muted, null],
-        ['How close', res.competitiveness != null ? `${Math.round(res.competitiveness)}%` : '—', T.white, res.competitiveness ?? null],
+        ['How close', compText(comp), T.white, typeof comp === 'number' ? comp : null],
       ]} />
     </Card>
   )
@@ -353,22 +473,23 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }:
 
 function MatchVerdict({ res, player, opponent, surface, court }:
   { res: any; player: PickedPlayer; opponent: PickedPlayer; surface: string; court: string }) {
-  const wp = res.p1_win_prob
+  const wp = typeof res.p1_win_prob === 'number' ? res.p1_win_prob : null
   const fav = wp != null && wp >= 50
   const tone = wp == null ? T.muted2 : fav ? T.green : T.red
+  const comp = res.competitiveness
   return (
     <Card style={[pb.verdict, { borderColor: `${tone}55` }]}>
       <CardGlow color={tone} strength={0.24} />
       <Head player={player} opponent={opponent} surface={surface} court={court} />
-      <Text style={[pb.k, { marginTop: T.s4 }]}>To win the match</Text>
-      <BigLine value={wp != null ? `${Math.round(wp)}%` : '—'} badge={fav ? 'Favoured' : 'Underdog'} tone={tone} />
-      <Text style={pb.under}>{res.match_format_label || 'Best of 3'} · <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
-        {res.expected_sets != null ? `${res.expected_sets.toFixed(2)} sets` : '—'}</Text> expected</Text>
+      <BigVerdict label="To win the match" value={wp} badge={wp == null ? 'No answer' : fav ? 'Favoured' : 'Underdog'}
+                  tone={tone} ring="win"
+                  sub={<>{res.match_format_label || 'Best of 3'} · <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
+                    {typeof res.expected_sets === 'number' ? `${res.expected_sets.toFixed(2)} sets` : '—'}</Text> expected</>} />
       <Divider />
       <Figures cells={[
-        ['Total games', res.tg_model_proj != null ? res.tg_model_proj.toFixed(1) : '—', T.white, null],
-        ['How close', res.competitiveness != null ? `${Math.round(res.competitiveness)}%` : '—', T.white, res.competitiveness ?? null],
-        ['Gap', res.win_prob_gap != null ? `${Math.round(res.win_prob_gap)}%` : '—', T.muted, null],
+        ['Total games', typeof res.tg_model_proj === 'number' ? res.tg_model_proj.toFixed(1) : '—', T.white, null],
+        ['How close', compText(comp), T.white, typeof comp === 'number' ? comp : null],
+        ['Gap', typeof res.win_prob_gap === 'number' ? `${Math.round(res.win_prob_gap)}%` : '—', T.muted, null],
         ['Conditions', res.environment_label || '—', T.muted, null],
       ]} />
     </Card>

@@ -142,8 +142,8 @@ export default function Welcome() {
           ))}
           <View style={s.note}>
             <Text style={s.noteText}>
-              After you pay, come back here and sign in with email using the
-              same address you used at checkout. Your membership is attached to it.
+              Then come back and sign in here with the same Discord account or
+              email you used on the website. Your membership is attached to it.
             </Text>
           </View>
           {buyErr ? <Text style={s.err}>{buyErr}</Text> : null}

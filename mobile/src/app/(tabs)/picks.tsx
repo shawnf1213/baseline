@@ -15,6 +15,7 @@ import { CardGlow } from '@/components/Glow'
 import { Book, PickDay, PickRow, derivePicksFor, etMonthLabel, etToday, loadPicksRaw,
          monthRecord, prettyDate } from '@/lib/picks'
 import { SportKey, SportSwitch, useSport } from '@/lib/sports'
+import { useLiveRefresh } from '@/lib/useLiveRefresh'
 import { F, T } from '@/theme'
 
 const BOOKS: { key: Book; label: string }[] = [
@@ -32,13 +33,18 @@ export default function Picks() {
   const [open, setOpen] = useState<PickRow | null>(null)
   const [moreDays, setMoreDays] = useState(0)
 
-  const load = useCallback(async (s: SportKey, quiet = false) => {
-    if (quiet) setRefreshing(true); else setLoading(true)
+  // `quiet` = pull to refresh; `silent` = the live refresh below, which shows
+  // nothing while it reads and keeps the log on screen when it fails.
+  const load = useCallback(async (s: SportKey, quiet = false, silent = false) => {
+    if (!silent) { if (quiet) setRefreshing(true); else setLoading(true) }
     try { const d = await loadPicksRaw(s); setRaw(m => ({ ...m, [s]: d })); setError(null) }
-    catch { setError('Could not load the pick log.') }
-    finally { setLoading(false); setRefreshing(false) }
+    catch { if (!silent) setError('Could not load the pick log.') }
+    finally { if (!silent) { setLoading(false); setRefreshing(false) } }
   }, [])
   useEffect(() => { setMoreDays(0); if (raw[sport] === undefined) load(sport); else setLoading(false) }, [sport])  // eslint-disable-line react-hooks/exhaustive-deps
+  // Kept current while open (lib/useLiveRefresh): every three minutes, and on
+  // coming back after thirty seconds away — results land through the evening.
+  useLiveRefresh(() => load(sport, false, true))
 
   const days = useMemo<PickDay[]>(() => derivePicksFor(sport, raw[sport], book), [sport, raw, book])
   const month = useMemo(() => monthRecord(days), [days])
