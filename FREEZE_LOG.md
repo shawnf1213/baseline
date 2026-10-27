@@ -5556,17 +5556,20 @@ message: no model change.
   another slip", then "the rescans should have a ping"):
   - the NBA 3 PM rescan and the tennis Late Value each post the best pair not
     already shown that day (players / plays and, for tennis, matches);
-  - each rescan slip carries its own @everyone;
-  - nothing from a rescan is logged;
+  - each rescan slip carries its own @everyone and is graded;
   - NFL has no rescan (entry 66).
-- What a slip showed is held in the bot's memory for 18 hours, so a restart
-  between a board and its rescan could let the rescan repeat a slip play.
-  Deploys avoid that window.
+- Plays already shown are excluded through the record (logged plays) and the
+  bot's in-process memory of today's slips (18 h), so a restart does not
+  repeat them.
 - Both are built the Pairing way: board order, one per match or game across
   both slips. On a one-game NFL slate (TNF/MNF) they are one per player.
 - No ⭐ earned → one post: the no-POTD line and the best pair.
-- Only the ⭐ is logged, so the recaps carry it alone. The slips are never
-  logged or graded (the Pairing rule of entry 58).
+- EVERY SLIP PLAY IS GRADED WITH THE ⭐ (operator: "slips should be graded
+  along with the pick of the day"). Each play is logged to the record like the
+  board plays it replaces: tennis group "potd" with the ⭐ flagged; the Late
+  Value slip "evening-rescan"; NBA/NFL `log_board` with the ⭐ player. The
+  recaps carry them all, leg by leg. This replaces, for these slips, entry
+  58's "Pairing is never tracked".
 - Nothing else posts automatically:
   - no board list and no Pairing list;
   - no added-plays list (the rescans post their one slip instead);
