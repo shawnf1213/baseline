@@ -205,6 +205,21 @@ async def _context(pid: str, tour: str) -> dict | None:
     return ctx
 
 
+def _internal_request():
+    """A bare HTTP scope for calling the projection endpoint function in-process.
+
+    prop_calculate took a second argument, the web request, on 2026-10-22
+    (slow mode reads its headers), and this module kept calling it with the
+    PropRequest alone: every row raised TypeError, was filed as a transient
+    failure and retried forever, and from 10/22 to 10/27 the board priced
+    nothing — the app showed no tennis projections and the website priced each
+    row itself, slowly. An empty request carries no X-Proj-Manual header, so
+    slow mode lets it straight through, exactly as before 10/22."""
+    from starlette.requests import Request
+    return Request({"type": "http", "method": "POST", "path": "/internal/board-pricer",
+                    "headers": [], "query_string": b""})
+
+
 # ── one row ──────────────────────────────────────────────────────────────────
 async def price_row(row: dict) -> dict:
     """Price one board row through the existing projection endpoint function.
@@ -253,7 +268,7 @@ async def price_row(row: dict) -> dict:
                           # recorded and graded for the bias correction.
                           priced_play=True,
                           start_timestamp=((ctx or {}).get("start_timestamp") or None))
-        data = await prop_calculate(req)
+        data = await prop_calculate(req, _internal_request())
         if not isinstance(data, dict) or data.get("data_unavailable"):
             rec["reason"] = "data unavailable"
             rec["transient"] = True
@@ -286,9 +301,15 @@ async def price_row(row: dict) -> dict:
         _priced[key] = rec
         return rec
     except Exception as exc:  # noqa: BLE001 — one row must never stop the pass
+        # SAID OUT LOUD: a failure that only lived in rec["reason"] hid the
+        # 10/22 TypeError for five days. Logged and kept on the status the
+        # live board returns (pricer.last_error).
         rec["reason"] = str(exc)[:120]
         rec["transient"] = True
         _priced[key] = rec
+        _status["last_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+        logger.warning("board pricer: %s %s failed: %s: %s", row.get("player"), row.get("prop_type"),
+                       type(exc).__name__, str(exc)[:160])
         return rec
 
 
