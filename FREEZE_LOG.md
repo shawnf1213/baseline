@@ -5577,3 +5577,38 @@ message: no model change.
   - no daily slate post.
 - Unchanged: recaps, MLB, the website and the app.
 - Flip back: `POTD_PAIR_ONLY=0` on the bot, or the default back to false.
+
+## Entry 68 — The slips are the four strongest plays of the full scan, the ⭐ one of them (operator 2026-10-26, ~23:20 ET)
+
+**Operator words.** I had offered a ⭐-only option after the slip math
+(⭐ ≈ 67.6%, next-best board plays 53.1%). Reply: "i don't want only pick
+of the days posted, when slips are posted a full scan should be done and the 4
+strongest plays, one being the potd, should be the slips".
+
+**The change (discord-bot/bot.py, `potd_slips` / `slip_legs`).**
+- The four legs are the ⭐ and the next three plays of the full scan, in the
+  scan's own ranking. No re-sort.
+  - Tennis: the board order (`_rank_key`, confidence first, BP Won first
+    refusal on the ⭐).
+  - NBA: `scan_board` order, from ALL qualified rows rather than the
+    NBA_MAX_PLAYS cut.
+  - NFL: the ranked rows.
+- Slip 1 is [⭐, #2] with the @everyone. Slip 2 is [#3, #4], no ping.
+- The Pairing same-prop swap is gone from the slips. It could pass over the
+  #3/#4 play to avoid two of one prop; on the 10/24 NBA PrizePicks board it
+  would have.
+- Kept as before:
+  - one play per match / game across both slips (one per player on a
+    one-game NFL slate), so no two legs contradict or correlate;
+  - the board's standing prop caps (two per prop, Double Faults one, BP Won
+    exempt). These are applied inside the tennis scan.
+- No ⭐ earned → TWO slips from the four strongest ([#1, #2] with the no-POTD
+  line, then [#3, #4]). This replaces entry 67's single no-⭐ slip; on 10/25
+  tennis that would have posted Droguet + Fritz, then Mpetshi Perricard +
+  Fernandez.
+- Rescans (the NBA 3 PM and the tennis Late Value): one slip, the two
+  strongest new plays of the full rescan, one per match / game, no swap. The
+  Late Value keeps its own order (70+ confidence, sorted by room).
+- Phone push text now says what actually posted ("Two 2-pick slips …" on a
+  no-⭐ board).
+- Everything else in entry 67 stands: grading, pings, headers, suppression.
