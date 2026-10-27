@@ -2539,6 +2539,12 @@ def _start_line_monitor(channel, picks: list):
                         "board channel", LINE_ALERT_CHANNEL_ID)
 
         async def _post_alert(payload):
+            # POTD_PAIR_ONLY (operator, 2026-10-26): no line alerts post. The
+            # monitor still runs for closing-line value.
+            if POTD_PAIR_ONLY:
+                log.info("line alert NOT posted (POTD_PAIR_ONLY): %s",
+                         (payload.get("text") if isinstance(payload, dict) else payload) or "")
+                return
             # Informational and repeat-firing — post WITHOUT an @everyone ping.
             # Mentions are suppressed entirely so a stray @everyone in the text
             # can't ping either.
@@ -2853,6 +2859,122 @@ def _tennis_pairing(ranked: list) -> tuple:
     the NBA pairs would have used."""
     plays = pairing_select(ranked, pick_of_day._match_key)
     return plays, pairing_pairs(plays, lambda p: p.get("prop_type"))
+
+
+# ── ⭐ SLIP + ONE MORE SLIP, NOTHING ELSE (operator, 2026-10-26) ───────────────
+# "from here on until say to flip back, all i want posted for every sport,
+# excluding mlb, is a pick of the day signified as so and a pair posted as a
+# slip", then "it should be two posts actually, one slip containing the pick of
+# the day and a pair, and then another slip with 2 plays not including the pick
+# of the day". With POTD_PAIR_ONLY on, each tennis / NBA / NFL board is:
+#
+#   post 1 (@everyone)  ⭐ Pick of the Day + Pair — the ⭐ play, marked, and
+#                       the best play from another match / game
+#   post 2 (no ping)    🎟️ 2-Pick Slip — the next pair, no ⭐ play
+#
+# built the Pairing way (board order, one per match / game across both slips).
+# No ⭐ earned -> one post: the no-POTD line and the best pair. Nothing else
+# posts: no board list, no Pairing list, no NBA 3 PM rescan, no tennis Late
+# Value or added plays, no line alerts, no daily slate post. Recaps still post
+# the graded ⭐ plays; MLB is untouched; the website and the app are unchanged.
+# The slips are guidance like Pairing — never logged or graded — so only the ⭐
+# enters the record. The code default is the ruling (FREEZE_LOG 67);
+# POTD_PAIR_ONLY=0, or flipping the default, restores the full boards.
+POTD_PAIR_ONLY = os.getenv("POTD_PAIR_ONLY", "true").strip().lower() in (
+    "1", "true", "yes", "on")
+MSG_NO_POTD_SLIP = "**No Pick of the Day today — no play qualified for the ⭐ slot.**"
+
+
+def potd_slips(rows: list, game_of, prop_of, star=None) -> tuple:
+    """(⭐ slip, second slip). The ⭐ slip is [⭐, the best play from another
+    match / game] ([] without a ⭐ or a partner); the second slip is the first
+    Pairing pair of what is left ([] when fewer than two remain)."""
+    skip = game_of(star) if star is not None else None
+    plays = pairing_select(rows, game_of,
+                           eligible=lambda r: r is not star and (skip is None or game_of(r) != skip))
+    first, rest = ([star, plays[0]], plays[1:]) if (star is not None and plays) else ([], plays)
+    pairs = pairing_pairs(rest, prop_of)
+    return first, ([rest[pairs[0][0]], rest[pairs[0][1]]] if pairs else [])
+
+
+def slip_embed(legs: list, *, when, header: str, leg, star=None) -> discord.Embed:
+    """A slip: its two legs, one line each; the ⭐ leg marked and titled."""
+    title = "⭐ Pick of the Day + Pair" if star is not None else "🎟️ 2-Pick Slip"
+    e = discord.Embed(title=f"{title} — {when.month}/{when.day}", color=COLOR_PAIRING)
+    e.set_author(name=header)
+    e.description = "\n".join(("⭐ " if x is star else "") + leg(x) for x in legs)
+    return _stamped_footer(e, when=when)
+
+
+async def _post_potd_slips(ch, star, first: list, second: list, *, when, header: str,
+                           leg, label: str) -> bool:
+    """Send the ⭐ slip (@everyone) and then the second slip (no ping) — or,
+    with no ⭐ slip, the second slip alone under the ping (and the no-POTD line
+    when no ⭐ was earned). A ⭐ with no partner posts as a one-leg ⭐ card.
+    Returns whether anything posted. Raises like the sends it wraps."""
+    posts = []
+    if first:
+        posts.append(slip_embed(first, when=when, header=header, leg=leg, star=star))
+    elif star is not None:
+        posts.append(slip_embed([star], when=when, header=header, leg=leg, star=star))
+    if second:
+        posts.append(slip_embed(second, when=when, header=header, leg=leg))
+    if not posts:
+        log.info("POTD slips (%s): no ⭐ and fewer than two plays — nothing posted", label)
+        return False
+    head = "@everyone" + ("" if star is not None else f"\n{MSG_NO_POTD_SLIP}")
+    await ch.send(content=head, embed=posts[0], allowed_mentions=EVERYONE_MENTION)
+    for e in posts[1:]:
+        await ch.send(embed=e)
+    log.warning("POTD slips (%s): ⭐ %s | ⭐ slip %s | slip %s", label,
+                (star or {}).get("player") or "none",
+                " + ".join(str(p.get("player")) for p in first) or "none",
+                " + ".join(str(p.get("player")) for p in second) or "none")
+    return True
+
+
+def _nba_game_of(r: dict):
+    """One NBA game; a row without both teams counts as its own game."""
+    return (frozenset((r.get("team"), r.get("opponent")))
+            if r.get("team") and r.get("opponent") else ("player", r.get("player")))
+
+
+def _nfl_pairing_leg(r: dict) -> str:
+    npost = _nfl_import("nfl.post")
+    lean = str(r.get("lean") or "").upper()
+    try:
+        line = f"{float(r.get('line')):g}"
+    except (TypeError, ValueError):
+        line = str(r.get("line") or "")
+    play = f"{lean} {line} {npost.PROP_SHORT.get(r.get('prop'), r.get('prop') or '')}".upper()
+    p = _nfl_win_prob(r)
+    tail = f" · {p * 100:.0f}%" if isinstance(p, (int, float)) else ""
+    return f"{LEAN_DOT.get(lean, '⚪')} **{r.get('player')}** — {play}{tail}"
+
+
+async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool) -> str:
+    """The tennis board under POTD_PAIR_ONLY: the ⭐ slip, then the second
+    slip; only the ⭐ is logged. Raises like the sends it wraps."""
+    star = ranked[0] if (has_star and ranked) else None
+    first, second = potd_slips(ranked, pick_of_day._match_key,
+                               lambda p: p.get("prop_type"), star=star)
+    when = _slate_date([star] if star else (second or ranked))
+    if not await _post_potd_slips(channel, star, first, second, when=when,
+                                  header="🎾 Tennis · PrizePicks",
+                                  leg=_tennis_pairing_leg, label="tennis prizepicks"):
+        return "nothing posted (no ⭐, no slip)"
+    if track:
+        push_notify.notify("board", "tennis",
+                           "Tennis Pick of the Day is up" if star else "Tennis slip is up",
+                           "The ⭐ slip and a 2-pick slip on PrizePicks — tap to see them."
+                           if star else "A 2-pick slip on PrizePicks — tap to see it.")
+        if star is not None:
+            star["is_potd"] = True
+            await _log_picks_pending([star], group="potd")
+            # Watched for closing-line value only — POTD_PAIR_ONLY keeps its alerts silent.
+            _start_line_monitor(channel, [star])
+    return (f"posted ⭐ {star['player']} {star['prop_type']}" if star else "posted no ⭐") + (
+        f" | ⭐ slip {len(first)} leg(s), slip {len(second)} leg(s)")
 
 
 # ── Ranked plays list (the daily post) ───────────────────────────────────────
@@ -3361,6 +3483,15 @@ async def _post_daily_picks(channel, track: bool = True) -> str:
         return "no qualifying plays — posted no-play notice"
 
     await _annotate_form_alerts(ranked)
+
+    # ⭐ + ONE SLIP ONLY (operator, 2026-10-26) — see POTD_PAIR_ONLY. No board
+    # list and no Pairing list; only the ⭐ is logged. Shadow props still log.
+    if POTD_PAIR_ONLY:
+        status = await _tennis_potd_slip(channel, ranked, has_star, track)
+        if _shadow:
+            log.info("SHADOW | logging %d qualified play(s) not posted", len(_shadow))
+            await _log_picks_pending(_shadow, group="shadow", excluded=True)
+        return status
 
     # ⭐ Pick of the Day gets its OWN embed, posted first, then the ranked board
     # (plays 2..N) below it. Both ride one @everyone message so the headline play
@@ -4463,6 +4594,44 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
         # twin in _post_daily_picks.
         _p0 = _nfl_win_prob(shown[0]) if shown else None
         has_star = isinstance(_p0, (int, float)) and _p0 >= NFL_POTD_MIN_PROB
+
+        # ⭐ SLIP + ONE MORE SLIP ONLY (operator, 2026-10-26) — see POTD_PAIR_ONLY.
+        # A one-game slate (TNF / MNF) cannot pair one per game, so there the
+        # slips are one per player; the ⭐'s player (and on a full slate its game)
+        # stays out of the other legs. Only the ⭐ is logged; every play shown
+        # joins the repeat guard; no line watch.
+        if POTD_PAIR_ONLY:
+            star = shown[0] if has_star else None
+            if not has_star:
+                log.warning("NFL_NO_POTD | %s | %s | best play %.3f < %.2f bar | slip only",
+                            day, book, _p0 if isinstance(_p0, (int, float)) else float("nan"),
+                            NFL_POTD_MIN_PROB)
+            multi = len({r.get("game_id") for r in rows if r.get("game_id")}) > 1
+            _game = ((lambda r: r.get("game_id") or ("player", r.get("player"))) if multi
+                     else (lambda r: ("player", r.get("player"))))
+            first, second = potd_slips(rows, _game, lambda r: r.get("prop"), star=star)
+            _bk = "Underdog" if book == "underdog" else "PrizePicks"
+            if not await _post_potd_slips(ch, star, first, second, when=day,
+                                          header=f"🏈 NFL · {_bk}"
+                                                 + (f" · {title_tag}" if title_tag else ""),
+                                          leg=_nfl_pairing_leg, label=f"nfl {book}"):
+                return
+            push_notify.notify("board", "nfl",
+                               "NFL Pick of the Day is up" if star else "NFL slip is up",
+                               (f"The ⭐ slip and a 2-pick slip on {_bk} for {day} — tap to see them."
+                                if star else f"A 2-pick slip on {_bk} for {day} — tap to see it."))
+            _shown = [r for r in ([star] if star else []) + first + second if r is not None]
+            await asyncio.to_thread(nb.record_posted,
+                                    [r for i, r in enumerate(_shown) if r not in _shown[:i]],
+                                    str(day), book)
+            if star:
+                try:
+                    nstore = _nfl_import("nfl.store")
+                    await asyncio.to_thread(nstore.log_board, [star], book, str(day),
+                                            star["player"], shadow)
+                except Exception:  # noqa: BLE001 — never cost the post
+                    log.exception("NFL store logging failed (⭐ already posted)")
+            return
         _no_potd_line = None
         if has_star:
             potd = npost.build_potd_embed(shown[0], when=day, date_label=_dl)
@@ -4906,6 +5075,15 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             preseason = all(r.get("preseason") for r in rows)
         else:
             preseason = bool(await asyncio.to_thread(nb.slate_is_preseason, slate))
+        # POTD_PAIR_ONLY (operator, 2026-10-26): the 3 PM rescan posts nothing.
+        # It still scans — the priced lines, the shared projections, the
+        # availability check of the posted ⭐ and the website table stand.
+        if rescan and POTD_PAIR_ONLY and not preseason:
+            if rows:
+                await asyncio.to_thread(npub.publish, rows, book, slate)
+            log.info("NBA rescan (%s): not posted — ⭐ + slip only (POTD_PAIR_ONLY) "
+                     "for %s", book, slate)
+            return
         # ── THE TENNIS / NFL SHAPE (operator, 2026-10-19: "the formatting of the
         # rescan and initial post for nba does not match tennis or nfl at all
         # in discord") ──────────────────────────────────────────────────────
@@ -4948,6 +5126,39 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             log.warning("NBA %s (%s): channel %s not found", what, book, cid)
             return
         _sh = _nba_pkg.SHADOW
+        # ⭐ SLIP + ONE MORE SLIP ONLY (operator, 2026-10-26) — see POTD_PAIR_ONLY.
+        # Only the ⭐ is logged; no line watch; the website table still gets the
+        # whole board.
+        if POTD_PAIR_ONLY and not preseason and not rescan:
+            _bk = "Underdog" if book == "underdog" else "PrizePicks"
+            first, second = potd_slips(top, _nba_game_of, lambda r: r.get("prop"), star=star)
+            if await _post_potd_slips(ch, star, first, second,
+                                      when=datetime.date.fromisoformat(slate),
+                                      header=f"🏀 NBA · {_bk}",
+                                      leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL),
+                                      label=f"nba {book}"):
+                push_notify.notify(
+                    "board", "nba",
+                    "NBA Pick of the Day is up" if star is not None else "NBA slip is up",
+                    (f"The ⭐ slip and a 2-pick slip on {_bk} for {slate} — tap to see them."
+                     if star is not None else f"A 2-pick slip on {_bk} for {slate} — tap to see it."))
+                if star is not None:
+                    await asyncio.to_thread(
+                        lambda: nstore.log_board([star], book, slate,
+                                                 star_player=star.get("player"),
+                                                 shadow=_sh, preseason=False))
+                    _k = npost._play_key(star)
+                    _NBA_POSTED[(book, slate)] = {_k: star.get("line")}
+                    _NBA_POSTED_ROWS[(book, slate)] = {_k: {
+                        "player": star.get("player"), "team": star.get("team"),
+                        "prop": star.get("prop"), "line": star.get("line"),
+                        "lean": star.get("lean"), "book": book,
+                        "projection": star.get("projection"), "minutes": star.get("minutes")}}
+                    for k in [k for k in _NBA_POSTED if k[1] != slate]:
+                        _NBA_POSTED.pop(k, None)
+                        _NBA_POSTED_ROWS.pop(k, None)
+            await asyncio.to_thread(npub.publish, rows, book, slate)
+            return
         if rescan:
             embeds = [npost.build_board_embed(adds, book, shadow=_sh, slate=slate,
                                               preseason=preseason, start_rank=1,
@@ -5044,6 +5255,10 @@ def _start_nba_line_watch(rows: list, book: str) -> None:
             return
 
         async def _post_alert(alert):
+            if POTD_PAIR_ONLY:          # operator, 2026-10-26: no line alerts post
+                log.info("NBA line alert NOT posted (POTD_PAIR_ONLY): %s %s",
+                         alert.get("player"), alert.get("prop"))
+                return
             ch = client.get_channel(cid)
             if ch is None:
                 log.warning("NBA line watch: channel %s not found", cid)
@@ -5588,7 +5803,7 @@ async def _before_nfl_board_refresh():
 @tasks.loop(minutes=NFL_LINE_CHECK_MINUTES)
 async def nfl_line_watch():
     """Re-check the books for movement on the plays we posted."""
-    if not NFL_TASKS_ENABLED or not _NFL_WATCH:
+    if not NFL_TASKS_ENABLED or not _NFL_WATCH or POTD_PAIR_ONLY:
         return
     try:
         lm = _nfl_import("nfl.line_monitor")
@@ -6624,6 +6839,9 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
         log.info("%s: DISABLED (SECOND_SCANS_ENABLED off) — the board stands on "
                  "its own; additions measured 36.8%% since 2026-09-12", label)
         return "second scans disabled"
+    if POTD_PAIR_ONLY:
+        log.info("%s: not posted — ⭐ + slip only (POTD_PAIR_ONLY, operator 2026-10-26)", label)
+        return "POTD_PAIR_ONLY — nothing added"
     # Exclude BOTH: anything logged in the last 18h (the normal same-cycle repeat)
     # AND anything still awaiting a result, however old. The 18h window alone is
     # time-based, so a POSTPONED play ages out of it and gets posted again as new
@@ -6790,6 +7008,9 @@ async def extension_pod_run():
     if datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d") != ONEOFF_SCHED_DATE:
         return
     if not POD_CHANNEL_ID:
+        return
+    if POTD_PAIR_ONLY:
+        log.info("EXTENSION: not posted — ⭐ + slip only (POTD_PAIR_ONLY)")
         return
     try:
         channel = client.get_channel(POD_CHANNEL_ID)
@@ -7062,6 +7283,9 @@ async def _post_slate(channel) -> str:
 @tasks.loop(time=datetime.time(hour=SLATE_HOUR, minute=SLATE_MINUTE, tzinfo=POD_TZINFO))
 async def daily_slate():
     if not SLATE_CHANNEL_ID:
+        return
+    if POTD_PAIR_ONLY:
+        log.info("daily slate: not posted — ⭐ + slip only (POTD_PAIR_ONLY, operator 2026-10-26)")
         return
     try:
         channel = client.get_channel(SLATE_CHANNEL_ID)
@@ -8884,6 +9108,10 @@ async def on_ready():
                      len(client.guilds))
         except Exception:
             log.exception("guild command sync failed")
+    if POTD_PAIR_ONLY:
+        log.warning("POTD_PAIR_ONLY ON (operator 2026-10-26): tennis / NBA / NFL post the "
+                    "⭐ Pick of the Day + one 2-pick slip only — no boards, rescans, Late "
+                    "Value, line alerts or slate post; recaps carry the ⭐; MLB untouched")
     # Daily picks are pre-generated at 5:50 PM ET; the recap job posts the ranked
     # list + 3x right after the 6 PM recap.
     if POD_CHANNEL_ID and not daily_picks_generate.is_running():

@@ -5531,3 +5531,33 @@ today, no rescans for nfl that doesn't exist".
   today's MNF board. The eve board for it was held on 10/25 (entry 63), so
   nothing has posted for this slate.
 - No model change. The NFL version stays 2026.10.26-nfl-v2.
+
+## Entry 67 — Tennis, NBA, NFL: a ⭐ Pick of the Day slip and one more 2-pick slip, nothing else, until the operator flips it back (operator 2026-10-26)
+
+**Operator words (2026-10-26, ~20:55 ET).** "forget this, from here on until say
+to flip back, all i want posted for every sport, excluding mlb, is a pick of
+the day signified as so and a pair posted as a slip", then: "it should be two
+posts actually, one slip containing the pick of the day and a pair, and then
+another slip with 2 plays not including the pick of the day". The opponent
+defensive rebounding question asked just before was dropped by the same
+message: no model change.
+
+**The change (discord-bot/bot.py, `POTD_PAIR_ONLY`, default on).**
+- Each tennis / NBA / NFL board is two posts:
+  1. "⭐ Pick of the Day + Pair" (@everyone): the ⭐ play, marked, and the best
+     play from another match or game.
+  2. "🎟️ 2-Pick Slip" (no ping): the next pair, without the ⭐ play.
+- Both are built the Pairing way: board order, one per match or game across
+  both slips. On a one-game NFL slate (TNF/MNF) they are one per player.
+- No ⭐ earned → one post: the no-POTD line and the best pair.
+- Only the ⭐ is logged, so the recaps carry it alone. The slips are never
+  logged or graded (the Pairing rule of entry 58).
+- Nothing else posts automatically:
+  - no board list and no Pairing list;
+  - no NBA 3 PM rescan post (it still scans, for priced lines, the website
+    table and the availability DM of the posted ⭐);
+  - no tennis Late Value or added plays;
+  - no line alerts (the tennis monitor still records closing lines);
+  - no daily slate post.
+- Unchanged: recaps, MLB, the website and the app.
+- Flip back: `POTD_PAIR_ONLY=0` on the bot, or the default back to false.
