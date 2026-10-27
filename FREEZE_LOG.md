@@ -5969,3 +5969,8 @@ posts on 3 BP lines and on 4 plays from 4 matches; stops after one post with
 every record read failing; the 15:00 trigger stands down; the Late Value waits
 for the slips; looks at 15:00–22:00 America/New_York. At 14:45 ET the board
 listed 31 standard tennis lines over 18 matches, 3 of them Break Points Won.
+
+**Deploy.** TENNIS_HOLD_DATES set back to 2026-10-22 (--skip-deploys), then
+the bot deployed at 15:31 ET (bdfd503f, after the no-deploy window). The
+startup log at 15:36 reads "TENNIS BOARD POLL ON … hourly 15:00-22:00 ET";
+the first look is 16:00, so today's slips post from 16:00 at the earliest.
