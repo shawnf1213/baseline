@@ -96,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const r = await requestPreview()
       const left = Math.max(0, Math.floor(r?.remaining_seconds || 0))
       if (!r?.allowed || !r?.pass || left <= 0) {
-        return { ok: false, message: 'This device has already had its free preview.' }
+        return { ok: false, message: 'This device has used its free preview for now. It opens again within a day.' }
       }
       const until = Date.now() + left * 1000
       setPreviewPass({ pass: r.pass, until })
