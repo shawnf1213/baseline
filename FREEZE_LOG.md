@@ -5977,3 +5977,45 @@ the first look is 16:00, so today's slips post from 16:00 at the earliest.
 First live look, 16:00: the board had grown to 9 Break Points Won lines and
 9 qualifying plays from different matches (3 BP lines at 14:45), so it posted
 at 16:01 — ⭐ Ugo Humbert Break Points Won + the second slip, 2 legs each.
+
+## Entry 76 — Recaps show the day's slips while the boards post slips — NBA, tennis and NFL, ⭐ tracker kept (operator 2026-10-27)
+
+**Operator words.** "send the results as the slip pairing, but keeping the
+pick of the day tracking"; "3pm rescan slip should just read slip 3"; "if a
+refund is one leg and the other leg misses it is a lost slip"; "yes until lists
+go out again this is how i want recaps to look for all 3 sports".
+
+**What changed (recaps only; picks, grading and the record are untouched).**
+- While POTD_PAIR_ONLY is on, the NBA, tennis and NFL recaps list the slips —
+  "⭐ Slip", "Slip 2", "Slip 3" (a rescan's or the Late Value's slip is just
+  the next number; "Slip 1" leads when no ⭐ was earned) — each with its legs
+  and a slip result: ✅ CASHED, ❌ MISSED, ↩️ REFUNDED, ⚪ PUSH (⏳ LIVE appears
+  only in previews; a recap posts once every pick has settled). The 📋 Record
+  block reads "Slips: x/y cashed", then "Picks: x/y cashed", then the ⭐ Pick
+  of the Day and the month's ⭐ record. NFL gains the two ⭐ lines (it had
+  none). When lists return, the old layout returns.
+- Slip grading: any missed leg loses the slip, even beside a refunded leg
+  (operator 10/27); otherwise a live leg holds it, a VOID leg refunds it
+  (operator 10/15), all pushes push it, and the rest cashed (a pushed leg drops
+  out). Refunded and pushed slips count on neither side of "Slips".
+- The records keep no slip column, so slips are rebuilt from the logging
+  order: a posting run logs its slip plays together and in slip order (⭐
+  first — bot._slip_plays), so a run is the rows logged within 2 minutes of
+  each other and its slips are consecutive pairs; pairs never cross runs.
+  Limits: a re-run that dedupes a leg (the 18-hour duplicate guard) or a
+  failed log can shift a run's pairs; days before 10/26 were lists and do not
+  pair.
+- NFL slip recaps read each book's rows straight from the NFL record, which
+  has held exactly the slip plays since 10/26. Reading the plays back from the
+  board channel stopped at the newest board message — with slips, the second
+  slip — and would have dropped the ⭐ slip.
+- Shared code: backend/slipview.py (groups, result, record_line), used by
+  nba/recap.build_recap_embed(as_slips=…) and the bot's daily_recap_embed and
+  nfl_recap_embed (as_slips=POTD_PAIR_ONLY).
+
+**Verified.** All 12 slip-result combinations; grouping for board + Late
+Value, a lone ⭐ and a day with no ⭐; dry renders from the live records for
+NBA 10/27, tennis 10/27 and 10/28 and NFL 10/26; previews posted to the test
+channel 1564444694778478722 (nobody pinged, nothing marked). The old-layout
+recaps for tennis 10/27 and NFL 10/26 had already posted, so no list day
+re-posts in the new layout (NFL looks back 3 days).

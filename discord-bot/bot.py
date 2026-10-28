@@ -5897,9 +5897,12 @@ async def _maybe_post_nba_recap():
                             log.warning("NBA recap %s %s was already posted in the %s board "
                                         "channel — marked, not reposted", slate, book, book)
                             continue
+                    # The day as its slips while the boards post slips
+                    # (POTD_PAIR_ONLY, operator 2026-10-27); the pick list again
+                    # once lists return.
                     embed = await asyncio.to_thread(
                         nrecap.build_recap_embed, book, slate, _nba_pkg.SHADOW,
-                        pre)
+                        pre, POTD_PAIR_ONLY and not pre)
                     if embed is None:
                         continue
                     if pre:
@@ -6219,6 +6222,13 @@ def _nba_import(module_name: str):
                   "%s, /app) — NBA tasks will report this rather than failing "
                   "silently", _repo, here, os.getcwd())
     return importlib.import_module(module_name)
+
+
+def _slipview():
+    """The backend's slipview (it sits beside the nba package in backend/):
+    the slip grouping and grading every recap uses while the boards post
+    slips (operator, 2026-10-27)."""
+    return _nba_import("slipview")
 
 
 async def nba_player_autocomplete(interaction: discord.Interaction, current: str):
@@ -7679,7 +7689,7 @@ def _slate_date_of(p: dict) -> str:
 
 
 def daily_recap_embed(rec: dict, target_date: str = None,
-                      source: str = "prizepicks") -> discord.Embed:
+                      source: str = "prizepicks", as_slips: bool = False) -> discord.Embed:
     """Date-based daily recap. Header 'M/D PrizePicks Recap', that date's picks with
     W/L/PUSH indicators, a Today rate and a rolling 30-day rate. ``target_date`` is
     an ET 'YYYY-MM-DD'; defaults to today in ET.
@@ -7687,7 +7697,12 @@ def daily_recap_embed(rec: dict, target_date: str = None,
     ``source`` selects WHICH book's record to render — "prizepicks" reads the
     top-level record, "underdog" reads rec["underdog"], which the backend scores
     separately. The two are never mixed: a second book has its own lines and must
-    earn its own track record."""
+    earn its own track record.
+
+    ``as_slips`` shows the card as the slips it posted — the board's ⭐ slip and
+    second slip, then the Late Value's — each graded as one unit, in place of
+    the pick list; the record keeps the pick tally and the ⭐ lines (operator,
+    2026-10-27; see the backend's slipview)."""
     if source == "underdog":
         rec = (rec or {}).get("underdog") or {}
     if target_date is None:
@@ -7776,45 +7791,59 @@ def daily_recap_embed(rec: dict, target_date: str = None,
 
     # One indicator per concept: ✅ win · ❌ loss · ⚪ push · 🚫 void (DNP).
     icon = {"W": "✅", "L": "❌", "PUSH": "⚪", "VOID": "🚫"}
-    if graded:
-        rows = []
-        for p in graded:
-            # Result indicator LEADS, then player, prop, line, lean — one compact
-            # line. Empty parts are dropped rather than rendering a gap.
-            bits = [p["player"]]
-            if p.get("prop_type"):
-                bits.append(str(p["prop_type"]))
-            # Show the ORIGINAL posted line, not the live/bumped one — the play was
-            # graded at the line members actually played. A later PrizePicks line
-            # move must not change what the recap shows.
-            _ln = p.get("original_line")
-            if not isinstance(_ln, (int, float)):
-                _ln = p.get("line")
-            if isinstance(_ln, (int, float)):
-                bits.append(f"{_ln:g}")
-            if p.get("lean"):
-                bits.append(str(p["lean"]).upper())
-            row = f"{icon.get(p['result'], '⚪')} **{bits[0]}** {' '.join(bits[1:])}".rstrip()
-            if p["result"] == "VOID":
-                row += " — **DNP** (cancelled)"
-            else:
-                # Actual stat the player recorded — shown next to the line so the
-                # result is verifiable at a glance (e.g. "Aces 13.5 OVER  →  18").
-                _rv = p.get("result_value")
-                if isinstance(_rv, (int, float)):
-                    row += f"  →  **{_rv:g}**"
-            rows.append(row)
-        _add_lines_field(e, "Today's Picks", rows)
+
+    def _pick_row(p, star_tag: str = "") -> str:
+        # Result indicator LEADS, then player, prop, line, lean — one compact
+        # line. Empty parts are dropped rather than rendering a gap.
+        bits = [p["player"]]
+        if p.get("prop_type"):
+            bits.append(str(p["prop_type"]))
+        # Show the ORIGINAL posted line, not the live/bumped one — the play was
+        # graded at the line members actually played. A later PrizePicks line
+        # move must not change what the recap shows.
+        _ln = p.get("original_line")
+        if not isinstance(_ln, (int, float)):
+            _ln = p.get("line")
+        if isinstance(_ln, (int, float)):
+            bits.append(f"{_ln:g}")
+        if p.get("lean"):
+            bits.append(str(p["lean"]).upper())
+        row = f"{icon.get(p['result'], '⏳')} {star_tag}**{bits[0]}** {' '.join(bits[1:])}".rstrip()
+        if p["result"] == "VOID":
+            row += " — **DNP** (cancelled)"
+        else:
+            # Actual stat the player recorded — shown next to the line so the
+            # result is verifiable at a glance (e.g. "Aces 13.5 OVER  →  18").
+            _rv = p.get("result_value")
+            if isinstance(_rv, (int, float)):
+                row += f"  →  **{_rv:g}**"
+        return row
+
+    # Slips are built from EVERY pick on the card, settled or not, so a leg
+    # still pending can never shift the pairs; the recap posts only once all
+    # are settled anyway.
+    sv = _slipview() if as_slips else None
+    slips = sv.groups([p for p in picks if _slate_date_of(p) == target_date
+                       and not p.get("excluded_from_record")]) if sv else []
+    slip_res = [sv.result(legs) for _, legs in slips]
+    if slips:
+        for (label, legs), res in zip(slips, slip_res):
+            e.add_field(name=f"{label} — {sv.TXT[res]}", inline=False,
+                        value="\n".join(_pick_row(p, "⭐ " if sv.is_star(p) else "")
+                                        for p in legs)[:1024])
+    elif graded:
+        _add_lines_field(e, "Today's Picks", [_pick_row(p) for p in graded])
     else:
         e.description = "_No picks resolved today._"
 
     # Summary block, separated from the pick list. Discord already spaces fields
     # apart, so the separation is a leading newline inside this field rather than
     # an extra empty spacer field (no field is left blank).
-    today_line = f"**Today:** {t_cash}/{t_total} cashed ({t_rate}%)"
+    tally = f"{t_cash}/{t_total} cashed ({t_rate}%)"
     if t_p:
-        today_line += f"  ·  incl. {t_p} push{'es' if t_p != 1 else ''}"
-    record_val = today_line
+        tally += f"  ·  incl. {t_p} push{'es' if t_p != 1 else ''}"
+    record_val = (sv.record_line(slip_res) + f"\n**Picks:** {tally}") if slips \
+        else f"**Today:** {tally}"
     # Today's ⭐, then the ⭐'s month. The board's own month line used to sit
     # between them and has been removed: the running record people care about is
     # the star's, and the board's would only invite comparison with a number
@@ -8458,7 +8487,8 @@ async def _post_recap_for(channel, date_str: str, why: str,
     if not _recap_rate_ok(_cash, len(_played), f"{source} {date_str}"):
         return False
     await channel.send(content="@everyone",
-                       embed=daily_recap_embed(rec, target_date=date_str, source=source),
+                       embed=daily_recap_embed(rec, target_date=date_str, source=source,
+                                               as_slips=POTD_PAIR_ONLY),
                        allowed_mentions=EVERYONE_MENTION)
     log.info("recap: posted %s %s -> track-record (%s)", source, date_str, why)
     push_notify.notify("recap", "tennis", f"Tennis recap: {_cash}-{len(_played) - _cash}",
@@ -8559,7 +8589,24 @@ def _nfl_match_rows(plays: list, picks: list, book: str) -> list:
 NFL_BOOK_LABEL = {"prizepicks": "PrizePicks", "underdog": "Underdog"}
 
 
-def nfl_recap_embed(slate: str, book: str, rows: list, w: int, lo: int):
+def _nfl_star_month(picks: list, book: str, slate: str) -> tuple:
+    """(cashed, played, "October") — this book's ⭐ over the slate's calendar
+    month up to the slate, counted as tennis counts its ⭐: cashed = W + PUSH,
+    VOID out of both sides."""
+    try:
+        d = datetime.date.fromisoformat(slate)
+    except ValueError:
+        return (0, 0, "")
+    lo_day = d.replace(day=1).isoformat()
+    res = [p.get("result") for p in picks
+           if p.get("book") == book and p.get("is_potd")
+           and lo_day <= str(p.get("slate_date") or "") <= slate]
+    w, lo_, pu = res.count("W"), res.count("L"), res.count("PUSH")
+    return (w + pu, w + lo_ + pu, d.strftime("%B"))
+
+
+def nfl_recap_embed(slate: str, book: str, rows: list, w: int, lo: int,
+                    as_slips: bool = False, month: tuple = None):
     """ONE BOOK, ONE RECAP — the NFL twin of daily_recap_embed.
 
     Separate per book exactly as tennis is (see _post_recap_for, which takes a
@@ -8568,6 +8615,11 @@ def nfl_recap_embed(slate: str, book: str, rows: list, w: int, lo: int):
     on 2026-09-20 PrizePicks went 5-1 and Underdog 3-2, and "8-3" is not a thing
     either subscriber saw. Keeping them apart also means a late game on one book
     cannot hold the other book's recap back.
+
+    `as_slips` shows the slate as the slips it posted, each graded as one unit,
+    and adds the ⭐ lines the other sports carry: today's ⭐ and `month`, the
+    calendar month's ⭐ record for this book as (cashed, played, "October")
+    (operator, 2026-10-27; see the backend's slipview).
     """
     # ── UNIFORM WITH THE TENNIS RECAP (operator, 2026-10-04) ────────────────
     # "NFL recaps dont look like tennis either i need uniformity." Four things
@@ -8602,25 +8654,44 @@ def nfl_recap_embed(slate: str, book: str, rows: list, w: int, lo: int):
         colour=(COLOR_OVER if w > lo else
                 COLOR_UNDER if lo > w else COLOR_NEUTRAL))
     icon = {"W": "✅", "L": "❌", "PUSH": "⚪", "VOID": "🚫"}
-    lines = []
-    for p in rows:
+
+    def _row(p, star_tag: str = "") -> str:
         res = p.get("result") or "PENDING"
         av = p.get("result_value")
         prop = (p.get("prop_type") or "").replace("_", " ").title()
         # PLAYER, PROP, LINE, LEAN -> VALUE. Tennis's order exactly.
-        row = (f"{icon.get(res, '⏳')} **{p.get('player')}** {prop} "
+        row = (f"{icon.get(res, '⏳')} {star_tag}**{p.get('player')}** {prop} "
                f"{p.get('line'):g} {(p.get('lean') or '').upper()}")
         if res == "VOID":
             row += " — **DNP**"
         elif isinstance(av, (int, float)):
             row += f" → **{av:g}**"
-        lines.append(row)
-    if lines:
-        e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
+        return row
+
+    sv = _slipview() if as_slips else None
+    slips = sv.groups(rows) if sv else []
+    slip_res = [sv.result(legs) for _, legs in slips]
+    if slips:
+        for (label, legs), res in zip(slips, slip_res):
+            e.add_field(name=f"{label} — {sv.TXT[res]}", inline=False,
+                        value="\n".join(_row(p, "⭐ " if sv.is_star(p) else "")
+                                        for p in legs)[:1024])
+    elif rows:
+        e.add_field(name="Today's Picks", value="\n".join(_row(p) for p in rows)[:1024],
                     inline=False)
-    rec = (f"**Today:** {cashed}/{played} cashed ({pct})"
-           + (f"  ·  incl. {pu} push" if pu else "")) if played else \
-          "**Today:** nothing settled yet"
+    tally = (f"{cashed}/{played} cashed ({pct})"
+             + (f"  ·  incl. {pu} push" if pu else "")) if played else "nothing settled yet"
+    if slips:
+        rec = sv.record_line(slip_res) + f"\n**Picks:** {tally}"
+        star = next((p for p in rows if sv.is_star(p)), None)
+        if star is not None:
+            rec += (f"\n⭐ **Pick of the Day:** "
+                    f"{icon.get(star.get('result') or 'PENDING', '⏳')} {star.get('player')}")
+        if month and month[1]:
+            rec += (f"\n⭐ **{month[2]} POTD:** {month[0]}/{month[1]} cashed "
+                    f"({month[0] / month[1] * 100:.0f}%)")
+    else:
+        rec = f"**Today:** {tally}"
     e.add_field(name="📋 Record", value=rec, inline=False)
     e.set_footer(text=f"{FOOTER_GENERIC} • {md}")
     return e
@@ -8644,15 +8715,23 @@ async def _maybe_post_nfl_recap():
         try:
             # Grade first — nothing else in the bot ever calls this.
             await asyncio.to_thread(nrecap.resolve, slate, None, None, None, True)
-            plays = await _nfl_posted_plays(slate)
-            if not plays:
+            # SLIPS (POTD_PAIR_ONLY, operator 2026-10-27): the record holds
+            # exactly the slip plays the board posted, so it is read directly.
+            # Reading the plays back from the channel stops at the newest board
+            # message — with slips, the second slip — and lost the ⭐ slip.
+            plays = {} if POTD_PAIR_ONLY else await _nfl_posted_plays(slate)
+            if not POTD_PAIR_ONLY and not plays:
                 continue
             rec = await asyncio.to_thread(nrecap.record, slate)
             picks = (rec or {}).get("picks") or []
+            books = (sorted({p.get("book") for p in picks if p.get("book")})
+                     if POTD_PAIR_ONLY else list(plays))
+            month_picks = None
             # EACH BOOK STANDS ALONE, decided and posted on its own — a late
             # game on one must not hold the other's recap.
-            for book, pl in plays.items():
-                rows = _nfl_match_rows(pl, picks, book)
+            for book in books:
+                rows = ([p for p in picks if p.get("book") == book] if POTD_PAIR_ONLY
+                        else _nfl_match_rows(plays[book], picks, book))
                 if not rows:
                     continue
                 pending = sum(1 for p in rows
@@ -8669,9 +8748,16 @@ async def _maybe_post_nfl_recap():
                 # so the floor is measured on the same pair it would display.
                 if not _recap_rate_ok(w, w + lo, f"NFL {book} {slate}"):
                     continue
+                month = None
+                if POTD_PAIR_ONLY:
+                    if month_picks is None:
+                        _m = await asyncio.to_thread(lambda: nrecap.record(since_days=40))
+                        month_picks = (_m or {}).get("picks") or []
+                    month = _nfl_star_month(month_picks, book, slate)
                 await channel.send(
                     content="@everyone",
-                    embed=nfl_recap_embed(slate, book, rows, w, lo),
+                    embed=nfl_recap_embed(slate, book, rows, w, lo,
+                                          as_slips=POTD_PAIR_ONLY, month=month),
                     allowed_mentions=EVERYONE_MENTION)
                 log.warning("NFL recap posted for %s %s (%d-%d) -> track-record",
                             slate, book, w, lo)

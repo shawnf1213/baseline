@@ -377,15 +377,20 @@ def record(slate_date: str = None, book: str = None,
 
 
 def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
-                      preseason: bool = False):
+                      preseason: bool = False, as_slips: bool = False):
     """One book's recap for one slate. None when there is nothing to show.
 
     `preseason` reads the exhibition picks instead of the record and titles
     the embed as a preseason recap — the two never share an embed, because a
     slate is one kind of game or the other and the record must not be read
     as containing exhibitions.
+
+    `as_slips` shows the day as the slips it posted, each graded as one unit,
+    in place of the pick list; the record and the ⭐ tracker stay (see the
+    backend's slipview). Not for preseason days, which post no slips.
     """
     import discord
+    import slipview as _sv
     from .post import COLOR, COLOR_SHADOW, FOOTER_RECAP, _md
     from .props import PROP_LABEL
     rec = record(slate_date=slate_date, book=book,
@@ -401,27 +406,33 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
     # reading "X/Y cashed". The first cut put the lean before the prop and the
     # record loose in the description, which is the NFL shape this was changed
     # away from on the same day.
-    lines = []
+    groups = _sv.groups(rows) if (as_slips and not preseason) else []
+    lines, line_of = [], {}
     for r in rows:
         res = (r.get("result") or "PENDING").upper()
         av = r.get("result_value")
         prop = PROP_LABEL.get(r.get("prop_type"), r.get("prop_type") or "")
-        row = (f"{_MARK.get(res, '⏳')} **{r.get('player')}** {prop} "
+        star_tag = "⭐ " if (groups and _sv.is_star(r)) else ""
+        row = (f"{_MARK.get(res, '⏳')} {star_tag}**{r.get('player')}** {prop} "
                f"{r.get('line')} {(r.get('lean') or '').upper()}")
         if res == "VOID":
             row += " — **DNP**"
         elif isinstance(av, (int, float)):
             row += f" → **{av:g}**"
         lines.append(row)
+        line_of[id(r)] = row
 
     # CASHED = W + PUSH over everything that played — the convention tennis,
     # MLB and now NFL all use. VOID never played and is out of both sides.
     w, l, pu = rec["wins"], rec["losses"], rec["pushes"]
     cashed, played = w + pu, w + l + pu
-    day = (f"**Today:** {cashed}/{played} cashed "
-           f"({cashed / played * 100:.0f}%)"
-           + (f"  ·  incl. {pu} push" if pu else "")) if played else \
-          "**Today:** nothing settled yet"
+    tally = (f"{cashed}/{played} cashed ({cashed / played * 100:.0f}%)"
+             + (f"  ·  incl. {pu} push" if pu else "")) if played else "nothing settled yet"
+    slip_res = [_sv.result(legs) for _, legs in groups]
+    if groups:
+        day = _sv.record_line(slip_res) + f"\n**Picks:** {tally}"
+    else:
+        day = f"**Today:** {tally}"
     if rec["voids"]:
         day += f"\n_{rec['voids']} void_"
     # ── THE ⭐ TRACKER, TENNIS'S LINES (operator, 2026-10-22: "for nba track
@@ -465,8 +476,13 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
                      "separate and is not part of the public track record.")
     if notes:
         e.description = "\n".join(notes)
-    e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
-                inline=False)
+    if groups:
+        for (label, legs), res in zip(groups, slip_res):
+            e.add_field(name=f"{label} — {_sv.TXT[res]}",
+                        value="\n".join(line_of[id(r)] for r in legs)[:1024], inline=False)
+    else:
+        e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
+                    inline=False)
     e.add_field(name="📋 Record", value=day, inline=False)
     e.set_footer(text=f"{FOOTER_RECAP} • {md}"
                  + (" · preseason" if preseason else "")
