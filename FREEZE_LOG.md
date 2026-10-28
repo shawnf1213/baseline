@@ -6167,3 +6167,14 @@ Never judged by W-L.
 - Live research scan of the 10/28 PrizePicks board: 892 lines priced, no
   errors, every row carrying the fitted block. The qualified rows' change
   against the previous tag: median −1.2%, mean −0.25%.
+
+**Deploy.**
+- Backend a20768e1 at 17:52 ET.
+- Bot fcdbf527 at 17:58 ET. Its 17:00 tennis poll had already logged the card
+  as posted, so the restart could not interrupt a post.
+- Live check on the backend (the website's path), tag
+  2026.10.28-absence-fit:
+  - McDaniels points 17.5 → 14.59 UNDER (confidence 68).
+  - Dosunmu 16.5 → 14.96 UNDER (confidence 58).
+- Today's posted slips were priced on the previous tag and stand as posted.
+- The first board on this tag is the 10/29 11:00 NBA board.
