@@ -6025,3 +6025,145 @@ re-posts in the new layout (NFL looks back 3 days).
 recaps: the 10/27 NBA recaps at 02:03 ET, in the slip view — PrizePicks and
 Underdog each Slips 2/3 (both ⭐ slips missed on Towns), Picks 5/6, both ⭐s
 cashed (Castle, Clingan).
+
+## Entry 77 — NBA: a missing teammate priced by a league-wide fit when the player's own games cannot say — every regular out tonight, back, joined or gone since last season, against the player's base games (operator 2026-10-28)
+
+**Operator words.** I showed the operator that both 10/28 ⭐ plays were
+Minnesota UNDERs with Anthony Edwards out and the teammate term at ×1.000, and
+proposed a posting guard. The operator answered "yes build the guard and make
+it live", then, before it was built: "instead of a guard can you create the
+projection calibration for such situations in the future". No guard was built.
+
+**Model version.** `2026.10.28-absence-fit` (MODEL_VERSION). Every earlier tag
+re-prices exactly as before.
+
+**What was wrong.**
+- `nba/absences.py` reads a missing teammate from this season's games without
+  him: 5 of those, and 10 with him. So all October it reads nothing. Entry 69
+  retired last season's pairing because it made projections worse.
+- McDaniels points U 17.5: Edwards listed out, 0 games without him, ×1.000.
+  Posted 13.41; the 10/22 model said 17.06. Dosunmu points U 16.5: posted
+  13.03; the 10/22 model said 15.91.
+- The only term that reacted was the market term. It cut both players 1.5% for
+  Minnesota's lower implied total.
+
+**What changed.**
+1. `nba/teammates.py` (new): one league-wide fit, applied to every regular
+   teammate the pairing cannot price.
+   - Change against his base games: delta = (out tonight ? 1 : 0) − his base
+     games' share without that regular.
+   - Base games are weighted as the base weights them: this season blended,
+     last season at the prior's own weight (minutes 1 game, rates 6 / 8 / 4 / 8
+     games, fading over games 20–30).
+   - A regular out tonight lifts him. A regular back after missing his recent
+     games, or one who joined since last season, lowers him.
+   - A regular of his team last season who is gone lifts him. This counts from
+     his third game.
+   - Rates: 1 + b_same·X_same + b_other·X_other + b_gone·X_gone, clamped
+     ±15%. X = Σ delta × that regular's share of the team's stat.
+   - Coefficients (the smaller of the two seasons' fits, same / other position
+     group / gone):
+
+     | Stat | same | other | gone |
+     |---|---|---|---|
+     | points | .303 | .302 | .269 |
+     | rebounds | .003 | .075 | 0 |
+     | assists | .281 | .221 | .294 |
+     | threes | .127 | .110 | .173 |
+
+   - Minutes: += Σ delta × the regular's minutes × a slope per minute missed
+     (starter / bench): same position .037 / .087, other .012 / .046, gone
+     .045 / .058. Clamped ±15%, never past 40, none on a restriction.
+   - The shot model: threes take the threes factor. Two-point attempts and free
+     throws take the factor that brings his points total to the points factor.
+   - Fantasy points: the points, rebounds and assists factors at 1 / 1.2 / 1.5.
+     Steals, blocks and turnovers are unchanged.
+   - Regular:
+     - 20+ minutes over 3+ of the team's games this season; or
+     - while he has under 3 games for the team: 20+ minutes over 20+ games for
+       it last season (his last team then), not since seen for another team,
+       and in its box scores this season or on its injury report tonight.
+   - Gone: last season's regulars of his team(s) then, who are not a regular
+     here and have not played for this team this season.
+2. `nba/absences.py`: the pairing is unchanged. It still prices a teammate
+   whose this-season sample is met. Every other teammate goes through the fit,
+   and the two multiply under the same clamps.
+3. `nba/props.py`:
+   - Passes the usage, position, projected minutes and restriction to the term.
+   - Feeds the shot model its points factor.
+   - The "usage up" confidence bonus (+4) no longer lifts an UNDER under this
+     tag.
+4. `nba/pricedlines.py`: each priced line stores `absence_fit` (the minutes and
+   rate factors, and who moved them).
+
+**Why: the replay.** Every player-game of 2024-25, 2025-26 and 2026-27 to date
+(43,960). Selection-free; nothing is fitted to any line.
+- The base carries the production blowout term (real pre-game spreads) and the
+  market term (real implied totals), so the fit is net of both.
+- Absences come from the box scores.
+- Scripts: scratchpad `minutes/team_build3.py`, `team_fit3.py`,
+  `team_eval3.py`.
+
+Full-projection error, base → with the term:
+
+| | 2024-25 | 2025-26 | 2026-27 to date |
+|---|---|---|---|
+| points, all | 4.93 → 4.83 (bias −0.23 → −0.15) | 4.85 → 4.77 (−0.20 → −0.14) | 4.85 → 4.82 (n=904) |
+| points, 24+ min | 5.48 → 5.40 | 5.42 → 5.35 | 5.31 → 5.32 |
+| points, star out | 5.29 → 5.12 (bias −1.72 → −0.69) | 5.06 → 4.93 (−1.55 → −0.52) | 4.79 → 4.89 (n=62, bias −0.23 → +0.62) |
+| points, star back | 4.68 → 4.56 | 4.64 → 4.50 | 4.48 → 4.32 |
+| minutes, all | 4.83 → 4.64 | 4.77 → 4.60 | 4.86 → 4.83 |
+
+- Assists, rebounds and threes improve overall too.
+- Fitted on one season and scored on the other: the same gains (points 4.85 →
+  4.77 and 4.93 → 4.83; star out 5.06 → 4.93 and 5.29 → 5.11).
+
+**Tested and not shipped.**
+- Only teammates out tonight: the intercept was −4.5%. Applying the slope alone
+  lifted points +0.5 a game; worse overall.
+- Arrivals without departures: the same error in 2024-25 and 2025-26, but it
+  pulled every rebuilt roster down (the 10/28 board's qualified rows: median
+  −3.3%; Jaylen Brown −15%).
+- Departures from opening night: 2026-27 worse (4.890 against 4.823). New
+  regulars cannot qualify before 3 games, so departures alone lifted the
+  opening week.
+
+**What it says about 10/28 (research re-scan, nothing posted).**
+- McDaniels points U 17.5: 13.41 → 14.73, confidence 75 → 71.
+- Dosunmu points U 16.5: 13.03 → 15.01, confidence 75 → 65.
+- Both stay UNDER. Last season McDaniels scored 27% more per minute without
+  Edwards (16 games), far above the league's average redistribution. The fit
+  prices the league's.
+- Edwards out lifts both. Arrivals since last season lower them: Dosunmu,
+  Kuminga, Ball, Shannon. Departures lift them: Randle, Reid.
+
+**Open.**
+- 2026-27's star-out games (n=62): the base was not under-projecting them, and
+  the term overshoots (+0.62). Within noise (0.8 SE); the read below decides.
+- The pairing, once its sample is met (mid-November on), multiplies its ratio
+  on a base that may already carry the absence. Not changed here. A replay is
+  owed before pairings start to apply.
+- 2026-27's base over-projects points: +0.94 a game on the replay's 904
+  player-games. The opening-week item, separate.
+
+**Pre-registered read (by 2026-11-04).** Graded priced lines of this tag, with
+the term's stored factors divided back out:
+- points, rebounds and assists MAE and bias where the term moved the
+  projection 2%+ (n ≥ 300), and overall;
+- star-out lines apart.
+Never judged by W-L.
+
+**Verification before deploy.**
+- 38 synthetic checks (scratchpad `minutes/verify77.py`):
+  - the hand-computed McDaniels case;
+  - out, back, joined and gone;
+  - a traded-away regular, a player seen elsewhere, a listed one;
+  - departures from game 3;
+  - the skip, the clamps, the restriction and the 40-minute ceiling;
+  - starter against bench, position groups, the standard path;
+  - the shot-model points factor and fantasy;
+  - the absences wrapper (skip, products, clamps), and the previous tag
+    unchanged.
+- Live research scan of the 10/28 PrizePicks board: 892 lines priced, no
+  errors, every row carrying the fitted block. The qualified rows' change
+  against the previous tag: median −1.2%, mean −0.25%.

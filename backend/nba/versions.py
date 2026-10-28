@@ -127,6 +127,17 @@ CHANGES = [
      "operator 2026-10-27 'opposing team injury can make an offensive player "
      "stats inflate if the person guarding them is a strong defender and "
      "they're out'"),
+    ("2026.10.28-absence-fit", "absence_fit",
+     "every regular teammate the pairing cannot price (below its sample — all "
+     "October — or back tonight) moves his minutes and per-minute points / "
+     "rebounds / assists / threes by a league-wide fit: the regular's minutes "
+     "and share of the team's output x his change against the player's base "
+     "games (out tonight minus his base games without him), more at the "
+     "player's position, minutes more for the bench; fitted on 2024-25 and "
+     "2025-26 net of the blowout and market terms, the smaller season's "
+     "coefficients, clamped ±15%; the 'usage up' confidence bonus no longer "
+     "lifts an UNDER; operator 2026-10-28 'instead of a guard can you create "
+     "the projection calibration for such situations in the future'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

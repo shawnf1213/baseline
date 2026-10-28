@@ -42,6 +42,17 @@ def _num(v, nd=4):
     return round(float(v), nd) if isinstance(v, (int, float)) else None
 
 
+def _fit(r: dict) -> dict:
+    """The fitted teammate term's factors on one line; {} when it did not move it."""
+    f = (r.get("absences") or {}).get("fitted") or {}
+    if not f.get("applied"):
+        return {}
+    rf = f.get("rate_factors") or {}
+    return {"m": _num(f.get("minutes_factor")),
+            **{s: _num(rf.get(s)) for s in ("pts", "reb", "ast", "fg3m", "nba_fantasy_pts")},
+            "mates": [f"{m.get('name')}:{m.get('state')}" for m in (f.get("mates") or [])][:6]}
+
+
 def _row(r: dict) -> dict:
     """What a graded line needs to be read later, and nothing it does not."""
     from . import versions as _v
@@ -74,6 +85,10 @@ def _row(r: dict) -> dict:
         # The opponent's absences at his position (2026.10.27-opponent-absences).
         "opp_absent_delta": _num((r.get("opponent_absences") or {}).get("delta"), 3),
         "opp_absent_out": list((r.get("opponent_absences") or {}).get("out") or [])[:6],
+        # The league-wide teammate term (2026.10.28-absence-fit): its minutes
+        # and per-minute factors on this line, so the pre-registered read can
+        # take the error with and without it on the same graded lines.
+        "absence_fit": _fit(r),
         "qualified": bool(r.get("qualified")),
         "early_season": bool(r.get("early_season")),
         "games_current": r.get("games_current"),

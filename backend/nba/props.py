@@ -197,12 +197,25 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         # the basis says so. Earlier versions keep the old term.
         from . import absences as _absences
         _slate = _c.et_date((game or {}).get("tipoff"))
+        # From 2026.10.28-absence-fit the teammates the pairing cannot price
+        # go through the league-wide fitted term (nba/teammates.py), which
+        # reads his base games' weights from the usage and his role from the
+        # minutes projected above.
         ab = _absences.adjust(team, player, inj,
                               _slate.isoformat() if _slate else None,
-                              season=season, version=version)
+                              season=season, version=version, usage=u, position=pos,
+                              base_minutes=mins, as_of=as_of,
+                              restricted=bool(mm.get("restricted")))
         if _v.applies("teammate_history", version):
             def _vac_for(st):
                 return (ab.get("rate_factors") or {}).get(st, 1.0)
+
+            def _vac_shot_pts():
+                # Two-point attempts and free throws: the factor that brings
+                # his points total to the fitted points factor once the threes
+                # take their own (nba/teammates.py). Earlier tags: the points one.
+                sp = ab.get("shot_pts_factor")
+                return float(sp) if (ab.get("applied") and isinstance(sp, (int, float))) else _vac_for("pts")
             if ab.get("applied"):
                 mins *= float(ab.get("minutes_factor") or 1.0)
             vac_conf = {"factor": (max((ab.get("rate_factors") or {}).values())
@@ -213,6 +226,9 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         else:
             def _vac_for(st):
                 return vac.get("factor", 1.0)
+
+            def _vac_shot_pts():
+                return _vac_for("pts")
             vac_conf, vac_out = vac, vac
 
         # ── OPPONENT ABSENCES (operator, 2026-10-27) ─────────────────────────
@@ -264,7 +280,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                      if game else {"factor": 1.0})
             shot = _shots.expected(u, mins, {
                 "pace": pace.get("factor", 1.0), "home": _hf_pts.get("factor", 1.0),
-                "rest": rest_f, "vac_pts": _vac_for("pts") * _opp_for("pts"),
+                "rest": rest_f, "vac_pts": _vac_shot_pts() * _opp_for("pts"),
                 "vac_3": _vac_for("fg3m") * _opp_for("fg3m"),
                 "mk_pts": _mk_pts.get("factor", 1.0), "mk_3": _mk_3.get("factor", 1.0)}, sopp)
 
@@ -385,7 +401,11 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "absences": {"applied": ab.get("applied"), "absent": ab.get("absent"),
                          "minutes_factor": ab.get("minutes_factor"),
                          "rate_factors": ab.get("rate_factors"),
-                         "samples": ab.get("samples"), "basis": ab.get("basis")},
+                         "shot_pts_factor": ab.get("shot_pts_factor"),
+                         "samples": ab.get("samples"), "basis": ab.get("basis"),
+                         # The league-wide fitted term (2026.10.28-absence-fit):
+                         # each regular's change against his base games.
+                         "fitted": ab.get("fitted")},
             # The opponent's absences at his position (2026.10.27-opponent-
             # absences): who is out, against his games' usual, the factors.
             "opponent_absences": {"applied": oa.get("applied"), "out": oa.get("out") or [],
@@ -527,10 +547,17 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             _ref_c = (out.get("fair_line")
                       if _v.applies("confidence_fair_edge", version)
                       and isinstance(out.get("fair_line"), (int, float)) else mu)
+            # "Usage up" is evidence FOR an OVER. From 2026.10.28-absence-fit the
+            # teammate term moves most October projections, and an UNDER on a
+            # player whose star teammate sits must not gain confidence from it.
+            _vac_c = vac_conf
+            if (_v.applies("absence_fit", version) and isinstance(_ref_c, (int, float))
+                    and float(_ref_c) <= float(line)):
+                _vac_c = None
             c = _conf.calculate_confidence(
                 usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
                 prop=prop, projection=_ref_c, line=float(line), sigma=sd,
-                opponent_known=bool(opponent), vacuum=vac_conf, rest=rest,
+                opponent_known=bool(opponent), vacuum=_vac_c, rest=rest,
                 early_cap=not _v.applies("uncapped_confidence", version),
                 recency_current=_v.applies("recency_current_season", version))
             # ── THE FITTED CONFIDENCE (operator, 2026-10-16, item 8) ─────────

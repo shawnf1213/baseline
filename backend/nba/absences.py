@@ -41,6 +41,15 @@ live ... use this seasons games only as much as possible before falling back
 to old data" — and here the old data is worse than no adjustment, so below
 this season's sample the answer is the 10/16 rule: no adjustment, logged.
 
+BELOW THE SAMPLE, THE LEAGUE-WIDE FIT (2026.10.28-absence-fit). Operator
+2026-10-28: "instead of a guard can you create the projection calibration for
+such situations in the future". A teammate this pairing cannot price — and a
+regular back tonight after missing the player's base games — now goes through
+nba/teammates.py: the size of the regular's role (minutes, share of the team's
+points / rebounds / assists / threes) x his change against the player's base
+games, at coefficients fitted on every player-game of 2024-25 and 2025-26.
+Earlier tags keep "no adjustment" below the sample.
+
 SHRUNK AND CLAMPED. Each ratio is pulled toward 1 by n/(n+K) with K = 5
 (five games of evidence count half), several absent teammates multiply,
 and the total is clamped at ±15 % on minutes and ±20 % on any rate — a
@@ -152,13 +161,66 @@ def _ratios(p: dict) -> dict:
 
 
 def adjust(team: str, player: str, inj: dict, slate_date: str,
-           season: int = None, version: str = None) -> dict:
+           season: int = None, version: str = None, usage: dict = None,
+           position: str = None, base_minutes: float = None, as_of=None,
+           restricted: bool = False) -> dict:
     """The teammate-absence adjustment for one player tonight.
 
     {applied, minutes_factor, rate_factors{stat}, absent[], samples{mate},
     basis}. applied is False (every factor 1.0) when nothing is absent, the
     sample rule fails, or the model version predates the change.
+
+    From 2026.10.28-absence-fit every regular teammate the pairing does not
+    price — below its sample (every October), or back tonight after missing
+    his base games — goes through the league-wide fitted term
+    (nba/teammates.py); the two multiply, under the same clamps. The result
+    then also carries `fitted` and `shot_pts_factor` (the points factor for
+    two-point attempts and free throws in the shot model).
     """
+    from . import versions as _v
+    out = _pairings(team, player, inj, slate_date, season=season, version=version)
+    if not _v.applies("absence_fit", version) or out.get("basis") == "teammate history not in this model version":
+        return out
+    try:
+        from . import teammates as _tm
+        # Teammates the pairing priced stay with it; the fitted term skips them.
+        priced = {s.get("key") for s in (out.get("samples") or {}).values()
+                  if (s or {}).get("applied") and s.get("key")}
+        fit = _tm.adjust(player, team, inj, slate_date, usage, position=position,
+                         base_minutes=base_minutes, season=season, version=version,
+                         as_of=as_of, skip=priced, restricted=restricted)
+        res = dict(out)
+        res["fitted"] = {k: fit.get(k) for k in ("applied", "minutes_factor", "minutes_delta",
+                                                 "rate_factors", "shot_pts_factor", "mates", "basis")}
+        pair_pts = float((out.get("rate_factors") or {}).get("pts", 1.0))
+        if not fit.get("applied"):
+            res["shot_pts_factor"] = pair_pts
+            res["basis"] = (f"{out.get('basis')}; fitted: {fit.get('basis')}")[:900]
+            return res
+        mins_f = float(out.get("minutes_factor") or 1.0) * float(fit.get("minutes_factor") or 1.0)
+        mins_f = max(1.0 - MINUTES_CLAMP, min(1.0 + MINUTES_CLAMP, mins_f))
+        rates = {s: max(1.0 - RATE_CLAMP, min(1.0 + RATE_CLAMP,
+                                              float((out.get("rate_factors") or {}).get(s, 1.0))
+                                              * float((fit.get("rate_factors") or {}).get(s, 1.0))))
+                 for s in STATS}
+        shot = pair_pts * float(fit.get("shot_pts_factor") or 1.0)
+        shot = max(1.0 - RATE_CLAMP, min(1.0 + RATE_CLAMP, shot))
+        res.update({"applied": True, "minutes_factor": round(mins_f, 4),
+                    "rate_factors": {s: round(v, 4) for s, v in rates.items()},
+                    "shot_pts_factor": round(shot, 4),
+                    "basis": ((f"{out.get('basis')}; " if out.get("absent") else "")
+                              + f"fitted: {fit.get('basis')}")[:900]})
+        return res
+    except Exception as exc:  # noqa: BLE001 — Rule 2: the pairing result stands
+        log.warning("nba absences: fitted term failed for %s: %s", player, str(exc)[:160])
+        return out
+
+
+def _pairings(team: str, player: str, inj: dict, slate_date: str,
+              season: int = None, version: str = None) -> dict:
+    """The pairing part: each listed-out teammate priced from this player's
+    own games without him (see the module docstring). The adjust() result
+    before 2026.10.28-absence-fit, unchanged."""
     from . import client as _c, versions as _v
     out = {"applied": False, "minutes_factor": 1.0,
            "rate_factors": {s: 1.0 for s in STATS}, "absent": [], "samples": {},
@@ -203,7 +265,7 @@ def adjust(team: str, player: str, inj: dict, slate_date: str,
                 n_pres = (used[1]["present"]["n"] if used else 0)
                 out["samples"][a["name"]] = {"n_absent": n_abs, "n_present": n_pres,
                                              "season": (used[0] if used else None),
-                                             "applied": False}
+                                             "applied": False, "key": a["key"]}
                 notes.append(f"{a['name']} {a['status']}: below sample "
                              f"({n_abs} games without him"
                              f"{' this season' if this_only else ''}, need {MIN_ABSENT}; "
@@ -216,7 +278,7 @@ def adjust(team: str, player: str, inj: dict, slate_date: str,
                 rates[s] *= r["rates"].get(s, 1.0)
             out["samples"][a["name"]] = {
                 "n_absent": p["absent"]["n"], "n_present": p["present"]["n"],
-                "season": label, "applied": True, "weight": r["w"],
+                "season": label, "applied": True, "weight": r["w"], "key": a["key"],
                 "minutes_ratio": round(r["minutes"], 4),
                 "rate_ratios": {s: round(v, 4) for s, v in r["rates"].items()}}
             notes.append(f"{a['name']} {a['status']}: in {p['absent']['n']} games "
