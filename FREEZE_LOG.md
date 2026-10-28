@@ -6019,3 +6019,9 @@ NBA 10/27, tennis 10/27 and 10/28 and NFL 10/26; previews posted to the test
 channel 1564444694778478722 (nobody pinged, nothing marked). The old-layout
 recaps for tennis 10/27 and NFL 10/26 had already posted, so no list day
 re-posts in the new layout (NFL looks back 3 days).
+
+**Deploy.** Bot 0df9362b at 01:28 ET (live 01:33), backend 89741e22 at 01:33
+(live 01:36, keeping the nba code fingerprint equal for projshare). First live
+recaps: the 10/27 NBA recaps at 02:03 ET, in the slip view — PrizePicks and
+Underdog each Slips 2/3 (both ⭐ slips missed on Towns), Picks 5/6, both ⭐s
+cashed (Castle, Clingan).
