@@ -330,7 +330,9 @@ function MiniTile({ r, accent }) {
 // the right-hand half, so three of them sat mid-card while the name they belong
 // to sat at the far right (operator, 2026-10-23: "yulias stats arent' appearing
 // under her name"). Flex, not an auto-fill grid, so a short row can hug the edge.
-function SideTiles({ name, rows, right }) {
+// STACKED on a phone: each player's column is one tile wide there, so the tiles
+// fill it rather than leaving a gap beside a 132px tile.
+function SideTiles({ name, rows, right, stack }) {
   if (!rows.length) return <div />
   return (
     <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
@@ -339,7 +341,8 @@ function SideTiles({ name, rows, right }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6,
                     justifyContent: right ? 'flex-end' : 'flex-start' }}>
         {rows.map(r => (
-          <div key={r.label} style={{ flex: '0 1 132px', minWidth: 104, textAlign: 'left' }}>
+          <div key={r.label} style={{ flex: stack ? '1 1 100%' : '0 1 132px',
+                                      minWidth: stack ? 0 : 104, textAlign: 'left' }}>
             <MiniTile r={r} accent={/^Proj\./.test(r.label)} />
           </div>
         ))}
@@ -362,11 +365,15 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
       <Matchup playerName={playerName} opponentName={opponentName}
                pTags={tags(res.player_serve_profile, res.player_archetype, hand(res.player_handedness))}
                oTags={tags(res.opponent_serve_profile, res.opponent_archetype, hand(res.opponent_handedness))} />
+      {/* SIDE BY SIDE AT EVERY WIDTH. On a phone the two players' tiles were
+          one block under the other (operator, 2026-10-29: "the formatting for
+          players should be side by side and currently they're stacked"). Two
+          columns now, each under its own player in the matchup above. */}
       {pOnly.length || oOnly.length ? (
-        <div style={{ display: 'grid', gridTemplateColumns: wide ? '1fr 1fr' : '1fr',
-                      gap: wide ? 18 : 12, marginBottom: duels.length ? 14 : 0 }}>
-          <SideTiles name={playerName} rows={pOnly} />
-          <SideTiles name={opponentName} rows={oOnly} right />
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                      gap: wide ? 18 : 10, marginBottom: duels.length ? 14 : 0 }}>
+          <SideTiles name={playerName} rows={pOnly} stack={!wide} />
+          <SideTiles name={opponentName} rows={oOnly} right stack={!wide} />
         </div>
       ) : null}
       {/* ONE COLUMN AT EVERY WIDTH. Split into two columns on a wide screen,
@@ -2476,8 +2483,10 @@ function NbaProjections({ prefill }) {
 // ── THE TENNIS PROP RESULT, IN THE NEW FORMAT (website revamp, 2026-10-21) ───
 // The prop page's header tiles and hit chart for a projection priced here: our
 // number against the line, his recent matches on the surface as bars, and the
-// two lines named on the chart.
-function TennisPropResult({ res, player, opponent, surface, court, prop, ln, proj, edge, lean, hist }) {
+// two lines named on the chart. `children` (the Serve & return card) sits
+// between the two (operator, 2026-10-29: "serve and return should be shown
+// before last 5 bar graphs").
+function TennisPropResult({ res, player, opponent, surface, court, prop, ln, proj, edge, lean, hist, children }) {
   const wide = useIsWide()
   const [range, setRange] = useState('L10')
   const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
@@ -2521,6 +2530,7 @@ function TennisPropResult({ res, player, opponent, surface, court, prop, ln, pro
         </div>
         {wide ? null : tiles}
       </div>
+      {children}
       <div style={flatPanel}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
           <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 11, letterSpacing: 1.2,
@@ -3041,20 +3051,17 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
                           surface={surface} court={court} />
           ) : (
           <>
+          {/* The evidence behind the number — the same rows Discord shows —
+              between the verdict and the bar chart. PROP ONLY: a serve/return
+              table under a match verdict is evidence for a question that
+              verdict did not answer. */}
           <TennisPropResult res={res} player={player} opponent={opponent} surface={surface} court={court}
-                            prop={prop} ln={ln} proj={proj} edge={edge} lean={lean} hist={hist} />
+                            prop={prop} ln={ln} proj={proj} edge={edge} lean={lean} hist={hist}>
+            <StatBlock prop={prop} res={res} surface={surface}
+                       playerName={player?.name || 'Player'}
+                       opponentName={opponent?.name || 'Opponent'} />
+          </TennisPropResult>
           </>
-          )}
-
-          {/* The evidence behind the number — the same rows Discord shows.
-              PROP ONLY: a serve/return table under a match verdict is evidence
-              for a question that verdict did not answer. */}
-          {mode === 'prop' && (
-            <>
-              <StatBlock prop={prop} res={res} surface={surface}
-                         playerName={player?.name || 'Player'}
-                         opponentName={opponent?.name || 'Opponent'} />
-            </>
           )}
 
           {/* Ratings, market, schedule and conditions — in every mode, since
