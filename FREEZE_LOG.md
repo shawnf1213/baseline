@@ -6303,4 +6303,14 @@ last season's guard rank (×0.955 → ×1.06), and D(CHI, G) points 0.979 gives
     (n ≥ 500).
   - Never judged by W-L.
 
-**Deploy.** Pending.
+**Deploy.**
+- Backend `83479c38` at 09:16 ET, then the bot `29fc7839` at 09:18 ET.
+  The bot logged "NBA model version 2026.10.31-matchup (previous
+  2026.10.28-absence-fit)" and built the tables: 30 opponents, 13,118
+  player-vs-team meeting pairs.
+- The halted billing work-in-progress (10/29) was set aside in a git stash
+  for both uploads, so neither shipped it.
+- Live check on the backend (the website's path): Gilgeous-Alexander
+  assists, Mitchell fantasy and James rebounds all read team-level defence
+  and carry the position block and the shadow H2H.
+- The first board on this tag is today's (10/31) 11:00 NBA board.
