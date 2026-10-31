@@ -53,6 +53,20 @@ def _fit(r: dict) -> dict:
             "mates": [f"{m.get('name')}:{m.get('state')}" for m in (f.get("mates") or [])][:6]}
 
 
+def _mu(r: dict) -> dict:
+    """The position term's factors and the shadow head-to-head on one line
+    (2026.10.31-matchup); {} before the tag."""
+    m = r.get("position_defence") or {}
+    if not isinstance(m, dict) or not m:
+        return {}
+    f, h = m.get("factors") or {}, m.get("h2h") or {}
+    return {"applied": bool(m.get("applied")), "pos": m.get("position") or "",
+            **{s: _num(f.get(s)) for s in ("pts", "reb", "ast", "fg3m", "nba_fantasy_pts")},
+            "h2h_n": int(h.get("n") or 0),
+            "h2h": {s: _num(v, 3) for s, v in (h.get("ratio") or {}).items()},
+            "h2h_shrunk": {s: _num(v) for s, v in (h.get("shrunk") or {}).items()}}
+
+
 def _row(r: dict) -> dict:
     """What a graded line needs to be read later, and nothing it does not."""
     from . import versions as _v
@@ -89,6 +103,9 @@ def _row(r: dict) -> dict:
         # and per-minute factors on this line, so the pre-registered read can
         # take the error with and without it on the same graded lines.
         "absence_fit": _fit(r),
+        # Position defence and the shadow H2H (2026.10.31-matchup): the read
+        # divides the factors back out, and tests H2H on live lines.
+        "position_defence": _mu(r),
         "qualified": bool(r.get("qualified")),
         "early_season": bool(r.get("early_season")),
         "games_current": r.get("games_current"),

@@ -154,6 +154,13 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         # team-level rank used instead.
         pos = position or (_rat.player_positions(season) or {}).get(
             _c._norm_name(u["player"]), "")
+        # From 2026.10.31-matchup every book prices on the same position:
+        # the roster reader's, else the shipped snapshot's, else the board's
+        # (Underdog rows carry none, the roster reader fails on the bot, and
+        # PrizePicks' listing can differ from the rosters).
+        from . import matchup as _mu
+        if _v.applies("matchup_fit", version):
+            pos = _mu.position_for(u["player"], position, season)
 
         # ── THE GAME IN FRONT OF HIM ─────────────────────────────────────────
         pace = (_rat.pace_factor(opponent, season, version=version) if opponent
@@ -244,6 +251,20 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         def _opp_for(st):
             return float((oa.get("factors") or {}).get(st, 1.0)) if oa.get("applied") else 1.0
 
+        # ── POSITION DEFENCE (operator, 2026-10-31) ──────────────────────────
+        # What this opponent allows HIS position beyond what it allows
+        # everyone, on top of the team-level read — see nba/matchup.py. The
+        # head-to-head reading rides along in shadow (weight 0).
+        mup = _mu.adjust(u["player"], team, opponent, position=pos, usage=u,
+                         season=season, version=version, as_of=as_of)
+
+        def _mu_for(st):
+            return float((mup.get("factors") or {}).get(st, 1.0)) if mup.get("applied") else 1.0
+
+        def _mu_shot_pts():
+            sp = mup.get("shot_pts_factor")
+            return float(sp) if (mup.get("applied") and isinstance(sp, (int, float))) else 1.0
+
         # ── THE MINUTES FLOOR ────────────────────────────────────────────────
         # Below this the SHAPE of every distribution is different, not merely
         # noisier — a 7-minute player's rebound total is a coin flip between 0
@@ -280,8 +301,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                      if game else {"factor": 1.0})
             shot = _shots.expected(u, mins, {
                 "pace": pace.get("factor", 1.0), "home": _hf_pts.get("factor", 1.0),
-                "rest": rest_f, "vac_pts": _vac_shot_pts() * _opp_for("pts"),
-                "vac_3": _vac_for("fg3m") * _opp_for("fg3m"),
+                "rest": rest_f, "vac_pts": _vac_shot_pts() * _opp_for("pts") * _mu_shot_pts(),
+                "vac_3": _vac_for("fg3m") * _opp_for("fg3m") * _mu_for("fg3m"),
                 "mk_pts": _mk_pts.get("factor", 1.0), "mk_3": _mk_3.get("factor", 1.0)}, sopp)
 
         mu, components, drivers = 0.0, {}, {}
@@ -293,7 +314,11 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             # for a combo that is the whole point: a team can be top-5 against
             # guards' scoring and bottom-5 against their assists, so one blended
             # defence number on a PRA would be wrong in both directions at once.
-            opp = (_rat.opponent_factor(opponent, st, season, position=pos,
+            # From 2026.10.31-matchup the team-level read only: the positional
+            # rank no longer REPLACES it (last season's table all October, on
+            # PrizePicks rows only) — the position term multiplies it below.
+            opp = (_rat.opponent_factor(opponent, st, season,
+                                        position=(None if _v.applies("matchup_fit", version) else pos),
                                         version=version)
                    if opponent else
                    {"factor": 1.0, "basis": "no opponent supplied",
@@ -314,6 +339,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                  * hf.get("factor", 1.0)
                  * _vac_for(st)
                  * _opp_for(st)
+                 * _mu_for(st)
                  * rest_f
                  * mk.get("factor", 1.0))
             components[st] = round(v, 2)
@@ -322,6 +348,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 "per_minute": round(float(rate), 5),
                 "absence_factor": round(float(_vac_for(st)), 4),
                 "opponent_absence_factor": round(float(_opp_for(st)), 4),
+                "position_factor": round(float(_mu_for(st)), 4),
                 "opponent_factor": opp.get("factor", 1.0),
                 "opponent_basis": opp.get("basis"),
                 "opponent_rank": opp.get("rank"),
@@ -412,6 +439,13 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                                   "n_tonight": oa.get("n_tonight"), "base_count": oa.get("base_count"),
                                   "delta": oa.get("delta"), "position": oa.get("position"),
                                   "factors": oa.get("factors"), "basis": oa.get("basis")},
+            # Position defence beyond the team-level read, and the shadow
+            # head-to-head (2026.10.31-matchup). NOT "matchup": board rows
+            # carry that key as the game string the posts and site print.
+            "position_defence": {"applied": mup.get("applied"), "position": mup.get("position"),
+                        "factors": mup.get("factors"), "shot_pts_factor": mup.get("shot_pts_factor"),
+                        "deviation": mup.get("deviation"), "team_allowed": mup.get("team_allowed"),
+                        "h2h": mup.get("h2h"), "basis": mup.get("basis")},
             "opponent": opponent,
             "rest": rest,
             "back_to_back": bool(rest.get("back_to_back")),

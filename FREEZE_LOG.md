@@ -6178,3 +6178,129 @@ Never judged by W-L.
   - Dosunmu 16.5 → 14.96 UNDER (confidence 58).
 - Today's posted slips were priced on the previous tag and stand as posted.
 - The first board on this tag is the 10/29 11:00 NBA board.
+
+## Entry 78 — NBA: position defence fitted on top of the team-level read, one position per player on every book, head-to-head tested and logged in shadow (operator 2026-10-31)
+
+**Operator words.**
+- "nba slips keep going 1/2 and there hasnt been a slip cashed on underdog for
+  nba in days"
+- "i think h2h performance a player has against a team and position defense
+  are not actually factored into the projection, they simply exist for end
+  user show and they need to factor into projection"
+- "payton pritchadd under fantasy was a prop at high confidence for a list and
+  based on h2h and weak perimeter defense, he always always puts up pretty
+  good numbers against the bulls"
+- "im referring to h2h player performance like pritarchds stats vs the bulls
+  h2h regardless of team hes played on"
+- On his minutes: "he just comes off the bench as a 6th man"; "bench players
+  get minutes not all but most of them".
+
+**Model version.** `2026.10.31-matchup` (MODEL_VERSION). Every earlier tag
+re-prices exactly as before.
+
+**What was wrong.**
+- Head-to-head was display only: nothing in the pricing path read a player's
+  past games against tonight's opponent.
+- Position defence was in, but broken in four ways:
+  - `ratings.opponent_factor` REPLACED the team-level rank with a positional
+    one whenever the row carried a position, and through the first month it
+    read last season's positional table outright (`DVP_CURRENT_MIN_GAMES`).
+    Pritchard Fantasy U 28.5 on 10/30 took ×0.955 for "rank 7 of 30 vs G"
+    from 2025-26, while the current team-level read had Chicago 26th (×1.06).
+  - Only rows carrying a position took it. Since 10/26, 49 of 49 PrizePicks
+    stat cells were positional and 10 of 56 Underdog cells were: Underdog rows
+    carry no position, and the roster reader fails on the bot. One player in
+    one game was priced against two different defences.
+  - Points and threes on the shot model took no positional term at all.
+  - It was a rank band, never fitted: ranks 11–20 moved nothing, the
+    extremes ±10%.
+- Most of the Pritchard miss was minutes: 26.0 projected, 34.8 played. He led
+  Boston in minutes in a 14-point win against a −14.5 spread.
+
+**What changed.**
+1. `nba/matchup.py` (new): what the opponent allows HIS position beyond what it
+   allows everyone. D = P / T per opponent, position group (G/F/C) and stat;
+   factor 1 + β(D − 1), clamped ±5%.
+   - E per player-game: his to-date per-minute rate that season, blended with
+     his previous-season rate (worth 300 minutes) or his group's league rate
+     (150), × the minutes he played.
+   - T: Σ actual / Σ E over every player-game against the opponent this
+     season, blended with last season's at 10 team games
+     (`ratings.PRIOR_TEAM_GAMES`). P: the same over his group. Pace and the
+     defence's general level cancel in P / T.
+   - β, the smaller season's fit net of the team-level read: points .176,
+     rebounds .056, assists .212, threes 0 (the seasons disagree on sign).
+   - Fantasy weights the three by his own mix, as `nba/teammates.py` does. On
+     the shot model, two-point attempts and free throws carry what the threes
+     do not.
+2. `opponent_factor` is always team-level under the tag. The positional rank
+   no longer replaces it; the position term multiplies it.
+3. Positions come from the roster reader, else the shipped snapshot
+   (`nba/positions_snapshot.json`: 707 players, from the same reader through
+   the stats proxy on 10/27), else the board's own listing. That is the
+   source the table files every opposing player under. Board-first let the
+   books disagree: PrizePicks lists LeBron James at F, the rosters at C.
+4. Head-to-head in shadow: his meetings with the opponent this season and
+   last, whatever team he was on, as a raw ratio and shrunk at 8 meetings.
+   Logged on every priced line and shown in the basis, at weight 0.
+5. Priced lines store `position_defence` (factors, position, H2H). The output
+   key is not `matchup`, because board rows carry that key as the game string
+   the posts and the site print.
+
+**Replay** (scratchpad `minutes/matchup_build.py`, `matchup_fit.py`,
+`matchup_eval.py`, `matchup_raw_h2h.py`, `matchup_ship.py`).
+- Every player-game of 2024-25 and 2025-26 (43,960 rows). The base is the
+  shipped absence-fit projection; the team-level ratio T is the control in
+  both arms.
+- Team-level read: β .52 / .66 points, .79 / .98 rebounds, .77 / .71 assists,
+  .49 / .62 threes. Held-out error gains of up to 8 standard errors.
+  Production already carries a team-level term; unchanged.
+- Position deviation: positive in both seasons for points (.18 / .41),
+  rebounds (.07 / .06) and assists (.33 / .21); threes −.03 / +.29.
+  - Held-out error is neutral (points 4.820 → 4.820 and 4.764 → 4.763).
+  - At the extremes it is right: in the tenth of player-games whose position
+    the opponent allows most, points bias −4.0% → −3.0% (2024-25) and
+    −3.2% → −2.3% (2025-26).
+- Head-to-head, the operator's definition (his output against that team over
+  his norm, every season, whatever team he was on):
+  - raw and alone, a small positive coefficient (points .03 / .10, rebounds
+    .08 / .09, assists .03 / .05);
+  - raw beside the team-level read: points −.02 / +.04, rebounds +.02 / .00,
+    assists −.08 / −.04, threes −.01 / −.01. What raw H2H carries is the
+    opponent's defence, which the projection already reads;
+  - net of the defence it is never positive in both seasons, and the bias is
+    flat across H2H tenths (3+ meetings) in both seasons.
+  - So it is logged, not applied.
+- Tested and NOT shipped: the blowout term by role (started 2 of the last 3,
+  2025-26 per-game starters; `minutes/blow_role.py`) instead of by minutes.
+  - Bench players on 12–20 minutes gain +1.06% a point beyond 8.
+  - Bench players on 24–28 minutes go −0.13% a point, and on 28+ −0.82%.
+  - The role version is worse overall (+7.8 SE) and for bench players on 24+
+    minutes (4.68 → 4.80). The minutes-based term stays.
+
+**Live research scan, 10/31 boards, before deploy.**
+- PrizePicks: 469 priced, position on all 469, the term applied on 314,
+  team-level defence on every row. Qualified rows against the previous tag:
+  median −0.2%, 10th to 90th percentile −4.5% to +0.8%. One lean flips.
+- Underdog: 173 priced, position on 173, applied on 115. Median 0.0%, 10th to
+  90th percentile −1.1% to +0.7%.
+- All 173 players on both boards take the same position and factors.
+- 27 synthetic checks pass (`minutes/verify_matchup.py`).
+
+**Pritchard 10/30 under this tag, estimated.** The team-level read replaces
+last season's guard rank (×0.955 → ×1.06), and D(CHI, G) points 0.979 gives
+×0.996. Fantasy about 21.7 → 24 against 28.5: still UNDER. The H2H reading:
+11 meetings, +14% over his norm, in shadow.
+
+**Open.**
+- The team-level rank band itself (±10% at the extremes) is not fitted. The
+  fitted strength of T suggests about ±5% at two standard deviations. Not
+  changed here.
+- Pre-registered read by 2026-11-14, on graded priced lines of this tag:
+  - error and bias with the position factors divided back out, on all lines
+    and where a factor moved 1% or more;
+  - whether the shadow H2H reading predicts the residual on live lines
+    (n ≥ 500).
+  - Never judged by W-L.
+
+**Deploy.** Pending.

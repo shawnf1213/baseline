@@ -138,6 +138,18 @@ CHANGES = [
      "coefficients, clamped ±15%; the 'usage up' confidence bonus no longer "
      "lifts an UNDER; operator 2026-10-28 'instead of a guard can you create "
      "the projection calibration for such situations in the future'"),
+    ("2026.10.31-matchup", "matchup_fit",
+     "position defence fitted on top of the team-level read: what the "
+     "opponent allows his position (G/F/C) beyond what it allows everyone — "
+     "allowed against each player's own expected output, this season blended "
+     "with last at 10 team games — times the smaller 2024-25 / 2025-26 "
+     "coefficient (points 0.176, rebounds 0.056, assists 0.212, threes 0), "
+     "clamped ±5%; the team-level defence is never replaced by last season's "
+     "positional rank again, and every book prices on the same position "
+     "(board, roster reader, shipped snapshot); head-to-head is logged in "
+     "shadow at weight 0 (it predicts only as far as the defence does); "
+     "operator 2026-10-31 'h2h performance a player has against a team and "
+     "position defense ... need to factor into projection'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]
