@@ -2909,12 +2909,28 @@ def _tennis_pairing(ranked: list) -> tuple:
 # Nothing else posts: no board list, no Pairing list, no added-plays list, no
 # line alerts, no daily slate post. MLB is untouched; the website and the app
 # are unchanged.
+# SINCE 2026-11-02 ONE SLIP A DAY (ONE_SLIP_A_DAY, below): the board's first
+# slip only, and the rescans post only when nothing posted that day.
 # EVERY SLIP PLAY IS GRADED WITH THE ⭐ ("slips should be graded along with the
 # pick of the day"): logged to the record like the board plays they replace,
 # the ⭐ flagged, so the recaps carry all of them. The code default is the
 # ruling (FREEZE_LOG 67); POTD_PAIR_ONLY=0, or flipping the default, restores
 # the full boards.
 POTD_PAIR_ONLY = os.getenv("POTD_PAIR_ONLY", "true").strip().lower() in (
+    "1", "true", "yes", "on")
+# ── ONE SLIP A DAY (operator, 2026-11-02, FREEZE_LOG 79) ─────────────────────
+# "change all sports to one slip a day, if there is a potd and there isn't a
+# pair that clears the threshold, post only the potd". With POTD_PAIR_ONLY on,
+# each sport posts ONE slip a day per book:
+#   ⭐ earned       the ⭐ and its partner — the strongest other play of the
+#                   full scan that cleared the board's bar, one per match /
+#                   game — or the ⭐ alone when no such play exists;
+#   no ⭐ earned    the two strongest plays, with the no-POTD line, or nothing.
+# No second slip. The NBA 3 PM rescan and the tennis Late Value post only when
+# nothing has posted for that book and day yet, so they can never make a
+# second slip. ONE_SLIP_A_DAY=0 restores the ⭐ slip + one more slip
+# (FREEZE_LOG 68) and the rescan slips.
+ONE_SLIP_A_DAY = os.getenv("ONE_SLIP_A_DAY", "true").strip().lower() in (
     "1", "true", "yes", "on")
 MSG_NO_POTD_SLIP = "**No Pick of the Day today — no play qualified for the ⭐ slot.**"
 SLIP_SHOWN_HOURS = 18
@@ -3003,7 +3019,15 @@ def potd_slips(rows: list, game_of, star=None) -> tuple:
     strongest first — [⭐, #2] and [#3, #4]; with no ⭐, [#1, #2] and [#3, #4].
     There is no same-prop swap any more: it could put a weaker play in the
     second slip. A slip is two legs or nothing, so a ⭐ with no partner comes
-    back as ([], []) and posts as a one-leg ⭐ card."""
+    back as ([], []) and posts as a one-leg ⭐ card.
+
+    ONE SLIP A DAY (operator, 2026-11-02): the first slip only — [⭐, #2], or
+    [#1, #2] with no ⭐ — and the second always []. The partner is the
+    strongest other play that cleared the board's bar; with none, the ⭐ posts
+    alone."""
+    if ONE_SLIP_A_DAY:
+        legs = slip_legs(rows, game_of, star, n=2)
+        return (legs if len(legs) >= 2 else []), []
     legs = slip_legs(rows, game_of, star)
     return (legs[:2] if len(legs) >= 2 else []), (legs[2:4] if len(legs) >= 4 else [])
 
@@ -5248,6 +5272,13 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         if rescan and POTD_PAIR_ONLY and not preseason:
             if rows:
                 await asyncio.to_thread(npub.publish, rows, book, slate)
+            # ONE SLIP A DAY (operator, 2026-11-02): the board's slip is the
+            # day's slip. The rescan posts only when nothing posted for this
+            # book and slate earlier — `prev` reads the record after a restart.
+            if ONE_SLIP_A_DAY and prev:
+                log.info("NBA rescan (%s): the day's slip for %s is already up — one slip a "
+                         "day, nothing posted", book, slate)
+                return
             seen = ({k[0] for k in prev}
                     | {e["key"][0] for e in _slip_shown("nba", book)})
             pair, _ = potd_slips([r for r in rows or [] if npost._play_key(r)[0] not in seen],
@@ -7039,6 +7070,13 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
         log.info("%s: DISABLED (SECOND_SCANS_ENABLED off) — the board stands on "
                  "its own; additions measured 36.8%% since 2026-09-12", label)
         return "second scans disabled"
+    # ONE SLIP A DAY (operator, 2026-11-02): once the day's tennis slip is up,
+    # nothing more posts — the Late Value, the extension scan and any manual
+    # call alike. _tennis_card_posted reads the record after a restart.
+    if POTD_PAIR_ONLY and ONE_SLIP_A_DAY and await _tennis_card_posted():
+        log.info("%s: the day's tennis slip is already up — one slip a day, nothing posted",
+                 label)
+        return "one slip a day — the board's slip stands"
     # Exclude BOTH: anything logged in the last 18h (the normal same-cycle repeat)
     # AND anything still awaiting a result, however old. The 18h window alone is
     # time-based, so a POSTPONED play ages out of it and gets posted again as new
@@ -9498,11 +9536,19 @@ async def on_ready():
         except Exception:
             log.exception("guild command sync failed")
     if POTD_PAIR_ONLY:
-        log.warning("POTD_PAIR_ONLY ON (operator 2026-10-26): tennis / NBA / NFL boards post "
-                    "the four strongest plays of the full scan as two slips — the ⭐ slip "
-                    "(@everyone) + one more; the NBA 3 PM rescan and the tennis Late Value "
-                    "post one slip each (@everyone); no lists, line alerts or slate post; "
-                    "every slip play graded with the ⭐; MLB untouched")
+        if ONE_SLIP_A_DAY:
+            log.warning("POTD_PAIR_ONLY + ONE_SLIP_A_DAY ON (operator 2026-11-02): tennis / NBA / "
+                        "NFL post ONE slip a day per book — the ⭐ and its partner (the "
+                        "strongest other play that cleared the bar), the ⭐ alone when there "
+                        "is none, or the two strongest with no ⭐; the NBA 3 PM rescan and "
+                        "the tennis Late Value post only if nothing posted that day; no lists, "
+                        "line alerts or slate post; every slip play graded; MLB untouched")
+        else:
+            log.warning("POTD_PAIR_ONLY ON (operator 2026-10-26): tennis / NBA / NFL boards post "
+                        "the four strongest plays of the full scan as two slips — the ⭐ slip "
+                        "(@everyone) + one more; the NBA 3 PM rescan and the tennis Late Value "
+                        "post one slip each (@everyone); no lists, line alerts or slate post; "
+                        "every slip play graded with the ⭐; MLB untouched")
     # Daily picks are pre-generated at 5:50 PM ET; the recap job posts the ranked
     # list + 3x right after the 6 PM recap.
     if POD_CHANNEL_ID and not daily_picks_generate.is_running():

@@ -6314,3 +6314,50 @@ last season's guard rank (×0.955 → ×1.06), and D(CHI, G) points 0.979 gives
   assists, Mitchell fantasy and James rebounds all read team-level defence
   and carry the position block and the shadow H2H.
 - The first board on this tag is today's (10/31) 11:00 NBA board.
+
+## Entry 79 — One slip a day for every sport: the ⭐ and a partner that clears the bar, the ⭐ alone when none does (operator 2026-11-02)
+
+**Operator words.** "change all sports to one slip a day, if there is a potd
+and there isn't a pair that clears the threshold, post only the potd"
+
+**What it replaces.** Entries 67 and 68: each tennis / NBA / NFL board posted
+two slips from the four strongest plays of the full scan — [⭐, #2] under
+@everyone and [#3, #4] — and the NBA 3 PM rescan and the tennis Late Value
+each posted one more slip.
+
+**What changed** (`discord-bot/bot.py`, switch `ONE_SLIP_A_DAY`, code default
+on; it acts only while POTD_PAIR_ONLY is on).
+- Every board (tennis, NBA per book, NFL per book) posts ONE slip:
+  - ⭐ earned: the ⭐ and its partner. The partner is the strongest other play
+    of the full scan that cleared the board's own bar (the plays the board
+    qualifies), one per match / game (one per player on a one-game NFL
+    slate). The partner never comes from the ⭐'s own match / game.
+  - ⭐ earned, no such partner: the ⭐ alone, as a one-leg ⭐ card under the
+    @everyone.
+  - No ⭐ earned: the two strongest plays, with the no-POTD line; with fewer
+    than two, nothing posts.
+- `potd_slips` returns the first slip only; the second is always empty.
+- NBA 3 PM rescan: no slip when the book already posted one for that slate
+  (`_nba_posted_before`, which reads the record after a restart). It still
+  publishes the priced lines and the website table, and still runs the
+  availability check of the posted plays. It posts the day's slip only when
+  the morning board posted nothing for that book.
+- Tennis Late Value, the extension scan and any manual additional-plays call
+  (all of `_post_second_wave`): nothing posts once the day's tennis slip is
+  up (`_tennis_card_posted`, record-backed). The bot carries
+  `SECOND_SCANS_ENABLED=false`, so the Late Value was not posting anyway;
+  this keeps it from making a second slip if that is ever switched back on.
+- Unchanged: every slip play is graded and the ⭐ tracked; the recaps rebuild
+  slips as consecutive pairs within one posting run (`backend/slipview.py`),
+  so a ⭐ posted alone grades as a one-leg "⭐ Slip". No lists, line alerts or
+  slate posts. MLB is untouched (out of season, and outside entry 67's
+  ruling). The website and the app are unchanged.
+- ONE_SLIP_A_DAY=0 restores entry 68's two slips and the rescan slips.
+
+**Verification.** 7 offline checks (scratchpad `verify_one_slip.py`, the two
+functions lifted from `bot.py`): ⭐ + partner from another game; ⭐ alone when
+nothing else clears the bar or the only other play shares its game; no ⭐ →
+the two strongest or nothing; switch off → the old [⭐, #2] + [#3, #4].
+`bot.py` compiles.
+
+**Deploy.** Pending.
