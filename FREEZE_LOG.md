@@ -6360,4 +6360,7 @@ nothing else clears the bar or the only other play shares its game; no ⭐ →
 the two strongest or nothing; switch off → the old [⭐, #2] + [#3, #4].
 `bot.py` compiles.
 
-**Deploy.** Pending.
+**Deploy.** Bot `4bc90303` at 01:47 ET. At 01:48 it logged "POTD_PAIR_ONLY +
+ONE_SLIP_A_DAY ON (operator 2026-11-02)". The backend is unchanged. The first
+boards under the rule are today's (11/02): the NBA 11:00 board, the tennis
+poll from 15:00, and the next NFL eve board.
