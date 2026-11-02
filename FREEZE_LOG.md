@@ -6504,3 +6504,20 @@ the props already use (offline: 79% WTA 0.165 -> 0.232, 75% ATP 0.185 ->
 0.278, even matches ~0.41). The market was the diagnostic, not the target.
 No posted prop moves (the board never passes a spread); the website's game
 spread cover chances do. No MODEL_VERSION bump: no prop's number changes.
+
+**Held, 2026-11-02 16:10 ET (operator: "don't post live at 5pm today first figure
+out why the 3pm tennis scan released nothing").** `FANDUEL_PLAYS_ENABLED=0` set on
+the bot (Railway env, `--skip-deploys`) and the bot redeployed (`682121d5`, 16:10 ET,
+logged "FANDUEL PLAYS SHADOW (not posted)"). The 17:00 job prices and logs; it posts
+nothing until the operator says otherwise. Earlier deploys: backend `90ddaedc`
+(13:51) and `0ea83b59` (the three-set fix, 14:13), bot `36c22a62` (14:13).
+
+**Why the 15:00 tennis poll posted nothing.** PrizePicks returned 429 Too Many
+Requests to the bot's board fetch at 15:00:00 ("board unavailable — waiting"); the
+16:00 poll read the board and posted the slips at 16:02 (⭐ Moise Kouame BP Won).
+The NBA and NFL line refreshes run every 45 minutes counted from the bot's START, so
+the 14:13 restart (this entry's bot deploy) put them at 14:59:05 and 14:59:13; at
+15:00:00 the NBA 3 PM rescan and the tennis poll both fetched the same
+`projections?per_page=1000`, the fourth request in a minute, and both got 429. The
+tennis fetch does not retry, so the miss cost the hour. The 14:45 pre-warm had read
+the board and found 10 qualifying plays. Not a model or gate fault.
