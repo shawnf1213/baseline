@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from typing import Optional
 
@@ -234,6 +235,150 @@ def markets_full_for(player: str, opponent: str) -> dict:
                 "competition": ev.get("competitionName"),
                 "market_count": len(markets), "markets": markets})
     return out
+
+
+# ── THE THREE MARKETS BASELINE POSTS (operator 2026-11-02) ──────────────────
+# "i want to start posting moneylines too, since fanduel can be fetched can we
+# limit it to tennis covering to win a set and spreads". On FanDuel's tennis
+# menu those are MATCH_BETTING ("Moneyline"), PLAYER_A/B_TO_WIN_AT_LEAST_1_SET
+# ("{Player} To Win At Least 1 Set", Yes/No) and MAIN_MATCH_GAME_HANDICAP
+# ("Game Spread", the match games handicap — FanDuel prices no set spread, and
+# +1.5 sets would be the win-a-set Yes anyway). The spread's handicap sits in
+# the runner NAME ("Karen Khachanov -2.5"); the handicap field reads 0.
+_SIGNED = re.compile(r"([+-]\d+(?:\.\d+)?)\s*$")
+
+
+def _tokens(s: str) -> list:
+    return _norm(s).split()
+
+
+def _event_near(player: str, opponent: str, start_ts=None) -> Optional[dict]:
+    """find_event, but the CLOSEST event to our scheduled start when several
+    carry both surnames, and none further than 18 h from it — FanDuel keeps
+    finished events up for a while, and two players meet again."""
+    pl, ol = _last(player), _last(opponent)
+    if not pl or not ol or pl == ol:
+        return None
+    best, best_gap = None, None
+    for e in fetch_board():
+        name = str(e.get("name") or "")
+        if "/" in name:
+            continue
+        toks = _tokens(name)
+        if pl not in toks or ol not in toks:
+            continue
+        ots = _open_ts(e.get("openDate"))
+        gap = abs(ots - float(start_ts)) if (ots and isinstance(start_ts, (int, float))) else 0.0
+        if isinstance(start_ts, (int, float)) and ots and gap > 18 * 3600:
+            continue
+        if best is None or gap < best_gap:
+            best, best_gap = e, gap
+    return best
+
+
+def _open_ts(open_date) -> Optional[float]:
+    try:
+        import datetime as _dt
+        return _dt.datetime.strptime(str(open_date)[:19], "%Y-%m-%dT%H:%M:%S").replace(
+            tzinfo=_dt.timezone.utc).timestamp()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _side(r: dict) -> Optional[dict]:
+    """A runner's price, FanDuel's own American number beside the decimal. None
+    when it is not an active, priced runner."""
+    if (r.get("runnerStatus") or "ACTIVE") != "ACTIVE":
+        return None
+    wro = r.get("winRunnerOdds") or {}
+    dec = ((wro.get("trueOdds") or {}).get("decimalOdds") or {}).get("decimalOdds")
+    try:
+        dec = float(dec)
+    except (TypeError, ValueError):
+        return None
+    if dec <= 1.0:
+        return None
+    am = (wro.get("americanDisplayOdds") or {}).get("americanOddsInt")
+    return {"decimal": round(dec, 4),
+            "american": int(am) if isinstance(am, (int, float)) else _american(dec),
+            "runner": r.get("runnerName")}
+
+
+def match_markets(player: str, opponent: str, start_ts=None) -> dict:
+    """{found, event_id, event_name, competition, open_ts, moneyline, win_a_set,
+    game_spread} for this match from FanDuel's FULL menu (the `tab=popular`
+    read, sharing markets_full_for's cache), each side keyed "player" /
+    "opponent" from OUR player's point of view:
+
+        moneyline    {player: side, opponent: side}
+        win_a_set    {player: {yes: side, no: side}, opponent: {...}}
+        game_spread  {player: side + handicap, opponent: side + handicap}
+
+    A market that is closed, in play or not cleanly two-way is left out, and
+    the whole event is "found": False once it has started. Never raises."""
+    out = {"found": False, "source": "fanduel"}
+    if not ENABLED:
+        return out
+    try:
+        ev = _event_near(player, opponent, start_ts)
+        if not ev:
+            return out
+        ots = _open_ts(ev.get("openDate"))
+        if ots and ots <= time.time():
+            return dict(out, reason="started")
+        eid = ev.get("eventId")
+        key = f"evfull:{eid}"
+        raw = _cached(key, EVENT_TTL)
+        if raw is None:
+            d = _get(f"{_BASE}/event-page?eventId={eid}&tab=popular&{_PARAMS}", timeout=30)
+            raw = _store(key, ((d or {}).get("attachments") or {}).get("markets") or {})
+        pl, ol = _last(player), _last(opponent)
+
+        def who(name):
+            t = _tokens(name or "")
+            mine, theirs = pl in t, ol in t
+            return "player" if (mine and not theirs) else "opponent" if (theirs and not mine) else None
+
+        ml, was, gs = {}, {}, {}
+        for m in (raw or {}).values():
+            if m.get("inPlay") or (m.get("marketStatus") or "OPEN") != "OPEN":
+                continue
+            mt = m.get("marketType") or ""
+            runners = m.get("runners") or []
+            if mt == "MATCH_BETTING" and len(runners) == 2:
+                for r in runners:
+                    s, w = _side(r), who(r.get("runnerName"))
+                    if s and w:
+                        ml[w] = s
+            elif mt in ("PLAYER_A_TO_WIN_AT_LEAST_1_SET", "PLAYER_B_TO_WIN_AT_LEAST_1_SET") \
+                    and len(runners) == 2:
+                w = who(m.get("marketName"))
+                yn = {}
+                for r in runners:
+                    s = _side(r)
+                    last = (_tokens(r.get("runnerName")) or [""])[-1]
+                    if s and last in ("yes", "no"):
+                        yn[last] = s
+                if w and len(yn) == 2:
+                    was[w] = yn
+            elif mt == "MAIN_MATCH_GAME_HANDICAP" and len(runners) == 2:
+                tmp = {}
+                for r in runners:
+                    s, w = _side(r), who(r.get("runnerName"))
+                    hm = _SIGNED.search(str(r.get("runnerName") or ""))
+                    if s and w and hm:
+                        tmp[w] = dict(s, handicap=float(hm.group(1)))
+                if (len(tmp) == 2 and abs(tmp["player"]["handicap"] + tmp["opponent"]["handicap"]) < 1e-9
+                        and abs(tmp["player"]["handicap"] % 1.0 - 0.5) < 1e-9):
+                    gs = tmp              # a half-game line only: no push to price
+        out.update({"found": True, "event_id": eid, "event_name": ev.get("name"),
+                    "competition_id": ev.get("competitionId"), "open_ts": ots,
+                    "moneyline": ml if len(ml) == 2 else {},
+                    "win_a_set": was, "game_spread": gs})
+        return out
+    except Exception as exc:  # noqa: BLE001 — enrichment, never a dependency
+        logger.info("book_odds: match_markets failed: %s", str(exc)[:120])
+        return out
 
 
 def devig_two_way(a_dec, b_dec) -> Optional[float]:

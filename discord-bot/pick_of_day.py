@@ -954,7 +954,7 @@ def _scheduled_opponent(nm: dict, name: str, tour: str):
         return None
 
 
-async def _evaluate(prop: dict, sem: asyncio.Semaphore):
+async def _evaluate(prop: dict, sem: asyncio.Semaphore, extra: dict = None):
     async with sem:
         try:
             p = await _resolve(prop["player"])
@@ -1152,6 +1152,10 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
             # fatigue — FREEZE_LOG 17) when its own moneyline read has none.
             if isinstance(nm.get("start_timestamp"), (int, float)) and nm.get("start_timestamp"):
                 payload["start_timestamp"] = nm["start_timestamp"]
+            # The FanDuel pass (FREEZE_LOG 81) rides this same evaluation with
+            # its own request flags; the board never passes any.
+            if extra:
+                payload.update(extra)
             data = None
             for attempt in range(CALC_RETRIES):
                 try:
@@ -1255,6 +1259,55 @@ async def _evaluate(prop: dict, sem: asyncio.Semaphore):
             "score": conf + abs(edge),
             "data": data,
         }
+
+
+# ── THE FANDUEL PASS (FREEZE_LOG 81, operator 2026-11-02) ────────────────────
+# Which of a match's board props carries its FanDuel request. Any would do —
+# the backend builds the match's scenario probabilities the same way whatever
+# the prop — so this is only a preference for the cheapest, match-level one.
+BOOK_CARRIER_ORDER = ("Total Games", "Player Total Games Won", "Fantasy Score",
+                      "Break Points Won", "Aces", "Double Faults")
+
+
+async def book_markets_pass(props: list = None) -> list:
+    """Every match on the PrizePicks tennis board for the next card, priced on
+    FanDuel's moneyline, To Win At Least 1 Set and game spread.
+
+    One evaluation per MATCH through _evaluate itself — the board's own player
+    resolution, scheduled-opponent rule and card-date filter — with one of the
+    match's standard board props as the carrier, book_markets on and
+    priced_play off (the board's scan records the prop itself). Returns the
+    evaluated rows; the backend's answer is row["data"]["book_markets"]."""
+    if props is None:
+        board = await asyncio.to_thread(_fetch_board)
+        props = _parse_board(board)
+    by_match: dict = {}
+    for pr in props or []:
+        if (pr.get("odds_type") or "standard") != "standard" or not pr.get("opponent"):
+            continue
+        by_match.setdefault(frozenset((_norm(pr["player"]), _norm(pr["opponent"]))), []).append(pr)
+
+    def _order(pr):
+        t = pr.get("prop_type")
+        return BOOK_CARRIER_ORDER.index(t) if t in BOOK_CARRIER_ORDER else len(BOOK_CARRIER_ORDER)
+
+    sem = asyncio.Semaphore(MAX_CONCURRENT)
+    extra = {"book_markets": True, "priced_play": False}
+
+    async def _one(cands):
+        # A second carrier only when the first returned no projection at all.
+        for pr in sorted(cands, key=_order)[:2]:
+            r = await _evaluate(pr, sem, extra=extra)
+            if isinstance(r, dict):
+                return r
+        return None
+
+    res = await asyncio.gather(*[_one(v) for v in by_match.values()], return_exceptions=True)
+    rows = [r for r in res if isinstance(r, dict)]
+    priced = sum(1 for r in rows if ((r.get("data") or {}).get("book_markets") or {}).get("found"))
+    log.info("BOOK_PASS | %d matches on the board, %d evaluated, %d on FanDuel",
+             len(by_match), len(rows), priced)
+    return rows
 
 
 def current_board_lines() -> dict:

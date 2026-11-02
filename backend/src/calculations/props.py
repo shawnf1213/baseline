@@ -3045,9 +3045,19 @@ def match_scenario_probs(player_stats, opponent_stats, p1_win_prob, games_combin
         hold_gap = (abs(hp - ho) / 100.0) if both else None
         gc = (float(games_combined)
               if isinstance(games_combined, (int, float)) and games_combined > 0 else None)
+        # FREEZE_LOG 26's rule, which this path missed (fixed 2026-11-02, FREEZE_LOG
+        # 81): the 3-set level does NOT come from the Total Games projection. That
+        # projection is 70% the book's total LINE, a median, and inverting it as
+        # if it were the mean pinned every 72%+ favourite's three-set chance at the
+        # 0.12 floor (FanDuel's own prices said ~0.30-0.35). Player Total Games
+        # Won, Fantasy Score and Break Points already build without it, so the
+        # game spread and the FanDuel markets now read the SAME scenario
+        # probabilities as the props. PTGW_P3_FROM_TOTAL=1 restores the coupling
+        # for both paths together.
         mix = ptgw_scenario_mixture(p_sel, 10.5, tour=tour, match_format=match_format,
                                     mean_hold=mean_hold, hold_gap=hold_gap,
-                                    games_combined=gc, level=_match_level(ps, os_))
+                                    games_combined=(gc if PTGW_P3_FROM_TOTAL else None),
+                                    level=_match_level(ps, os_))
         return mix.get("scenario_probs") if isinstance(mix, dict) else None
     except Exception as exc:  # noqa: BLE001 — a spread must never cost the projection
         logger.warning("match_scenario_probs failed: %s", exc)

@@ -28,6 +28,7 @@ from dotenv import load_dotenv
 import service_token as _service_token   # X-Service-Token for every backend call
 import push_notify      # app push after a Discord post succeeds (fire-and-forget)
 import pick_of_day      # isolated Pick of the Day feature (own failure handling)
+import book_board       # FanDuel tennis plays: the bar and the post's lines (FREEZE_LOG 81)
 import underdog         # Underdog Fantasy board client (own failure handling)
 import results_tracker   # Feature 1 — durable results log (own failure handling)
 import line_monitor      # Feature 2 — automated line-movement monitor (bot-only)
@@ -7658,6 +7659,104 @@ async def _before_evening_rescan():
     await client.wait_until_ready()
 
 
+# ── FANDUEL PLAYS (FREEZE_LOG 81, operator 2026-11-02) ───────────────────────
+# "i want to start posting moneylines too, since fanduel can be fetched can we
+# limit it to tennis covering to win a set and spreads" / "i want this to be
+# ready to post by 5pm tonight". One post a day at FANDUEL_POST_HOUR ET in the
+# tennis channel: the next card's FanDuel moneyline, To Win A Set and game
+# spread plays that clear the bar (book_board: EV +5% at FanDuel's price,
+# -250 to +250), one per match, at most FANDUEL_MAX_PLAYS, no ping. Every
+# priced side is recorded and graded in the backend's book log either way;
+# FANDUEL_PLAYS_ENABLED=0 keeps the selection in the log and posts nothing.
+FANDUEL_PLAYS_ENABLED = os.getenv("FANDUEL_PLAYS_ENABLED", "true").strip().lower() in (
+    "1", "true", "yes", "on")
+FANDUEL_POST_HOUR = int(os.getenv("FANDUEL_POST_HOUR", "17") or "17")
+FANDUEL_POST_MINUTE = int(os.getenv("FANDUEL_POST_MINUTE", "0") or "0")
+COLOR_FANDUEL = 0x1493FF
+_FD_POSTED = {"card": None}
+
+
+def fanduel_embed(plays: list, *, when) -> discord.Embed:
+    """'Tennis 11/3 · FanDuel', one play per line, strongest first."""
+    e = discord.Embed(title=f"Tennis {when.month}/{when.day} · FanDuel", color=COLOR_FANDUEL)
+    e.description = "\n".join(book_board.leg(p) for p in plays)
+    return _stamped_footer(e, when=when)
+
+
+async def _fanduel_card_posted(card: str) -> bool:
+    """Has this card's FanDuel post gone out? This process, or the book log's
+    posted plays since noon ET the day before the card (when its post can
+    first go out). False when the log cannot be read."""
+    if _FD_POSTED["card"] == card:
+        return True
+    try:
+        d = datetime.datetime.strptime(card, "%Y-%m-%d").replace(tzinfo=POD_TZINFO)
+        since = (d - datetime.timedelta(hours=12)).timestamp()
+        data = await backend_get("/api/admin/book_plays/posted", {"since_ts": since}, 30)
+        return bool((data or {}).get("plays"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+async def _post_fanduel_plays(channel, *, post: bool, label: str) -> str:
+    """Price the next card's matches on FanDuel, pick the plays, post them
+    (when `post`) and flag them in the book log. Raises like the send."""
+    card = _tennis_next_card()
+    if post and await _fanduel_card_posted(card):
+        return f"the {card} FanDuel post is already up"
+    rows = await pick_of_day.book_markets_pass()
+    cands = book_board.candidates(rows)
+    plays = cands[:book_board.MAX_PLAYS]
+    log.info("FANDUEL (%s): %d matches priced, %d clear the bar -> %s", label, len(rows),
+             len(cands), " | ".join(f"{p['side_name']} {book_board.play_text(p)} "
+                                    f"{p.get('american')} p={p.get('p')} ev={p.get('ev')}"
+                                    for p in cands) or "none")
+    if not plays:
+        return "no FanDuel play clears the bar"
+    when = datetime.datetime.strptime(card, "%Y-%m-%d")
+    if post:
+        await channel.send(embed=fanduel_embed(plays, when=when))
+        _FD_POSTED["card"] = card
+    try:
+        await backend_post("/api/admin/book_plays/mark",
+                           {"plays": book_board.mark_payload(plays), "posted": bool(post)}, 30)
+    except Exception:  # noqa: BLE001 — the post stands; the log just lacks the flag
+        log.exception("FANDUEL (%s): marking the plays failed", label)
+    return f"{'posted' if post else 'SHADOW (not posted)'} {len(plays)} FanDuel play(s)"
+
+
+@tasks.loop(time=datetime.time(hour=FANDUEL_POST_HOUR, minute=FANDUEL_POST_MINUTE,
+                               tzinfo=POD_TZINFO))
+async def fanduel_plays_post():
+    if not POD_CHANNEL_ID:
+        return
+    if not AUTOPOST_ENABLED:
+        log.info("fanduel plays: automated posting DISABLED (AUTOPOST_ENABLED off)")
+        return
+    if _tennis_held_today():
+        log.warning("fanduel plays: HELD for today (TENNIS_HOLD_DATES) — nothing posted")
+        return
+    _today = datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d")
+    if POD_SKIP_DATE and _today == POD_SKIP_DATE:
+        log.info("fanduel plays: skip-date %s — not posting", POD_SKIP_DATE)
+        return
+    try:
+        channel = client.get_channel(POD_CHANNEL_ID)
+        if channel is None:
+            log.warning("fanduel plays: channel %s not found", POD_CHANNEL_ID)
+            return
+        status = await _post_fanduel_plays(channel, post=FANDUEL_PLAYS_ENABLED,
+                                           label=f"{FANDUEL_POST_HOUR:02d}:{FANDUEL_POST_MINUTE:02d}")
+        log.warning("fanduel plays: %s", status)
+    except Exception:  # noqa: BLE001 — Rule 2, never take the bot down
+        log.exception("fanduel plays failed")
+
+
+@fanduel_plays_post.before_loop
+async def _before_fanduel_plays_post():
+    await client.wait_until_ready()
+
+
 # ── ADDITIONAL-PLAYS SCANS ARE GONE, IN EVERY SPORT ─────────────────────────
 # Removed 2026-09-22 (operator). Tennis had two of them at different times, the
 # Underdog book had a 7:30 AM top-up and MLB a 9:00 AM one. They all did the
@@ -9626,6 +9725,18 @@ async def on_ready():
                         TENNIS_GATE_BP, TENNIS_GATE_PLAYS)
         except Exception:
             log.exception("failed to start the tennis board poll")
+    if POD_CHANNEL_ID and not fanduel_plays_post.is_running():
+        try:
+            fanduel_plays_post.start()
+            log.warning("FANDUEL PLAYS %s (operator 2026-11-02, FREEZE_LOG 81): %02d:%02d ET daily "
+                        "in the tennis channel — posts %s (all three priced and logged), EV >= %+.0f%% "
+                        "at FanDuel's price, %+d to %+d, one per match, up to %d, no ping",
+                        "POSTING" if FANDUEL_PLAYS_ENABLED else "SHADOW (not posted)",
+                        FANDUEL_POST_HOUR, FANDUEL_POST_MINUTE,
+                        " / ".join(book_board.MARKETS) or "NOTHING", book_board.BAR_EV * 100,
+                        book_board.AM_LO, book_board.AM_HI, book_board.MAX_PLAYS)
+        except Exception:
+            log.exception("failed to start the FanDuel plays post")
     # The 8 PM rescan — ARMED FOR ONE DATE ONLY (EVENING_RESCAN_DATE). Its own
     # error boundary so a failure here cannot touch the 3 PM board.
     # DIAGNOSTIC (2026-09-24): this guard evaluated False on three consecutive

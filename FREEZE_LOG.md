@@ -6438,3 +6438,69 @@ Aces or Double Faults". The backend is unchanged. The first boards under the
 rule are today's (11/02): the NBA 11:00 board (the 15:00 rescan then has no
 room when it posted two), the tennis poll from 15:00 for the 11/03 card, and
 the next NFL eve board.
+
+## Entry 81 — FanDuel tennis plays: moneyline, To Win At Least 1 Set and the game spread, posted daily at 17:00 ET; the game spread's three-set level no longer comes from the Total Games projection (operator 2026-11-02)
+
+**Operator words.** "i want to start posting moneylines too, since fanduel can
+be fetched can we limit it to tennis covering to win a set and spreads" / bar:
+"EV +5%, -250 to +250" / "i want this to be ready to post by 5pm tonight, you
+have the test channel where it can be sent" / on the three-set finding below:
+"make the fix now".
+
+**Exception to North Star rule 4, by the operator's order.** A new market
+ships posting, not in shadow. Every priced side is still logged and graded, so
+the shadow record exists alongside the posts from day one.
+
+**What posts** (`discord-bot/bot.py` `fanduel_plays_post`, `book_board.py`).
+- 17:00 ET daily (`FANDUEL_POST_HOUR/MINUTE`), tennis channel, no ping, one
+  embed "Tennis 11/3 · FanDuel", one line per play: player, bet, FanDuel's
+  price, our chance, EV.
+- The next card's matches on the PrizePicks tennis board, each priced once
+  through `pick_of_day._evaluate` (same player resolution, scheduled-opponent
+  rule and card-date filter as the board) with `book_markets` on and
+  `priced_play` off.
+- The bar: EV >= +5% at FanDuel's own price, American -250 to +250, the match's
+  market win probability present (anchored), a Sofascore event to grade it
+  on. One side per match (its best EV), strongest EV first, at most 3
+  (`FANDUEL_MIN_EV`, `FANDUEL_MIN/MAX_AMERICAN`, `FANDUEL_MAX_PLAYS`).
+- `FANDUEL_MARKETS` (default all three) names which markets may post;
+  `FANDUEL_PLAYS_ENABLED=0` posts nothing and keeps the selection in the log.
+- A card posts once (in-process, then the log's posted plays since noon the
+  day before). AUTOPOST_ENABLED, TENNIS_HOLD_DATES and POD_SKIP_DATE apply.
+
+**Pricing** (`backend/main.py` `_price_book_markets`, `src/book_plays.py`,
+`src/api/book_odds.match_markets`). FanDuel's full menu (`tab=popular`):
+MATCH_BETTING, PLAYER_A/B_TO_WIN_AT_LEAST_1_SET (Yes sides post) and
+MAIN_MATCH_GAME_HANDICAP (the handicap is in the runner name; half-game lines
+only). FanDuel prices no set spread; +1.5 sets is the win-a-set Yes. Every side
+reads the match's ONE set of scenario probabilities at the shared win
+probability (entry 18): moneyline S1+S2, win a set 1-S4 (opponent 1-S1), game
+spread `game_spread_mixture` at FanDuel's handicap. FanDuel's two-way price
+de-vigged proportionally gives the fair probability beside ours; EV = p x
+decimal - 1. In-play or closed markets and started events are skipped; the
+event is the closest to our scheduled start within 18 h.
+
+**The log.** Every priced side, before the match, in the durable cache under
+`bk:` (one row per match x market x side; first pricing kept beside the latest;
+`book_version` fd-2). The bot flags what it selected and posted, freezing the
+posted price. Graded from the corpus at 06:50 and 13:20 ET: retired /
+defaulted is void, except a set already won settles To Win A Set. Units at 1
+stake. `/api/admin/book_plays` (record by version: Brier ours vs FanDuel's
+fair, the bar's subset, the posted plays), `/mark`, `/posted`.
+
+**The fix (data bug, FREEZE_LOG 26's rule).** The first preview (14:00 ET, the
+11/03 card, 42 matches on FanDuel) put our three-set chance at the 0.12 floor
+for every 72%+ favourite (11 of 23 matches checked) where FanDuel's win-a-set
+prices said ~0.30-0.35, and at ~0.50-0.56 for even matches where they said
+~0.39-0.40. Cause: `props.match_scenario_probs` (written 10/09, the website's
+game spread) still passed the Total Games projection into
+`ptgw_scenario_mixture`, which inverts it as if it were the MEAN match length
+— but that projection is 70% the book's total LINE, a median. Entry 26 removed
+exactly this coupling from Player Total Games Won ("drove BOTH three-set legs
+to the 0.12 floor"); Fantasy Score and Break Points never had it; this path was
+missed. It now follows `PTGW_P3_FROM_TOTAL` (default off) like PTGW, so the
+spread and the FanDuel markets read the outcome-fitted gap/hold construction
+the props already use (offline: 79% WTA 0.165 -> 0.232, 75% ATP 0.185 ->
+0.278, even matches ~0.41). The market was the diagnostic, not the target.
+No posted prop moves (the board never passes a spread); the website's game
+spread cover chances do. No MODEL_VERSION bump: no prop's number changes.

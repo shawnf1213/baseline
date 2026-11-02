@@ -328,6 +328,12 @@ async def startup():
         _ppj.start_daily()
     except Exception:  # noqa: BLE001
         logger.exception("priced plays grader failed to start (ignored)")
+    # FanDuel plays graded (FREEZE_LOG 81): 06:50 and 13:20 ET.
+    try:
+        from src import book_plays as _bkj
+        _bkj.start_daily()
+    except Exception:  # noqa: BLE001
+        logger.exception("book plays grader failed to start (ignored)")
 
     # The live tennis board is priced here, on a schedule, one row at a time
     # (src/board_pricer) — never by the phones. Isolated: failure only leaves
@@ -1192,6 +1198,54 @@ async def priced_plays_grade(req: Request):
     from src import priced_plays as _pp
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _pp.grade_pending)
+
+
+# ── FANDUEL PLAYS (FREEZE_LOG 81) ────────────────────────────────────────────
+# The book log: GET = the record by version and market (calibration against
+# FanDuel's own fair price, the posting bar, the posted plays, in units);
+# POST = grade now; /mark = the bot flags what it selected or posted;
+# /posted = the posted plays, for the recap.
+@app.get("/api/admin/book_plays")
+async def book_plays_status(req: Request, version: str = ""):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import book_plays as _bk
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, lambda: _bk.summary(version=version or None))
+
+
+@app.post("/api/admin/book_plays")
+async def book_plays_grade(req: Request):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import book_plays as _bk
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _bk.grade_pending)
+
+
+@app.post("/api/admin/book_plays/mark")
+async def book_plays_mark(req: Request, payload: dict = Body(default=None)):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import book_plays as _bk
+    plays = (payload or {}).get("plays") or []
+    posted = bool((payload or {}).get("posted"))
+    loop = asyncio.get_event_loop()
+    n = await loop.run_in_executor(None, _bk.mark, plays, posted)
+    return {"ok": True, "marked": n, "posted": posted}
+
+
+@app.get("/api/admin/book_plays/posted")
+async def book_plays_posted(req: Request, since_ts: float = 0.0):
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import book_plays as _bk
+    loop = asyncio.get_event_loop()
+    return {"plays": await loop.run_in_executor(None, _bk.posted_plays, since_ts)}
 
 
 @app.get("/api/admin/bp_points")
@@ -2606,6 +2660,11 @@ class PropRequest(BaseModel):
     # opposed to a what-if on the Projections tab: recorded and graded so the
     # bias correction is measured on every priced play (FREEZE_LOG 29).
     priced_play: bool = False
+    # The bot's FanDuel pass (FREEZE_LOG 81): when true the response carries
+    # `book_markets` — the moneyline, To Win At Least 1 Set and game spread on
+    # this match, priced on its scenario probabilities and recorded in the book
+    # log (src/book_plays). A request without it is untouched.
+    book_markets: bool = False
     # ADMIN DIAGNOSTIC ONLY — when true the response carries `component_trace`,
     # every step of the calculation chain in order with its inputs, its own value
     # and the running result. Opt-in and off by default: no bot or frontend caller
@@ -5304,6 +5363,71 @@ def _record_priced_play(req, payload: dict, raw=None) -> None:
         logger.debug("priced play record skipped", exc_info=True)
 
 
+def _price_book_markets(req, mwp, mwp_model, mwp_market, p1_s, p2_s, h2h_games_avg,
+                        h2h_games_n, court_for_calc, cpr, match_fmt, player_ta_props,
+                        opponent_ta_props, result, match_event_id, match_ml) -> dict:
+    """FanDuel's moneyline, To Win At Least 1 Set and game spread on this match,
+    priced on its scenario probabilities (FREEZE_LOG 81) and recorded in the
+    book log. The scenario probabilities are built exactly as the game-spread
+    block above builds them for a non-PTGW request — the shared win probability
+    when the moneyline anchors it, the match length recomputed on it — so a
+    FanDuel side reads the same match whichever prop carried the request.
+    Blocking (FanDuel I/O): run in an executor. Never raises."""
+    out = {"found": False}
+    try:
+        from src.api import book_odds as _bo
+        from src import book_plays as _bk, database as _db
+        from src.calculations.props import match_scenario_probs as _msp
+        start_ts = ((match_ml or {}).get("start_timestamp")
+                    if isinstance(match_ml, dict) and match_ml.get("opponent_matches") is not False
+                    else None) or req.start_timestamp
+        fd = _bo.match_markets(req.player_name or "", req.opponent_name or "", start_ts)
+        if not fd.get("found"):
+            return dict(out, reason=fd.get("reason") or "not on FanDuel")
+        anchored = isinstance(mwp_market, (int, float))
+        wp = mwp if anchored else mwp_model
+        if not isinstance(wp, (int, float)):
+            return dict(out, reason="no win probability")
+        gc = (result.get("games_combined")
+              if isinstance(result.get("games_combined"), (int, float))
+              else result.get("projection") if req.prop_type == "Total Games" else None)
+        if anchored:
+            try:
+                gc = project_total_games(
+                    p1_s, p2_s, req.surface, h2h_games_avg, h2h_games_n=h2h_games_n,
+                    tour=req.tour, court=court_for_calc, cpr_override=cpr,
+                    match_format=match_fmt, player_ta=player_ta_props,
+                    opponent_ta=opponent_ta_props, p1_win_prob_override=wp,
+                ).get("projection") or gc
+            except Exception:  # noqa: BLE001 — the model length still serves
+                logger.exception("BOOK_MARKETS | anchored length failed")
+        scen = _msp(p1_s, p2_s, wp * 100.0, gc, tour=req.tour, match_format=match_fmt)
+        if not scen:
+            return dict(out, reason="no scenario probabilities")
+        sides = _bk.price_match(
+            fd, scen, (req.player_name or "", req.opponent_name or ""),
+            (req.player_id, req.opponent_id), tour=req.tour, match_format=match_fmt,
+            levels=_level_pair(req))
+        n_rec = _bk.record(req, sides, match_event_id, start_ts, fd, round(float(wp), 4),
+                           anchored, _db.MODEL_VERSION) if sides else 0
+        logger.info("BOOK_MARKETS | %s v %s | fd=%s wp=%.3f%s | %d sides, %d recorded | %s",
+                    req.player_name, req.opponent_name, fd.get("event_id"), wp,
+                    "" if anchored else " (UNANCHORED)", len(sides), n_rec,
+                    "; ".join(f"{s['market']} {s['side_name']}"
+                              f"{(' %+.1f' % s['handicap']) if s.get('handicap') is not None else ''}"
+                              f" {s['american']} p={s['p']:.3f} fair={s['p_fair']} ev={s['ev']:+.3f}"
+                              for s in sides))
+        return {"found": True, "anchored": anchored, "win_prob": round(float(wp), 4),
+                "games_combined": (round(float(gc), 2) if isinstance(gc, (int, float)) else None),
+                "scenario_probs": scen, "event_id": match_event_id, "start_ts": start_ts,
+                "gradeable": bool(match_event_id), "fd_event_id": fd.get("event_id"),
+                "fd_event_name": fd.get("event_name"), "fd_open_ts": fd.get("open_ts"),
+                "model_version": _db.MODEL_VERSION, "sides": sides}
+    except Exception as exc:  # noqa: BLE001 — never cost the projection
+        logger.exception("BOOK_MARKETS | failed")
+        return dict(out, reason=f"error: {str(exc)[:120]}")
+
+
 def _proj_cache_key(req) -> tuple:
     return (str(req.player_id), str(req.opponent_id), req.prop_type,
             float(req.prop_line or 0), (req.tour or "").upper(),
@@ -5318,7 +5442,10 @@ def _proj_cache_key(req) -> tuple:
             # must never be served a cached answer that has it, or the reverse.
             req.player_rank if isinstance(req.player_rank, int) else None,
             req.opponent_rank if isinstance(req.opponent_rank, int) else None,
-            bool(getattr(req, "debug", False)))
+            bool(getattr(req, "debug", False))) + (
+            # FREEZE_LOG 81: only a FanDuel-pass request carries the flag, so
+            # every other key is exactly what it was.
+            ("book_markets",) if getattr(req, "book_markets", False) else ())
 
 
 def _proj_cache_get(req):
@@ -9423,6 +9550,13 @@ async def prop_calculate(req: PropRequest, request: Request):
             _match_ml.get("event_id")
             if isinstance(_match_ml, dict) and _match_ml.get("opponent_matches") is not False
             else None)
+        # FanDuel's three markets (FREEZE_LOG 81) — only when the bot's FanDuel
+        # pass asks; every other request is exactly what it was.
+        if getattr(req, "book_markets", False):
+            _payload["book_markets"] = await _loop.run_in_executor(
+                None, _price_book_markets, req, _mwp, _mwp_model, _mwp_market, p1_s, p2_s,
+                h2h_games_avg, h2h_games_n, court_for_calc, cpr, match_fmt, player_ta_props,
+                opponent_ta_props, result, _payload.get("match_event_id"), _match_ml)
         if getattr(req, "priced_play", False):
             _record_priced_play(req, _payload, _proj_pre_bias)
         # Cached under the full input signature, LINE INCLUDED — a moved line
