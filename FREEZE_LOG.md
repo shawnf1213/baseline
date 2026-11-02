@@ -6364,3 +6364,77 @@ the two strongest or nothing; switch off → the old [⭐, #2] + [#3, #4].
 ONE_SLIP_A_DAY ON (operator 2026-11-02)". The backend is unchanged. The first
 boards under the rule are today's (11/02): the NBA 11:00 board, the tennis
 poll from 15:00, and the next NFL eve board.
+
+## Entry 80 — At most two slips a day for every sport; no Aces or Double Faults on a tennis slip (operator 2026-11-02)
+
+**Operator words.** "aces and double faults need to be removed from tennis
+slips" / "instead of 1 slip make all sports maximum 2 slips"
+
+**What it replaces.** Entry 79's one slip a day (switch `ONE_SLIP_A_DAY`,
+removed). Entry 79's ⭐-alone rule stands: "if there is a potd and there isn't
+a pair that clears the threshold, post only the potd".
+
+**What changed — two slips** (`discord-bot/bot.py`, `MAX_SLIPS_A_DAY`, code
+default 2; acts only while POTD_PAIR_ONLY is on).
+- Every board (tennis, NBA per book, NFL per book) posts at most two slips,
+  entry 68's shape:
+  - the ⭐ slip under @everyone: the ⭐ and the strongest other play of the
+    full scan that cleared the board's bar, one per match / game (one per
+    player on a one-game NFL slate); the ⭐ alone when no such play exists;
+  - slip 2 (no ping): the next two strongest, one per match / game, when
+    there are two more;
+  - no ⭐ earned: the four strongest as two slips, the no-POTD line on the
+    first; fewer than two plays, nothing.
+- NBA 3 PM rescan and tennis Late Value (all of `_post_second_wave`): one slip
+  only while the book's day has fewer than two. The count is the day's posted
+  slip plays halved, rounded up (a ⭐ alone counts as one slip), read from the
+  record (`_nba_posted_before`; `_tennis_slips_up`, new), so a restart does not
+  reset it. A two-slip board means no rescan slip; a one-slip or ⭐-alone board
+  leaves room for one. The bot still carries `SECOND_SCANS_ENABLED=false`, so
+  the Late Value does not post at all.
+- `MAX_SLIPS_A_DAY=1` is entry 79's one slip a day; `3` lets each rescan add a
+  third slip as before 11/02 (entries 67/68).
+
+**What changed — no Aces or Double Faults on a tennis slip**
+(`TENNIS_SLIP_EXCLUDE_PROPS`, code default "Aces,Double Faults"; `"-"` clears
+it; acts only while POTD_PAIR_ONLY is on).
+- The tennis scans that build slips (the board and the Late Value) pass these
+  props to `pick_of_day._rank_board` as `drop_props` (new parameter, also on
+  `generate_ranked_and_slip`). They leave the pool where the shadow props do,
+  before the per-player and per-match dedupes and the prop caps, so the same
+  player's or match's next play takes the slot, and the ⭐ is chosen without
+  them. Logged as `POD_DROP_PROP`.
+- The hourly poll's gate (entry 75) counts these remaining plays: 3+ BP Won
+  lines or 4 slip-eligible plays from different matches.
+- Not logged as picks. Every line is still recorded and graded by the
+  priced-play log (entry 29), so prop bias and the DF forward test keep their
+  data.
+- Lists are untouched: with POTD_PAIR_ONLY=0 the boards carry Aces and Double
+  Faults again (the 10/18 ruling).
+- `scripts/tennis_board_now.py`: the dry run uses the same drop and prints the
+  two slips it would post.
+
+**Unchanged.** Every slip play is graded and the ⭐ tracked; the recaps rebuild
+the slips from the logging order (`backend/slipview.py`). No lists, line
+alerts or slate posts. NBA and NFL props are unchanged by the drop. MLB is
+untouched. The website and the app are unchanged.
+
+**Verification.** Scratchpad `verify_two_slips.py`, 22 checks, 0 failures.
+- `potd_slips` / `_slips_in` lifted from `bot.py`: two slips; the ⭐ alone;
+  one slip when only three plays qualify; caps 1 / 2 / 3; the rescan room in
+  every reachable state.
+- The real `generate_ranked_and_slip` on a fake board: with the drop, no Aces
+  / DF in the pool, legs or ⭐; a player's BP Won takes back the slot his Aces
+  held; a match's Fantasy Score takes back the slot the opponent's DF held.
+  Without the drop, the board is as before.
+- Read-only `_tennis_slips_up()` against the live record (scratchpad
+  `slips_up_live.py`): the 11/02 card's four plays from the 11/01 board count
+  as 2. That board's ⭐ slip carried Claire Liu Double Faults; under this
+  entry it could not.
+
+**Deploy.** Bot `d3f7c079` at 07:22 ET. At 07:25 it logged "POTD_PAIR_ONLY ON,
+AT MOST 2 SLIP(S) A DAY per book (operator 2026-11-02) … tennis slips carry no
+Aces or Double Faults". The backend is unchanged. The first boards under the
+rule are today's (11/02): the NBA 11:00 board (the 15:00 rescan then has no
+room when it posted two), the tennis poll from 15:00 for the 11/03 card, and
+the next NFL eve board.

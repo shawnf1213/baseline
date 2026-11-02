@@ -64,7 +64,8 @@ async def main() -> int:
         # The same pre-rank filter _post_daily_picks uses (FREEZE_LOG 25): open
         # plays and their matches leave BEFORE the dedupe and caps.
         keys, matches = await B._open_play_filters()
-        bundle = await P.generate_ranked_and_slip(exclude=keys, exclude_matches=matches)
+        bundle = await P.generate_ranked_and_slip(exclude=keys, exclude_matches=matches,
+                                                  drop_props=B._tennis_drop_props())
         ranked, slip = bundle.get("ranked") or [], bundle.get("slip") or []
         drop = [r for r in ranked if P.is_open_play(r, keys, matches)]
         ranked = [r for r in ranked if not P.is_open_play(r, keys, matches)]
@@ -80,7 +81,16 @@ async def main() -> int:
             print(f"  {i}. {r.get('player')} v {r.get('opponent')} | {r.get('prop_type')} {r.get('lean')} "
                   f"{r.get('line')} | proj {r.get('projection')} conf {r.get('confidence')}"
                   f"{f' | P(side) {ps:.2f}' if ps is not None else ''} | {r.get('tournament')}")
-        print("  3x:", [f"{r.get('player')} {r.get('prop_type')} {r.get('lean')} {r.get('line')}" for r in slip] or "none")
+        if B.POTD_PAIR_ONLY:
+            # The slips _tennis_potd_slip would post from this board.
+            star = ranked[0] if has_star and ranked else None
+            first, second = B.potd_slips(ranked, P._match_key, star=star)
+            _leg = lambda r: f"{r.get('player')} {r.get('prop_type')} {r.get('lean')} {r.get('line')}"
+            print("  ⭐ slip:", [_leg(r) for r in first]
+                  or ([_leg(star) + " (alone)"] if star else "none"))
+            print("  slip 2:", [_leg(r) for r in second] or "none")
+        else:
+            print("  3x:", [f"{r.get('player')} {r.get('prop_type')} {r.get('lean')} {r.get('line')}" for r in slip] or "none")
         print("dry run — nothing sent, nothing logged. add --post to send.")
         return 0
 

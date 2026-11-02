@@ -1803,7 +1803,8 @@ def _recent_supports_lean(pk: dict, lookback: int = 5, min_n: int = 3) -> bool:
 
 # ── STEPS 4 + 7: select the best picks, fully isolated ──────────────────────
 async def _rank_board(props: list = None, book: str = "prizepicks",
-                      exclude: set = None, exclude_matches: set = None):
+                      exclude: set = None, exclude_matches: set = None,
+                      drop_props: set = None):
     """Evaluate the whole board ONCE and return the qualifying candidates,
     deduped to each player's single best play, sorted best-first.
 
@@ -1811,7 +1812,11 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
     "nothing on the board" apart from "nothing qualified" = []). Raises only on
     unexpected errors — callers wrap. This is the shared evaluation pass behind
     both the Pick of the Day and the 3x slip, so the heavy serialized backend
-    calc runs a single time per trigger."""
+    calc runs a single time per trigger.
+
+    ``drop_props`` names prop types the caller's post does not carry (the bot's
+    TENNIS_SLIP_EXCLUDE_PROPS while slips are what posts); they leave before
+    the dedupes and the caps. None = every prop, unchanged."""
     # `props` lets a DIFFERENT book feed the same machine (2026-08-03). Underdog
     # passes its own parsed board here so it inherits EVERY gate — per-prop
     # confidence bars, the thin-slate drop, per-prop board caps, the tier-aware
@@ -1972,6 +1977,18 @@ async def _rank_board(props: list = None, book: str = "prizepicks",
                      "lean=%-5s — QUALIFIED, logged not posted (SHADOW_PROPS)",
                      (r.get("player") or "")[:22], (ptype or "")[:18],
                      r.get("line"), conf, r.get("projection") or 0.0, _lean_dir(r))
+            continue
+        # A PROP THIS POST DOES NOT CARRY (operator, 2026-11-02: "aces and
+        # double faults need to be removed from tennis slips", FREEZE_LOG 80).
+        # It leaves here, with the shadow props, before the per-player and
+        # per-match dedupes and the caps — so the same player's or match's next
+        # play takes the slot — and the ⭐ is chosen without it. Not logged: the
+        # priced-play log already holds every line.
+        if ok and drop_props and ptype in drop_props:
+            log.info("POD_DROP_PROP | %-22s %-18s line=%-5s conf=%-3.0f — QUALIFIED, not "
+                     "posted (this post carries no %s)",
+                     (r.get("player") or "")[:22], (ptype or "")[:18], r.get("line"), conf,
+                     ptype)
             continue
         if ok:
             picks.append(r)
@@ -2610,7 +2627,8 @@ def _apply_star_exclusions(ordered: list) -> list:
     return [star] + ordered
 
 
-async def generate_ranked_and_slip(exclude: set = None, exclude_matches: set = None) -> dict:
+async def generate_ranked_and_slip(exclude: set = None, exclude_matches: set = None,
+                                   drop_props: set = None) -> dict:
     """Single board evaluation → the FULL ranked list of qualifying plays plus the
     3x slip. Returns {"ranked": [...] | None, "slip": [...]}:
       * ``ranked``  — every qualifying play, best-first by the combined score
@@ -2623,8 +2641,10 @@ async def generate_ranked_and_slip(exclude: set = None, exclude_matches: set = N
     Never raises."""
     try:
         # Plays already posted or open leave BEFORE the dedupe and caps — see
-        # the ALREADY-POSTED block in _rank_board (FREEZE_LOG 25).
-        ordered, thin_slate = await _rank_board(exclude=exclude, exclude_matches=exclude_matches)
+        # the ALREADY-POSTED block in _rank_board (FREEZE_LOG 25) — and so do
+        # the props the caller's post does not carry (drop_props).
+        ordered, thin_slate = await _rank_board(exclude=exclude, exclude_matches=exclude_matches,
+                                                drop_props=drop_props)
         if ordered is None:
             return {"ranked": None, "slip": [], "thin_slate": False, "has_star": False}
         if not ordered:

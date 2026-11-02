@@ -2909,8 +2909,9 @@ def _tennis_pairing(ranked: list) -> tuple:
 # Nothing else posts: no board list, no Pairing list, no added-plays list, no
 # line alerts, no daily slate post. MLB is untouched; the website and the app
 # are unchanged.
-# SINCE 2026-11-02 ONE SLIP A DAY (ONE_SLIP_A_DAY, below): the board's first
-# slip only, and the rescans post only when nothing posted that day.
+# SINCE 2026-11-02 AT MOST TWO SLIPS A DAY (MAX_SLIPS_A_DAY, below): the
+# board's two slips, the rescans only while a book's day is short of two, and
+# no Aces or Double Faults on a tennis slip (TENNIS_SLIP_EXCLUDE_PROPS).
 # EVERY SLIP PLAY IS GRADED WITH THE ⭐ ("slips should be graded along with the
 # pick of the day"): logged to the record like the board plays they replace,
 # the ⭐ flagged, so the recaps carry all of them. The code default is the
@@ -2918,20 +2919,36 @@ def _tennis_pairing(ranked: list) -> tuple:
 # the full boards.
 POTD_PAIR_ONLY = os.getenv("POTD_PAIR_ONLY", "true").strip().lower() in (
     "1", "true", "yes", "on")
-# ── ONE SLIP A DAY (operator, 2026-11-02, FREEZE_LOG 79) ─────────────────────
-# "change all sports to one slip a day, if there is a potd and there isn't a
-# pair that clears the threshold, post only the potd". With POTD_PAIR_ONLY on,
-# each sport posts ONE slip a day per book:
-#   ⭐ earned       the ⭐ and its partner — the strongest other play of the
-#                   full scan that cleared the board's bar, one per match /
-#                   game — or the ⭐ alone when no such play exists;
-#   no ⭐ earned    the two strongest plays, with the no-POTD line, or nothing.
-# No second slip. The NBA 3 PM rescan and the tennis Late Value post only when
-# nothing has posted for that book and day yet, so they can never make a
-# second slip. ONE_SLIP_A_DAY=0 restores the ⭐ slip + one more slip
-# (FREEZE_LOG 68) and the rescan slips.
-ONE_SLIP_A_DAY = os.getenv("ONE_SLIP_A_DAY", "true").strip().lower() in (
-    "1", "true", "yes", "on")
+# ── AT MOST TWO SLIPS A DAY (operator, 2026-11-02, FREEZE_LOG 80) ────────────
+# "instead of 1 slip make all sports maximum 2 slips" — the same day as the one
+# slip a day (FREEZE_LOG 79: "change all sports to one slip a day, if there is
+# a potd and there isn't a pair that clears the threshold, post only the
+# potd"), whose ⭐-alone rule stands. With POTD_PAIR_ONLY on, each sport posts
+# at most MAX_SLIPS_A_DAY slips a day per book:
+#   the board    the ⭐ slip — the ⭐ and the strongest other play of the full
+#                scan that cleared the board's bar, one per match / game, or
+#                the ⭐ alone when no such play exists — then the next two
+#                strongest as a second slip (FREEZE_LOG 68); no ⭐ earned -> the
+#                four strongest as two slips, the no-POTD line on the first;
+#   the rescans  the NBA 3 PM rescan and the tennis Late Value post their one
+#                slip only while the book's day has fewer than MAX_SLIPS_A_DAY,
+#                counted from the record, so a restart does not reset it.
+# 1 is FREEZE_LOG 79's one slip a day; 3 lets each rescan add a third slip as
+# before 11/02 (FREEZE_LOG 67/68).
+MAX_SLIPS_A_DAY = max(1, int(os.getenv("MAX_SLIPS_A_DAY", "2") or "2"))
+# ── NO ACES OR DOUBLE FAULTS ON A TENNIS SLIP (operator, 2026-11-02, FREEZE_LOG 80)
+# "aces and double faults need to be removed from tennis slips". While
+# POTD_PAIR_ONLY is on, the tennis scans that build slips (the board and the
+# Late Value) hand these props to _rank_board as `drop_props`: they leave the
+# pool before the per-player and per-match dedupes and the caps, so the same
+# player's or match's next play can take the slot, and they can never hold the
+# ⭐. Every line is still priced and graded (the priced-play log). Lists are not
+# touched — with POTD_PAIR_ONLY=0 the boards carry Aces and Double Faults again
+# (10/18). "-" clears it.
+TENNIS_SLIP_EXCLUDE_PROPS = {
+    x.strip() for x in os.getenv("TENNIS_SLIP_EXCLUDE_PROPS", "Aces,Double Faults").split(",")
+    if x.strip() and x.strip() != "-"
+}
 MSG_NO_POTD_SLIP = "**No Pick of the Day today — no play qualified for the ⭐ slot.**"
 SLIP_SHOWN_HOURS = 18
 _SLIP_SHOWN = {}      # (sport, book) -> [(epoch, entry)] — what today's slips showed
@@ -2948,6 +2965,19 @@ def _slip_shown(sport: str, book: str) -> list:
     now = time.time()
     return [e for t, e in _SLIP_SHOWN.get((sport, book), [])
             if now - t < SLIP_SHOWN_HOURS * 3600]
+
+
+def _slips_in(n_plays: int) -> int:
+    """How many slips `n_plays` posted plays make. Every slip is two legs but a
+    ⭐ posted alone, and that only ever opens a day (no rescan has a ⭐), so
+    the plays halved, rounded up."""
+    return (n_plays + 1) // 2
+
+
+def _tennis_drop_props():
+    """The props a tennis scan leaves out of its pool: TENNIS_SLIP_EXCLUDE_PROPS
+    while slips are what posts, none otherwise."""
+    return TENNIS_SLIP_EXCLUDE_PROPS if POTD_PAIR_ONLY else None
 
 
 def _slip_plays(star, first: list, second: list) -> list:
@@ -3019,16 +3049,11 @@ def potd_slips(rows: list, game_of, star=None) -> tuple:
     strongest first — [⭐, #2] and [#3, #4]; with no ⭐, [#1, #2] and [#3, #4].
     There is no same-prop swap any more: it could put a weaker play in the
     second slip. A slip is two legs or nothing, so a ⭐ with no partner comes
-    back as ([], []) and posts as a one-leg ⭐ card.
+    back as ([], []) and posts as a one-leg ⭐ card (FREEZE_LOG 79).
 
-    ONE SLIP A DAY (operator, 2026-11-02): the first slip only — [⭐, #2], or
-    [#1, #2] with no ⭐ — and the second always []. The partner is the
-    strongest other play that cleared the board's bar; with none, the ⭐ posts
-    alone."""
-    if ONE_SLIP_A_DAY:
-        legs = slip_legs(rows, game_of, star, n=2)
-        return (legs if len(legs) >= 2 else []), []
-    legs = slip_legs(rows, game_of, star)
+    MAX_SLIPS_A_DAY=1 (FREEZE_LOG 79's one slip a day): the first slip only,
+    the second always []."""
+    legs = slip_legs(rows, game_of, star, n=2 * min(MAX_SLIPS_A_DAY, 2))
     return (legs[:2] if len(legs) >= 2 else []), (legs[2:4] if len(legs) >= 4 else [])
 
 
@@ -3578,10 +3603,12 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
     # Open plays leave BEFORE the dedupe and caps (FREEZE_LOG 25) — on 10/17 the
     # 18:45 board's one Double Faults slot went to Alycia Parks (already open),
     # was then filtered out, and Kamilla Rakhimova's 74 never posted. The
-    # after-the-fact filter below stays as a backstop.
+    # after-the-fact filter below stays as a backstop. The props a tennis slip
+    # never carries leave at the same point (TENNIS_SLIP_EXCLUDE_PROPS).
     _pre_keys, _pre_matches = await _open_play_filters()
     bundle = await pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
-                                                        exclude_matches=_pre_matches)
+                                                        exclude_matches=_pre_matches,
+                                                        drop_props=_tennis_drop_props())
     # This run's shadow picks, copied before any await so a later or overlapping
     # _rank_board cannot clear or extend them underneath (FREEZE_LOG 28).
     _shadow = list(getattr(pick_of_day, "LAST_SHADOW_PICKS", []) or [])
@@ -3623,7 +3650,8 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
     # TENNIS_GATE_PLAYS+ qualifying plays from different matches. Waiting says
     # nothing in public — no "no qualifying plays" notice and no admin alert on
     # an unreadable board; the next hour looks again. The lines are counted on
-    # the board this scan parsed (standard lines, one per player).
+    # the board this scan parsed (standard lines, one per player); the plays
+    # are what a slip can carry, so no Aces or Double Faults (FREEZE_LOG 80).
     if gate:
         if bundle.get("ranked") is None:
             log.warning("tennis board poll: the PrizePicks board could not be read — "
@@ -5272,15 +5300,16 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         if rescan and POTD_PAIR_ONLY and not preseason:
             if rows:
                 await asyncio.to_thread(npub.publish, rows, book, slate)
-            # ONE SLIP A DAY (operator, 2026-11-02): the board's slip is the
-            # day's slip. The rescan posts only when nothing posted for this
-            # book and slate earlier — `prev` reads the record after a restart.
-            if ONE_SLIP_A_DAY and prev:
-                log.info("NBA rescan (%s): the day's slip for %s is already up — one slip a "
-                         "day, nothing posted", book, slate)
-                return
             seen = ({k[0] for k in prev}
                     | {e["key"][0] for e in _slip_shown("nba", book)})
+            # AT MOST MAX_SLIPS_A_DAY SLIPS A DAY (operator, 2026-11-02): the
+            # rescan's slip posts only while this book's slate is short of
+            # them. `prev` reads the record after a restart; slip plays are one
+            # per player, so the players shown count the slips.
+            if _slips_in(len(seen)) >= MAX_SLIPS_A_DAY:
+                log.info("NBA rescan (%s): %d slip(s) already up for %s — at most %d a day, "
+                         "nothing posted", book, _slips_in(len(seen)), slate, MAX_SLIPS_A_DAY)
+                return
             pair, _ = potd_slips([r for r in rows or [] if npost._play_key(r)[0] not in seen],
                                  _nba_game_of)
             ch = client.get_channel(npost.channel_for("board", book) or 0)
@@ -7070,13 +7099,16 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
         log.info("%s: DISABLED (SECOND_SCANS_ENABLED off) — the board stands on "
                  "its own; additions measured 36.8%% since 2026-09-12", label)
         return "second scans disabled"
-    # ONE SLIP A DAY (operator, 2026-11-02): once the day's tennis slip is up,
-    # nothing more posts — the Late Value, the extension scan and any manual
-    # call alike. _tennis_card_posted reads the record after a restart.
-    if POTD_PAIR_ONLY and ONE_SLIP_A_DAY and await _tennis_card_posted():
-        log.info("%s: the day's tennis slip is already up — one slip a day, nothing posted",
-                 label)
-        return "one slip a day — the board's slip stands"
+    # AT MOST MAX_SLIPS_A_DAY SLIPS A DAY (operator, 2026-11-02): once the
+    # card has that many tennis slips up, nothing more posts — the Late Value,
+    # the extension scan and any manual call alike. _tennis_slips_up reads the
+    # record, so a restart does not reset the count.
+    if POTD_PAIR_ONLY:
+        _up = await _tennis_slips_up()
+        if _up >= MAX_SLIPS_A_DAY:
+            log.info("%s: %d tennis slip(s) already up — at most %d a day, nothing posted",
+                     label, _up, MAX_SLIPS_A_DAY)
+            return f"{_up} slip(s) up — at most {MAX_SLIPS_A_DAY} a day"
     # Exclude BOTH: anything logged in the last 18h (the normal same-cycle repeat)
     # AND anything still awaiting a result, however old. The 18h window alone is
     # time-based, so a POSTPONED play ages out of it and gets posted again as new
@@ -7098,7 +7130,8 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
                 _pre_matches.add(_e["match"])
     exclude = _pre_keys
     ordered, _thin = await pick_of_day._rank_board(exclude=_pre_keys,
-                                                   exclude_matches=_pre_matches)
+                                                   exclude_matches=_pre_matches,
+                                                   drop_props=_tennis_drop_props())
     if not ordered:
         log.info("second wave: no qualifying board — nothing to add")
         return "no board"
@@ -7354,6 +7387,31 @@ async def _tennis_card_posted() -> bool:
     except Exception:  # noqa: BLE001
         pass
     return False
+
+
+# The pick groups a PrizePicks tennis card's slips are logged under: the board
+# and the additional-plays scans (the Late Value, and _post_second_wave's default).
+_TENNIS_SLIP_GROUPS = ("potd", "evening-rescan", "second-wave")
+
+
+async def _tennis_slips_up() -> int:
+    """How many tennis slips are up for the card the next post builds: the
+    plays its posts logged, read from the record, together with what this
+    process showed, counted as slips (_slips_in). The record covers a restart;
+    this process covers a failed read."""
+    _target = _tennis_next_card()
+    plays = {e["key"][:2] for e in _slip_shown("tennis", "prizepicks")}
+    try:
+        _rec = await asyncio.to_thread(results_tracker.get_record)
+        for _q in (_rec or {}).get("picks", []):
+            if ((_q.get("pick_group") or "potd") not in _TENNIS_SLIP_GROUPS
+                    or _q.get("excluded_from_record")):
+                continue
+            if _slate_date_of(_q) == _target:
+                plays.add((pick_of_day._norm(_q.get("player", "")), _q.get("prop_type")))
+    except Exception:  # noqa: BLE001
+        pass
+    return _slips_in(len(plays))
 
 
 @tasks.loop(time=[datetime.time(hour=_h, minute=PICKS_GEN_MINUTE, tzinfo=POD_TZINFO)
@@ -9536,19 +9594,16 @@ async def on_ready():
         except Exception:
             log.exception("guild command sync failed")
     if POTD_PAIR_ONLY:
-        if ONE_SLIP_A_DAY:
-            log.warning("POTD_PAIR_ONLY + ONE_SLIP_A_DAY ON (operator 2026-11-02): tennis / NBA / "
-                        "NFL post ONE slip a day per book — the ⭐ and its partner (the "
-                        "strongest other play that cleared the bar), the ⭐ alone when there "
-                        "is none, or the two strongest with no ⭐; the NBA 3 PM rescan and "
-                        "the tennis Late Value post only if nothing posted that day; no lists, "
-                        "line alerts or slate post; every slip play graded; MLB untouched")
-        else:
-            log.warning("POTD_PAIR_ONLY ON (operator 2026-10-26): tennis / NBA / NFL boards post "
-                        "the four strongest plays of the full scan as two slips — the ⭐ slip "
-                        "(@everyone) + one more; the NBA 3 PM rescan and the tennis Late Value "
-                        "post one slip each (@everyone); no lists, line alerts or slate post; "
-                        "every slip play graded with the ⭐; MLB untouched")
+        log.warning("POTD_PAIR_ONLY ON, AT MOST %d SLIP(S) A DAY per book (operator 2026-11-02): "
+                    "tennis / NBA / NFL boards post the ⭐ slip (@everyone; the ⭐ alone when no "
+                    "other play clears the bar)%s; the NBA 3 PM rescan and the tennis Late Value "
+                    "post one slip only while the day has fewer than %d; tennis slips carry %s; "
+                    "no lists, line alerts or slate post; every slip play graded; MLB untouched",
+                    MAX_SLIPS_A_DAY,
+                    " + one more slip from the next two strongest" if MAX_SLIPS_A_DAY >= 2 else "",
+                    MAX_SLIPS_A_DAY,
+                    ("no " + " or ".join(sorted(TENNIS_SLIP_EXCLUDE_PROPS)))
+                    if TENNIS_SLIP_EXCLUDE_PROPS else "every prop")
     # Daily picks are pre-generated at 5:50 PM ET; the recap job posts the ranked
     # list + 3x right after the 6 PM recap.
     if POD_CHANNEL_ID and not daily_picks_generate.is_running():
