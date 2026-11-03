@@ -6618,7 +6618,48 @@ slip-band-rule, nba-calibrated, pp-shared-fetch, pp-fixed-timers,
 closing-lines (+ the investigations' switches below): sets the env switch
 with --skip-deploys and redeploys the affected service(s) through deploy.sh.
 **Dry run.** `scripts/dryrun_all.py` — every sport's real scan, slip rule and
-post builders, posted to #admin-alert only (operator's instruction for this
-release; #admin-alert was otherwise NBA-only).
+post builders, posted to the TEST channel 1564444694778478722 only (operator
+2026-11-03: "run the dry run to #admin-alert / it needs to post here
+1564444694778478722"); `--print` posts nothing.
 **Cadence from here (operator):** one model release per sport per week at
 most, each backtested first.
+
+**Investigations under the backtest rule.**
+
+*Tennis count-prop OVERs — WTA Break Points Won SHIPPED (`2026.11.03-bp-elastic`,
+props.bp_scenario_mixture `bp-elastic-1`; `BP_SCEN_ELASTIC=0` = old mixture,
+`BP_SCEN_ELASTIC_TOURS` default WTA).* Cause (lead "scenario games / inputs"):
+the mixture took each scenario's break count as the fitted table x an ASSUMED
+scale — the full matchup level in a win, 0.35 of it in a loss, nothing for the
+win probability inside a scenario. Measured walk-forward on ~14k tour-level
+player-matches per tour (fit before 2026-07-01): WTA level elasticity 0.55 /
+0.58 in the wins and 0.78 / 1.17 in the losses, a bigger favourite breaks a
+little LESS inside every scenario (-0.085 to -0.102 per logit, all 16 period x
+scenario cells), and the WTA table sits 1-10% high — so a strong-returning
+favourite (the OVER lean) was inflated most (level 1.34 straight-sets win:
+live 6.36 breaks, realised 5.16, fit 5.19). The bias predates 10/12 (posted
+OVERs projected +1.37 above the actual before it); softer lines had hidden it.
+Out of sample, live -> fix: priced plays 10/18-11/02 n=86 hit 48.2 -> 54.2%,
+fair-line error +0.22 -> +0.14, MAE 1.41 -> 1.37, Brier 0.2449 -> 0.2379 (WTA
+n=47: 44.4 -> 55.6%, Brier 0.2530 -> 0.2403); posted picks 09/01-11/02 n=127
+55.1 -> 59.1%, error +0.33 -> +0.06, MAE 1.39 -> 1.26, Brier 0.2546 -> 0.2469;
+corpus WTA 07/01-11/02 n=2,162 63.7 -> 64.8%, error +0.258 -> +0.006, MAE 1.596
+-> 1.556, Brier 0.2243 -> 0.2208. Disclosed exceptions: the corpus's last 16
+days alone (n=341) hit 65.1 -> 63.3% with error / MAE / Brier still better;
+some by-lean subsets are worse, but they compare different rows (the fix moves
+borderline OVERs to UNDER). With the switch off the code is identical to the
+old file on 3,528 test inputs; ATP is unchanged with it on.
+NOT shipped (no variant beat live on every criterion): ATP Break Points Won
+(hit up on priced plays but Brier worse 0.2351 -> 0.2513, posted hit 56.9 ->
+49.0%), Aces (no level bias on the 24 unselected plays, error -0.09), Double
+Faults (OVER and UNDER both ~48%; a carried bias and the df-serve-1 shadow
+were both worse). Leads that did not hold: the bias reset (production applied
+0.000 to every graded play, and a carried correction made DF worse), line
+levels (83 of 88 plays kept their first line), stale or defaulted inputs (0
+fallbacks across 165 posted BP picks). The `bp-rel-1` shadow is worse than
+live (Brier 0.2476 vs 0.2425) and must be re-baselined on the new WTA P(side).
+The version bump would have zeroed the per-version bias of every prop, so
+priced_plays.bias now carries the newest earlier version's value per prop
+until the new version has its own (`PRICED_BIAS_CARRY`): Total Games keeps its
++0.766 exactly (verified on the logged plays), Aces / DF stay uncorrected as
+before.

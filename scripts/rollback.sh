@@ -25,7 +25,7 @@ changes (what the rollback restores):
   pp-shared-fetch   per-caller PrizePicks fetches, no cache/retry (PP_SHARED=0)         bot + backend
   pp-fixed-timers   45-minute NBA/NFL refreshes counted from start (PP_FIXED_TIMERS=0)  bot
   closing-lines     stop writing NBA/NFL closing lines (CLOSING_LINES=0)                bot
-  tennis-overs-fix  (if shipped) the tennis count-prop fix off (see FREEZE_LOG 82)      backend
+  tennis-bp-elastic WTA Break Points Won back on the assumed scale (BP_SCEN_ELASTIC=0)  backend
 EOF
 }
 
@@ -45,7 +45,7 @@ case "$change" in
   pp-shared-fetch)  setvar bot PP_SHARED=0; setvar backend PP_SHARED=0; svcs="backend bot" ;;
   pp-fixed-timers)  setvar bot PP_FIXED_TIMERS=0; svcs="bot" ;;
   closing-lines)    setvar bot CLOSING_LINES=0; svcs="bot" ;;
-  tennis-overs-fix) setvar backend TENNIS_OVERS_FIX=0; svcs="backend" ;;
+  tennis-bp-elastic) setvar backend BP_SCEN_ELASTIC=0; svcs="backend" ;;
   list|"")          usage; exit 0 ;;
   *)                echo "unknown change: $change"; usage; exit 2 ;;
 esac

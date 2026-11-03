@@ -179,25 +179,42 @@ def grade_pending(max_events: int = 80, pace_s: float = 2.0) -> dict:
     return out
 
 
+# A NEW VERSION CARRIES THE NEWEST EARLIER VERSION'S BIAS for a prop until it has
+# min_n graded plays of its own (FREEZE_LOG 82). Every version bump used to zero
+# the correction of every prop — the 11/03 bump changes WTA Break Points Won
+# only, and would have dropped the Total Games correction (+0.766) for days on
+# a prop it does not touch. One version's number, never a pool across versions.
+# PRICED_BIAS_CARRY=0 restores the strict per-version rule.
+BIAS_CARRY = (os.getenv("PRICED_BIAS_CARRY", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+
+
 def bias(days: int = 90, min_n: int = None, clamp: float = 2.5, version: str = None) -> dict:
-    """{prop: mean(actual - raw)} over graded priced plays of ONE model version."""
+    """{prop: mean(actual - raw)} over graded priced plays of ONE model version
+    (the current one, or — per prop, while it is short of min_n — the newest
+    earlier version that is not; see BIAS_CARRY)."""
     from . import database as db
     min_n = MIN_N if min_n is None else min_n
     version = version or db.MODEL_VERSION
     cut = time.time() - days * 86400
-    errs: dict = {}
+    by_ver: dict = {}
     for r in db.cache_values_with_prefix(PREFIX, limit=60000):
-        if r.get("status") != "graded" or r.get("model_version") != version:
+        if r.get("status") != "graded":
             continue
         if r.get("prop_type") not in BIAS_PROPS or float(r.get("graded_at") or 0) < cut:
             continue
         if not isinstance(r.get("actual"), (int, float)) or not isinstance(r.get("raw"), (int, float)):
             continue
-        errs.setdefault(r["prop_type"], []).append(float(r["actual"]) - float(r["raw"]))
+        by_ver.setdefault(str(r.get("model_version") or ""), {}).setdefault(
+            r["prop_type"], []).append(float(r["actual"]) - float(r["raw"]))
     out = {}
-    for prop, e in errs.items():
-        if len(e) >= min_n:
-            out[prop] = round(max(-clamp, min(clamp, sum(e) / len(e))), 3)
+    earlier = sorted((v for v in by_ver if v and v < version), reverse=True) if BIAS_CARRY else []
+    for prop in BIAS_PROPS:
+        for v in [version] + earlier:
+            e = (by_ver.get(v) or {}).get(prop) or []
+            if len(e) >= min_n:
+                out[prop] = round(max(-clamp, min(clamp, sum(e) / len(e))), 3)
+                break
     return out
 
 

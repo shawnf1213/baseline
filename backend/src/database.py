@@ -85,7 +85,13 @@ DATABASE_URL = _RAW_URL
 # 365-day level (Fantasy Score, Player Total Games Won, game spread), and
 # Fantasy Score's double faults come from the returner-aware serve model,
 # split by scenario (fewer in a straight-sets win, more in a lost decider).
-MODEL_VERSION = "2026.10.26-fs-scenario"
+# 2026-11-03 (FREEZE_LOG 82): WTA Break Points Won's scenario means are
+# measured, not assumed (bp-elastic-1: each scenario's breaks = A x level^G x
+# exp(H x logit p), fitted walk-forward on the corpus); ATP, Aces, Double Faults
+# and every other prop unchanged. The bias correction carries the previous
+# version's per-prop value until this one has its own (priced_plays.BIAS_CARRY),
+# so Total Games keeps its +0.766.
+MODEL_VERSION = "2026.11.03-bp-elastic"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

@@ -1,6 +1,6 @@
 """DRY RUN of every sport's board (FREEZE_LOG 82): the real scans, the real slip
 rule (slips only from confidence bands with a 60%+ graded record, the rest
-singles) and the real post builders — posted to #admin-alert ONLY (pass
+singles) and the real post builders — posted to the TEST channel ONLY (pass
 --print to post nothing at all). Nothing reaches a member channel, nobody is
 pinged, no pick or priced play is logged.
 
@@ -25,6 +25,10 @@ import discord  # noqa: E402
 import bot  # noqa: E402
 
 PRINT_ONLY = "--print" in sys.argv
+# Where the dry run posts (operator 2026-11-03: "it needs to post here
+# 1564444694778478722" — the test channel). --channel <id> overrides.
+CHANNEL = int(sys.argv[sys.argv.index("--channel") + 1] if "--channel" in sys.argv
+              else os.getenv("DRYRUN_CHANNEL_ID", "1564444694778478722"))
 SPORTS = (sys.argv[sys.argv.index("--sports") + 1].split(",") if "--sports" in sys.argv
           else ["tennis", "nba", "nfl"])
 NONE = discord.AllowedMentions.none()
@@ -154,12 +158,13 @@ async def on_ready():       # REPLACES bot.on_ready — no other startup work ru
             for e in embeds:
                 print(f"  [{e.title}]\n    " + (e.description or "").replace("\n", "\n    "))
         if not PRINT_ONLY:
-            ch = (bot.client.get_channel(bot.ADMIN_ALERT_CHANNEL_ID)
-                  or await bot.client.fetch_channel(bot.ADMIN_ALERT_CHANNEL_ID))
+            ch = bot.client.get_channel(CHANNEL) or await bot.client.fetch_channel(CHANNEL)
             stamp = datetime.datetime.now(bot.POD_TZINFO).strftime("%Y-%m-%d %H:%M ET")
-            await ch.send(f"🧪 **DRY RUN — {stamp}** (FREEZE_LOG 82 deploy check). Built with the live "
-                          f"code and posted HERE only: nothing went to a member channel, nobody was "
-                          f"pinged, no pick was logged.", allowed_mentions=NONE)
+            await ch.send(f"🧪 **DRY RUN — {stamp}** (FREEZE_LOG 82). Every sport's real scan, built "
+                          f"with this release's code and posted HERE only: nothing went to a member "
+                          f"channel, nobody was pinged, no pick was logged. Slips only from confidence "
+                          f"bands with a 60%+ graded record (30+ picks); everything else is a single.",
+                          allowed_mentions=NONE)
             for sport, book, summary, embeds in RESULTS:
                 await ch.send(summary[:1900], allowed_mentions=NONE)
                 for e in embeds:
