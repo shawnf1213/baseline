@@ -46,7 +46,11 @@ def _summary(sport, book, star, slips, singles, rows_n, bands, extra=""):
 
 async def _tennis():
     bands = await bot.slip_bands("tennis")
-    bundle = await bot.pick_of_day.generate_ranked_and_slip(drop_props=bot._tennis_drop_props())
+    # Exactly the board's call: open (posted, ungraded) plays leave first.
+    _pre_keys, _pre_matches = await bot._open_play_filters()
+    bundle = await bot.pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
+                                                            exclude_matches=_pre_matches,
+                                                            drop_props=bot._tennis_drop_props())
     ranked = bundle.get("ranked")
     if ranked is None:
         RESULTS.append(("Tennis", "prizepicks", "**Tennis** — the PrizePicks board could not be read", []))
@@ -69,10 +73,16 @@ async def _nba():
     nb = bot._nba_import("nba.board")
     nprops = bot._nba_import("nba.props")
     bands = await bot.slip_bands("nba")
-    slate = str(nb.slate_date())
     leg = (lambda r: bot._nba_pairing_leg(r, nprops.PROP_LABEL))
     for book in ("prizepicks", "underdog"):
-        rows = await asyncio.to_thread(nb.scan_board, book) or []
+        rows, slate = [], str(nb.slate_date())
+        base = datetime.date.fromisoformat(slate)
+        for k in range(0, 3):                       # tonight's slate, else the next with games
+            d = base + datetime.timedelta(days=k)
+            rows = await asyncio.to_thread(nb.scan_board, book, None, True, d) or []
+            if rows:
+                slate = str(d)
+                break
         star = nb.pick_star(rows) if rows else None
         plays = bot.slip_legs(rows, bot._nba_game_of, star, n=bot.SLIP_LEGS)
         slips, singles, star = bot.split_board(plays, bands, star)

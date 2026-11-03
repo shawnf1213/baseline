@@ -6521,3 +6521,104 @@ the 14:13 restart (this entry's bot deploy) put them at 14:59:05 and 14:59:13; a
 `projections?per_page=1000`, the fourth request in a minute, and both got 429. The
 tennis fetch does not retry, so the miss cost the hour. The 14:45 pre-warm had read
 the board and found 10 qualifying plays. Not a model or gate fault.
+
+## Entry 82 — The 11/03 overnight release: NFL back on v1; NFL "did not play" from snap counts; one shared PrizePicks fetch; slips only from proven confidence bands, everything else a single; NBA confidence calibrated; NBA/NFL closing lines (operator 2026-11-02)
+
+**Operator words.** "Full investigation and fixes. Plays post again in about 12
+hours. Everything must be fixed, tested, and deployed by 10:00 AM ET" / "RULE
+FOR EVERY FIX: backtest it against the current live version on the same
+historical data. It ships only if it's better (hit rate and projection error)
+and calibration isn't worse" / then, on the slip design: "i want this applied
+to all slips, i dont want nba posts excluded".
+
+**1. NFL live posting back on v1** (`nfl/versions.py` LIVE_VERSION, code
+default `2026.10.25-nfl-v1`; `NFL_LIVE_VERSION=latest` restores v2).
+`index(None)` reads the pin, so project(), applies() and every stamp follow
+it on the boards, the website and the priced-line log. Why: v2 projected
+starters 15-36% under the line on every posted play (Chase receiving yards
+56.8 vs 81.5), leaned UNDER ~90% of the time, and its top confidence bands
+hit 21-40%. The v2 volume investigation and its backtest: see "Investigations".
+
+**2. NFL grader: "did not play" from snap counts** (`nfl/recap.py`
+snap_participation / regrade_voids, `nfl/pricedlines.py` settle /
+regrade_voids, `src/nfl_priced.py` voids + apply_grades(reopen_voids),
+`/api/nfl/priced/voids`, `/api/nfl/priced/regrade`; `NFL_SNAP_GRADING=0` =
+the old rule). nflverse's weekly stats carry no row for a player who took the
+field and recorded nothing, and the grader voided him. A snap of any kind that
+week now means he played and his missing stat is 0. Snap counts publish a day
+or two after the games, so voids are re-read every resolve pass (21 days) and
+settled when the player turns out to have played — posted picks and priced
+lines. Found by the 20-pick spot-check (Cade Otton, 57 of 60 snaps, receptions
+UNDER 3.5 voided on both books). Regrade run 2026-11-02 23:00 ET: 19 posted
+voids checked, 13 regraded (10 OVER losses that had been hidden, 3 UNDER
+wins), 6 true inactives stay void. Corrected posted record (excluding the 9/17
+and 9/20 anomaly rows): v1 93-68 -> 93-74 (55.7%), v2 7-11 -> 9-11, all
+102-85 (54.5%). The priced-line voids regrade on the first resolve pass after
+this deploy.
+
+**3. One shared PrizePicks fetch** (`backend/core/prizepicks.py`; tennis
+pick_of_day._fetch_board, nba/lines.py, nfl/lines.py). One request per
+process at a time (lock), cached PP_BOARD_TTL=180 s, a 429 / 403 / 5xx /
+timeout retried at 30, 60, 120 s (Retry-After honoured), and the last good
+board (< 30 min) served when every retry fails — a run prices on a board
+minutes old instead of nothing. `PP_SHARED=0` = the old per-caller fetch.
+The NBA and NFL website refreshes run at fixed :20 and :50 ET instead of
+every 45 minutes from start (`PP_FIXED_TIMERS=0` = old). Offline: 10
+concurrent callers -> 1 request; 429, 429, 200 -> board; all refused -> stale
+board; nothing cached -> None; 404 -> no retry. Why: the 11/02 15:00 tennis
+poll and 29 NBA board runs since 10/26 priced nothing on a 429. PrizePicks'
+Terms of Service (updated 2026-10-19), section 16(l), prohibit "any robot,
+spider, or other automatic device, process, or means" to access the Site or
+App, and sections 3 / 4(a) license personal, non-commercial use only —
+reported to the operator; the fetch is unchanged in kind, only in volume.
+
+**4. Slips only from proven confidence bands; everything else a single**
+(bot.py slip_bands / leg_ok / split_board / _post_slips_and_singles /
+singles_embed; slipview.is_single / singles; the three recaps;
+`SLIP_BAND_RULE=0` = the old slips). One rule for tennis, NBA and NFL: the
+board's four strongest plays (one per match / game); a leg qualifies when its
+5-point confidence band (80+ together; NFL probability as a percentage) has
+hit >= SLIP_BAND_MIN_HIT 0.60 over >= SLIP_BAND_MIN_N 30 graded posted picks
+of that sport, both books, all versions (the operator's definition: "per
+sport", "historically in the graded record"). Qualifying legs pair into at
+most MAX_SLIPS_A_DAY slips; every other play posts in one "Singles" post,
+labelled lower confidence; no qualifying leg -> no slip, the Singles post
+carries the ping. The ⭐ follows the same rule — shown only when its own band
+qualifies. Rescans (NBA 3 PM, tennis Late Value) post a slip only from two
+qualifying legs. Singles are logged as pick_group "single" (tennis) or
+drivers.post_kind "single" (NBA / NFL) and recapped in their own field.
+Bands that qualify at deploy: tennis none (best 70-74 57.6% of 238), NBA none
+(70-74 57.0% of 107), NFL 60-64 (61.2% of 49 before the regrade).
+Backtest on the posted boards since 10/26, bands as of each day: no posted
+leg in any sport was in a qualifying band, so the rule posts no slip — actual
+slips cashed tennis 4/11, NBA 10/34, NFL 1/7; as singles the same plays went
+13-10, 37-30, 6-8. A posting rule the operator specified, applied as written.
+
+**5. NBA confidence calibrated** (`2026.11.03-calibrated`; nba/props.py,
+board.py, store.py, calibration.py; `NBA_CONF_CALIBRATED=0` = framework
+number). The posted and recorded confidence is the calibrated chance of
+hitting — sigmoid(k x logit(P(side))), k fitted per version on graded priced
+lines, until now `conf_shadow` — and the framework number, kept as
+`confidence_framework`, still sets the bar and the order (the map is
+monotone, so the same plays are chosen: hit rate and projection error
+unchanged by construction). A new version without its own fit uses the
+newest earlier version's (2026.10.31-matchup: k 0.312 on 1,320 lines, raw
+mean P(side) 57.4% against a 52.7% hit rate) rather than the hand-set 0.36.
+NBA posts are NOT excluded (operator): they follow rule 4 like every sport.
+
+**6. NBA and NFL closing lines** (nba_picks / nfl_picks `closing_line`,
+`closing_line_at`; database.observe_closing_lines;
+`/api/{nba|nfl}/results/observe-lines`; bot _observe_closing_lines after
+every website refresh; `CLOSING_LINES=0` = off). Each refresh writes each
+book's current line onto that book's PENDING posted picks of today and later;
+the books pull a line at tip-off / kickoff, so the last write is the close.
+
+**Rollback.** `scripts/rollback.sh <change>` — nfl-v2, nfl-snap-grading,
+slip-band-rule, nba-calibrated, pp-shared-fetch, pp-fixed-timers,
+closing-lines (+ the investigations' switches below): sets the env switch
+with --skip-deploys and redeploys the affected service(s) through deploy.sh.
+**Dry run.** `scripts/dryrun_all.py` — every sport's real scan, slip rule and
+post builders, posted to #admin-alert only (operator's instruction for this
+release; #admin-alert was otherwise NBA-only).
+**Cadence from here (operator):** one model release per sport per week at
+most, each backtested first.
