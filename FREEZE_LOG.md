@@ -6759,6 +6759,18 @@ moved by v3).*
   - The bot removed nobody in that window (no sync line). Its first cycle on
     the fixed backend was +3 roles, the past_due members.
   - Rule restated in the deploy memory: never let a variable change redeploy.
+- *The board-format amendment.* Backend a43bf489 went live at 00:58, carrying
+  only the nba/recap.py label. It went out so the projshare NBA fingerprint
+  would match the bot's. Bot 82f63359 went live at 05:33 (commit 198c294).
+  - The laptop slept from 00:58 to 05:29, so the bot deploy came then.
+  - The Elo job runs on the backend, which was left alone at 05:30.
+  - The startup reads "SLIP BAND RULE ON ... every other board play posts in
+    the board's own format", and the refreshes run "at :20 and :50 ET".
+  - The 00:50 refresh was the first live use of the shared fetch: NFL read the
+    PrizePicks board at 00:50:00 and NBA reused it 7 s later, with no 429.
+  - Closing lines need a pending NBA/NFL pick on a current slate. There was
+    none overnight (no NBA games on 11/03, the MNF picks are 11/02's), so the
+    first writes come after the next boards post.
 
 ## Entry 83 — Premium access: nothing automatic takes it away — the role sync only grants, past_due keeps access, a failed Discord lookup uses the last answer (operator 2026-11-03)
 
