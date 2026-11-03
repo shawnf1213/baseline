@@ -1,0 +1,67 @@
+====================================================================================================
+train <2026-07 n 13890  mean level 1.015
+  S1 n= 4582 actual 4.68 | live table x level 5.03 (ratio 0.930) dev 0.4141 | fitted a=4.580 g=0.423 | fitted-on-train mean 4.68 dev 0.3267
+      level [0.00,0.80) n=  449 actual 3.87 live 3.39 fit 3.97  level 0.72
+      level [0.80,0.95) n=  976 actual 4.41 live 4.18 fit 4.35  level 0.88
+      level [0.95,1.05) n=  885 actual 4.57 live 4.73 fit 4.58  level 1.00
+      level [1.05,1.20) n= 1128 actual 4.84 live 5.31 fit 4.81  level 1.12
+      level [1.20,9.00) n= 1144 actual 5.16 live 6.36 fit 5.19  level 1.34
+  S2 n= 2363 actual 5.61 | live table x level 6.08 (ratio 0.922) dev 0.5956 | fitted a=5.554 g=0.483 | fitted-on-train mean 5.61 dev 0.4977
+      level [0.00,0.80) n=  299 actual 4.65 live 4.21 fit 4.71  level 0.71
+      level [0.80,0.95) n=  544 actual 5.26 live 5.18 fit 5.22  level 0.88
+      level [0.95,1.05) n=  458 actual 5.54 live 5.90 fit 5.55  level 1.00
+      level [1.05,1.20) n=  593 actual 5.90 live 6.61 fit 5.87  level 1.12
+      level [1.20,9.00) n=  469 actual 6.33 live 7.84 fit 6.37  level 1.33
+  S3 n= 2363 actual 4.16 | live table x level 4.30 (ratio 0.967) dev 0.7235 | fitted a=4.213 g=0.679 | fitted-on-train mean 4.16 dev 0.6997
+      level [0.00,0.80) n=  407 actual 3.31 live 3.88 fit 3.34  level 0.71
+      level [0.80,0.95) n=  629 actual 3.86 live 4.14 fit 3.87  level 0.88
+      level [0.95,1.05) n=  470 actual 4.17 live 4.32 fit 4.21  level 1.00
+      level [1.05,1.20) n=  537 actual 4.59 live 4.50 fit 4.55  level 1.12
+      level [1.20,9.00) n=  320 actual 5.11 live 4.80 fit 5.07  level 1.32
+  S4 n= 4582 actual 1.69 | live table x level 1.84 (ratio 0.916) dev 1.1879 | fitted a=1.738 g=0.980 | fitted-on-train mean 1.69 dev 1.1451
+      level [0.00,0.80) n=  929 actual 1.25 live 1.67 fit 1.23  level 0.70
+      level [0.80,0.95) n= 1230 actual 1.48 live 1.78 fit 1.53  level 0.88
+      level [0.95,1.05) n=  870 actual 1.70 live 1.86 fit 1.74  level 1.00
+      level [1.05,1.20) n=  981 actual 2.01 live 1.94 fit 1.94  level 1.12
+      level [1.20,9.00) n=  572 actual 2.27 live 2.06 fit 2.27  level 1.31
+  Hard outdoor n=7774 actual 3.74 live-conditional 4.03 ratio 0.928
+  Hard indoor n=452 actual 3.57 live-conditional 3.87 ratio 0.921
+====================================================================================================
+hold 2026-07..10-17 n 2006  mean level 1.031
+  S1 n=  653 actual 4.78 | live table x level 5.18 (ratio 0.923) dev 0.4093 | fitted-on-train mean 4.74 dev 0.3148
+      level [0.00,0.80) n=   46 actual 3.98 live 3.41 fit 3.99  level 0.72
+      level [0.80,0.95) n=  116 actual 4.45 live 4.18 fit 4.35  level 0.88
+      level [0.95,1.05) n=  117 actual 4.70 live 4.71 fit 4.57  level 1.00
+      level [1.05,1.20) n=  181 actual 4.79 live 5.30 fit 4.81  level 1.12
+      level [1.20,9.00) n=  193 actual 5.21 live 6.36 fit 5.19  level 1.34
+  S2 n=  350 actual 5.78 | live table x level 6.32 (ratio 0.914) dev 0.5152 | fitted-on-train mean 5.71 dev 0.4272
+      level [0.00,0.80) n=   33 actual 4.64 live 4.21 fit 4.70  level 0.71
+      level [0.80,0.95) n=   73 actual 5.01 live 5.26 fit 5.25  level 0.89
+      level [0.95,1.05) n=   65 actual 5.72 live 5.92 fit 5.56  level 1.00
+      level [1.05,1.20) n=   83 actual 6.08 live 6.58 fit 5.85  level 1.12
+      level [1.20,9.00) n=   96 actual 6.52 live 7.90 fit 6.39  level 1.34
+  S3 n=  350 actual 4.34 | live table x level 4.30 (ratio 1.009) dev 0.7360 | fitted-on-train mean 4.16 dev 0.7261
+      level [0.00,0.80) n=   57 actual 3.61 live 3.88 fit 3.32  level 0.71
+      level [0.80,0.95) n=   94 actual 3.88 live 4.14 fit 3.86  level 0.88
+      level [0.95,1.05) n=   68 actual 4.22 live 4.32 fit 4.20  level 1.00
+      level [1.05,1.20) n=   84 actual 4.85 live 4.49 fit 4.54  level 1.12
+      level [1.20,9.00) n=   47 actual 5.40 live 4.78 fit 5.05  level 1.31
+  S4 n=  653 actual 1.80 | live table x level 1.84 (ratio 0.978) dev 1.0758 | fitted-on-train mean 1.69 dev 1.0493
+      level [0.00,0.80) n=  128 actual 1.31 live 1.67 fit 1.22  level 0.70
+      level [0.80,0.95) n=  180 actual 1.60 live 1.78 fit 1.53  level 0.88
+      level [0.95,1.05) n=  123 actual 1.85 live 1.86 fit 1.73  level 0.99
+      level [1.05,1.20) n=  146 actual 2.00 live 1.94 fit 1.95  level 1.12
+      level [1.20,9.00) n=   76 actual 2.62 live 2.06 fit 2.26  level 1.31
+  Hard outdoor n=1826 actual 3.81 live-conditional 4.08 ratio 0.934
+====================================================================================================
+live window 10-18+ n 358  mean level 1.013
+  S1 n=  114 actual 4.49 | live table x level 5.06 (ratio 0.888) dev 0.4565 | fitted-on-train mean 4.69 dev 0.3711
+      level [0.80,0.95) n=   29 actual 3.86 live 4.13 fit 4.32  level 0.87
+      level [1.05,1.20) n=   32 actual 4.84 live 5.32 fit 4.81  level 1.12
+      level [1.20,9.00) n=   29 actual 5.00 live 6.31 fit 5.17  level 1.33
+  S2 n=   65 actual 5.71 | live table x level 6.16 (ratio 0.927) dev 0.5373 | fitted-on-train mean 5.65 dev 0.5031
+  S3 n=   65 actual 4.31 | live table x level 4.32 (ratio 0.996) dev 0.5876 | fitted-on-train mean 4.20 dev 0.5459
+  S4 n=  114 actual 1.54 | live table x level 1.83 (ratio 0.841) dev 1.2871 | fitted-on-train mean 1.65 dev 1.1803
+      level [0.00,0.80) n=   25 actual 0.68 live 1.66 fit 1.22  level 0.70
+      level [0.80,0.95) n=   37 actual 1.73 live 1.78 fit 1.52  level 0.87
+  Hard outdoor n=358 actual 3.74 live-conditional 4.09 ratio 0.913

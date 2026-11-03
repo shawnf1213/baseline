@@ -1,0 +1,5 @@
+switch OFF vs pre-fix code: 3528 grid points, max |diff| 0.00e+00
+switch ON, WTA best of 3 vs the backtested candidate: 294 points, max |diff| 2.00e-15
+switch ON, ATP and best of 5 vs pre-fix code: 2646 points, max |diff| 0.00e+00
+fair lines with the switch on (WTA fav 0.8 L1.3 / WTA dog 0.3 L0.7 / ATP fav): [5.0, 2.0, 3.0]
+VERIFIED

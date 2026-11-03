@@ -1,0 +1,63 @@
+posted BP with bp_p_over: 204
+
+BY PERIOD x LEAN
+  1 <10/12 OVER                      n= 78 hit  44-34   56.4% P(side) 0.677 | line 3.96 fair 5.64 mix 5.55 base 5.04 act 4.18 | mix-act +1.37 | P(over) 0.677 vs over-rate 0.564 Brier 0.261 | p_sel 0.60
+  1 <10/12 UNDER                     n= 62 hit  34-28   54.8% P(side) 0.600 | line 3.36 fair 2.80 mix 3.01 base 2.44 act 3.13 | mix-act -0.12 | P(over) 0.400 vs over-rate 0.452 Brier 0.267 | p_sel 0.52
+  2 10/12-10/17 OVER                 n= 14 hit   3-11   21.4% P(side) 0.659 | line 4.36 fair 5.71 mix 5.65 base 5.16 act 3.64 | mix-act +2.00 | P(over) 0.659 vs over-rate 0.214 Brier 0.363 | p_sel 0.62
+  2 10/12-10/17 UNDER                n=  6 hit   3-3    50.0% P(side) 0.562 | line 3.33 fair 2.67 mix 3.19 base 3.16 act 3.67 | mix-act -0.48 | P(over) 0.438 vs over-rate 0.500 Brier 0.244 | p_sel 0.40
+  3 >=10/18 OVER                     n= 18 hit   8-10   44.4% P(side) 0.583 | line 3.06 fair 3.61 mix 3.58 base 3.60 act 3.06 | mix-act +0.52 | P(over) 0.583 vs over-rate 0.444 Brier 0.253 | p_sel 0.52
+  3 >=10/18 UNDER                    n= 26 hit  18-8    69.2% P(side) 0.592 | line 2.79 fair 2.31 mix 2.51 base 2.53 act 2.19 | mix-act +0.32 | P(over) 0.408 vs over-rate 0.308 Brier 0.210 | p_sel 0.50
+
+BY PERIOD x TOUR x LEAN
+  1 <10/12 ATP OVER                  n= 15 hit   5-10   33.3% P(side) 0.619 | line 1.87 fair 2.55 mix 2.83 base 2.50 act 1.27 | mix-act +1.57 | P(over) 0.619 vs over-rate 0.333 Brier 0.324 | p_sel 0.49
+  1 <10/12 ATP UNDER                 n= 23 hit  15-8    65.2% P(side) 0.556 | line 2.28 fair 1.90 mix 2.26 base 1.87 act 1.96 | mix-act +0.31 | P(over) 0.444 vs over-rate 0.348 Brier 0.238 | p_sel 0.49
+  1 <10/12 WTA OVER                  n= 63 hit  39-24   61.9% P(side) 0.691 | line 4.45 fair 6.37 mix 6.20 base 5.64 act 4.87 | mix-act +1.32 | P(over) 0.691 vs over-rate 0.619 Brier 0.246 | p_sel 0.63
+  1 <10/12 WTA UNDER                 n= 39 hit  19-20   48.7% P(side) 0.626 | line 4.00 fair 3.33 mix 3.44 base 2.78 act 3.82 | mix-act -0.38 | P(over) 0.374 vs over-rate 0.513 Brier 0.284 | p_sel 0.54
+  2 10/12-10/17 ATP OVER             n=  2 hit   1-1    50.0% P(side) 0.548 | line 2.00 fair 2.50 mix 2.78 base 3.68 act 2.00 | mix-act +0.78 | P(over) 0.548 vs over-rate 0.500 Brier 0.229 | p_sel 0.32
+  2 10/12-10/17 ATP UNDER            n=  3 hit   1-2    33.3% P(side) 0.526 | line 2.17 fair 1.67 mix 2.31 base 2.10 act 3.67 | mix-act -1.36 | P(over) 0.474 vs over-rate 0.667 Brier 0.268 | p_sel 0.41
+  2 10/12-10/17 WTA OVER             n= 12 hit   2-10   16.7% P(side) 0.677 | line 4.75 fair 6.25 mix 6.13 base 5.41 act 3.92 | mix-act +2.21 | P(over) 0.677 vs over-rate 0.167 Brier 0.385 | p_sel 0.67
+  2 10/12-10/17 WTA UNDER            n=  3 hit   2-1    66.7% P(side) 0.598 | line 4.50 fair 3.67 mix 4.07 base 4.23 act 3.67 | mix-act +0.40 | P(over) 0.402 vs over-rate 0.333 Brier 0.220 | p_sel 0.40
+  3 >=10/18 ATP OVER                 n=  9 hit   4-5    44.4% P(side) 0.566 | line 1.72 fair 2.22 mix 2.32 base 2.61 act 2.11 | mix-act +0.21 | P(over) 0.566 vs over-rate 0.444 Brier 0.245 | p_sel 0.43
+  3 >=10/18 ATP UNDER                n= 15 hit  10-5    66.7% P(side) 0.588 | line 1.90 fair 1.40 mix 1.76 base 1.92 act 1.47 | mix-act +0.29 | P(over) 0.412 vs over-rate 0.333 Brier 0.203 | p_sel 0.49
+  3 >=10/18 WTA OVER                 n=  9 hit   4-5    44.4% P(side) 0.600 | line 4.39 fair 5.00 mix 4.84 base 4.59 act 4.00 | mix-act +0.84 | P(over) 0.600 vs over-rate 0.444 Brier 0.261 | p_sel 0.61
+  3 >=10/18 WTA UNDER                n= 11 hit   8-3    72.7% P(side) 0.597 | line 4.00 fair 3.55 mix 3.53 base 3.36 act 3.18 | mix-act +0.35 | P(over) 0.403 vs over-rate 0.273 Brier 0.219 | p_sel 0.52
+
+BY MONTH-HALF x LEAN
+  (9, 1) OVER                        n= 14 hit   7-7    50.0% P(side) 0.676 | line 4.18 fair 5.97 mix 5.81 base 5.33 act 4.29 | mix-act +1.53 | P(over) 0.676 vs over-rate 0.500 Brier 0.284 | p_sel 0.59
+  (9, 2) OVER                        n= 42 hit  25-17   59.5% P(side) 0.687 | line 4.12 fair 6.05 mix 5.97 base 5.54 act 4.43 | mix-act +1.54 | P(over) 0.687 vs over-rate 0.595 Brier 0.243 | p_sel 0.59
+  (10, 1) OVER                       n= 32 hit  15-17   46.9% P(side) 0.667 | line 3.78 fair 5.03 mix 4.97 base 4.29 act 3.69 | mix-act +1.28 | P(over) 0.667 vs over-rate 0.469 Brier 0.306 | p_sel 0.64
+  (10, 2) OVER                       n= 21 hit   7-14   33.3% P(side) 0.584 | line 3.21 fair 3.81 mix 3.82 base 3.80 act 3.00 | mix-act +0.82 | P(over) 0.584 vs over-rate 0.333 Brier 0.279 | p_sel 0.51
+  (11, 1) OVER                       n=  1 hit   1-0   100.0% P(side) 0.631 | line 4.50 fair 6.00 mix 5.25 base 5.32 act 5.00 | mix-act +0.25 | P(over) 0.631 vs over-rate 1.000 Brier 0.136 | p_sel 0.57
+  (9, 1) UNDER                       n= 19 hit   8-11   42.1% P(side) 0.672 | line 4.03 fair 3.06 mix 3.09 base 2.27 act 4.32 | mix-act -1.23 | P(over) 0.328 vs over-rate 0.579 Brier 0.339 | p_sel 0.51
+  (9, 2) UNDER                       n= 25 hit  13-12   52.0% P(side) 0.579 | line 3.28 fair 2.92 mix 3.12 base 2.70 act 2.96 | mix-act +0.17 | P(over) 0.421 vs over-rate 0.480 Brier 0.238 | p_sel 0.52
+  (10, 1) UNDER                      n= 21 hit  15-6    71.4% P(side) 0.549 | line 2.74 fair 2.29 mix 2.73 base 2.25 act 2.19 | mix-act +0.54 | P(over) 0.451 vs over-rate 0.286 Brier 0.232 | p_sel 0.53
+  (10, 2) UNDER                      n= 28 hit  18-10   64.3% P(side) 0.595 | line 2.88 fair 2.36 mix 2.58 base 2.67 act 2.43 | mix-act +0.15 | P(over) 0.405 vs over-rate 0.357 Brier 0.213 | p_sel 0.48
+  (11, 1) UNDER                      n=  1 hit   1-0   100.0% P(side) 0.524 | line 4.50 fair 4.00 mix 4.32 base 3.69 act 3.00 | mix-act +1.32 | P(over) 0.476 vs over-rate 0.000 Brier 0.227 | p_sel 0.75
+
+BY p_sel band x LEAN (all periods)
+  OVER p_sel 0.00-0.35               n=  9 hit   3-6    33.3% P(side) 0.592 | line 1.72 fair 2.38 mix 2.72 base 3.50 act 1.67 | mix-act +1.05 | P(over) 0.592 vs over-rate 0.333 Brier 0.304 | p_sel 0.22
+  OVER p_sel 0.35-0.50               n= 14 hit   6-8    42.9% P(side) 0.600 | line 3.39 fair 4.45 mix 4.58 base 4.66 act 3.64 | mix-act +0.93 | P(over) 0.600 vs over-rate 0.429 Brier 0.268 | p_sel 0.44
+  OVER p_sel 0.50-0.65               n= 45 hit  26-19   57.8% P(side) 0.657 | line 3.90 fair 5.59 mix 5.43 base 5.15 act 3.96 | mix-act +1.48 | P(over) 0.657 vs over-rate 0.578 Brier 0.246 | p_sel 0.58
+  OVER p_sel 0.65-0.80               n= 32 hit  15-17   46.9% P(side) 0.677 | line 4.22 fair 5.67 mix 5.52 base 4.67 act 4.22 | mix-act +1.30 | P(over) 0.677 vs over-rate 0.469 Brier 0.289 | p_sel 0.69
+  OVER p_sel 0.80-1.01               n= 10 hit   5-5    50.0% P(side) 0.759 | line 5.10 fair 6.80 mix 6.66 base 5.18 act 5.30 | mix-act +1.36 | P(over) 0.759 vs over-rate 0.500 Brier 0.323 | p_sel 0.86
+  UNDER p_sel 0.00-0.35              n= 11 hit   8-3    72.7% P(side) 0.589 | line 2.50 fair 2.00 mix 2.48 base 2.96 act 2.36 | mix-act +0.11 | P(over) 0.411 vs over-rate 0.273 Brier 0.205 | p_sel 0.29
+  UNDER p_sel 0.35-0.50              n= 32 hit  18-14   56.2% P(side) 0.596 | line 2.98 fair 2.40 mix 2.66 base 2.41 act 2.69 | mix-act -0.02 | P(over) 0.404 vs over-rate 0.438 Brier 0.258 | p_sel 0.43
+  UNDER p_sel 0.50-0.65              n= 39 hit  23-16   59.0% P(side) 0.598 | line 3.58 fair 3.03 mix 3.17 base 2.58 act 3.23 | mix-act -0.06 | P(over) 0.402 vs over-rate 0.410 Brier 0.247 | p_sel 0.57
+  UNDER p_sel 0.65-0.80              n= 11 hit   5-6    45.5% P(side) 0.596 | line 3.18 fair 2.65 mix 2.84 base 2.14 act 3.00 | mix-act -0.16 | P(over) 0.404 vs over-rate 0.545 Brier 0.284 | p_sel 0.72
+  UNDER p_sel 0.80-1.01              n=  1 hit   1-0   100.0% P(side) 0.544 | line 3.50 fair 3.00 mix 3.40 base 2.27 act 2.00 | mix-act +1.40 | P(over) 0.456 vs over-rate 0.000 Brier 0.208 | p_sel 0.82
+
+BY p_sel band x LEAN (>=10/12)
+  OVER p_sel 0.00-0.35               n=  5 hit   2-3    40.0% P(side) 0.564 | line 1.70 fair 2.20 mix 2.55 base 3.62 act 2.40 | mix-act +0.15 | P(over) 0.564 vs over-rate 0.400 Brier 0.251 | p_sel 0.22
+  OVER p_sel 0.35-0.50               n=  4 hit   0-4     0.0% P(side) 0.578 | line 3.50 fair 4.25 mix 4.45 base 4.81 act 2.50 | mix-act +1.95 | P(over) 0.578 vs over-rate 0.000 Brier 0.336 | p_sel 0.39
+  OVER p_sel 0.50-0.65               n= 12 hit   6-6    50.0% P(side) 0.597 | line 3.58 fair 4.50 mix 4.31 base 4.06 act 3.50 | mix-act +0.81 | P(over) 0.597 vs over-rate 0.500 Brier 0.270 | p_sel 0.58
+  OVER p_sel 0.65-0.80               n=  7 hit   1-6    14.3% P(side) 0.631 | line 4.21 fair 5.00 mix 4.81 base 4.16 act 2.86 | mix-act +1.95 | P(over) 0.631 vs over-rate 0.143 Brier 0.355 | p_sel 0.71
+  OVER p_sel 0.80-1.01               n=  4 hit   2-2    50.0% P(side) 0.754 | line 5.25 fair 7.00 mix 6.90 base 5.46 act 5.50 | mix-act +1.40 | P(over) 0.754 vs over-rate 0.500 Brier 0.330 | p_sel 0.84
+  UNDER p_sel 0.00-0.35              n=  6 hit   4-2    66.7% P(side) 0.620 | line 2.50 fair 2.00 mix 2.31 base 2.97 act 2.50 | mix-act -0.19 | P(over) 0.380 vs over-rate 0.333 Brier 0.189 | p_sel 0.26
+  UNDER p_sel 0.35-0.50              n= 10 hit   8-2    80.0% P(side) 0.566 | line 2.40 fair 1.90 mix 2.26 base 2.37 act 1.70 | mix-act +0.56 | P(over) 0.434 vs over-rate 0.200 Brier 0.209 | p_sel 0.41
+  UNDER p_sel 0.50-0.65              n= 11 hit   7-4    63.6% P(side) 0.597 | line 3.55 fair 3.00 mix 3.12 base 2.87 act 3.00 | mix-act +0.12 | P(over) 0.403 vs over-rate 0.364 Brier 0.217 | p_sel 0.57
+  UNDER p_sel 0.65-0.80              n=  5 hit   2-3    40.0% P(side) 0.561 | line 2.90 fair 2.40 mix 2.70 base 2.33 act 2.80 | mix-act -0.10 | P(over) 0.439 vs over-rate 0.600 Brier 0.262 | p_sel 0.72
+
+versions:
+Counter({('1 <10/12', '2026.07.23-bp-a2'): 140, ('3 >=10/18', '2026.10.18-fs'): 15, ('3 >=10/18', '2026.10.26-fs-scenario'): 14, ('2 10/12-10/17', '2026.07.23-bp-a2'): 10, ('3 >=10/18', '2026.10.22-ace-points'): 8, ('2 10/12-10/17', '2026.10.14-shared-wp'): 7, ('3 >=10/18', '2026.10.22-ace-breaks'): 4, ('3 >=10/18', '2026.10.18-aces-oq'): 3, ('2 10/12-10/17', '2026.10.17-bp-data'): 3})
+
+surface: Counter({('1 <10/12', 'Hard'): 128, ('3 >=10/18', 'Hard'): 44, ('1 <10/12', 'Clay'): 12, ('2 10/12-10/17', 'Hard'): 10, ('2 10/12-10/17', 'Clay'): 10})

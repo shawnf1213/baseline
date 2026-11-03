@@ -1,0 +1,6 @@
+PAIRED (same rows): rows where the two leans differ, and who was right
+  pp     WTA: n=47 leans differ on 9: ship right 7, live right 2 (two-sided sign test p=0.180) | Brier ship-live -0.0128 (P(ship worse) 0.108) | MAE ship-live -0.064 (P(ship worse) 0.180)
+  pp     ALL: n=86 leans differ on 9: ship right 7, live right 2 (two-sided sign test p=0.180) | Brier ship-live -0.0070 (P(ship worse) 0.112) | MAE ship-live -0.035 (P(ship worse) 0.186)
+  posted WTA: n=76 leans differ on 19: ship right 12, live right 7 (two-sided sign test p=0.359) | Brier ship-live -0.0130 (P(ship worse) 0.224) | MAE ship-live -0.211 (P(ship worse) 0.014)
+  posted ALL: n=127 leans differ on 19: ship right 12, live right 7 (two-sided sign test p=0.359) | Brier ship-live -0.0078 (P(ship worse) 0.212) | MAE ship-live -0.126 (P(ship worse) 0.015)
+  corpus WTA OOS: n=2162 leans differ on 217: ship right 121, live right 96 (sign test p=0.103)

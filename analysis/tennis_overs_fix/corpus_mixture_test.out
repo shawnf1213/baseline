@@ -1,0 +1,93 @@
+elo replayed over 101140 matches
+ATP Elo recalibration: a -0.000 slope 0.598
+WTA Elo recalibration: a +0.000 slope 0.621
+records with a line: 26738
+scored in 90s
+======================================================================================================================================================
+train <07-01 (in-sample)
+  ATP                          live n= 10970 hit  62.6% (OVER  3761 @  59.5%, UNDER @  64.2%) | fair ME -0.211 MAE 1.242 | mean ME +0.019 | Brier 0.2253 RPS 0.0860 | P(over) 0.435 vs 0.439
+  ATP                          full n= 10970 hit  62.9% (OVER  3733 @  60.0%, UNDER @  64.3%) | fair ME -0.220 MAE 1.228 | mean ME -0.008 | Brier 0.2247 RPS 0.0845 | P(over) 0.433 vs 0.439
+  ATP                          G    n= 10970 hit  62.7% (OVER  3586 @  60.2%, UNDER @  63.9%) | fair ME -0.268 MAE 1.234 | mean ME -0.023 | Brier 0.2252 RPS 0.0852 | P(over) 0.431 vs 0.439
+  ATP                          A    n= 10970 hit  62.8% (OVER  3896 @  59.5%, UNDER @  64.6%) | fair ME -0.179 MAE 1.232 | mean ME +0.032 | Brier 0.2250 RPS 0.0850 | P(over) 0.439 vs 0.439
+  ATP                          P    n= 10970 hit  63.0% (OVER  3593 @  60.6%, UNDER @  64.2%) | fair ME -0.235 MAE 1.223 | mean ME -0.030 | Brier 0.2241 RPS 0.0842 | P(over) 0.428 vs 0.439
+     live confident (|P-0.5|>=.05) n= 8630 hit  65.5% OVER 2662 @  62.8% UNDER @  66.6%
+     full confident (|P-0.5|>=.05) n= 8835 hit  65.6% OVER 2746 @  63.1% UNDER @  66.8%
+     G    confident (|P-0.5|>=.05) n= 8692 hit  65.5% OVER 2536 @  63.6% UNDER @  66.3%
+     A    confident (|P-0.5|>=.05) n= 8745 hit  65.7% OVER 2848 @  62.4% UNDER @  67.3%
+     P    confident (|P-0.5|>=.05) n= 8833 hit  65.5% OVER 2591 @  63.5% UNDER @  66.4%
+  WTA                          live n= 11429 hit  63.0% (OVER  6380 @  61.3%, UNDER @  65.2%) | fair ME +0.296 MAE 1.625 | mean ME +0.233 | Brier 0.2253 RPS 0.1139 | P(over) 0.515 vs 0.496
+  WTA                          full n= 11429 hit  63.2% (OVER  5728 @  62.8%, UNDER @  63.6%) | fair ME +0.079 MAE 1.592 | mean ME -0.007 | Brier 0.2238 RPS 0.1112 | P(over) 0.496 vs 0.496
+  WTA                          G    n= 11429 hit  63.0% (OVER  6300 @  61.5%, UNDER @  64.9%) | fair ME +0.195 MAE 1.597 | mean ME +0.162 | Brier 0.2246 RPS 0.1118 | P(over) 0.515 vs 0.496
+  WTA                          A    n= 11429 hit  63.2% (OVER  5892 @  62.5%, UNDER @  64.0%) | fair ME +0.174 MAE 1.609 | mean ME +0.062 | Brier 0.2246 RPS 0.1127 | P(over) 0.497 vs 0.496
+  WTA                          P    n= 11429 hit  63.8% (OVER  5737 @  63.4%, UNDER @  64.2%) | fair ME +0.084 MAE 1.576 | mean ME -0.008 | Brier 0.2221 RPS 0.1104 | P(over) 0.495 vs 0.496
+     live confident (|P-0.5|>=.05) n= 8932 hit  65.7% OVER 5042 @  63.9% UNDER @  68.0%
+     full confident (|P-0.5|>=.05) n= 8819 hit  66.2% OVER 4428 @  65.6% UNDER @  66.8%
+     G    confident (|P-0.5|>=.05) n= 8636 hit  66.4% OVER 4831 @  64.5% UNDER @  68.8%
+     A    confident (|P-0.5|>=.05) n= 9014 hit  65.8% OVER 4632 @  64.9% UNDER @  66.9%
+     P    confident (|P-0.5|>=.05) n= 8689 hit  67.0% OVER 4343 @  66.3% UNDER @  67.6%
+======================================================================================================================================================
+holdout 07-01..10-17
+  ATP                          live n=  1786 hit  63.8% (OVER   553 @  72.2%, UNDER @  60.0%) | fair ME -0.480 MAE 1.265 | mean ME -0.239 | Brier 0.2224 RPS 0.0887 | P(over) 0.420 vs 0.499
+  ATP                          full n=  1786 hit  64.2% (OVER   539 @  73.5%, UNDER @  60.2%) | fair ME -0.488 MAE 1.269 | mean ME -0.284 | Brier 0.2223 RPS 0.0875 | P(over) 0.412 vs 0.499
+  ATP                          G    n=  1786 hit  63.9% (OVER   512 @  74.2%, UNDER @  59.8%) | fair ME -0.540 MAE 1.281 | mean ME -0.302 | Brier 0.2233 RPS 0.0884 | P(over) 0.413 vs 0.499
+  ATP                          A    n=  1786 hit  63.9% (OVER   574 @  71.6%, UNDER @  60.3%) | fair ME -0.435 MAE 1.261 | mean ME -0.231 | Brier 0.2214 RPS 0.0874 | P(over) 0.420 vs 0.499
+  ATP                          P    n=  1786 hit  64.6% (OVER   529 @  74.5%, UNDER @  60.4%) | fair ME -0.492 MAE 1.265 | mean ME -0.301 | Brier 0.2233 RPS 0.0877 | P(over) 0.409 vs 0.499
+     live confident (|P-0.5|>=.05) n= 1430 hit  66.9% OVER 389 @  76.3% UNDER @  63.3%
+     full confident (|P-0.5|>=.05) n= 1460 hit  66.8% OVER 382 @  78.3% UNDER @  62.7%
+     G    confident (|P-0.5|>=.05) n= 1426 hit  66.7% OVER 351 @  78.9% UNDER @  62.7%
+     A    confident (|P-0.5|>=.05) n= 1452 hit  66.9% OVER 408 @  76.7% UNDER @  63.0%
+     P    confident (|P-0.5|>=.05) n= 1450 hit  67.3% OVER 354 @  80.5% UNDER @  63.0%
+  WTA                          live n=  1821 hit  63.4% (OVER  1036 @  61.5%, UNDER @  66.0%) | fair ME +0.236 MAE 1.590 | mean ME +0.168 | Brier 0.2234 RPS 0.1109 | P(over) 0.517 vs 0.496
+  WTA                          full n=  1821 hit  64.0% (OVER   903 @  63.8%, UNDER @  64.3%) | fair ME -0.025 MAE 1.552 | mean ME -0.108 | Brier 0.2217 RPS 0.1089 | P(over) 0.491 vs 0.496
+  WTA                          G    n=  1821 hit  63.6% (OVER   980 @  62.3%, UNDER @  65.2%) | fair ME +0.082 MAE 1.561 | mean ME +0.063 | Brier 0.2222 RPS 0.1092 | P(over) 0.511 vs 0.496
+  WTA                          A    n=  1821 hit  63.9% (OVER   957 @  62.9%, UNDER @  65.0%) | fair ME +0.110 MAE 1.562 | mean ME -0.007 | Brier 0.2225 RPS 0.1098 | P(over) 0.498 vs 0.496
+  WTA                          P    n=  1821 hit  65.1% (OVER   913 @  64.7%, UNDER @  65.5%) | fair ME -0.020 MAE 1.544 | mean ME -0.107 | Brier 0.2200 RPS 0.1085 | P(over) 0.490 vs 0.496
+     live confident (|P-0.5|>=.05) n= 1430 hit  66.9% OVER 828 @  65.2% UNDER @  69.3%
+     full confident (|P-0.5|>=.05) n= 1425 hit  67.5% OVER 708 @  66.9% UNDER @  68.1%
+     G    confident (|P-0.5|>=.05) n= 1397 hit  67.6% OVER 769 @  66.7% UNDER @  68.6%
+     A    confident (|P-0.5|>=.05) n= 1446 hit  67.7% OVER 760 @  67.2% UNDER @  68.2%
+     P    confident (|P-0.5|>=.05) n= 1401 hit  68.5% OVER 695 @  68.3% UNDER @  68.6%
+======================================================================================================================================================
+live window 10-18..11-02
+  ATP                          live n=   391 hit  70.3% (OVER    95 @  69.5%, UNDER @  70.6%) | fair ME -0.171 MAE 1.031 | mean ME +0.033 | Brier 0.2005 RPS 0.0741 | P(over) 0.387 vs 0.391
+  ATP                          full n=   391 hit  71.1% (OVER   100 @  70.0%, UNDER @  71.5%) | fair ME -0.182 MAE 1.041 | mean ME +0.025 | Brier 0.2002 RPS 0.0733 | P(over) 0.383 vs 0.391
+  ATP                          G    n=   391 hit  71.4% (OVER    91 @  72.5%, UNDER @  71.0%) | fair ME -0.228 MAE 1.031 | mean ME +0.012 | Brier 0.2019 RPS 0.0741 | P(over) 0.386 vs 0.391
+  ATP                          A    n=   391 hit  70.8% (OVER   101 @  69.3%, UNDER @  71.4%) | fair ME -0.146 MAE 1.041 | mean ME +0.052 | Brier 0.1991 RPS 0.0733 | P(over) 0.387 vs 0.391
+  ATP                          P    n=   391 hit  70.3% (OVER    93 @  69.9%, UNDER @  70.5%) | fair ME -0.199 MAE 1.054 | mean ME -0.005 | Brier 0.1997 RPS 0.0735 | P(over) 0.376 vs 0.391
+     live confident (|P-0.5|>=.05) n=  324 hit  74.1% OVER 64 @  73.4% UNDER @  74.2%
+     full confident (|P-0.5|>=.05) n=  329 hit  72.0% OVER 67 @  70.1% UNDER @  72.5%
+     G    confident (|P-0.5|>=.05) n=  330 hit  72.7% OVER 60 @  71.7% UNDER @  73.0%
+     A    confident (|P-0.5|>=.05) n=  326 hit  72.7% OVER 68 @  73.5% UNDER @  72.5%
+     P    confident (|P-0.5|>=.05) n=  329 hit  71.7% OVER 62 @  67.7% UNDER @  72.7%
+  WTA                          live n=   341 hit  65.1% (OVER   197 @  61.4%, UNDER @  70.1%) | fair ME +0.375 MAE 1.630 | mean ME +0.306 | Brier 0.2290 RPS 0.1138 | P(over) 0.520 vs 0.481
+  WTA                          full n=   341 hit  63.9% (OVER   167 @  62.3%, UNDER @  65.5%) | fair ME +0.132 MAE 1.598 | mean ME +0.051 | Brier 0.2266 RPS 0.1115 | P(over) 0.492 vs 0.481
+  WTA                          G    n=   341 hit  64.5% (OVER   183 @  61.7%, UNDER @  67.7%) | fair ME +0.264 MAE 1.613 | mean ME +0.221 | Brier 0.2273 RPS 0.1122 | P(over) 0.512 vs 0.481
+  WTA                          A    n=   341 hit  64.8% (OVER   178 @  62.4%, UNDER @  67.5%) | fair ME +0.238 MAE 1.610 | mean ME +0.133 | Brier 0.2278 RPS 0.1124 | P(over) 0.501 vs 0.481
+  WTA                          P    n=   341 hit  63.3% (OVER   171 @  61.4%, UNDER @  65.3%) | fair ME +0.147 MAE 1.619 | mean ME +0.047 | Brier 0.2250 RPS 0.1111 | P(over) 0.491 vs 0.481
+     live confident (|P-0.5|>=.05) n=  262 hit  66.4% OVER 152 @  63.8% UNDER @  70.0%
+     full confident (|P-0.5|>=.05) n=  264 hit  67.0% OVER 133 @  63.9% UNDER @  70.2%
+     G    confident (|P-0.5|>=.05) n=  256 hit  67.6% OVER 141 @  65.2% UNDER @  70.4%
+     A    confident (|P-0.5|>=.05) n=  267 hit  67.0% OVER 142 @  63.4% UNDER @  71.2%
+     P    confident (|P-0.5|>=.05) n=  255 hit  67.8% OVER 128 @  67.2% UNDER @  68.5%
+======================================================================================================================================================
+ALL OUT OF SAMPLE
+  ATP                          live n=  2177 hit  65.0% (OVER   648 @  71.8%, UNDER @  62.1%) | fair ME -0.425 MAE 1.223 | mean ME -0.190 | Brier 0.2185 RPS 0.0860 | P(over) 0.414 vs 0.480
+  ATP                          full n=  2177 hit  65.5% (OVER   639 @  72.9%, UNDER @  62.4%) | fair ME -0.433 MAE 1.228 | mean ME -0.229 | Brier 0.2183 RPS 0.0849 | P(over) 0.407 vs 0.480
+  ATP                          G    n=  2177 hit  65.3% (OVER   603 @  74.0%, UNDER @  61.9%) | fair ME -0.484 MAE 1.236 | mean ME -0.245 | Brier 0.2194 RPS 0.0859 | P(over) 0.408 vs 0.480
+  ATP                          A    n=  2177 hit  65.2% (OVER   675 @  71.3%, UNDER @  62.5%) | fair ME -0.383 MAE 1.222 | mean ME -0.181 | Brier 0.2174 RPS 0.0848 | P(over) 0.414 vs 0.480
+  ATP                          P    n=  2177 hit  65.6% (OVER   622 @  73.8%, UNDER @  62.3%) | fair ME -0.440 MAE 1.227 | mean ME -0.248 | Brier 0.2190 RPS 0.0851 | P(over) 0.403 vs 0.480
+     live confident (|P-0.5|>=.05) n= 1754 hit  68.2% OVER 453 @  75.9% UNDER @  65.5%
+     full confident (|P-0.5|>=.05) n= 1789 hit  67.7% OVER 449 @  77.1% UNDER @  64.6%
+     G    confident (|P-0.5|>=.05) n= 1756 hit  67.8% OVER 411 @  77.9% UNDER @  64.8%
+     A    confident (|P-0.5|>=.05) n= 1778 hit  67.9% OVER 476 @  76.3% UNDER @  64.9%
+     P    confident (|P-0.5|>=.05) n= 1779 hit  68.1% OVER 416 @  78.6% UNDER @  64.9%
+  WTA                          live n=  2162 hit  63.7% (OVER  1233 @  61.5%, UNDER @  66.6%) | fair ME +0.258 MAE 1.596 | mean ME +0.190 | Brier 0.2243 RPS 0.1114 | P(over) 0.517 vs 0.494
+  WTA                          full n=  2162 hit  64.0% (OVER  1070 @  63.6%, UNDER @  64.5%) | fair ME -0.000 MAE 1.559 | mean ME -0.083 | Brier 0.2224 RPS 0.1093 | P(over) 0.492 vs 0.494
+  WTA                          G    n=  2162 hit  63.8% (OVER  1163 @  62.3%, UNDER @  65.6%) | fair ME +0.111 MAE 1.569 | mean ME +0.088 | Brier 0.2230 RPS 0.1097 | P(over) 0.512 vs 0.494
+  WTA                          A    n=  2162 hit  64.1% (OVER  1135 @  62.8%, UNDER @  65.4%) | fair ME +0.130 MAE 1.570 | mean ME +0.015 | Brier 0.2233 RPS 0.1102 | P(over) 0.498 vs 0.494
+  WTA                          P    n=  2162 hit  64.8% (OVER  1084 @  64.2%, UNDER @  65.5%) | fair ME +0.006 MAE 1.556 | mean ME -0.082 | Brier 0.2208 RPS 0.1089 | P(over) 0.491 vs 0.494
+     live confident (|P-0.5|>=.05) n= 1692 hit  66.8% OVER 980 @  65.0% UNDER @  69.4%
+     full confident (|P-0.5|>=.05) n= 1689 hit  67.4% OVER 841 @  66.5% UNDER @  68.4%
+     G    confident (|P-0.5|>=.05) n= 1653 hit  67.6% OVER 910 @  66.5% UNDER @  68.9%
+     A    confident (|P-0.5|>=.05) n= 1713 hit  67.6% OVER 902 @  66.6% UNDER @  68.7%
+     P    confident (|P-0.5|>=.05) n= 1656 hit  68.4% OVER 823 @  68.2% UNDER @  68.5%

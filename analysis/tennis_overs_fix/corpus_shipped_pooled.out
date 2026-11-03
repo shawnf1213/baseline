@@ -1,0 +1,14 @@
+OOS 07-01..11-02 BP Won, both tours, as shipped (ATP live, WTA bp-elastic-1)
+  ALL   live n= 4339 hit  64.3% | fair ME -0.085 MAE 1.409 | Brier 0.2214
+  ALL   ship n= 4339 hit  64.9% | fair ME -0.210 MAE 1.389 | Brier 0.2196
+  OVER  live n= 1881 hit  65.0% | fair ME +0.213 MAE 1.430 | Brier 0.2225
+  OVER  ship n= 1732 hit  67.0% | fair ME -0.046 MAE 1.381 | Brier 0.2168
+  UNDER live n= 2458 hit  63.8% | fair ME -0.313 MAE 1.393 | Brier 0.2205
+  UNDER ship n= 2607 hit  63.5% | fair ME -0.319 MAE 1.394 | Brier 0.2215
+live window 10-18..11-02 BP Won, both tours, as shipped (ATP live, WTA bp-elastic-1)
+  ALL   live n=  732 hit  67.9% | fair ME +0.083 MAE 1.310 | Brier 0.2137
+  ALL   ship n=  732 hit  67.1% | fair ME -0.023 MAE 1.305 | Brier 0.2119
+  OVER  live n=  292 hit  64.0% | fair ME +0.223 MAE 1.366 | Brier 0.2290
+  OVER  ship n=  266 hit  64.3% | fair ME +0.049 MAE 1.312 | Brier 0.2222
+  UNDER live n=  440 hit  70.5% | fair ME -0.009 MAE 1.273 | Brier 0.2036
+  UNDER ship n=  466 hit  68.7% | fair ME -0.064 MAE 1.300 | Brier 0.2060

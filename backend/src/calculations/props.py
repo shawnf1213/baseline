@@ -3243,6 +3243,63 @@ _BP_LOPSIDED_GUARD = (os.getenv("BP_LOPSIDED_GUARD", "0") or "0").strip().lower(
     "1", "true", "yes", "on")
 _BP_SCALE_LO, _BP_SCALE_HI = 0.5, 2.0   # sanity clamp on the matchup scale
 
+# ── THE SCENARIO MEANS, MEASURED INSTEAD OF ASSUMED (2026-11-02, `bp-elastic-1`) ──
+# Operator, 11/02: tennis OVERs on the count props lose and UNDERs win. On every
+# graded Break Points Won priced play since 10/18 (selection-free) the mixture
+# said P(over) 0.483 and the realised over-rate was 0.384; its OVER leans hit
+# 14-24 at a claimed 57%.
+#
+# The mixture takes each scenario's break count as the fitted table x a scale
+# that was ASSUMED: the full matchup level in a win (x L) and a third of it in a
+# loss (x 1 + 0.35 (L - 1)). Measured on the stat corpus — 13-14k walk-forward
+# tour-level player-matches per tour, the level replayed with src/bp_points'
+# own code, matches before 2026-07-01 only — the shape is the other way round
+# and the count also moves with the match win probability inside a scenario:
+#
+#     E[breaks | scenario s, level L, p] = A_s x L^G_s x exp(H_s x logit p)
+#     WTA  win 2-0  G 0.55   win 2-1  G 0.58   lose 1-2  G 0.78   lose 0-2  G 1.17
+#          H -0.085 to -0.102 in every scenario (a bigger favourite who wins
+#          breaks a little LESS: her serve did the work), and the table 1-10%
+#          high (tour-level 2024-26: 0.99 / 0.95 / 0.96 / 0.90 of it).
+#
+# So a strong returner who is also the favourite — the OVER lean — had her
+# level applied in full where it matters least and her win probability counted
+# again through the scenario weights: WTA level 1.34 in a straight-sets win,
+# table x level 6.36 breaks, realised 5.16.
+#
+# WTA, out of sample, live mixture -> this one (analysis/tennis_overs_fix/REPORT.md):
+#   priced plays 10/18-11/02, the live level   n=47   hit 44.4 -> 55.6%  fair-line
+#     error +0.26 -> +0.11, MAE 1.83 -> 1.77, Brier 0.2530 -> 0.2403
+#   posted picks 09/01-11/02                   n=76   hit 53.9 -> 60.5%  +0.62 -> +0.17,
+#     MAE 1.64 -> 1.43, Brier 0.2517 -> 0.2387
+#   corpus 07/01-11/02 (Elo p, trailing line)  n=2162 hit 63.7 -> 64.8%  +0.26 -> +0.01,
+#     MAE 1.596 -> 1.556, Brier 0.2243 -> 0.2208 (its last 16 days alone, n=341:
+#     hit 65.1 -> 63.3%, error / MAE / Brier still better)
+# The ATP is NOT switched: no variant beat the live ATP mixture on every
+# criterion (ATP keeps the table and the 1.0 / 0.35 scale; its fitted constants
+# are recorded below for the next test). Best of five keeps the live
+# construction everywhere (the fit is best of three). BP_SCEN_ELASTIC=0 restores
+# the old mixture exactly; BP_SCEN_ELASTIC_TOURS picks the tours (default WTA).
+BP_SCEN_ELASTIC = (os.getenv("BP_SCEN_ELASTIC", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+BP_SCEN_ELASTIC_TOURS = frozenset(
+    t.strip().upper() for t in (os.getenv("BP_SCEN_ELASTIC_TOURS", "WTA") or "").split(",") if t.strip())
+# (A, G, H, PHI): level-1 mean, level elasticity, win-probability slope (per unit
+# logit), dispersion index (var / mean). analysis/tennis_overs_fix/elastic_p_params.json.
+_BP_ELASTIC = {
+    "WTA": {"S1": (4.6098, 0.5454, -0.0852, 0.3023), "S2": (5.5597, 0.5813, -0.0879, 0.4749),
+            "S3": (4.2216, 0.7809, -0.1016, 0.6635), "S4": (1.7527, 1.1689, -0.0992, 0.9625)},
+    "ATP": {"S1": (2.6047, 0.6274, -0.0713, 0.7614), "S2": (2.8829, 0.7670, -0.1405, 0.9881),
+            "S3": (2.1423, 0.9079, -0.1237, 0.8348), "S4": (0.7735, 1.2395, -0.1548, 1.1652)},
+}
+_BP_ELASTIC_Z = 2.0     # logit(p) clamp: the fit saw |logit| <= 1.3 (99%); 2.0 = p 0.12-0.88
+
+
+def _bp_elastic_on(tour, match_format) -> bool:
+    return (BP_SCEN_ELASTIC and match_format != "best_of_5"
+            and str(tour or "").upper() in BP_SCEN_ELASTIC_TOURS
+            and str(tour or "").upper() in _BP_ELASTIC)
+
 
 def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
                         match_format="best_of_3", loss_weight=None, mean_hold=None,
@@ -3274,6 +3331,14 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
     lw = BP_LOSS_MATCHUP_WEIGHT if loss_weight is None else float(loss_weight)
     win_scale = base_scale
     loss_scale = 1.0 + (base_scale - 1.0) * lw
+    # bp-elastic-1 (see _BP_ELASTIC): the fitted scenario means replace
+    # table x assumed scale for this tour; the scenario probabilities, the
+    # count law and every caller are unchanged. A loss_weight override (the
+    # old backtest sweep) means the caller wants the old construction.
+    elastic = _BP_ELASTIC[str(tour).upper()] if (
+        loss_weight is None and _bp_elastic_on(tour, match_format)) else None
+    if elastic is not None:
+        _z = max(-_BP_ELASTIC_Z, min(_BP_ELASTIC_Z, math.log(p_sel / (1.0 - p_sel))))
     p_over = 0.0
     mix_mean = 0.0
     contrib = {}
@@ -3289,6 +3354,10 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
         # dispersion (var/mean) at every scale. BP_SD_SQRT_SCALE=0 restores it.
         mu_s = mu * f
         sd_s = sd * (math.sqrt(f) if BP_SD_SQRT_SCALE else f)
+        if elastic is not None:
+            _a, _g, _h, _phi = elastic[s]
+            mu_s = _a * base_scale ** _g * math.exp(_h * _z)
+            sd_s = math.sqrt(_phi * mu_s)          # the fitted dispersion index
         scaled_mu[s] = round(mu_s, 2)
         # Break counts are non-negative integers and right-skewed — see
         # _count_sf. The Normal this replaced overstated P(over) by 7.1 pp in
@@ -3311,6 +3380,7 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
         "p3_win": round(p3_win, 3),
         "p3_lose": round(p3_lose, 3),
         "p_win_match": round(p_sel, 4),
+        "scenario_model": "bp-elastic-1" if elastic is not None else "table",
     }
 
 

@@ -1,0 +1,28 @@
+========================================================================================================================
+OUT OF SAMPLE 07-01..11-02
+  ATP live OVER  n=  648 hit  71.8% | fair ME -0.215 MAE 1.196 | mean ME -0.166 | Brier 0.2102
+  ATP live UNDER n= 1529 hit  62.1% | fair ME -0.514 MAE 1.235 | mean ME -0.200 | Brier 0.2220
+  ATP live bands: 0.50-0.55: claimed 0.525 hit 0.515 (n=423) | 0.55-0.60: claimed 0.574 hit 0.578 (n=438) | 0.60-0.65: claimed 0.626 hit 0.657 (n=359) | 0.65-0.70: claimed 0.674 hit 0.689 (n=318) | 0.70-1.01: claimed 0.780 hit 0.764 (n=639)
+  ATP P    OVER  n=  622 hit  73.8% | fair ME -0.437 MAE 1.273 | mean ME -0.394 | Brier 0.2079
+  ATP P    UNDER n= 1555 hit  62.3% | fair ME -0.441 MAE 1.208 | mean ME -0.189 | Brier 0.2235
+  ATP P    bands: 0.50-0.55: claimed 0.524 hit 0.543 (n=398) | 0.55-0.60: claimed 0.576 hit 0.630 (n=381) | 0.60-0.65: claimed 0.625 hit 0.607 (n=382) | 0.65-0.70: claimed 0.673 hit 0.676 (n=340) | 0.70-1.01: claimed 0.782 hit 0.754 (n=676)
+  WTA live OVER  n= 1233 hit  61.5% | fair ME +0.438 MAE 1.552 | mean ME +0.250 | Brier 0.2290
+  WTA live UNDER n=  929 hit  66.6% | fair ME +0.018 MAE 1.654 | mean ME +0.110 | Brier 0.2179
+  WTA live bands: 0.50-0.55: claimed 0.524 hit 0.523 (n=470) | 0.55-0.60: claimed 0.575 hit 0.597 (n=404) | 0.60-0.65: claimed 0.624 hit 0.634 (n=385) | 0.65-0.70: claimed 0.673 hit 0.665 (n=313) | 0.70-1.01: claimed 0.777 hit 0.742 (n=590)
+  WTA P    OVER  n= 1084 hit  64.2% | fair ME +0.054 MAE 1.492 | mean ME -0.153 | Brier 0.2207
+  WTA P    UNDER n= 1078 hit  65.5% | fair ME -0.042 MAE 1.621 | mean ME -0.012 | Brier 0.2208
+  WTA P    bands: 0.50-0.55: claimed 0.526 hit 0.534 (n=506) | 0.55-0.60: claimed 0.575 hit 0.623 (n=443) | 0.60-0.65: claimed 0.625 hit 0.637 (n=383) | 0.65-0.70: claimed 0.674 hit 0.673 (n=336) | 0.70-1.01: claimed 0.774 hit 0.781 (n=494)
+========================================================================================================================
+live window 10-18..11-02
+  ATP live OVER  n=   95 hit  69.5% | fair ME -0.179 MAE 1.042 | mean ME -0.124 | Brier 0.2151
+  ATP live UNDER n=  296 hit  70.6% | fair ME -0.169 MAE 1.027 | mean ME +0.084 | Brier 0.1958
+  ATP live bands: 0.50-0.55: claimed 0.524 hit 0.522 (n=67) | 0.55-0.60: claimed 0.576 hit 0.657 (n=70) | 0.60-0.65: claimed 0.625 hit 0.692 (n=65) | 0.65-0.70: claimed 0.675 hit 0.712 (n=66) | 0.70-1.01: claimed 0.783 hit 0.829 (n=123)
+  ATP P    OVER  n=   93 hit  69.9% | fair ME -0.194 MAE 1.075 | mean ME -0.175 | Brier 0.2207
+  ATP P    UNDER n=  298 hit  70.5% | fair ME -0.201 MAE 1.047 | mean ME +0.048 | Brier 0.1932
+  ATP P    bands: 0.50-0.55: claimed 0.525 hit 0.629 (n=62) | 0.55-0.60: claimed 0.573 hit 0.586 (n=58) | 0.60-0.65: claimed 0.626 hit 0.615 (n=65) | 0.65-0.70: claimed 0.674 hit 0.705 (n=61) | 0.70-1.01: claimed 0.777 hit 0.821 (n=145)
+  WTA live OVER  n=  197 hit  61.4% | fair ME +0.416 MAE 1.523 | mean ME +0.255 | Brier 0.2358
+  WTA live UNDER n=  144 hit  70.1% | fair ME +0.319 MAE 1.778 | mean ME +0.377 | Brier 0.2197
+  WTA live bands: 0.50-0.55: claimed 0.525 hit 0.608 (n=79) | 0.55-0.60: claimed 0.577 hit 0.582 (n=67) | 0.60-0.65: claimed 0.622 hit 0.738 (n=65) | 0.65-0.70: claimed 0.671 hit 0.632 (n=57) | 0.70-1.01: claimed 0.790 hit 0.699 (n=73)
+  WTA P    OVER  n=  171 hit  61.4% | fair ME +0.175 MAE 1.462 | mean ME -0.016 | Brier 0.2262
+  WTA P    UNDER n=  170 hit  65.3% | fair ME +0.118 MAE 1.776 | mean ME +0.111 | Brier 0.2238
+  WTA P    bands: 0.50-0.55: claimed 0.527 hit 0.500 (n=86) | 0.55-0.60: claimed 0.574 hit 0.603 (n=68) | 0.60-0.65: claimed 0.627 hit 0.681 (n=69) | 0.65-0.70: claimed 0.671 hit 0.733 (n=45) | 0.70-1.01: claimed 0.776 hit 0.712 (n=73)

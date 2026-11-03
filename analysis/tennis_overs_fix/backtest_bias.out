@@ -1,0 +1,53 @@
+graded: {'Break Points Won': 91, 'Aces': 24, 'Double Faults': 62}
+bias production applied: {'Break Points Won': [0], 'Aces': [0], 'Double Faults': [0]}
+==============================================================================================================
+Break Points Won 91
+  live (final)             n= 91 hit  43-43   50.0% | ME +0.23 MAE 1.37
+  raw (no correction)      n= 91 hit  43-43   50.0% | ME +0.23 MAE 1.37
+  carry 14d min 15         n= 91 hit  43-43   50.0% | ME +0.15 MAE 1.39
+  carry 21d min 20         n= 91 hit  43-43   50.0% | ME +0.15 MAE 1.39
+  carry 30d min 20         n= 91 hit  43-43   50.0% | ME +0.15 MAE 1.39
+  carry 30d min 30         n= 91 hit  43-43   50.0% | ME +0.12 MAE 1.38
+  carry 60d min 30         n= 91 hit  43-43   50.0% | ME +0.12 MAE 1.38
+ live lean OVER:
+     live                  n= 40 hit  14-25   35.9% | ME +0.65 MAE 1.50
+     carry 30d min 20      n= 40 hit  14-25   35.9% | ME +0.56 MAE 1.49
+ live lean UNDER:
+     live                  n= 51 hit  29-18   61.7% | ME -0.10 MAE 1.27
+     carry 30d min 20      n= 51 hit  29-18   61.7% | ME -0.18 MAE 1.32
+  carry-30/20 path (date, bias, n): [(datetime.date(2026, 10, 18), 0.0, 0), (datetime.date(2026, 10, 19), 0.0, 1), (datetime.date(2026, 10, 20), 0.0, 5), (datetime.date(2026, 10, 21), 0.0, 10), (datetime.date(2026, 10, 22), 0.19, 21), (datetime.date(2026, 10, 23), 0.0, 28), (datetime.date(2026, 10, 25), -0.14, 37), (datetime.date(2026, 10, 26), -0.16, 38), (datetime.date(2026, 10, 27), -0.15, 40), (datetime.date(2026, 10, 28), -0.11, 46), (datetime.date(2026, 10, 29), -0.3, 57), (datetime.date(2026, 10, 29), -0.33, 58)] ...
+==============================================================================================================
+Aces 24
+  live (final)             n= 24 hit  13-11   54.2% | ME -0.09 MAE 1.74
+  raw (no correction)      n= 24 hit  13-11   54.2% | ME -0.09 MAE 1.74
+  carry 14d min 15         n= 24 hit  13-11   54.2% | ME +0.08 MAE 1.89
+  carry 21d min 20         n= 24 hit  13-11   54.2% | ME -0.08 MAE 1.74
+  carry 30d min 20         n= 24 hit  13-11   54.2% | ME -0.08 MAE 1.74
+  carry 30d min 30         n= 24 hit  13-11   54.2% | ME -0.09 MAE 1.74
+  carry 60d min 30         n= 24 hit  13-11   54.2% | ME -0.09 MAE 1.74
+ live lean OVER:
+     live                  n= 13 hit   5-8    38.5% | ME +0.46 MAE 1.80
+     carry 30d min 20      n= 13 hit   5-8    38.5% | ME +0.47 MAE 1.80
+ live lean UNDER:
+     live                  n= 11 hit   8-3    72.7% | ME -0.74 MAE 1.66
+     carry 30d min 20      n= 11 hit   8-3    72.7% | ME -0.74 MAE 1.66
+  carry-30/20 path (date, bias, n): [(datetime.date(2026, 10, 21), 0.0, 0), (datetime.date(2026, 10, 28), 0.0, 4), (datetime.date(2026, 10, 29), 0.0, 6), (datetime.date(2026, 10, 30), 0.0, 8), (datetime.date(2026, 10, 31), 0.0, 16), (datetime.date(2026, 11, 2), 0.15, 22)] 
+==============================================================================================================
+Double Faults 62
+  live (final)             n= 62 hit  27-29   48.2% | ME +0.21 MAE 2.23
+  raw (no correction)      n= 62 hit  27-29   48.2% | ME +0.21 MAE 2.23
+  carry 14d min 15         n= 62 hit  30-32   48.4% | ME +0.25 MAE 2.23
+  carry 21d min 20         n= 62 hit  29-32   47.5% | ME +0.28 MAE 2.24
+  carry 30d min 20         n= 62 hit  29-32   47.5% | ME +0.28 MAE 2.24
+  carry 30d min 30         n= 62 hit  28-30   48.3% | ME +0.24 MAE 2.23
+  carry 60d min 30         n= 62 hit  28-30   48.3% | ME +0.24 MAE 2.23
+  df-serve-1 shadow mean   n= 55 hit  24-29   45.3% | ME +0.19 MAE 2.27
+ live lean OVER:
+     live                  n= 33 hit  16-17   48.5% | ME +0.64 MAE 2.08
+     carry 30d min 20      n= 33 hit  16-17   48.5% | ME +0.72 MAE 2.10
+     df-serve-1            n= 29 hit  15-13   53.6% | ME +0.24 MAE 1.87
+ live lean UNDER:
+     live                  n= 29 hit  11-12   47.8% | ME -0.27 MAE 2.39
+     carry 30d min 20      n= 29 hit  13-15   46.4% | ME -0.23 MAE 2.40
+     df-serve-1            n= 26 hit   9-16   36.0% | ME +0.13 MAE 2.70
+  carry-30/20 path (date, bias, n): [(datetime.date(2026, 10, 18), 0.0, 0), (datetime.date(2026, 10, 19), 0.0, 3), (datetime.date(2026, 10, 20), 0.0, 15), (datetime.date(2026, 10, 21), 0.28, 21), (datetime.date(2026, 10, 22), 0.2, 24), (datetime.date(2026, 10, 28), 0.16, 28), (datetime.date(2026, 10, 29), 0.03, 31), (datetime.date(2026, 10, 29), -0.02, 32), (datetime.date(2026, 10, 30), 0.16, 38), (datetime.date(2026, 10, 31), 0.05, 49), (datetime.date(2026, 11, 1), -0.15, 55)] 

@@ -1,0 +1,56 @@
+graded count-prop priced plays: 177
+[(('Break Points Won', '2026.10.26-fs-scenario'), 52), (('Double Faults', '2026.10.26-fs-scenario'), 34), (('Double Faults', '2026.10.18-fs'), 25), (('Break Points Won', '2026.10.18-fs'), 24), (('Aces', '2026.10.26-fs-scenario'), 20), (('Break Points Won', '2026.10.22-ace-points'), 9), (('Break Points Won', '2026.10.22-ace-breaks'), 5), (('Aces', '2026.10.18-fs'), 4), (('Double Faults', '2026.10.21-margin'), 3), (('Break Points Won', '2026.10.21-margin'), 1)]
+
+====================================================================================================
+Break Points Won 91
+  odds_type Counter({'standard': 87, None: 4})
+  tour Counter({'WTA': 50, 'ATP': 41}) surface Counter({'Hard': 87, 'Clay': 4})
+  courts [('Guangzhou, China', 12), ('Tokyo, Japan', 11), ('Basel, Switzerland', 10), ('Ningbo, China', 9), ('Almaty, Kazakhstan', 8), ('Osaka, Japan', 7), ('Lyon, France', 7), ('Brussels, Belgium', 6), ('Vienna, Austria', 6), ('Courmayeur, Italy', 5), ('Paris, France, Qualifying', 4), ('Querétaro, Mexico', 3), ('Hong Kong, Hong Kong', 2), ('Curitiba, Brazil', 1)]
+  ATP: n=41 mean line 1.72 raw 1.61 final 1.61 actual 1.39  P(act>line) 0.317  mean p_over 0.459
+  WTA: n=50 mean line 3.83 raw 3.84 final 3.84 actual 3.60  P(act>line) 0.400  mean p_over 0.496
+  side vs (final>line): {('UNDER', 'UNDER'): 48, (None, 'UNDER'): 3, (None, 'OVER'): 1, ('OVER', 'OVER'): 39}
+  has p_over: 91  p_side_raw: 87
+  lean OVER :  14-24   36.8%  line 2.74  raw 3.31  final 3.31  actual 2.69  bias(final) +0.62  pside 0.572
+  lean UNDER:  27-19   58.7%  line 2.97  raw 2.44  final 2.44  actual 2.56  bias(final) -0.12  pside 0.596
+
+  by week (start date) x tour:
+   2026-10-12 WTA n=  1  line 4.50  final 4.00  actual 3.00  over-rate 0.00  first_line nan
+   2026-10-19 ATP n= 21  line 1.74  final 1.67  actual 1.33  over-rate 0.29  first_line 1.77
+   2026-10-19 WTA n= 16  line 3.81  final 3.75  actual 3.88  over-rate 0.44  first_line 3.77
+   2026-10-26 ATP n= 20  line 1.70  final 1.55  actual 1.45  over-rate 0.35  first_line 1.75
+   2026-10-26 WTA n= 31  line 3.76  final 3.81  actual 3.45  over-rate 0.42  first_line 3.76
+   2026-11-02 WTA n=  2  line 4.75  final 5.00  actual 4.00  over-rate 0.00  first_line 4.50
+
+====================================================================================================
+Aces 24
+  odds_type Counter({'standard': 24})
+  tour Counter({'WTA': 20, 'ATP': 4}) surface Counter({'Hard': 24})
+  courts [('Hong Kong, Hong Kong, Qualifyi', 7), ('Tokyo, Japan', 6), ('Guangzhou, China', 5), ('Almaty, Kazakhstan', 2), ('Lyon, France', 2), ('Hong Kong, Hong Kong', 1), ('Chennai, India, Qualifying', 1)]
+  ATP: n=4 mean line 11.25 raw 8.28 final 8.28 actual 9.50  P(act>line) 0.250  mean p_over nan
+  WTA: n=20 mean line 3.35 raw 3.59 final 3.59 actual 3.45  P(act>line) 0.350  mean p_over nan
+  side vs (final>line): {(None, 'UNDER'): 11, (None, 'OVER'): 13}
+  has p_over: 0  p_side_raw: 0
+  lean OVER :   0-0     -    line nan  raw nan  final nan  actual nan  bias(final) +nan  pside nan
+  lean UNDER:   0-0     -    line nan  raw nan  final nan  actual nan  bias(final) +nan  pside nan
+
+  by week (start date) x tour:
+   2026-10-19 ATP n=  4  line 11.25  final 8.28  actual 9.50  over-rate 0.25  first_line 11.25
+   2026-10-26 WTA n= 19  line 3.45  final 3.68  actual 3.53  over-rate 0.32  first_line 3.39
+   2026-11-02 WTA n=  1  line 1.50  final 1.90  actual 2.00  over-rate 1.00  first_line 1.50
+
+====================================================================================================
+Double Faults 62
+  odds_type Counter({'standard': 53, None: 9})
+  tour Counter({'WTA': 62}) surface Counter({'Hard': 62})
+  courts [('Ningbo, China', 19), ('Osaka, Japan', 9), ('Hong Kong, Hong Kong, Qualifyi', 8), ('Guangzhou, China', 8), ('Tokyo, Japan', 7), ('Hong Kong, Hong Kong', 6), ('Chennai, India, Qualifying', 5)]
+  WTA: n=62 mean line 3.61 raw 3.80 final 3.80 actual 3.58  P(act>line) 0.468  mean p_over nan
+  side vs (final>line): {(None, 'OVER'): 33, (None, 'UNDER'): 29}
+  has p_over: 0  p_side_raw: 0
+  lean OVER :   0-0     -    line nan  raw nan  final nan  actual nan  bias(final) +nan  pside nan
+  lean UNDER:   0-0     -    line nan  raw nan  final nan  actual nan  bias(final) +nan  pside nan
+
+  by week (start date) x tour:
+   2026-10-19 WTA n= 28  line 4.23  final 4.23  actual 4.39  over-rate 0.46  first_line 4.12
+   2026-10-26 WTA n= 29  line 3.10  final 3.44  actual 3.07  over-rate 0.48  first_line 3.12
+   2026-11-02 WTA n=  5  line 3.10  final 3.38  actual 2.00  over-rate 0.40  first_line 3.10
+

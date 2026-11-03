@@ -1,0 +1,10 @@
+graded BP with rel shadow: 87
+  ALL                    n= 87 over-rate 0.379 | LIVE mean P(over) 0.479 Brier 0.2425 LL 0.6762 lean hit  41-43   48.8% (OVER leans 39) | REL mean P(over) 0.498 Brier 0.2476 LL 0.6877 lean hit  40-44   47.6% (OVER leans 45)
+  ATP                    n= 39 over-rate 0.333 | LIVE mean P(over) 0.457 Brier 0.2351 LL 0.6608 lean hit  20-18   52.6% (OVER leans 15) | REL mean P(over) 0.477 Brier 0.2372 LL 0.6662 lean hit  20-18   52.6% (OVER leans 17)
+  WTA                    n= 48 over-rate 0.417 | LIVE mean P(over) 0.498 Brier 0.2485 LL 0.6888 lean hit  21-25   45.7% (OVER leans 24) | REL mean P(over) 0.516 Brier 0.2560 LL 0.7051 lean hit  20-26   43.5% (OVER leans 28)
+  live lean OVER         n= 39 over-rate 0.359 | LIVE mean P(over) 0.572 Brier 0.2626 LL 0.7176 lean hit  14-24   36.8% (OVER leans 39) | REL mean P(over) 0.578 Brier 0.2671 LL 0.7276 lean hit  14-24   36.8% (OVER leans 38)
+  live lean UNDER        n= 48 over-rate 0.396 | LIVE mean P(over) 0.404 Brier 0.2261 LL 0.6426 lean hit  27-19   58.7% (OVER leans 0) | REL mean P(over) 0.433 Brier 0.2317 LL 0.6552 lean hit  26-20   56.5% (OVER leans 7)
+
+mean rel_level_live 0.9383563218390805 rel_level 0.9687586206896551 reliability 0.6088620689655172
+ATP level_live 0.877 level_rel 0.935 R 0.617
+WTA level_live 0.988 level_rel 0.996 R 0.602

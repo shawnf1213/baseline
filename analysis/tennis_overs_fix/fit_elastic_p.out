@@ -1,0 +1,10 @@
+ATP 10970
+  S1: level only G 0.573 | with p: A 2.605 G 0.627 (se 0.041)  H -0.071 (se 0.021) PHI 0.761  corr(logL, logit p) +0.40
+  S2: level only G 0.678 | with p: A 2.883 G 0.767 (se 0.051)  H -0.141 (se 0.028) PHI 0.988  corr(logL, logit p) +0.35
+  S3: level only G 0.837 | with p: A 2.142 G 0.908 (se 0.059)  H -0.124 (se 0.033) PHI 0.835  corr(logL, logit p) +0.34
+  S4: level only G 1.135 | with p: A 0.774 G 1.240 (se 0.077)  H -0.155 (se 0.043) PHI 1.165  corr(logL, logit p) +0.40
+WTA 11429
+  S1: level only G 0.443 | with p: A 4.610 G 0.545 (se 0.041)  H -0.085 (se 0.016) PHI 0.302  corr(logL, logit p) +0.46
+  S2: level only G 0.480 | with p: A 5.560 G 0.581 (se 0.053)  H -0.088 (se 0.021) PHI 0.475  corr(logL, logit p) +0.47
+  S3: level only G 0.670 | with p: A 4.222 G 0.781 (se 0.062)  H -0.102 (se 0.025) PHI 0.664  corr(logL, logit p) +0.45
+  S4: level only G 1.052 | with p: A 1.753 G 1.169 (se 0.072)  H -0.099 (se 0.029) PHI 0.963  corr(logL, logit p) +0.49
