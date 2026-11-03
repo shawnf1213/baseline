@@ -160,8 +160,12 @@ def is_admin(req: Request) -> bool:
 
 # Membership per session token, cached a minute: the role lookup behind it has
 # its own five-minute cache, this just keeps a board scroll from re-asking.
+# A refusal that only means "Discord could not be asked" is held for a few
+# seconds, not a minute (2026-11-03): one rate-limited lookup used to lock a
+# member out of every route for the full minute.
 _members: dict = {}
 MEMBER_TTL_S = 60
+UNSURE_TTL_S = 5
 
 
 def member_active(req: Request) -> tuple:
@@ -171,8 +175,9 @@ def member_active(req: Request) -> tuple:
         return (False, False)
     h = hashlib.sha256(tok.encode()).hexdigest()
     hit = _members.get(h)
-    if hit and (time.time() - hit[0]) < MEMBER_TTL_S:
+    if hit and (time.time() - hit[0]) < hit[2]:
         return hit[1]
+    ttl = MEMBER_TTL_S
     try:
         from . import discord_auth
         data = discord_auth.read_session(tok)
@@ -181,14 +186,18 @@ def member_active(req: Request) -> tuple:
         elif (data.get("k") or "discord") == "email":
             res = (True, bool(discord_auth.access_for_email(str(data["sub"])).get("active")))
         else:
-            res = (True, bool(discord_auth.access_for(str(data["sub"]), data.get("u", "")).get("active")))
+            acc = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
+            res = (True, bool(acc.get("active")))
+            if not res[1] and acc.get("reason") == "role_check_unavailable":
+                ttl = UNSURE_TTL_S
     except Exception as exc:  # noqa: BLE001 — a lookup failure must not open the gate
         logger.warning("gate: membership check failed: %s", exc)
         res = (False, False)
+        ttl = UNSURE_TTL_S
     # Trim occasionally so the map cannot grow without bound.
     if len(_members) > 5000:
         _members.clear()
-    _members[h] = (time.time(), res)
+    _members[h] = (time.time(), res, ttl)
     return res
 
 

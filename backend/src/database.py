@@ -1415,6 +1415,15 @@ def upsert_subscription(rec: dict) -> dict:
     return {}
 
 
+# The statuses that entitle — the same set as billing.ACTIVE_STATUSES, read from
+# the same switch. past_due is in it since 2026-11-03 (operator: "remove all
+# blocks"); PAST_DUE_ACCESS=0 takes it back out.
+_PAST_DUE_ACCESS = (os.getenv("PAST_DUE_ACCESS", "1") or "1").strip().lower() not in (
+    "0", "false", "no", "off")
+ENTITLED_STATUSES = (("active", "trialing", "past_due") if _PAST_DUE_ACCESS
+                     else ("active", "trialing"))
+
+
 def find_subscription(discord_id: str = "", email: str = "") -> dict:
     """Best current subscription for a person, or {}. Prefers an ACTIVE row —
     someone who cancelled and resubscribed has two, and the live one is the
@@ -1432,7 +1441,7 @@ def find_subscription(discord_id: str = "", email: str = "") -> dict:
             if not rows:
                 return {}
             rows.sort(key=lambda r: (
-                0 if (r.status or "") in ("active", "trialing") else 1,
+                0 if (r.status or "") in ENTITLED_STATUSES else 1,
                 -(r.current_period_end.timestamp() if r.current_period_end else 0),
             ))
             r = rows[0]
@@ -1490,8 +1499,8 @@ def subscriptions_debug() -> dict:
             if end is not None and end.tzinfo is None:
                 end = end.replace(tzinfo=timezone.utc)
             expired = bool(end and end <= _now)
-            # Must match billing.ACTIVE_STATUSES — active | trialing, unexpired.
-            if st in ("active", "trialing") and not expired:
+            # Must match billing.ACTIVE_STATUSES (ENTITLED_STATUSES), unexpired.
+            if st in ENTITLED_STATUSES and not expired:
                 continue
             out["lapsed"].append({
                 "discord_id": r.discord_id or "",
@@ -1556,9 +1565,10 @@ def subscription_role_sets() -> dict:
                 end = r.current_period_end
                 if end is not None and end.tzinfo is None:
                     end = end.replace(tzinfo=timezone.utc)
-                # Must match billing.ACTIVE_STATUSES. past_due is NOT
-                # entitled: a failed payment removes the role on the next sync.
-                live = ((r.status or "") in ("active", "trialing")
+                # Must match billing.ACTIVE_STATUSES (ENTITLED_STATUSES): since
+                # 2026-11-03 past_due is entitled, so a declined charge no
+                # longer drops someone into the revoke list.
+                live = ((r.status or "") in ENTITLED_STATUSES
                         and (end is None or end > now))
                 if live:
                     grant.add(did)
@@ -1637,7 +1647,7 @@ def active_subscriber_discord_ids() -> list:
                     continue
                 if (r.stripe_customer_id or "") == "apple-sandbox":
                     continue
-                if (r.status or "") not in ("active", "trialing"):
+                if (r.status or "") not in ENTITLED_STATUSES:
                     continue
                 end = r.current_period_end
                 if end is not None:

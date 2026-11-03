@@ -26,6 +26,10 @@ changes (what the rollback restores):
   pp-fixed-timers   45-minute NBA/NFL refreshes counted from start (PP_FIXED_TIMERS=0)  bot
   closing-lines     stop writing NBA/NFL closing lines (CLOSING_LINES=0)                bot
   tennis-bp-elastic WTA Break Points Won back on the assumed scale (BP_SCEN_ELASTIC=0)  backend
+access (FREEZE_LOG 83, "remove all blocks"):
+  role-removal      the sync removes the role from recent Stripe lapses (SUB_SYNC_REVOKE=1)  bot
+  past-due-strict   a declined charge costs access at once (PAST_DUE_ACCESS=0)              backend
+  role-fail-closed  a failed Discord lookup refuses the member (ROLE_LAST_KNOWN=0)          backend
 EOF
 }
 
@@ -46,6 +50,9 @@ case "$change" in
   pp-fixed-timers)  setvar bot PP_FIXED_TIMERS=0; svcs="bot" ;;
   closing-lines)    setvar bot CLOSING_LINES=0; svcs="bot" ;;
   tennis-bp-elastic) setvar backend BP_SCEN_ELASTIC=0; svcs="backend" ;;
+  role-removal)     setvar bot SUB_SYNC_REVOKE=1; svcs="bot" ;;
+  past-due-strict)  setvar backend PAST_DUE_ACCESS=0; svcs="backend" ;;
+  role-fail-closed) setvar backend ROLE_LAST_KNOWN=0; svcs="backend" ;;
   list|"")          usage; exit 0 ;;
   *)                echo "unknown change: $change"; usage; exit 2 ;;
 esac

@@ -6663,3 +6663,77 @@ priced_plays.bias now carries the newest earlier version's value per prop
 until the new version has its own (`PRICED_BIAS_CARRY`): Total Games keeps its
 +0.766 exactly (verified on the logged plays), Aces / DF stay uncorrected as
 before.
+
+## Entry 83 — Premium access: nothing automatic takes it away — the role sync only grants, past_due keeps access, a failed Discord lookup uses the last answer (operator 2026-11-03)
+
+**Operator words.** "a side task, users keep reporting they're being kicked in
+an out of the premium from both whop and stripe access, remove all blocks at
+this time; we will cirlce back for a free trial spam workaround another time".
+
+**What was flipping people.** Three automatic paths, each costing access
+that came back minutes later:
+- *The role sync fought Whop.* The bot removed the premium role from every
+  Discord id whose Stripe record had lapsed in the last 14 days (26 ids on
+  11/03). The same role is granted by Whop's bot and by hand, and the sync can
+  only see Stripe. So a member who took a Stripe trial and then paid through
+  Whop lost the role, Whop gave it back, and the next cycle took it again. The
+  bot log shows it, e.g. 11/01: -1 at 06:43, +1 at 06:46, -1 again at 07:46.
+- *past_due cost access at once.* One declined charge removed the role and
+  the app access until Stripe's retry went through (8 past_due rows on 11/03).
+  A late `invoice.payment_failed` landing after the recovery did the same to a
+  member whose payment had already gone through.
+- *The website/app check failed closed.* A Discord 429 or timeout on the role
+  lookup answered "no access", and the gate held that refusal for 60 s. The
+  website and the app re-ask `/api/auth/me` every time the tab or app comes back
+  into view, so a member was dropped to the paywall and let back in on the
+  next look. The lookups burst after a board's @everyone, which is when Discord
+  rate-limits them. A Stripe subscriber in the server got the refusal too: the
+  Stripe check never ran after a failed lookup.
+
+**What changed.**
+1. *Role sync is grant-only* (bot.py `SUB_SYNC_REVOKE`, default 0). Nobody
+   loses the role to the sync; grants are unchanged. The revoke list is still
+   fetched and its size logged whenever it changes ("N lapsed Stripe record(s)
+   left alone"), which is the number the trial-spam follow-up starts from.
+   The startup line says GRANT-ONLY.
+2. *past_due entitles* (billing.ACTIVE_STATUSES / database.ENTITLED_STATUSES,
+   one switch `PAST_DUE_ACCESS`, default 1). It applies to the website/app
+   entitlement, the grant list, find_subscription's choice of row and the
+   subscriber list. Access ends when Stripe cancels after its retries.
+3. *A failed Discord lookup uses the last answer* (discord_auth
+   `ROLE_LAST_KNOWN`, default 1). The order is this process's last answer
+   however old, then a durable last-known record, then the Stripe check as
+   before. The durable record is `role_last_known:<id>` in the cache table, kept
+   14 days and written when the answer changes or every 6 h. It survives
+   restarts and is shared by replicas. A 429 also pauses lookups for Discord's
+   Retry-After (1-60 s) instead of adding to the burst. Only someone with no
+   answer on record and no Stripe subscription is still refused, and the gate
+   now holds that refusal for 5 s, not 60. A real role removal (a lookup that
+   succeeds without the role) is respected as before.
+
+**Not changed.**
+- The trial gate (FREEZE_LOG 62: card first, one per card / Discord, prepaid
+  and fingerprint-less cards get no trial) decides who gets a FREE TRIAL. It
+  never takes access away from anyone, so it is not one of the paths above.
+- The premium gate itself stays on: non-members still see the paywall.
+- Whop's own bot still removes the role when a Whop membership ends; we do
+  not control that.
+
+The trial-spam consequence the operator accepted: a trial that ends unpaid
+keeps the Discord role, since nothing removes it now. Fixing that is the
+follow-up.
+
+**Tests.** `backend/tests/test_access_unblock.py`, 7/7: a rate-limited member
+keeps access and nothing is sent inside Retry-After; after a restart the
+durable record decides; a real removal is respected; never-seen + unreachable
+is refused unless Stripe-active; ROLE_LAST_KNOWN=0 is the old fail-closed
+check; past_due on/off; the gate's 5 s vs 60 s hold.
+`tests/test_trial_gate.py` 36/36 unchanged. A simulated bot sync with a fake
+guild: SUB_SYNC_REVOKE=0 grants 1 and removes 0; =1 removes the 2 lapsed again.
+
+**Rollback** (`scripts/rollback.sh`):
+- `role-removal` (SUB_SYNC_REVOKE=1, bot)
+- `past-due-strict` (PAST_DUE_ACCESS=0, backend)
+- `role-fail-closed` (ROLE_LAST_KNOWN=0, backend)
+
+Shipped in the same batched deploy as entry 82.

@@ -121,6 +121,27 @@ _API = "https://discord.com/api/v10"
 
 _role_cache: dict = {}         # discord_id -> (checked_at, roles tuple)
 
+# ── A FAILED LOOKUP USES THE LAST ANSWER (2026-11-03, operator: members "kicked
+# in an out of the premium ... remove all blocks at this time") ─────────────
+# A Discord 429 or timeout used to deny the member outright. The website and
+# app re-ask /api/auth/me every time the tab or app comes back into view, so
+# one bad lookup dropped a paying member to the paywall and the next one let
+# them back in. That happened most when a board's @everyone sends everyone to
+# the site at once, which is exactly when Discord rate-limits the lookups.
+# Now a failed lookup answers with the last real answer: this process's expired
+# cache entry first, then a durable last-known record (survives restarts and is
+# shared by replicas). Only someone with no answer on record in the last 14
+# days is still refused, and a Stripe subscriber is let in either way. A 429
+# also pauses lookups for the Retry-After time instead of making it worse.
+# ROLE_LAST_KNOWN=0 restores the plain fail-closed check.
+ROLE_LAST_KNOWN = (os.getenv("ROLE_LAST_KNOWN", "1") or "1").strip().lower() not in (
+    "0", "false", "no", "off")
+_LAST_KNOWN_KEY = "role_last_known:{}"
+_LAST_KNOWN_KEEP_S = 14 * 24 * 3600
+_LAST_KNOWN_REWRITE_S = 6 * 3600       # an unchanged answer is re-stamped this often
+_last_written: dict = {}               # discord_id -> (has_premium, written_at)
+_rate_limited = {"until": 0.0}         # Discord's Retry-After, process-wide
+
 
 def is_configured() -> bool:
     return bool(CLIENT_ID and CLIENT_SECRET and BOT_TOKEN and GUILD_ID
@@ -278,13 +299,19 @@ def _member_roles(discord_id: str) -> Optional[tuple]:
     None and () mean different things and callers must not conflate them: () is
     "in the guild, holds nothing", None is "we could not ask". A 404 is a real
     answer — not a member — and is returned as ().
+
+    When Discord cannot be asked, this process's last answer is returned however
+    old it is (ROLE_LAST_KNOWN), and None only when there is none.
     """
     now = time.time()
     hit = _role_cache.get(discord_id)
     if hit and now - hit[0] < _ROLE_CACHE_TTL:
         return hit[1]
+    stale = hit[1] if (hit and ROLE_LAST_KNOWN) else None
     if not (BOT_TOKEN and GUILD_ID):
-        return None
+        return stale
+    if ROLE_LAST_KNOWN and now < _rate_limited["until"]:
+        return stale                        # Discord asked us to wait
     try:
         r = requests.get(f"{_API}/guilds/{GUILD_ID}/members/{discord_id}",
                          timeout=20,
@@ -294,13 +321,70 @@ def _member_roles(discord_id: str) -> Optional[tuple]:
         elif r.status_code == 200:
             roles = tuple(str(x) for x in (r.json() or {}).get("roles", []))
         else:
-            logger.warning("guild member lookup HTTP %s", r.status_code)
-            return None
+            if r.status_code == 429:
+                _rate_limited["until"] = now + _retry_after(r)
+            logger.warning("guild member lookup HTTP %s%s", r.status_code,
+                           " — using the last answer" if stale is not None else "")
+            return stale
         _role_cache[discord_id] = (now, roles)
+        if ROLE_LAST_KNOWN:
+            _write_last_known(discord_id, roles)
         return roles
     except Exception:  # noqa: BLE001
         logger.exception("guild member lookup failed")
-        return None
+        return stale
+
+
+def _retry_after(r) -> float:
+    """Seconds Discord asked us to wait on a 429, clamped to 1–60."""
+    wait = 0.0
+    try:
+        wait = float(r.headers.get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        pass
+    if wait <= 0:
+        try:
+            wait = float((r.json() or {}).get("retry_after") or 0)
+        except Exception:  # noqa: BLE001
+            wait = 0.0
+    return min(60.0, max(1.0, wait))
+
+
+def _has_premium(roles) -> bool:
+    return bool(PREMIUM_ROLE_IDS and (set(roles or ()) & PREMIUM_ROLE_IDS))
+
+
+def _write_last_known(discord_id: str, roles: tuple) -> None:
+    """Record whether this member held the premium role at a real lookup.
+    Written when the answer changes, and re-stamped every few hours otherwise,
+    so it costs a few writes a day per member."""
+    has = _has_premium(roles)
+    now = time.time()
+    prev = _last_written.get(discord_id)
+    if prev and prev[0] == has and now - prev[1] < _LAST_KNOWN_REWRITE_S:
+        return
+    try:
+        from . import database as db
+        if db.cache_set(_LAST_KNOWN_KEY.format(discord_id), {"premium": has, "at": int(now)},
+                        ttl_seconds=_LAST_KNOWN_KEEP_S):
+            _last_written[discord_id] = (has, now)
+    except Exception:  # noqa: BLE001 — a missed write only weakens the fallback
+        logger.warning("could not record the last role answer for a member")
+    if len(_last_written) > 20000:
+        _last_written.clear()
+
+
+def _premium_last_known(discord_id: str) -> bool:
+    """Did the last real lookup on record (any process, last 14 days) find the
+    premium role? Read only when Discord cannot be asked."""
+    if not ROLE_LAST_KNOWN:
+        return False
+    try:
+        from . import database as db
+        v = db.cache_get(_LAST_KNOWN_KEY.format(discord_id))
+        return bool(isinstance(v, dict) and v.get("premium"))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _linked_discord(email: str) -> str:
@@ -378,10 +462,18 @@ def access_for(discord_id: str, username: str = "") -> dict:
                 "username": username}
     roles = _member_roles(discord_id)
     if roles is None:
-        # FAIL CLOSED for non-owners. An outage must not open the paywall.
-        return {"active": False, "reason": "role_check_unavailable",
-                "owner": False, "discord_id": discord_id, "username": username}
-    has = bool(PREMIUM_ROLE_IDS and (set(roles) & PREMIUM_ROLE_IDS))
+        if not ROLE_LAST_KNOWN:
+            # FAIL CLOSED for non-owners. An outage must not open the paywall.
+            return {"active": False, "reason": "role_check_unavailable",
+                    "owner": False, "discord_id": discord_id, "username": username}
+        # Discord could not be asked and this process has no answer of its
+        # own: the durable last-known answer decides, and failing that the
+        # Stripe check below still runs. Someone with neither stays refused.
+        if _premium_last_known(discord_id):
+            return {"active": True, "reason": "premium_role", "owner": False,
+                    "source": "discord", "role_check": "last_known",
+                    "discord_id": discord_id, "username": username}
+    has = _has_premium(roles)
     if has:
         return {"active": True, "reason": "premium_role", "owner": False,
                 "source": "discord", "discord_id": discord_id,
@@ -424,7 +516,8 @@ def access_for(discord_id: str, username: str = "") -> dict:
         # without the role needs "get premium in Discord"; someone outside it
         # needs "subscribe". Telling either one the other's story is the
         # difference between a sale and a confused user.
-        "reason": ("in_guild_no_role" if roles else "not_in_guild"),
+        "reason": ("role_check_unavailable" if roles is None
+                   else "in_guild_no_role" if roles else "not_in_guild"),
         "owner": False, "source": None,
         "subscription_status": sub.get("status") or "none",
         "discord_id": discord_id, "username": username,

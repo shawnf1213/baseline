@@ -9800,6 +9800,22 @@ SUB_SYNC_COMP_ROLE_ID = int(os.getenv("SUB_SYNC_COMP_ROLE_ID", "0") or 0)
 SUB_SYNC_COMP_IDS = {s.strip() for s in
                      os.getenv("SUB_SYNC_COMP_IDS", "").split(",") if s.strip()}
 
+# ── GRANT-ONLY (2026-11-03, operator) ────────────────────────────────────────
+# "users keep reporting they're being kicked in an out of the premium from both
+# whop and stripe access, remove all blocks at this time; we will circle back
+# for a free trial spam workaround another time."
+#
+# The sync can only see Stripe, and the role is shared with Whop and with hand
+# grants. Anyone whose Stripe record had lapsed in the last 14 days lost the
+# role every 3 minutes, Whop's bot gave it back, and the member flipped in and
+# out (26 such ids on 11/03). The sync now only GRANTS. The revoke list is still
+# fetched and its size logged when it changes, so the number of lapsed records
+# keeping the role is visible for the trial-spam follow-up. SUB_SYNC_REVOKE=1
+# restores removal (comps are still skipped as below).
+SUB_SYNC_REVOKE = (os.getenv("SUB_SYNC_REVOKE", "0") or "0").strip().lower() in (
+    "1", "true", "yes", "on")
+_sub_sync_unrevoked = {"n": None}
+
 
 @tasks.loop(minutes=SUB_SYNC_MINUTES)
 async def subscription_role_sync():
@@ -9843,8 +9859,16 @@ async def subscription_role_sync():
                 added += 1
             except Exception:
                 log.exception("sub role sync: add failed for %s", did)
+    if not SUB_SYNC_REVOKE:
+        # Grant-only: nobody loses the role here. Logged when the count moves,
+        # not every cycle.
+        if _sub_sync_unrevoked["n"] != len(revoke):
+            _sub_sync_unrevoked["n"] = len(revoke)
+            log.info("sub role sync: removal OFF (SUB_SYNC_REVOKE=0) — %d lapsed "
+                     "Stripe record(s) left alone", len(revoke))
+        revoke = []
     comp_role = guild.get_role(SUB_SYNC_COMP_ROLE_ID) if SUB_SYNC_COMP_ROLE_ID else None
-    if SUB_SYNC_COMP_ROLE_ID and comp_role is None:
+    if revoke and SUB_SYNC_COMP_ROLE_ID and comp_role is None:
         log.warning("sub role sync: comp role %s not found — comps by role are "
                     "NOT protected this cycle", SUB_SYNC_COMP_ROLE_ID)
     skipped = 0
@@ -10050,8 +10074,10 @@ async def on_ready():
         if BILLING_SYNC_TOKEN and SUB_SYNC_GUILD_ID and SUB_SYNC_ROLE_ID:
             if not subscription_role_sync.is_running():
                 subscription_role_sync.start()
-                log.info("Subscription role sync every %dm -> role %s",
-                         SUB_SYNC_MINUTES, SUB_SYNC_ROLE_ID)
+                log.info("Subscription role sync every %dm -> role %s (%s)",
+                         SUB_SYNC_MINUTES, SUB_SYNC_ROLE_ID,
+                         "grants and removes" if SUB_SYNC_REVOKE
+                         else "GRANT-ONLY, SUB_SYNC_REVOKE=0")
         else:
             log.info("Subscription role sync OFF (needs BILLING_SYNC_TOKEN, "
                      "DISCORD_GUILD_ID and DISCORD_PREMIUM_ROLE_IDS)")

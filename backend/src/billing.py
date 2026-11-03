@@ -117,7 +117,18 @@ def trial_available(email: str = "", ip: str = "", device: str = "") -> dict:
 #
 # Payment recovers -> Stripe flips the subscription back to active, the webhook
 # writes it, and the next role sync restores the role. Nothing is permanent.
-ACTIVE_STATUSES = {"active", "trialing"}
+#
+# REVERSED 2026-11-03 (operator: members "being kicked in and out of the
+# premium ... remove all blocks at this time"). past_due entitles again: a
+# declined charge keeps access while Stripe retries, so a card blip or a late
+# payment_failed webhook landing after the recovery no longer costs a paying
+# member their access. When Stripe gives up it cancels the subscription and the
+# status leaves this set. PAST_DUE_ACCESS=0 restores the strict rule above;
+# database.ENTITLED_STATUSES reads the same switch.
+PAST_DUE_ACCESS = (os.getenv("PAST_DUE_ACCESS", "1") or "1").strip().lower() not in (
+    "0", "false", "no", "off")
+ACTIVE_STATUSES = ({"active", "trialing", "past_due"} if PAST_DUE_ACCESS
+                   else {"active", "trialing"})
 
 try:
     import stripe as _stripe
@@ -427,7 +438,9 @@ def apply_event(event) -> dict:
                 "stripe_sub_id": sub_id,
                 "status": "past_due",
             })
-            logger.info("payment failed for %s -> past_due (access revoked)", sub_id)
+            logger.info("payment failed for %s -> past_due (%s)", sub_id,
+                        "access kept while Stripe retries" if PAST_DUE_ACCESS
+                        else "access revoked")
         return {"ok": True, "handled": etype}
 
     # A PAID INVOICE MARKS THE CARD AS ONE THAT HAS PAID — analytics for the
