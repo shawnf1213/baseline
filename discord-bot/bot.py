@@ -3113,9 +3113,11 @@ async def _post_potd_slips(ch, star, first: list, second: list, *, when, sport: 
 # ONE rule for tennis, NBA and NFL. A band is a 5-point slice of the posted
 # confidence (80+ together; NFL's probability read as a percentage); it
 # qualifies with SLIP_BAND_MIN_HIT or better over at least SLIP_BAND_MIN_N
-# graded posted picks of that sport (both books). The ⭐ follows the same rule:
-# it is shown only when its own band qualifies. SLIP_BAND_RULE=0 restores the
-# previous slips (every board play slip-eligible).
+# graded posted picks of that sport (both books). THE ⭐ KEEPS ITS OWN GATING
+# (operator, 2026-11-03: "potd gating shouldnt change, zverev would be the potd
+# here"): the band rule only decides whether the ⭐ may be a slip LEG; a ⭐ that
+# is not one posts as it always did, its card on top of the board.
+# SLIP_BAND_RULE=0 restores the previous slips (every board play slip-eligible).
 SLIP_BAND_RULE = (os.getenv("SLIP_BAND_RULE", "1") or "1").strip().lower() in (
     "1", "true", "yes", "on")
 SLIP_BAND_MIN_HIT = float(os.getenv("SLIP_BAND_MIN_HIT", "0.60") or 0.60)
@@ -3184,11 +3186,12 @@ def leg_ok(r, bands: dict) -> bool:
 
 
 def split_board(plays: list, bands: dict, star=None) -> tuple:
-    """(slips, singles, star_shown) from the board's strongest plays (⭐ first
-    when there is one): legs from qualifying bands pair into slips in order, at
-    most MAX_SLIPS_A_DAY; every other play — and an odd qualifying one — is a
-    single. The ⭐ is shown only when its band qualifies."""
-    star_shown = star if (star is not None and leg_ok(star, bands)) else None
+    """(slips, singles, star) from the board's strongest plays (⭐ first when
+    there is one): legs from qualifying bands pair into slips in order, at most
+    MAX_SLIPS_A_DAY; every other play — and an odd qualifying one — goes on the
+    board. The ⭐ is returned unchanged: its gating is its own (operator
+    2026-11-03), and when it is not a slip leg it heads the board."""
+    star_shown = star
     q = [p for p in plays if leg_ok(p, bands)]
     slips = [q[i:i + 2] for i in range(0, len(q) // 2 * 2, 2)][:max(0, MAX_SLIPS_A_DAY)]
     in_slip = {id(x) for s in slips for x in s}
@@ -3241,12 +3244,16 @@ def board_post(star, slips: list, singles: list, *, when, sport: str, leg, board
     if singles:
         emb = [e for e in (board(singles, star if star_on_board else None) or []) if e is not None]
         if emb:
-            msgs.append(emb[:10])
-    if slips:
-        head = "@everyone" + ("" if (star is not None and slips[0] and slips[0][0] is star)
-                              else f"\n{MSG_NO_POTD_SLIP}")
+            # A ⭐ that is not a slip leg is the headline, as it always was:
+            # its card and the board go first.
+            if star_on_board:
+                msgs.insert(0, emb[:10])
+            else:
+                msgs.append(emb[:10])
+    if star is not None:
+        head = "@everyone"
     else:
-        head = "@everyone" + ("" if star_on_board else f"\n{MSG_NO_POTD_HAS_BOARD}")
+        head = "@everyone\n" + (MSG_NO_POTD_SLIP if slips else MSG_NO_POTD_HAS_BOARD)
     return head, msgs
 
 
@@ -10025,8 +10032,9 @@ async def on_ready():
         log.warning("SLIP BAND RULE ON (operator 2026-11-02, FREEZE_LOG 82): a leg needs a "
                     "confidence band with >= %.0f%% hit over >= %d graded posted picks of its "
                     "sport; every other board play posts in the board's own format, as before "
-                    "the slips; no qualifying leg -> no slip that day; the ⭐ shows only "
-                    "when its own band qualifies (SLIP_BAND_RULE=0 = the old slips)",
+                    "the slips; no qualifying leg -> no slip that day; the ⭐ keeps its usual "
+                    "gating and leads a slip only when its band qualifies, otherwise its card "
+                    "heads the board (SLIP_BAND_RULE=0 = the old slips)",
                     SLIP_BAND_MIN_HIT * 100, SLIP_BAND_MIN_N)
     # Daily picks are pre-generated at 5:50 PM ET; the recap job posts the ranked
     # list + 3x right after the 6 PM recap.

@@ -78,21 +78,45 @@ def groups(rows: list) -> list:
     return out
 
 
+def _settled_at(r):
+    """When a leg was graded (tennis resolved_at), or None when the row has no
+    timestamp (NBA / NFL rows carry none)."""
+    try:
+        return _dt.datetime.fromisoformat(str(r.get("resolved_at")).replace("Z", "+00:00"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def result(legs: list) -> str:
-    """A slip graded as one unit. Any missed leg misses it, even beside a
-    refunded leg (operator, 2026-10-27: "if a refund is one leg and the other
-    leg misses it is a lost slip"); otherwise a live leg holds it, a VOID leg
-    refunds it (operator, 2026-10-15: "if 1 play voids the slip is refunded"),
-    all pushes push it, and the rest cashed (a pushed leg drops out)."""
+    """A slip graded as one unit, settled by whichever leg decides it first.
+    A VOID leg refunds the slip (operator, 2026-10-15: "if 1 play voids the
+    slip is refunded") the moment it lands, even while the other leg is still
+    to play (operator, 2026-11-03, on Kouame's cancelled match: "the slip posted
+    with cerundolo was a refund and should be graded as such"). A missed leg
+    loses it, even beside a void, when the miss came first (operator,
+    2026-10-27: "if a refund is one leg and the other leg misses it is a lost
+    slip"); without timestamps a miss beside a void loses, as before.
+    Otherwise a live leg holds it, all pushes push it, and the rest cashed (a
+    pushed leg drops out)."""
     # Anything not settled (PENDING, tennis's NEEDS REVIEW) is live.
     res = [str(r.get("result") or "").upper() for r in legs]
     res = [x if x in ("W", "L", "PUSH", "VOID") else "PENDING" for x in res]
+    if "VOID" in res:
+        if "L" not in res:
+            return "REFUNDED"
+        void_at = [_settled_at(r) for r, x in zip(legs, res) if x == "VOID"]
+        miss_at = [_settled_at(r) for r, x in zip(legs, res) if x == "L"]
+        if all(void_at) and all(miss_at):
+            try:
+                if min(void_at) < min(miss_at):
+                    return "REFUNDED"
+            except TypeError:      # naive vs aware timestamps: treat as unknown
+                pass
+        return "L"
     if "L" in res:
         return "L"
     if "PENDING" in res:
         return "PENDING"
-    if "VOID" in res:
-        return "REFUNDED"
     return "W" if "W" in res else "PUSH"
 
 

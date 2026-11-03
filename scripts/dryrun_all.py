@@ -87,7 +87,10 @@ async def _nba():
         base = datetime.date.fromisoformat(slate)
         for k in range(0, 3):                       # tonight's slate, else the next with games
             d = base + datetime.timedelta(days=k)
-            rows = await asyncio.to_thread(nb.scan_board, book, None, True, d) or []
+            # The slate as a STRING, exactly as the live board passes it:
+            # nba.board.games_on cannot parse a date object and then prices
+            # every upcoming game under the wrong day (11/03's dry run did).
+            rows = await asyncio.to_thread(nb.scan_board, book, None, True, str(d)) or []
             if rows:
                 slate = str(d)
                 break

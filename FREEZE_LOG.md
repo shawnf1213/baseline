@@ -6616,6 +6616,31 @@ existed before".*
   lines (Zay Flowers OVER 42.5 = 64% on PrizePicks, OVER 45.5 = 62% on
   Underdog). That is correct: each book's play is priced on its own line.
 
+*AMENDED 2026-11-03 ~06:00 ET (operator): "potd gating shouldnt change,
+zverev would be the potd here".*
+- **The ⭐ keeps its own gating** (tennis has_star, NBA pick_star, NFL
+  NFL_POTD_MIN_PROB). The band rule only decides whether the ⭐ may be a slip
+  leg.
+- **A ⭐ that is not a slip leg** posts as it always did: its card first, then
+  the board from #2, under a plain @everyone, ahead of any slip.
+- **The case.** The dry run's Zverev, UNDER 2.5 BP Won at 76% (band 75-79,
+  47%), had been hidden; he is the ⭐ again.
+
+*AMENDED 2026-11-03 ~06:00 ET (operator): "moise kouame and fokina match was
+cancelled, the slip posted with cerundolo was a refund and should be graded as
+such".*
+- **The slip.** The 11/02 ⭐ slip was Kouame BP Won U1.5 (#1771, graded VOID
+  at 05:33 ET) with Cerundolo BP Won U2.5 (#1772, still to play).
+- **The rule.** slipview.result now settles a slip by whichever leg decided it
+  first:
+  - a VOID refunds the slip the moment it lands, even with the other leg still
+    to play;
+  - a miss that landed BEFORE the void still loses it (the 10/27 ruling);
+  - without timestamps (NBA/NFL rows carry none) a miss beside a void loses, as
+    before.
+- **History.** Of the two tennis slips with a void leg since 10/25, neither
+  changes: Dart W + Fernandez VOID was already refunded.
+
 **5. NBA confidence calibrated** (`2026.11.03-calibrated`; nba/props.py,
 board.py, store.py, calibration.py; `NBA_CONF_CALIBRATED=0` = framework
 number). The posted and recorded confidence is the calibrated chance of
