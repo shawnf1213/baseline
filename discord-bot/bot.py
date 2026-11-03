@@ -3105,6 +3105,156 @@ async def _post_potd_slips(ch, star, first: list, second: list, *, when, sport: 
     return True
 
 
+# ── SLIPS ONLY FROM PROVEN CONFIDENCE BANDS; EVERYTHING ELSE A SINGLE ────────
+# Operator 2026-11-02 (FREEZE_LOG 82): "A leg qualifies only if its confidence
+# band has hit 60%+ historically in the graded record, per sport", "Plays below
+# the threshold post as singles only. If nothing qualifies, no slip that day",
+# then "i want this applied to all slips, i dont want nba posts excluded" —
+# ONE rule for tennis, NBA and NFL. A band is a 5-point slice of the posted
+# confidence (80+ together; NFL's probability read as a percentage); it
+# qualifies with SLIP_BAND_MIN_HIT or better over at least SLIP_BAND_MIN_N
+# graded posted picks of that sport (both books). The ⭐ follows the same rule:
+# it is shown only when its own band qualifies. SLIP_BAND_RULE=0 restores the
+# previous slips (every board play slip-eligible).
+SLIP_BAND_RULE = (os.getenv("SLIP_BAND_RULE", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+SLIP_BAND_MIN_HIT = float(os.getenv("SLIP_BAND_MIN_HIT", "0.60") or 0.60)
+SLIP_BAND_MIN_N = int(os.getenv("SLIP_BAND_MIN_N", "30") or 30)
+SLIP_BAND_TTL = 3 * 3600
+_SLIP_BAND_CACHE: dict = {}
+MSG_NO_SLIP_TODAY = ("**No slip today — no play's confidence band has hit 60% in our "
+                     "graded record. Today's plays are singles.**")
+SINGLES_NOTE = ("_Lower confidence — singles, not slip legs: these plays' confidence bands "
+                "have not hit 60% in our graded record._")
+
+
+def conf_band(c) -> str:
+    """The 5-point band of a posted confidence ('70-74', '80+'); NFL's
+    probability (0-1) is read as a percentage. None when there is no number."""
+    if not isinstance(c, (int, float)):
+        return None
+    c = float(c) * (100.0 if c <= 1.0 else 1.0)
+    if c >= 80:
+        return "80+"
+    lo = int(c // 5 * 5)
+    return f"{lo}-{lo + 4}"
+
+
+async def _graded_record(sport: str) -> list:
+    """Every posted pick of the sport, both books (the record the band rule reads)."""
+    if sport == "tennis":
+        rec = await asyncio.to_thread(results_tracker.get_record) or {}
+        return list(rec.get("picks") or []) + list(((rec.get("underdog") or {}).get("picks")) or [])
+    if sport == "nba":
+        return await asyncio.to_thread(_nba_import("nba.store").picks_for) or []
+    if sport == "nfl":
+        return await asyncio.to_thread(_nfl_import("nfl.store").picks_for) or []
+    return []
+
+
+async def slip_bands(sport: str) -> dict:
+    """{"ok": qualifying bands, "table": {band: (w, l)}} for the sport, read from
+    its graded record and cached SLIP_BAND_TTL. A record that cannot be read
+    qualifies nothing — no slip rather than an unproven one."""
+    import time as _t
+    hit = _SLIP_BAND_CACHE.get(sport)
+    if hit and _t.time() - hit["at"] < SLIP_BAND_TTL:
+        return hit
+    table = {}
+    try:
+        for r in await _graded_record(sport):
+            if r.get("excluded_from_record") or r.get("result") not in ("W", "L"):
+                continue
+            b = conf_band(r.get("confidence"))
+            if b:
+                w, l = table.get(b, (0, 0))
+                table[b] = (w + (r["result"] == "W"), l + (r["result"] == "L"))
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("slip bands (%s): record unreadable — no band qualifies", sport)
+        table = {}
+    ok = {b for b, (w, l) in table.items()
+          if (w + l) >= SLIP_BAND_MIN_N and w / (w + l) >= SLIP_BAND_MIN_HIT}
+    out = {"at": _t.time(), "ok": ok, "table": table}
+    _SLIP_BAND_CACHE[sport] = out
+    log.info("SLIP_BANDS | %s | qualifying %s | %s", sport, sorted(ok) or "none",
+             ", ".join(f"{b} {w}-{l}" for b, (w, l) in sorted(table.items())))
+    return out
+
+
+def leg_ok(r, bands: dict) -> bool:
+    if not SLIP_BAND_RULE:
+        return True
+    return conf_band((r or {}).get("confidence")) in (bands or {}).get("ok", set())
+
+
+def split_board(plays: list, bands: dict, star=None) -> tuple:
+    """(slips, singles, star_shown) from the board's strongest plays (⭐ first
+    when there is one): legs from qualifying bands pair into slips in order, at
+    most MAX_SLIPS_A_DAY; every other play — and an odd qualifying one — is a
+    single. The ⭐ is shown only when its band qualifies."""
+    star_shown = star if (star is not None and leg_ok(star, bands)) else None
+    q = [p for p in plays if leg_ok(p, bands)]
+    slips = [q[i:i + 2] for i in range(0, len(q) // 2 * 2, 2)][:max(0, MAX_SLIPS_A_DAY)]
+    in_slip = {id(x) for s in slips for x in s}
+    singles = [p for p in plays if id(p) not in in_slip]
+    return slips, singles, star_shown
+
+
+def singles_embed(rows: list, *, when, sport: str, leg, star=None) -> discord.Embed:
+    e = discord.Embed(title=f"{sport} {when.month}/{when.day} · Singles", color=COLOR_PAIRING)
+    e.description = SINGLES_NOTE + "\n" + "\n".join(
+        ("⭐ " if x is star else "") + leg(x) for x in rows)
+    return _stamped_footer(e, when=when)
+
+
+async def _post_slips_and_singles(ch, star, slips: list, singles: list, *, when, sport: str,
+                                  leg, label: str) -> bool:
+    """The board: its slips (the first under the @everyone, the ⭐ slip when
+    the ⭐ leads it), then one Singles post. No slip: the Singles post carries
+    the ping and the no-slip line. Returns whether anything posted."""
+    posts = [slip_embed(s, when=when, sport=sport, leg=leg,
+                        star=(star if (i == 0 and star is not None and s and s[0] is star) else None))
+             for i, s in enumerate(slips)]
+    if singles:
+        posts.append(singles_embed(singles, when=when, sport=sport, leg=leg, star=star))
+    if not posts:
+        log.info("BOARD (%s): nothing to post", label)
+        return False
+    if slips:
+        head = "@everyone" + ("" if (star is not None and slips[0] and slips[0][0] is star)
+                              else f"\n{MSG_NO_POTD_SLIP}")
+    else:
+        head = f"@everyone\n{MSG_NO_SLIP_TODAY}"
+    await ch.send(content=head, embed=posts[0], allowed_mentions=EVERYONE_MENTION)
+    for e in posts[1:]:
+        await ch.send(embed=e)
+    log.warning("BOARD (%s): ⭐ %s | %d slip(s) %s | %d single(s) %s", label,
+                (star or {}).get("player") or "none", len(slips),
+                " / ".join(" + ".join(str(p.get("player")) for p in s) for s in slips) or "-",
+                len(singles), ", ".join(str(p.get("player")) for p in singles) or "-")
+    return True
+
+
+def _board_push(sport: str, star, slips: list, singles: list, where: str) -> tuple:
+    if slips:
+        return _slips_push(sport, star, slips[1] if len(slips) > 1 else [], where)
+    return (f"{sport} plays are up",
+            f"{len(singles)} single{'s' if len(singles) != 1 else ''} {where} — no slip today.")
+
+
+def _mark_singles(rows: list) -> list:
+    """Tag singles so the record and the recaps never pair them into a slip:
+    `post_kind` (NBA store drivers) and drivers.post_kind (NFL store)."""
+    for r in rows:
+        r["post_kind"] = "single"
+        d = r.get("drivers")
+        if isinstance(d, dict):
+            d["post_kind"] = "single"
+        elif d is None:
+            r["drivers"] = {"post_kind": "single"}
+    return rows
+
+
 def _nba_game_of(r: dict):
     """One NBA game; a row without both teams counts as its own game."""
     return (frozenset((r.get("team"), r.get("opponent")))
@@ -3130,27 +3280,35 @@ async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool) 
     star = ranked[0] if (has_star and ranked) else None
     # `ranked` is the full scan's top MAX_RANKED_PLAYS, already one per match,
     # so its first four ARE the scan's four strongest — the cut never reaches them.
-    first, second = potd_slips(ranked, pick_of_day._match_key, star=star)
-    when = _slate_date([star] if star else (first or second or ranked))
-    if not await _post_potd_slips(channel, star, first, second, when=when, sport="Tennis",
-                                  leg=_tennis_pairing_leg, label="tennis prizepicks"):
-        return "nothing posted (no ⭐, no slip)"
-    _slip_remember("tennis", "prizepicks",
-                   [_tennis_slip_entry(p) for p in ([star] if star else []) + first + second])
+    # SLIPS ONLY FROM PROVEN BANDS (FREEZE_LOG 82): those four split into slips
+    # (legs whose confidence band has a 60%+ graded record) and singles.
+    bands = await slip_bands("tennis")
+    plays = slip_legs(ranked, pick_of_day._match_key, star, n=SLIP_LEGS)
+    slips, singles, star = split_board(plays, bands, star)
+    when = _slate_date([star] if star else (plays or ranked))
+    if not await _post_slips_and_singles(channel, star, slips, singles, when=when,
+                                         sport="Tennis", leg=_tennis_pairing_leg,
+                                         label="tennis prizepicks"):
+        return "nothing posted"
+    _slip_remember("tennis", "prizepicks", [_tennis_slip_entry(p) for p in plays])
     if track:
         push_notify.notify("board", "tennis",
-                           *_slips_push("Tennis", star, second, "on PrizePicks"))
-        # Every slip play is logged and graded with the ⭐ (operator, 2026-10-26:
-        # "slips should be graded along with the pick of the day").
-        logged = _slip_plays(star, first, second)
+                           *_board_push("Tennis", star, slips, singles, "on PrizePicks"))
+        # Every play is logged and graded with the ⭐ (operator, 2026-10-26:
+        # "slips should be graded along with the pick of the day"); singles
+        # under their own group so no recap pairs them into a slip.
+        slip_rows = [p for s in slips for p in s]
         if star is not None:
             star["is_potd"] = True
-        if logged:
-            await _log_picks_pending(logged, group="potd")
+        if slip_rows:
+            await _log_picks_pending(slip_rows, group="potd")
+        if singles:
+            await _log_picks_pending(singles, group="single")
+        if slip_rows or singles:
             # Watched for closing-line value only — POTD_PAIR_ONLY keeps its alerts silent.
-            _start_line_monitor(channel, logged)
+            _start_line_monitor(channel, slip_rows + singles)
     return (f"posted ⭐ {star['player']} {star['prop_type']}" if star else "posted no ⭐") + (
-        f" | ⭐ slip {len(first)} leg(s), slip {len(second)} leg(s)")
+        f" | {len(slips)} slip(s), {len(singles)} single(s)")
 
 
 # ── Ranked plays list (the daily post) ───────────────────────────────────────
@@ -4828,25 +4986,30 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
             multi = len({r.get("game_id") for r in rows if r.get("game_id")}) > 1
             _game = ((lambda r: r.get("game_id") or ("player", r.get("player"))) if multi
                      else (lambda r: ("player", r.get("player"))))
-            first, second = potd_slips(rows, _game, star=star)
+            # SLIPS ONLY FROM PROVEN BANDS, the rest singles (FREEZE_LOG 82).
+            bands = await slip_bands("nfl")
+            plays = slip_legs(rows, _game, star, n=SLIP_LEGS)
+            slips, singles, star = split_board(plays, bands, star)
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
-            if not await _post_potd_slips(ch, star, first, second, when=day, sport="NFL",
-                                          leg=_nfl_pairing_leg, label=f"nfl {book}"):
+            if not await _post_slips_and_singles(ch, star, slips, singles, when=day, sport="NFL",
+                                                 leg=_nfl_pairing_leg, label=f"nfl {book}"):
                 return
             push_notify.notify("board", "nfl",
-                               *_slips_push("NFL", star, second, f"on {_bk} for {day}"))
-            _shown = [r for r in ([star] if star else []) + first + second if r is not None]
-            await asyncio.to_thread(nb.record_posted,
-                                    [r for i, r in enumerate(_shown) if r not in _shown[:i]],
-                                    str(day), book)
-            # Every slip play is graded with the ⭐ (operator, 2026-10-26: "slips
-            # should be graded along with the pick of the day").
+                               *_board_push("NFL", star, slips, singles, f"on {_bk} for {day}"))
+            await asyncio.to_thread(nb.record_posted, list(plays), str(day), book)
+            # Every play is graded with the ⭐ (operator, 2026-10-26: "slips
+            # should be graded along with the pick of the day"); singles marked.
             try:
                 nstore = _nfl_import("nfl.store")
-                await asyncio.to_thread(nstore.log_board, _slip_plays(star, first, second),
-                                        book, str(day), (star or {}).get("player"), shadow)
+                _sp = (star or {}).get("player")
+                slip_rows = [p for s in slips for p in s]
+                if slip_rows:
+                    await asyncio.to_thread(nstore.log_board, slip_rows, book, str(day), _sp, shadow)
+                if singles:
+                    await asyncio.to_thread(nstore.log_board, _mark_singles(singles), book,
+                                            str(day), _sp, shadow)
             except Exception:  # noqa: BLE001 — never cost the post
-                log.exception("NFL store logging failed (slips already posted)")
+                log.exception("NFL store logging failed (plays already posted)")
             return
         _no_potd_line = None
         if has_star:
@@ -5311,7 +5474,10 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
                 log.info("NBA rescan (%s): %d slip(s) already up for %s — at most %d a day, "
                          "nothing posted", book, _slips_in(len(seen)), slate, MAX_SLIPS_A_DAY)
                 return
-            pair, _ = potd_slips([r for r in rows or [] if npost._play_key(r)[0] not in seen],
+            # A rescan slip only from two qualifying legs (FREEZE_LOG 82).
+            _bands = await slip_bands("nba")
+            pair, _ = potd_slips([r for r in rows or [] if npost._play_key(r)[0] not in seen
+                                  and leg_ok(r, _bands)],
                                  _nba_game_of)
             ch = client.get_channel(npost.channel_for("board", book) or 0)
             if not pair or ch is None:
@@ -5377,18 +5543,24 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
             # The FULL scan, not the NBA_MAX_PLAYS cut: one per game can pass
             # over several of the top ten on a small slate.
-            first, second = potd_slips(rows, _nba_game_of, star=star)
-            if await _post_potd_slips(ch, star, first, second,
-                                      when=datetime.date.fromisoformat(slate), sport="NBA",
-                                      leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL),
-                                      label=f"nba {book}"):
-                _slip_remember("nba", book, [{"key": npost._play_key(r)}
-                                             for r in ([star] if star is not None else [])
-                                             + first + second])
+            # SLIPS ONLY FROM PROVEN BANDS, the rest singles — NBA included,
+            # under the same rule (FREEZE_LOG 82).
+            bands = await slip_bands("nba")
+            plays = slip_legs(rows, _nba_game_of, star, n=SLIP_LEGS)
+            slips, singles, star = split_board(plays, bands, star)
+            if await _post_slips_and_singles(ch, star, slips, singles,
+                                             when=datetime.date.fromisoformat(slate), sport="NBA",
+                                             leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL),
+                                             label=f"nba {book}"):
+                _slip_remember("nba", book, [{"key": npost._play_key(r)} for r in plays])
                 push_notify.notify("board", "nba",
-                                   *_slips_push("NBA", star, second, f"on {_bk} for {slate}"))
-                await _nba_log_slip_plays(nstore, npost, _slip_plays(star, first, second),
-                                          book, slate, star, _sh)
+                                   *_board_push("NBA", star, slips, singles, f"on {_bk} for {slate}"))
+                slip_rows = [p for s in slips for p in s]
+                if slip_rows:
+                    await _nba_log_slip_plays(nstore, npost, slip_rows, book, slate, star, _sh)
+                if singles:
+                    await _nba_log_slip_plays(nstore, npost, _mark_singles(singles), book,
+                                              slate, star, _sh)
             await asyncio.to_thread(npub.publish, rows, book, slate)
             return
         if rescan:
@@ -5695,8 +5867,61 @@ async def _before_nba_resolve():
 NBA_BOARD_REFRESH_MINUTES = int(
     os.getenv("NBA_BOARD_REFRESH_MINUTES", "45") or "45")
 
+# ── FIXED REFRESH TIMES (operator 2026-11-02, FREEZE_LOG 82) ──────────────────
+# The NBA and NFL website refreshes ran every 45 minutes counted from the bot's
+# START, so each restart moved them; the 14:13 restart of 11/02 put both at
+# 14:59, one minute before the 15:00 NBA rescan and tennis poll, and PrizePicks
+# refused the board to both. They now run at fixed wall-clock minutes, clear
+# of every :00 job and the 14:45 pre-warm; when both fire together they share
+# one fetch (core/prizepicks.py). PP_FIXED_TIMERS=0 restores the 45-minute
+# cadence from start.
+PP_FIXED_TIMERS = (os.getenv("PP_FIXED_TIMERS", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+REFRESH_MARKS = [datetime.time(hour=_h, minute=_m, tzinfo=POD_TZINFO)
+                 for _h in range(24) for _m in (20, 50)]
+_REFRESH_LOOP_NBA = ({"time": REFRESH_MARKS} if PP_FIXED_TIMERS
+                     else {"minutes": NBA_BOARD_REFRESH_MINUTES})
 
-@tasks.loop(minutes=NBA_BOARD_REFRESH_MINUTES)
+
+async def _observe_closing_lines(sport: str) -> None:
+    """NBA / NFL closing lines (operator 2026-11-02: "Store NBA and NFL closing
+    lines so we can measure line movement like tennis", FREEZE_LOG 82). Every
+    website refresh writes each book's CURRENT line onto that book's PENDING
+    posted picks of the same slate; the books pull a line at tip-off /
+    kickoff, so the last value written is the closing line. The PrizePicks
+    board comes from the shared fetch (no extra request). Never raises.
+    CLOSING_LINES=0 switches it off."""
+    if (os.getenv("CLOSING_LINES", "1") or "1").strip().lower() not in ("1", "true", "yes", "on"):
+        return
+    try:
+        mod = _nba_import if sport == "nba" else _nfl_import
+        store = mod(f"{sport}.store")
+        lines_mod = mod(f"{sport}.lines")
+        pend = await asyncio.to_thread(store.pending) if hasattr(store, "pending") else []
+        # Today and later only: an old slate's pick still PENDING (an ungraded
+        # row) must never take today's line for the same player and prop.
+        _today = datetime.datetime.now(POD_TZINFO).strftime("%Y-%m-%d")
+        slates = {}
+        for p in pend or []:
+            if str(p.get("slate_date") or "") >= _today:
+                slates.setdefault(p.get("book") or "prizepicks", set()).add(str(p.get("slate_date")))
+        for book, days in slates.items():
+            cur = await asyncio.to_thread(lines_mod.fetch_lines, book) or {}
+            obs = [{"player": v.get("player"), "prop": v.get("prop"), "line": v.get("line")}
+                   for v in cur.values() if isinstance(v, dict)]
+            if not obs:
+                continue
+            for day in days:
+                res = await backend_post(f"/api/{sport}/results/observe-lines",
+                                         {"book": book, "slate_date": day, "lines": obs}, 30)
+                if (res or {}).get("updated"):
+                    log.info("%s closing lines (%s %s): %d pending pick(s) updated",
+                             sport.upper(), book, day, res["updated"])
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("%s closing-line observation failed (board unaffected)", sport.upper())
+
+
+@tasks.loop(**_REFRESH_LOOP_NBA)
 async def nba_board_refresh():
     """Re-price and re-publish the website board. Never posts to Discord."""
     if not NBA_TASKS_ENABLED:
@@ -5721,6 +5946,7 @@ async def nba_board_refresh():
             log.info("NBA website board refreshed: %d row(s) for %s", total, slate)
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NBA board refresh failed (other sports unaffected)")
+    await _observe_closing_lines("nba")
 
 
 @nba_board_refresh.before_loop
@@ -6024,7 +6250,8 @@ NFL_BOARD_REFRESH_MINUTES = int(
     os.getenv("NFL_BOARD_REFRESH_MINUTES", "45") or "45")
 
 
-@tasks.loop(minutes=NFL_BOARD_REFRESH_MINUTES)
+@tasks.loop(**({"time": REFRESH_MARKS} if PP_FIXED_TIMERS
+               else {"minutes": NFL_BOARD_REFRESH_MINUTES}))
 async def nfl_board_refresh():
     """Scan and publish the full board for the site and the app. Posts nothing
     to Discord.
@@ -6047,6 +6274,7 @@ async def nfl_board_refresh():
                     total, {b: sorted(v) for b, v in (out or {}).items()})
     except Exception:  # noqa: BLE001 — Rule 2
         log.exception("NFL website board refresh failed (tennis unaffected)")
+    await _observe_closing_lines("nfl")
 
 
 @nfl_board_refresh.before_loop
@@ -7149,9 +7377,11 @@ async def _post_second_wave(channel, track: bool = True, max_plays: int = None,
     # should be graded along with the pick of the day"): the best new pair as
     # ONE slip under its own @everyone, logged and graded like the board.
     if POTD_PAIR_ONLY:
-        adds, _ = potd_slips(cands, pick_of_day._match_key)
+        # A rescan slip only from two qualifying legs (FREEZE_LOG 82).
+        _bands = await slip_bands("tennis")
+        adds, _ = potd_slips([p for p in cands if leg_ok(p, _bands)], pick_of_day._match_key)
         if not adds:
-            log.info("%s: fewer than two new plays — no slip", label)
+            log.info("%s: fewer than two new plays from a qualifying band — no slip", label)
             return "no slip"
         await channel.send(content="@everyone" if track else None,
                            embed=slip_embed(adds, when=_slate_date(adds), sport="Tennis",
@@ -8018,14 +8248,21 @@ def daily_recap_embed(rec: dict, target_date: str = None,
     # still pending can never shift the pairs; the recap posts only once all
     # are settled anyway.
     sv = _slipview() if as_slips else None
-    slips = sv.groups([p for p in picks if _slate_date_of(p) == target_date
-                       and not p.get("excluded_from_record")]) if sv else []
+    _day_rows = [p for p in picks if _slate_date_of(p) == target_date
+                 and not p.get("excluded_from_record")]
+    slips = sv.groups(_day_rows) if sv else []
+    _singles = sv.singles(_day_rows) if sv else []
     slip_res = [sv.result(legs) for _, legs in slips]
-    if slips:
+    if slips or _singles:
         for (label, legs), res in zip(slips, slip_res):
             e.add_field(name=f"{label} — {sv.TXT[res]}", inline=False,
                         value="\n".join(_pick_row(p, "⭐ " if sv.is_star(p) else "")
                                         for p in legs)[:1024])
+        if _singles:
+            # Singles (FREEZE_LOG 82): graded one by one, never as a slip.
+            e.add_field(name="Singles", inline=False,
+                        value="\n".join(_pick_row(p, "⭐ " if sv.is_star(p) else "")
+                                        for p in _singles)[:1024])
     elif graded:
         _add_lines_field(e, "Today's Picks", [_pick_row(p) for p in graded])
     else:
@@ -8865,12 +9102,18 @@ def nfl_recap_embed(slate: str, book: str, rows: list, w: int, lo: int,
 
     sv = _slipview() if as_slips else None
     slips = sv.groups(rows) if sv else []
+    _singles = sv.singles(rows) if sv else []
     slip_res = [sv.result(legs) for _, legs in slips]
-    if slips:
+    if slips or _singles:
         for (label, legs), res in zip(slips, slip_res):
             e.add_field(name=f"{label} — {sv.TXT[res]}", inline=False,
                         value="\n".join(_row(p, "⭐ " if sv.is_star(p) else "")
                                         for p in legs)[:1024])
+        if _singles:
+            # Singles (FREEZE_LOG 82): graded one by one, never as a slip.
+            e.add_field(name="Singles", inline=False,
+                        value="\n".join(_row(p, "⭐ " if sv.is_star(p) else "")
+                                        for p in _singles)[:1024])
     elif rows:
         e.add_field(name="Today's Picks", value="\n".join(_row(p) for p in rows)[:1024],
                     inline=False)
@@ -9131,6 +9374,14 @@ async def daily_resolve_results():
             await asyncio.to_thread(npl.grade)
         except Exception:  # noqa: BLE001 — Rule 2, NFL must never reach tennis
             log.exception("NFL priced-line grading failed (tennis unaffected)")
+        # Voids re-read against the snap counts once they publish (FREEZE_LOG
+        # 82): a player who took the field and recorded nothing is a zero, not a
+        # void — posted picks and priced lines both.
+        try:
+            await asyncio.to_thread(_nfl_import("nfl.recap").regrade_voids, 21, True)
+            await asyncio.to_thread(_nfl_import("nfl.pricedlines").regrade_voids, 21, True)
+        except Exception:  # noqa: BLE001 — Rule 2
+            log.exception("NFL void regrade failed (tennis unaffected)")
 
 
 @daily_resolve_results.before_loop

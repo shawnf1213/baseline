@@ -1707,6 +1707,46 @@ async def nfl_priced_grade(req: Request, payload: dict = Body(...)):
     return {"written": await loop.run_in_executor(None, _fp.apply_grades, payload.get("results") or [])}
 
 
+@app.post("/api/{sport}/results/observe-lines")
+async def sport_observe_lines(sport: str, req: Request, payload: dict = Body(...)):
+    """NBA / NFL closing lines (FREEZE_LOG 82; service token): {"book",
+    "slate_date", "lines": [{player, prop, line}]} onto the PENDING picks."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    if sport not in ("nba", "nfl"):
+        raise HTTPException(status_code=404, detail="nba or nfl")
+    from src import database
+    loop = asyncio.get_event_loop()
+    n = await loop.run_in_executor(None, database.observe_closing_lines, sport,
+                                   str(payload.get("book") or "prizepicks"),
+                                   str(payload.get("slate_date") or ""),
+                                   payload.get("lines") or [])
+    return {"ok": True, "updated": n}
+
+
+@app.get("/api/nfl/priced/voids")
+async def nfl_priced_voids(req: Request, days: int = 70):
+    """Voided priced NFL lines for the snap-count regrade (FREEZE_LOG 82;
+    service token)."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    return {"rows": await loop.run_in_executor(None, _fp.voids, days)}
+
+
+@app.post("/api/nfl/priced/regrade")
+async def nfl_priced_regrade(req: Request, payload: dict = Body(...)):
+    """Voids the snap counts show were played, settled W / L / PUSH
+    (FREEZE_LOG 82; service token). Only void -> settled; nothing else reopens."""
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import nfl_priced as _fp
+    loop = asyncio.get_event_loop()
+    return {"written": await loop.run_in_executor(
+        None, lambda: _fp.apply_grades(payload.get("results") or [], reopen_voids=True))}
+
+
 @app.get("/api/admin/nfl_priced")
 async def nfl_priced_summary(req: Request, version: str = ""):
     """Every graded priced NFL line, per model version: bias, error, the lean's

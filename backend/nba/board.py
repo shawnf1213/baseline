@@ -268,7 +268,10 @@ def _rank_key(r: dict):
     the order and buried plays that had earned their place. That was removed on
     2026-10-02 and is not reproduced here.
     """
-    return (-(r.get("confidence") or 0), -(r.get("edge_sd") or 0.0))
+    # The framework's number ranks (FREEZE_LOG 82): `confidence` is now the
+    # calibrated chance shown to members, a monotone map of the same model.
+    return (-(r.get("confidence_framework", r.get("confidence")) or 0),
+            -(r.get("edge_sd") or 0.0))
 
 
 def _passes(r: dict) -> bool:
@@ -279,7 +282,9 @@ def _passes(r: dict) -> bool:
     COMBO_MIN_CONF with or without them."""
     p = _win_prob(r) or 0.0
     esd = r.get("edge_sd") or 0.0
-    conf = r.get("confidence") or 0
+    # The bar reads the framework's number (FREEZE_LOG 82), not the
+    # calibrated one members see — the same rows qualify as before.
+    conf = r.get("confidence_framework", r.get("confidence")) or 0
     if r.get("prop") in COMBO_PROPS:
         return (p >= COMBO_MIN_PROB and esd >= COMBO_MIN_EDGE_SD
                 and conf >= COMBO_MIN_CONF)

@@ -144,6 +144,10 @@ try:
         generated_at       = Column(DateTime(timezone=True), server_default=func.now())
         resolved_at        = Column(DateTime(timezone=True), nullable=True)
         excluded_from_record = Column(Integer, default=0)
+        # The last line seen before kickoff (FREEZE_LOG 82): line movement /
+        # closing-line value, measured like tennis's picks.closing_line.
+        closing_line       = Column(Float)
+        closing_line_at    = Column(DateTime(timezone=True), nullable=True)
         # JSON snapshot of the projector's own drivers — carries / carry_share /
         # yards_per_carry, targets / catch_rate, pass attempts. See the migration
         # note: without these the record cannot say WHY a projection missed.
@@ -275,6 +279,10 @@ try:
         availability       = Column(String)
         minutes_proj       = Column(Float)
         minutes_actual     = Column(Float)
+        # The last line seen before tip-off (FREEZE_LOG 82): line movement /
+        # closing-line value, measured like tennis's picks.closing_line.
+        closing_line       = Column(Float)
+        closing_line_at    = Column(DateTime(timezone=True), nullable=True)
 
     class NbaStatusEvent(Base):
         """Every availability change the NBA live tracker saw (operator,
@@ -908,6 +916,13 @@ def init_db() -> None:
                 conn.execute(text(
                     "ALTER TABLE nfl_picks ADD COLUMN IF NOT EXISTS model_version "
                     "VARCHAR DEFAULT ''"))
+                # Closing lines (FREEZE_LOG 82), as picks.closing_line.
+                conn.execute(text(
+                    "ALTER TABLE nfl_picks ADD COLUMN IF NOT EXISTS closing_line "
+                    "DOUBLE PRECISION"))
+                conn.execute(text(
+                    "ALTER TABLE nfl_picks ADD COLUMN IF NOT EXISTS closing_line_at "
+                    "TIMESTAMPTZ"))
                 # Closing line value — see the column note on Pick. Existing
                 # rows stay NULL; nothing is back-filled, because the closing
                 # line for a match already played cannot be recovered.
@@ -1047,7 +1062,10 @@ def init_db() -> None:
                                ("player_id", "INTEGER"),
                                ("availability", "VARCHAR"),
                                ("minutes_proj", "DOUBLE PRECISION"),
-                               ("minutes_actual", "DOUBLE PRECISION")):
+                               ("minutes_actual", "DOUBLE PRECISION"),
+                               # closing lines (FREEZE_LOG 82)
+                               ("closing_line", "DOUBLE PRECISION"),
+                               ("closing_line_at", "TIMESTAMPTZ")):
                     conn.execute(text(
                         "ALTER TABLE nba_picks ADD COLUMN IF NOT EXISTS %s %s"
                         % (_c, _t)))
@@ -1242,6 +1260,39 @@ def observe_closing_line(player: str, prop_type: str, line: float) -> int:
     except Exception as exc:  # noqa: BLE001 — never break the monitor
         logger.warning("observe_closing_line(%s, %s) failed: %s",
                        player, prop_type, str(exc)[:120])
+        return 0
+
+
+def observe_closing_lines(sport: str, book: str, slate_date: str, lines: list) -> int:
+    """NBA / NFL closing lines (FREEZE_LOG 82): for each {player, prop, line}
+    the current line onto that book + slate's PENDING pick of the same player
+    and prop. Called on every website refresh while the game is upcoming, so
+    the value left when the books pull the line at tip-off / kickoff IS the
+    closing line. Settled picks are never touched. Returns rows written."""
+    if not _READY or sport not in ("nba", "nfl") or not lines:
+        return 0
+    model = NbaPick if sport == "nba" else NflPick
+    n = 0
+    try:
+        with _session() as s:
+            rows = (s.query(model)
+                    .filter(model.book == book, model.slate_date == str(slate_date),
+                            model.result == "PENDING").all())
+            by = {(str(r.player or "").lower(), str(r.prop_type or "")): r for r in rows}
+            now = datetime.now(timezone.utc)
+            for o in lines:
+                r = by.get((str(o.get("player") or "").lower(), str(o.get("prop") or "")))
+                ln = o.get("line")
+                if r is None or not isinstance(ln, (int, float)):
+                    continue
+                r.closing_line = float(ln)
+                r.closing_line_at = now
+                n += 1
+            if n:
+                s.commit()
+        return n
+    except Exception as exc:  # noqa: BLE001 — never break a refresh
+        logger.warning("observe_closing_lines(%s) failed: %s", sport, str(exc)[:160])
         return 0
 
 

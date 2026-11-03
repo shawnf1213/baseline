@@ -329,6 +329,18 @@ def slope(version: str = None) -> dict:
         if isinstance(f.get("k"), (int, float)) and int(f.get("n") or 0) >= MIN_SLOPE_LINES:
             return {"k": float(f["k"]), "n": int(f["n"]),
                     "basis": f"fitted on {int(f['n'])} graded lines of {ver}"}
+        # A NEW version has no graded lines of its own yet (FREEZE_LOG 82): use
+        # the newest EARLIER version's own fit (one version, never a pool)
+        # rather than the hand-set starting slope, which is more confident
+        # than every fitted one (0.04-0.31 against 0.36).
+        tags = _v.tags()
+        if ver in tags:
+            for older in reversed(tags[:tags.index(ver)]):
+                g = (_slope_cache["by_version"] or {}).get(older) or {}
+                if isinstance(g.get("k"), (int, float)) and int(g.get("n") or 0) >= MIN_SLOPE_LINES:
+                    return {"k": float(g["k"]), "n": int(g["n"]),
+                            "basis": (f"fitted on {int(g['n'])} graded lines of {older} "
+                                      f"({ver} has {int(f.get('n') or 0)} so far)")}
         return {"k": START_SLOPE, "n": int(f.get("n") or 0),
                 "basis": (f"starting slope ({int(f.get('n') or 0)} of {MIN_SLOPE_LINES} "
                           f"graded lines of {ver} so far)")}

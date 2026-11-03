@@ -476,10 +476,15 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
                      "separate and is not part of the public track record.")
     if notes:
         e.description = "\n".join(notes)
-    if groups:
+    _singles = _sv.singles(rows) if (as_slips and not preseason) else []
+    if groups or _singles:
         for (label, legs), res in zip(groups, slip_res):
             e.add_field(name=f"{label} — {_sv.TXT[res]}",
                         value="\n".join(line_of[id(r)] for r in legs)[:1024], inline=False)
+        if _singles:
+            # Singles (FREEZE_LOG 82): graded one by one, never as a slip.
+            e.add_field(name="Singles",
+                        value="\n".join(line_of[id(r)] for r in _singles)[:1024], inline=False)
     else:
         e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
                     inline=False)

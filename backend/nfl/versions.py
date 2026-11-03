@@ -35,6 +35,23 @@ CHANGES = [
 
 MODEL_VERSION = CHANGES[-1][0]
 
+# ── THE LIVE PIN (operator 2026-11-02: "Roll live posting back to v1
+# immediately") ──────────────────────────────────────────────────────────────
+# The build that prices the live boards when no version is asked for. v2
+# projected starters 15-36% under the line on every posted play from 10/26
+# (Chase 56.8 receiving yards against 81.5) and leaned UNDER ~90% of the time,
+# so the live default is pinned back to v1 until a fixed build beats v1 on the
+# same games. NFL_LIVE_VERSION names any tag in CHANGES ("latest" = the newest);
+# unset, the code default below applies. index(None) — "the current build" —
+# reads the pin, so applies(), project() and every stamp follow it.
+import os as _os
+_LIVE_DEFAULT = "2026.10.25-nfl-v1"
+LIVE_VERSION = (_os.getenv("NFL_LIVE_VERSION", _LIVE_DEFAULT) or _LIVE_DEFAULT).strip()
+if LIVE_VERSION == "latest" or LIVE_VERSION not in [t for t, _, _ in CHANGES]:
+    LIVE_VERSION = MODEL_VERSION
+# What a pick priced by the live build is stamped with.
+MODEL_VERSION = LIVE_VERSION
+
 # Rows logged before any tag was stored. nfl_picks rows from before the column
 # keep "" — they are NOT backfilled with the first tag, because nothing can
 # prove which build priced them (the v1 code moved through September and
@@ -47,9 +64,10 @@ def tags() -> list:
 
 
 def index(tag: str = None) -> int:
-    """Position of a tag in CHANGES; the newest when tag is None or unknown."""
+    """Position of a tag in CHANGES; the LIVE build (LIVE_VERSION) when tag is
+    None, the newest when the tag is unknown."""
     if tag is None:
-        return len(CHANGES) - 1
+        tag = LIVE_VERSION
     for i, (t, _, _) in enumerate(CHANGES):
         if t == tag:
             return i

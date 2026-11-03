@@ -117,7 +117,27 @@ def pending(limit: int = 4000) -> list:
     return out
 
 
-def apply_grades(results: list) -> int:
+def voids(days: int = 70, limit: int = 4000) -> list:
+    """Voided lines of the last `days` (by slate), with their keys — what the
+    snap-count regrade re-reads (FREEZE_LOG 82)."""
+    from . import database as db
+    cut = (datetime.now(_et()) - timedelta(days=days)).strftime("%Y-%m-%d")
+    out = []
+    for r in db.cache_values_with_prefix(PREFIX, limit=60000):
+        if r.get("status") != "void" or str(r.get("slate_date") or "") < cut:
+            continue
+        out.append(dict({k: v for k, v in r.items() if k != "drivers"},
+                        key=_key(r.get("slate_date"), r.get("book"), r.get("player"),
+                                 r.get("prop_type"))))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def apply_grades(results: list, reopen_voids: bool = False) -> int:
+    """Settle pending lines. With `reopen_voids` (the snap-count regrade only,
+    FREEZE_LOG 82) a VOID line may be settled W / L / PUSH — a player the old
+    rule voided who in fact took the field. Nothing else is ever reopened."""
     from . import database as db
     n = 0
     now = time.time()
@@ -127,9 +147,14 @@ def apply_grades(results: list) -> int:
             if not key.startswith(PREFIX):
                 continue
             row = db.cache_get(key)
-            if not isinstance(row, dict) or row.get("status") != "pending":
+            if not isinstance(row, dict):
                 continue
             res = str(g.get("result") or "").upper()
+            if row.get("status") != "pending":
+                if not (reopen_voids and row.get("status") == "void"
+                        and res in ("W", "L", "PUSH")):
+                    continue
+                row["regraded_from"] = "void"
             if res not in ("W", "L", "PUSH", "VOID"):
                 continue
             # result / result_value: the nfl_picks names, so a priced line and

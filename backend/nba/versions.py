@@ -150,6 +150,13 @@ CHANGES = [
      "shadow at weight 0 (it predicts only as far as the defence does); "
      "operator 2026-10-31 'h2h performance a player has against a team and "
      "position defense ... need to factor into projection'"),
+    ("2026.11.03-calibrated", "calibrated_confidence",
+     "the posted and recorded confidence is the calibrated chance of hitting "
+     "(the model's P(side) shrunk by the slope fitted on graded priced lines, "
+     "until now conf_shadow); the framework's number still sets the bar and "
+     "the order, so the same plays are chosen; slips only from confidence "
+     "bands with a 60%+ graded record, every other play a single; operator "
+     "2026-11-02 'Recalibrate confidence so it matches actual hit rates'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

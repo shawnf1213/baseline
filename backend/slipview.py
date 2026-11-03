@@ -35,11 +35,35 @@ def is_star(r) -> bool:
     return bool(r.get("is_star") or r.get("is_potd"))
 
 
+def is_single(r) -> bool:
+    """A play posted as a SINGLE (FREEZE_LOG 82: slips only from confidence
+    bands with a 60%+ graded record): tennis logs it as pick_group "single",
+    NBA and NFL carry drivers.post_kind == "single"."""
+    if str(r.get("pick_group") or "") == "single":
+        return True
+    d = r.get("drivers")
+    if isinstance(d, str):
+        try:
+            import json as _json
+            d = _json.loads(d)
+        except Exception:  # noqa: BLE001
+            d = None
+    return isinstance(d, dict) and d.get("post_kind") == "single"
+
+
+def singles(rows: list) -> list:
+    """The day's singles, in posting order."""
+    return sorted([r for r in rows if is_single(r)],
+                  key=lambda x: (x.get("id") or 0, _logged_at(x)))
+
+
 def groups(rows: list) -> list:
     """One book's slips for a slate, rebuilt from its record rows, in posting
-    order: [(label, legs)]. "Slip 1" leads when no ⭐ was earned."""
+    order: [(label, legs)]. "Slip 1" leads when no ⭐ was earned. Singles are
+    not slips and never pair (FREEZE_LOG 82)."""
     runs = []
-    for r in sorted(rows, key=lambda x: (x.get("id") or 0, _logged_at(x))):
+    for r in sorted([x for x in rows if not is_single(x)],
+                    key=lambda x: (x.get("id") or 0, _logged_at(x))):
         t = _logged_at(r)
         if runs and abs(t - runs[-1][0]) <= RUN_GAP_S:
             runs[-1][1].append(r)

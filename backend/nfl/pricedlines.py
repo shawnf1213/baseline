@@ -227,6 +227,17 @@ def _volume(row):
     return out or None
 
 
+def _season_of(df):
+    """The season a weekly-stats frame is for (its own column), else the current."""
+    try:
+        if "season" in df.columns and len(df):
+            return int(df["season"].iloc[0])
+    except Exception:  # noqa: BLE001
+        pass
+    from . import client as _c
+    return _c.current_season()
+
+
 def settle(p: dict, df, wk: int = None):
     """One priced line against the weekly stats, by recap.resolve()'s rules
     exactly: (result, actual, volume) with result W / L / PUSH / VOID, or
@@ -264,15 +275,71 @@ def settle(p: dict, df, wk: int = None):
             _wkrows = df[df["week"] == _wk]
             _published = bool(len(
                 _wkrows[_wkrows[_TEAM_COL].astype(str).map(_nt) == _team]))
-        return ("VOID", None, None) if _published else (None, None, None)
+        if not _published:
+            return None, None, None
+        # Took a snap and recorded nothing (FREEZE_LOG 82): a zero, not a void.
+        if _recap.snap_participation(p.get("player"), _team, _wk, p.get("season")
+                                     or _season_of(df)):
+            res = _recap.grade(p.get("lean"), p.get("line"), 0.0)
+            return res, 0.0, None
+        return "VOID", None, None
     r = m.iloc[0]
     if not _recap._played(r):
+        _rt = p.get("team") or (r.get(_TEAM_COL) if _TEAM_COL else None)
+        if _recap.snap_participation(p.get("player"), _rt, _wk, p.get("season")
+                                     or _season_of(df)):
+            actual = float(r[stat]) if r[stat] == r[stat] else 0.0
+            return _recap.grade(p.get("lean"), p.get("line"), actual), actual, _volume(r)
         return "VOID", None, None
     actual = float(r[stat]) if r[stat] == r[stat] else None
     res = _recap.grade(p.get("lean"), p.get("line"), actual)
     if res == "PENDING":
         return None, None, None
     return res, actual, _volume(r)
+
+
+def regrade_voids(days: int = 70, commit: bool = True) -> dict:
+    """The snap-count regrade (FREEZE_LOG 82) for priced lines: every voided
+    line re-settled by settle()'s current rules; a line whose player took a
+    snap is posted back W / L / PUSH through /api/nfl/priced/regrade."""
+    out = {"checked": 0, "regraded": 0, "still_void": 0}
+    if not ENABLED:
+        return out
+    import requests
+    from . import client as _c
+    try:
+        resp = requests.get(f"{API_BASE}/api/nfl/priced/voids", params={"days": days},
+                            headers=_headers(), timeout=TIMEOUT)
+        resp.raise_for_status()
+        rows = (resp.json() or {}).get("rows") or []
+        out["checked"] = len(rows)
+        frames, results = {}, []
+        wk = _c.current_week()
+        for p in rows:
+            s = int(p.get("season") or _c.current_season())
+            if s not in frames:
+                frames[s] = load_frame(s)[0]
+            df = frames[s]
+            if not len(df):
+                continue
+            res, actual, vol = settle(p, df, wk)
+            if res in ("W", "L", "PUSH"):
+                results.append({"key": p.get("key"), "result": res, "result_value": actual,
+                                "volume_actual": vol})
+            else:
+                out["still_void"] += 1
+        out["regraded"] = len(results)
+        if commit and results:
+            for i in range(0, len(results), 500):
+                requests.post(f"{API_BASE}/api/nfl/priced/regrade",
+                              json={"results": results[i:i + 500]},
+                              headers=_headers(), timeout=TIMEOUT).raise_for_status()
+        log.warning("nfl priced lines: void regrade %s", out)
+        return out
+    except Exception as exc:  # noqa: BLE001 — Rule 2
+        log.warning("nfl priced lines: void regrade failed: %s", str(exc)[:200])
+        out["error"] = str(exc)[:200]
+        return out
 
 
 def grade(season: int = None, commit: bool = True) -> dict:

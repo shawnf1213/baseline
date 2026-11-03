@@ -47,6 +47,12 @@ import logging
 log = logging.getLogger("baseline.nba.props")
 
 # Single stats map 1:1 onto a game-log column; combos sum several.
+import os as _os
+
+# The posted NBA confidence is the calibrated chance of hitting (FREEZE_LOG 82).
+NBA_CONF_CALIBRATED = (_os.getenv("NBA_CONF_CALIBRATED", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+
 SINGLE_PROPS = {
     "pts": "pts",
     "reb": "reb",
@@ -623,8 +629,22 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                     shadow = {"p_side": _ps, "p_hit": round(_pc, 4),
                               "shadow_conf": int(round(100 * _pc)),
                               "k": round(_sl["k"], 4), "basis": _sl["basis"]}
+            # ── THE POSTED CONFIDENCE IS THE CALIBRATED CHANCE (operator
+            # 2026-11-02, 2026.11.03-calibrated, FREEZE_LOG 82): "Recalibrate
+            # confidence so it matches actual hit rates (it claims 57-64%, hits
+            # 48-53%)". The number shown and recorded is the slope-calibrated
+            # P(hit) above; the framework's own number stays as
+            # confidence_framework, which the board's bar and ranking read, so
+            # the plays chosen are exactly the ones chosen before (the
+            # calibration is monotone in P(side)). NBA_CONF_CALIBRATED=0
+            # posts the framework number again.
+            conf_shown = conf_final
+            if (_v.applies("calibrated_confidence", version) and NBA_CONF_CALIBRATED
+                    and shadow and isinstance(shadow.get("shadow_conf"), int)):
+                conf_shown = shadow["shadow_conf"]
             out.update({
-                "confidence": conf_final,
+                "confidence": conf_shown,
+                "confidence_framework": conf_final,
                 "conf_shadow": shadow,
                 "confidence_raw": c["confidence"],
                 "confidence_raw_total": c.get("raw_total"),

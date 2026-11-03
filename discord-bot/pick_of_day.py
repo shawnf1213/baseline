@@ -731,15 +731,24 @@ def _post(path: str, payload: dict, timeout: int):
 
 
 # ── STEP 1: fetch the PrizePicks board ──────────────────────────────────────
+def _shared_board_module():
+    """backend/core/prizepicks.py — the one board fetch every sport shares
+    (FREEZE_LOG 82). The bot carries the backend tree beside it."""
+    import importlib
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    for root in (os.path.join(os.path.dirname(here), "backend"),
+                 os.path.join(os.getcwd(), "backend"), "/app/backend"):
+        if os.path.isdir(os.path.join(root, "core")):
+            if root not in sys.path:
+                sys.path.insert(0, root)
+            break
+    return importlib.import_module("core.prizepicks")
+
+
 def _fetch_board():
     try:
-        r = requests.get(
-            PRIZEPICKS_URL,
-            headers={"User-Agent": BROWSER_UA, "Accept": "application/json"},
-            timeout=8,
-        )
-        r.raise_for_status()
-        return r.json()
+        return _shared_board_module().board("tennis")
     except Exception as exc:  # noqa: BLE001 — never raise out of this feature
         log.warning("PrizePicks board fetch failed: %s", exc)
         return None

@@ -191,13 +191,14 @@ def fetch_prizepicks_lines() -> dict:
         # PrizePicks sits behind Cloudflare and rate-limits hard. The residential
         # proxy spreads a board scan across addresses; without credentials this
         # is a direct call.
-        from core import proxy as _px
-        r = _px.get(PRIZEPICKS_URL, "nba", headers=_HEADERS, timeout=TIMEOUT)
-        if r is None:
-            log.warning("nba prizepicks: request failed (proxy and direct)")
+        # ONE shared board per process (core/prizepicks.py, FREEZE_LOG 82):
+        # cached for a few minutes, retried with backoff on a 429, the last
+        # good board served when every retry is refused.
+        from core import prizepicks as _ppb
+        board = _ppb.board("nba")
+        if board is None:
+            log.warning("nba prizepicks: board unavailable after retries")
             return {}
-        r.raise_for_status()
-        board = r.json() or {}
     except Exception as exc:  # noqa: BLE001 — Rule 2
         log.warning("nba prizepicks fetch failed: %s", str(exc)[:160])
         return {}

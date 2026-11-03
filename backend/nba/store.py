@@ -133,6 +133,11 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "evr_scaled": r.get("evr_scaled"),
                 "confidence_raw_total": r.get("confidence_raw_total"),
                 "confidence_raw": r.get("confidence_raw"),
+                # FREEZE_LOG 82: `confidence` is the calibrated chance shown;
+                # the framework's number that chose the play rides here.
+                "confidence_framework": r.get("confidence_framework"),
+                # Slip or single (FREEZE_LOG 82) — the recap reads it.
+                "post_kind": r.get("post_kind"),
                 "calibration": r.get("calibration"),
                 # The calibrated chance of hitting, in shadow (2026.10.22).
                 "conf_shadow": r.get("conf_shadow"),

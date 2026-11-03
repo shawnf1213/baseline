@@ -1,0 +1,165 @@
+"""DRY RUN of every sport's board (FREEZE_LOG 82): the real scans, the real slip
+rule (slips only from confidence bands with a 60%+ graded record, the rest
+singles) and the real post builders — posted to #admin-alert ONLY (pass
+--print to post nothing at all). Nothing reaches a member channel, nobody is
+pinged, no pick or priced play is logged.
+
+    railway run -p a98a6b90-31b0-4044-b729-cff66387ffe9 -s 40eec350-2998-4423-b6b8-6160ecb673ed \
+        -e production python scripts/dryrun_all.py [--print] [--sports tennis,nba,nfl]
+"""
+import asyncio
+import datetime
+import logging
+import os
+import sys
+import time
+
+HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "discord-bot")
+sys.path.insert(0, HERE)
+os.chdir(HERE)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                    stream=sys.stdout, force=True)
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+import discord  # noqa: E402
+import bot  # noqa: E402
+
+PRINT_ONLY = "--print" in sys.argv
+SPORTS = (sys.argv[sys.argv.index("--sports") + 1].split(",") if "--sports" in sys.argv
+          else ["tennis", "nba", "nfl"])
+NONE = discord.AllowedMentions.none()
+log = logging.getLogger("dryrun")
+bot.pick_of_day.PRICED_PLAY_FLAG = False        # no priced-play records from a dry run
+RESULTS = []                                     # (sport, book, summary, embeds)
+
+
+def _bands_line(b):
+    tab = ", ".join(f"{k} {w}-{l} ({100 * w / (w + l):.0f}%)" for k, (w, l) in sorted(b["table"].items()))
+    return f"qualifying bands: {', '.join(sorted(b['ok'])) or 'none'} | record: {tab}"
+
+
+def _summary(sport, book, star, slips, singles, rows_n, bands, extra=""):
+    return (f"**{sport} · {book}** — {rows_n} qualified play(s) on the scan; "
+            f"⭐ {('**' + str(star.get('player')) + '**') if star else 'none'}; "
+            f"{len(slips)} slip(s), {len(singles)} single(s){extra}\n{_bands_line(bands)}")
+
+
+async def _tennis():
+    bands = await bot.slip_bands("tennis")
+    bundle = await bot.pick_of_day.generate_ranked_and_slip(drop_props=bot._tennis_drop_props())
+    ranked = bundle.get("ranked")
+    if ranked is None:
+        RESULTS.append(("Tennis", "prizepicks", "**Tennis** — the PrizePicks board could not be read", []))
+        return
+    star = ranked[0] if (bundle.get("has_star") and ranked) else None
+    plays = bot.slip_legs(ranked, bot.pick_of_day._match_key, star, n=bot.SLIP_LEGS)
+    slips, singles, star = bot.split_board(plays, bands, star)
+    when = bot._slate_date([star] if star else (plays or ranked))
+    embeds = [bot.slip_embed(s, when=when, sport="Tennis", leg=bot._tennis_pairing_leg,
+                             star=(star if (i == 0 and star is not None and s[0] is star) else None))
+              for i, s in enumerate(slips)]
+    if singles:
+        embeds.append(bot.singles_embed(singles, when=when, sport="Tennis",
+                                        leg=bot._tennis_pairing_leg, star=star))
+    RESULTS.append(("Tennis", "prizepicks",
+                    _summary("Tennis", "prizepicks", star, slips, singles, len(ranked), bands), embeds))
+
+
+async def _nba():
+    nb = bot._nba_import("nba.board")
+    nprops = bot._nba_import("nba.props")
+    bands = await bot.slip_bands("nba")
+    slate = str(nb.slate_date())
+    leg = (lambda r: bot._nba_pairing_leg(r, nprops.PROP_LABEL))
+    for book in ("prizepicks", "underdog"):
+        rows = await asyncio.to_thread(nb.scan_board, book) or []
+        star = nb.pick_star(rows) if rows else None
+        plays = bot.slip_legs(rows, bot._nba_game_of, star, n=bot.SLIP_LEGS)
+        slips, singles, star = bot.split_board(plays, bands, star)
+        when = datetime.date.fromisoformat(slate)
+        embeds = [bot.slip_embed(s, when=when, sport="NBA", leg=leg,
+                                 star=(star if (i == 0 and star is not None and s[0] is star) else None))
+                  for i, s in enumerate(slips)]
+        if singles:
+            embeds.append(bot.singles_embed(singles, when=when, sport="NBA", leg=leg, star=star))
+        cal = [f"{r.get('player')} {r.get('prop')}: shown {r.get('confidence')} "
+               f"(framework {r.get('confidence_framework')})" for r in plays]
+        RESULTS.append(("NBA", book, _summary("NBA", book, star, slips, singles, len(rows), bands,
+                                              f" · slate {slate}")
+                        + ("\ncalibrated confidence: " + "; ".join(cal) if cal else ""), embeds))
+
+
+async def _nfl():
+    nb = bot._nfl_import("nfl.board")
+    bands = await bot.slip_bands("nfl")
+    today = datetime.datetime.now(bot.POD_TZINFO).date()
+    for book in ("prizepicks", "underdog"):
+        rows, day = [], None
+        for k in range(0, 7):                       # the next slate with lines
+            d = today + datetime.timedelta(days=k)
+            rows = await asyncio.to_thread(nb.scan_board, book, None, True, True, d, None) or []
+            if rows:
+                day = d
+                break
+        if not rows:
+            RESULTS.append(("NFL", book, f"**NFL · {book}** — no slate with qualifying plays in the next 7 days", []))
+            continue
+        shown = rows[:bot.NFL_MAX_PLAYS]
+        p0 = bot._nfl_win_prob(shown[0]) if shown else None
+        star = shown[0] if (isinstance(p0, (int, float)) and p0 >= bot.NFL_POTD_MIN_PROB) else None
+        multi = len({r.get("game_id") for r in rows if r.get("game_id")}) > 1
+        _game = ((lambda r: r.get("game_id") or ("player", r.get("player"))) if multi
+                 else (lambda r: ("player", r.get("player"))))
+        plays = bot.slip_legs(rows, _game, star, n=bot.SLIP_LEGS)
+        slips, singles, star = bot.split_board(plays, bands, star)
+        embeds = [bot.slip_embed(s, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
+                                 star=(star if (i == 0 and star is not None and s[0] is star) else None))
+                  for i, s in enumerate(slips)]
+        if singles:
+            embeds.append(bot.singles_embed(singles, when=day, sport="NFL", leg=bot._nfl_pairing_leg, star=star))
+        vers = sorted({str(r.get("model_version")) for r in rows})
+        RESULTS.append(("NFL", book, _summary("NFL", book, star, slips, singles, len(rows), bands,
+                                              f" · slate {day} · priced by {', '.join(vers)}"), embeds))
+
+
+async def run_all():
+    t0 = time.time()
+    for s, fn in (("tennis", _tennis), ("nba", _nba), ("nfl", _nfl)):
+        if s not in SPORTS:
+            continue
+        try:
+            await fn()
+        except Exception as exc:  # noqa: BLE001
+            log.exception("%s dry run FAILED", s)
+            RESULTS.append((s, "-", f"**{s}** — DRY RUN FAILED: {type(exc).__name__}: {str(exc)[:200]}", []))
+    log.info("dry run finished in %.0fs", time.time() - t0)
+
+
+@bot.client.event
+async def on_ready():       # REPLACES bot.on_ready — no other startup work runs
+    try:
+        await run_all()
+        for sport, book, summary, embeds in RESULTS:
+            print("\n" + summary)
+            for e in embeds:
+                print(f"  [{e.title}]\n    " + (e.description or "").replace("\n", "\n    "))
+        if not PRINT_ONLY:
+            ch = (bot.client.get_channel(bot.ADMIN_ALERT_CHANNEL_ID)
+                  or await bot.client.fetch_channel(bot.ADMIN_ALERT_CHANNEL_ID))
+            stamp = datetime.datetime.now(bot.POD_TZINFO).strftime("%Y-%m-%d %H:%M ET")
+            await ch.send(f"🧪 **DRY RUN — {stamp}** (FREEZE_LOG 82 deploy check). Built with the live "
+                          f"code and posted HERE only: nothing went to a member channel, nobody was "
+                          f"pinged, no pick was logged.", allowed_mentions=NONE)
+            for sport, book, summary, embeds in RESULTS:
+                await ch.send(summary[:1900], allowed_mentions=NONE)
+                for e in embeds:
+                    await ch.send(embed=e, allowed_mentions=NONE)
+                await asyncio.sleep(0.5)
+    except Exception:  # noqa: BLE001
+        log.exception("dry run FAILED")
+    finally:
+        await bot.client.close()
+
+
+if __name__ == "__main__":
+    bot.client.run(bot.DISCORD_BOT_TOKEN, reconnect=False, log_handler=None)
