@@ -1,0 +1,18 @@
+pending BP plays with a logged level: 17
+  ATP Alexander Blockx         v Daniel Merida        line 2.5 p_sel 0.53 level 1.16 | live UNDER P(side) 0.562 fair 2.0 -> fix UNDER P(side) 0.562 fair 2.0
+  ATP Alexander Zverev         v Lorenzo Musetti      line 2.5 p_sel 0.67 level 0.88 | live UNDER P(side) 0.626 fair 2.0 -> fix UNDER P(side) 0.626 fair 2.0
+  ATP Arthur Fery              v Quentin Halys        line 1.5 p_sel 0.42 level 0.79 | live UNDER P(side) 0.557 fair 1.0 -> fix UNDER P(side) 0.557 fair 1.0
+  ATP Arthur Fils              v Tomas Machac         line 2.5 p_sel 0.68 level 1.04 | live UNDER P(side) 0.535 fair 2.0 -> fix UNDER P(side) 0.535 fair 2.0
+  ATP Arthur Rinderknech       v Francisco Cerundolo  line 1.5 p_sel 0.37 level 0.79 | live UNDER P(side) 0.587 fair 1.0 -> fix UNDER P(side) 0.587 fair 1.0
+  ATP Benjamin Bonzi           v Taylor Fritz         line 0.5 p_sel 0.24 level 0.46 | live OVER  P(side) 0.525 fair 1.0 -> fix OVER  P(side) 0.525 fair 1.0
+  ATP Francisco Cerundolo      v Arthur Rinderknech   line 2.5 p_sel 0.62 level 0.94 | live UNDER P(side) 0.615 fair 2.0 -> fix UNDER P(side) 0.615 fair 2.0
+  ATP Karen Khachanov          v Denis Shapovalov     line 2.5 p_sel 0.56 level 0.98 | live UNDER P(side) 0.618 fair 2.0 -> fix UNDER P(side) 0.618 fair 2.0
+  ATP Lorenzo Musetti          v Hubert Hurkacz       line 1.5 p_sel 0.51 level 0.70 | live UNDER P(side) 0.546 fair 1.0 -> fix UNDER P(side) 0.546 fair 1.0
+  ATP Moise Kouame             v Alejandro Davidovich line 1.5 p_sel 0.24 level 0.86 | live UNDER P(side) 0.652 fair 1.0 -> fix UNDER P(side) 0.652 fair 1.0
+  ATP Tomas Machac             v Kyrian Jacquet       line 2.5 p_sel 0.61 level 1.09 | live UNDER P(side) 0.547 fair 2.0 -> fix UNDER P(side) 0.547 fair 2.0
+  ATP Tommy Paul               v Holger Rune          line 2.5 p_sel 0.64 level 1.04 | live UNDER P(side) 0.554 fair 2.0 -> fix UNDER P(side) 0.554 fair 2.0
+  ATP Ugo Humbert              v Botic Van de Zandsch line 2.5 p_sel 0.57 level 0.96 | live UNDER P(side) 0.625 fair 2.0 -> fix UNDER P(side) 0.625 fair 2.0
+  WTA Claire Liu               v Katerina Siniakova   line 3.5 p_sel 0.34 level 1.02 | live UNDER P(side) 0.516 fair 3.0 -> fix OVER  P(side) 0.509 fair 4.0   LEAN FLIPS
+  WTA Kaitlin Quevedo          v Lilli Tagger         line 3.5 p_sel 0.37 level 0.77 | live UNDER P(side) 0.609 fair 3.0 -> fix UNDER P(side) 0.593 fair 3.0
+  WTA Leylah Fernandez         v Elena Rybakina       line 2.5 p_sel 0.22 level 0.59 | live UNDER P(side) 0.591 fair 2.0 -> fix UNDER P(side) 0.633 fair 2.0
+  WTA Maya Joint               v Maddison Inglis      line 4.5 p_sel 0.73 level 0.91 | live UNDER P(side) 0.563 fair 4.0 -> fix UNDER P(side) 0.658 fair 4.0

@@ -1,0 +1,6 @@
+  over 1.5: realised 0.848 | live mean P 0.842 Brier 0.1228 | fix mean P 0.835 Brier 0.1220 | where live P>0.6 (n=2149): realised 0.850 live 0.844 fix 0.838
+  over 2.5: realised 0.731 | live mean P 0.719 Brier 0.1788 | fix mean P 0.719 Brier 0.1776 | where live P>0.6 (n=1875): realised 0.769 live 0.749 fix 0.751
+  over 3.5: realised 0.595 | live mean P 0.585 Brier 0.2157 | fix mean P 0.581 Brier 0.2159 | where live P>0.6 (n=1048): realised 0.723 live 0.705 fix 0.684
+  over 4.5: realised 0.414 | live mean P 0.437 Brier 0.2198 | fix mean P 0.407 Brier 0.2189 | where live P>0.6 (n=387): realised 0.656 live 0.686 fix 0.575
+  over 5.5: realised 0.234 | live mean P 0.287 Brier 0.1705 | fix mean P 0.225 Brier 0.1652 | where live P>0.6 (n=102): realised 0.539 live 0.670 fix 0.409
+  over 6.5: realised 0.106 | live mean P 0.163 Brier 0.0985 | fix mean P 0.095 Brier 0.0902 | where live P>0.6 (n=13): realised 0.231 live 0.667 fix 0.244
