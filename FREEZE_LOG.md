@@ -6596,6 +6596,26 @@ leg in any sport was in a qualifying band, so the rule posts no slip — actual
 slips cashed tennis 4/11, NBA 10/34, NFL 1/7; as singles the same plays went
 13-10, 37-30, 6-8. A posting rule the operator specified, applied as written.
 
+*AMENDED 2026-11-03 ~01:00 ET (operator, on the dry run): "the header name
+shouldnt say single, it should just post in the previous board format that
+existed before".*
+- **The board post.** The plays that are not slip legs now post in each sport's
+  own board embed: tennis's ranked board, "🏀 M/D PrizePicks Board", "🏈 M/D
+  PrizePicks Board". The ⭐ card comes first when the ⭐ is among them.
+- **The text.** The board's old no-⭐ line is back ("No Pick of the Day today
+  ... Board below."), and so is the old push text ("{sport} board is up ...
+  tap to see the board"). There is no "Singles" title and no lower-confidence
+  note.
+- **The code.** bot.board_post builds the live post and the dry run alike, from
+  tennis_board_embeds, nba_board_embeds and nfl_board_embeds.
+- **The recaps** label those plays "Today's Picks", as they always labelled the
+  board.
+- **Internally** they stay tagged single (pick_group / drivers.post_kind), so
+  no recap pairs them into a slip.
+- **Confidence still differs between books** when the books post different
+  lines (Zay Flowers OVER 42.5 = 64% on PrizePicks, OVER 45.5 = 62% on
+  Underdog). That is correct: each book's play is priced on its own line.
+
 **5. NBA confidence calibrated** (`2026.11.03-calibrated`; nba/props.py,
 board.py, store.py, calibration.py; `NBA_CONF_CALIBRATED=0` = framework
 number). The posted and recorded confidence is the calibrated chance of

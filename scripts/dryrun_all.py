@@ -45,7 +45,14 @@ def _bands_line(b):
 def _summary(sport, book, star, slips, singles, rows_n, bands, extra=""):
     return (f"**{sport} · {book}** — {rows_n} qualified play(s) on the scan; "
             f"⭐ {('**' + str(star.get('player')) + '**') if star else 'none'}; "
-            f"{len(slips)} slip(s), {len(singles)} single(s){extra}\n{_bands_line(bands)}")
+            f"{len(slips)} slip(s), {len(singles)} board play(s){extra}\n{_bands_line(bands)}")
+
+
+def _embeds(star, slips, singles, **kw):
+    """Exactly the live post's messages (bot.board_post), flattened; the head
+    line rides first as text."""
+    head, msgs = bot.board_post(star, slips, singles, **kw)
+    return head, [e for m in msgs for e in m]
 
 
 async def _tennis():
@@ -63,14 +70,11 @@ async def _tennis():
     plays = bot.slip_legs(ranked, bot.pick_of_day._match_key, star, n=bot.SLIP_LEGS)
     slips, singles, star = bot.split_board(plays, bands, star)
     when = bot._slate_date([star] if star else (plays or ranked))
-    embeds = [bot.slip_embed(s, when=when, sport="Tennis", leg=bot._tennis_pairing_leg,
-                             star=(star if (i == 0 and star is not None and s[0] is star) else None))
-              for i, s in enumerate(slips)]
-    if singles:
-        embeds.append(bot.singles_embed(singles, when=when, sport="Tennis",
-                                        leg=bot._tennis_pairing_leg, star=star))
+    head, embeds = _embeds(star, slips, singles, when=when, sport="Tennis",
+                           leg=bot._tennis_pairing_leg, board=bot.tennis_board_embeds)
     RESULTS.append(("Tennis", "prizepicks",
-                    _summary("Tennis", "prizepicks", star, slips, singles, len(ranked), bands), embeds))
+                    _summary("Tennis", "prizepicks", star, slips, singles, len(ranked), bands)
+                    + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
 
 async def _nba():
@@ -91,16 +95,16 @@ async def _nba():
         plays = bot.slip_legs(rows, bot._nba_game_of, star, n=bot.SLIP_LEGS)
         slips, singles, star = bot.split_board(plays, bands, star)
         when = datetime.date.fromisoformat(slate)
-        embeds = [bot.slip_embed(s, when=when, sport="NBA", leg=leg,
-                                 star=(star if (i == 0 and star is not None and s[0] is star) else None))
-                  for i, s in enumerate(slips)]
-        if singles:
-            embeds.append(bot.singles_embed(singles, when=when, sport="NBA", leg=leg, star=star))
+        _sh = bool(getattr(bot._nba_import("nba"), "SHADOW", False))   # as the live post reads it
+        head, embeds = _embeds(star, slips, singles, when=when, sport="NBA", leg=leg,
+                               board=lambda r_, st, b=book, s=slate, sh=_sh: bot.nba_board_embeds(
+                                   r_, st, book=b, slate=s, shadow=sh))
         cal = [f"{r.get('player')} {r.get('prop')}: shown {r.get('confidence')} "
                f"(framework {r.get('confidence_framework')})" for r in plays]
         RESULTS.append(("NBA", book, _summary("NBA", book, star, slips, singles, len(rows), bands,
                                               f" · slate {slate}")
-                        + ("\ncalibrated confidence: " + "; ".join(cal) if cal else ""), embeds))
+                        + ("\ncalibrated confidence: " + "; ".join(cal) if cal else "")
+                        + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
 
 async def _nfl():
@@ -126,14 +130,14 @@ async def _nfl():
                  else (lambda r: ("player", r.get("player"))))
         plays = bot.slip_legs(rows, _game, star, n=bot.SLIP_LEGS)
         slips, singles, star = bot.split_board(plays, bands, star)
-        embeds = [bot.slip_embed(s, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
-                                 star=(star if (i == 0 and star is not None and s[0] is star) else None))
-                  for i, s in enumerate(slips)]
-        if singles:
-            embeds.append(bot.singles_embed(singles, when=day, sport="NFL", leg=bot._nfl_pairing_leg, star=star))
+        shadow = not getattr(bot._nfl_import("nfl"), "NFL_ENABLED", False)
+        head, embeds = _embeds(star, slips, singles, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
+                               board=lambda r_, st, b=book, d=day, sh=shadow: bot.nfl_board_embeds(
+                                   r_, st, book=b, when=d, date_label=f"{d.month}/{d.day}", shadow=sh))
         vers = sorted({str(r.get("model_version")) for r in rows})
         RESULTS.append(("NFL", book, _summary("NFL", book, star, slips, singles, len(rows), bands,
-                                              f" · slate {day} · priced by {', '.join(vers)}"), embeds))
+                                              f" · slate {day} · priced by {', '.join(vers)}")
+                        + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
 
 async def run_all():

@@ -482,8 +482,9 @@ def build_recap_embed(book: str, slate_date: str, shadow: bool = True,
             e.add_field(name=f"{label} — {_sv.TXT[res]}",
                         value="\n".join(line_of[id(r)] for r in legs)[:1024], inline=False)
         if _singles:
-            # Singles (FREEZE_LOG 82): graded one by one, never as a slip.
-            e.add_field(name="Singles",
+            # The board's non-slip plays (FREEZE_LOG 82), graded one by one,
+            # never as a slip; labelled as the recap always labelled the board.
+            e.add_field(name="Today's Picks",
                         value="\n".join(line_of[id(r)] for r in _singles)[:1024], inline=False)
     else:
         e.add_field(name="Today's Picks", value="\n".join(lines)[:1024],
