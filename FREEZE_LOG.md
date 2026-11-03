@@ -6640,6 +6640,11 @@ such".*
     before.
 - **History.** Of the two tennis slips with a void leg since 10/25, neither
   changes: Dart W + Fernandez VOID was already refunded.
+- **Shipped.** Bot afe827a3, live 05:59 ET (commit d437007), bot only:
+  slipview is not in the projshare fingerprint.
+- **Checked live.** The 11/02 ⭐ slip now reads REFUNDED. The tennis dry run
+  posts "⭐ PICK OF THE DAY — 11/4" (Zverev) over the "🎾 11/4 PrizePicks
+  Board".
 
 **5. NBA confidence calibrated** (`2026.11.03-calibrated`; nba/props.py,
 board.py, store.py, calibration.py; `NBA_CONF_CALIBRATED=0` = framework
