@@ -31,10 +31,16 @@ CHANNEL = int(sys.argv[sys.argv.index("--channel") + 1] if "--channel" in sys.ar
               else os.getenv("DRYRUN_CHANNEL_ID", "1564444694778478722"))
 SPORTS = (sys.argv[sys.argv.index("--sports") + 1].split(",") if "--sports" in sys.argv
           else ["tennis", "nba", "nfl"])
+# --clean posts ONLY what subscribers would receive — each board's live
+# messages, grouped exactly as bot._post_slips_and_singles sends them — with no
+# banner and no notes (operator 2026-11-03: "the extra text needs to be removed
+# by the time boards post to subscribers"). Nobody is pinged either way.
+CLEAN = "--clean" in sys.argv
 NONE = discord.AllowedMentions.none()
 log = logging.getLogger("dryrun")
 bot.pick_of_day.PRICED_PLAY_FLAG = False        # no priced-play records from a dry run
 RESULTS = []                                     # (sport, book, summary, embeds)
+LIVE = []                                        # (head, msgs) per board, in RESULTS order
 
 
 def _bands_line(b):
@@ -50,8 +56,9 @@ def _summary(sport, book, star, slips, singles, rows_n, bands, extra=""):
 
 def _embeds(star, slips, singles, **kw):
     """Exactly the live post's messages (bot.board_post), flattened; the head
-    line rides first as text."""
+    line rides first as text. The unflattened messages are kept for --clean."""
     head, msgs = bot.board_post(star, slips, singles, **kw)
+    LIVE.append((head, msgs))
     return head, [e for m in msgs for e in m]
 
 
@@ -164,13 +171,25 @@ async def on_ready():       # REPLACES bot.on_ready — no other startup work ru
             print("\n" + summary)
             for e in embeds:
                 print(f"  [{e.title}]\n    " + (e.description or "").replace("\n", "\n    "))
-        if not PRINT_ONLY:
+        if not PRINT_ONLY and CLEAN:
+            # What subscribers receive, message for message — nothing added.
+            ch = bot.client.get_channel(CHANNEL) or await bot.client.fetch_channel(CHANNEL)
+            for head, msgs in LIVE:
+                if not msgs:
+                    continue
+                await ch.send(content=head, embeds=msgs[0], allowed_mentions=NONE)
+                for m in msgs[1:]:
+                    await ch.send(embeds=m, allowed_mentions=NONE)
+                await asyncio.sleep(0.5)
+        elif not PRINT_ONLY:
             ch = bot.client.get_channel(CHANNEL) or await bot.client.fetch_channel(CHANNEL)
             stamp = datetime.datetime.now(bot.POD_TZINFO).strftime("%Y-%m-%d %H:%M ET")
             await ch.send(f"🧪 **DRY RUN — {stamp}** (FREEZE_LOG 82). Every sport's real scan, built "
                           f"with this release's code and posted HERE only: nothing went to a member "
                           f"channel, nobody was pinged, no pick was logged. Slips only from confidence "
-                          f"bands with a 60%+ graded record (30+ picks); everything else is a single.",
+                          f"bands with a 60%+ graded record (30+ picks); every other play posts on "
+                          f"the board as before. These notes are the dry run's own — the board "
+                          f"posts carry none of them (--clean shows only what subscribers get).",
                           allowed_mentions=NONE)
             for sport, book, summary, embeds in RESULTS:
                 await ch.send(summary[:1900], allowed_mentions=NONE)
