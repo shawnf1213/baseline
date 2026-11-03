@@ -6692,10 +6692,14 @@ that came back minutes later:
 
 **What changed.**
 1. *Role sync is grant-only* (bot.py `SUB_SYNC_REVOKE`, default 0). Nobody
-   loses the role to the sync; grants are unchanged. The revoke list is still
-   fetched and its size logged whenever it changes ("N lapsed Stripe record(s)
-   left alone"), which is the number the trial-spam follow-up starts from.
-   The startup line says GRANT-ONLY.
+   loses the role to the sync; grants are unchanged. The startup line says
+   GRANT-ONLY. The second guard is the backend env `SUB_REVOKE_GRACE_DAYS=0`,
+   set 2026-11-03 00:13 ET as the immediate stop. That redeploy reran the
+   running image (0ea83b59 -> 4b10492a) with nothing else changed, and it
+   emptied the revoke list before any code shipped. It stays, so the old bot
+   still running during the batched deploy cannot remove anyone either. The
+   lapsed records the trial-spam follow-up starts from are still listed in
+   `/api/billing/subscribers` debug.lapsed.
 2. *past_due entitles* (billing.ACTIVE_STATUSES / database.ENTITLED_STATUSES,
    one switch `PAST_DUE_ACCESS`, default 1). It applies to the website/app
    entitlement, the grant list, find_subscription's choice of row and the
@@ -6732,7 +6736,7 @@ check; past_due on/off; the gate's 5 s vs 60 s hold.
 guild: SUB_SYNC_REVOKE=0 grants 1 and removes 0; =1 removes the 2 lapsed again.
 
 **Rollback** (`scripts/rollback.sh`):
-- `role-removal` (SUB_SYNC_REVOKE=1, bot)
+- `role-removal` (SUB_SYNC_REVOKE=1 on the bot + SUB_REVOKE_GRACE_DAYS=14 on the backend; both services)
 - `past-due-strict` (PAST_DUE_ACCESS=0, backend)
 - `role-fail-closed` (ROLE_LAST_KNOWN=0, backend)
 

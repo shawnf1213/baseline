@@ -9808,10 +9808,11 @@ SUB_SYNC_COMP_IDS = {s.strip() for s in
 # The sync can only see Stripe, and the role is shared with Whop and with hand
 # grants. Anyone whose Stripe record had lapsed in the last 14 days lost the
 # role every 3 minutes, Whop's bot gave it back, and the member flipped in and
-# out (26 such ids on 11/03). The sync now only GRANTS. The revoke list is still
-# fetched and its size logged when it changes, so the number of lapsed records
-# keeping the role is visible for the trial-spam follow-up. SUB_SYNC_REVOKE=1
-# restores removal (comps are still skipped as below).
+# out (26 such ids on 11/03). The sync now only GRANTS. The backend's
+# SUB_REVOKE_GRACE_DAYS=0 is the second guard (its revoke list is empty); the
+# lapsed records the trial-spam follow-up needs are in the subscribers
+# endpoint's debug.lapsed. Rollback is both switches: SUB_SYNC_REVOKE=1 here
+# and SUB_REVOKE_GRACE_DAYS=14 on the backend (comps are still skipped below).
 SUB_SYNC_REVOKE = (os.getenv("SUB_SYNC_REVOKE", "0") or "0").strip().lower() in (
     "1", "true", "yes", "on")
 _sub_sync_unrevoked = {"n": None}
@@ -9864,8 +9865,8 @@ async def subscription_role_sync():
         # not every cycle.
         if _sub_sync_unrevoked["n"] != len(revoke):
             _sub_sync_unrevoked["n"] = len(revoke)
-            log.info("sub role sync: removal OFF (SUB_SYNC_REVOKE=0) — %d lapsed "
-                     "Stripe record(s) left alone", len(revoke))
+            log.info("sub role sync: removal OFF (SUB_SYNC_REVOKE=0) — %d id(s) "
+                     "on the backend's revoke list left alone", len(revoke))
         revoke = []
     comp_role = guild.get_role(SUB_SYNC_COMP_ROLE_ID) if SUB_SYNC_COMP_ROLE_ID else None
     if revoke and SUB_SYNC_COMP_ROLE_ID and comp_role is None:
