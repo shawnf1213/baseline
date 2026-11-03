@@ -1,0 +1,39 @@
+w2 {'replay': 0.99, 'prodR': 0.9791, 'fixR': 0.9906, 'fixR_norm': 0.9907}
+w3 {'replay': 0.99, 'prodR': 0.9699, 'fixR': 0.9883, 'fixR_norm': 0.9885}
+w4 {'replay': 0.99, 'prodR': 0.9667, 'fixR': 0.9881, 'fixR_norm': 0.9881}
+w5 {'replay': 0.99, 'prodR': 0.9659, 'fixR': 0.9883, 'fixR_norm': 0.9883}
+w6 {'replay': 0.99, 'prodR': 0.962, 'fixR': 0.986, 'fixR_norm': 0.986}
+w7 {'replay': 0.99, 'prodR': 0.9602, 'fixR': 0.9855, 'fixR_norm': 0.9856}
+w8 {'replay': 0.99, 'prodR': 0.9571, 'fixR': 0.9849, 'fixR_norm': 0.985}
+w9 {'replay': 0.99, 'prodR': 0.9564, 'fixR': 0.9841, 'fixR_norm': 0.9841}
+w10 {'replay': 0.99, 'prodR': 0.9536, 'fixR': 0.9823, 'fixR_norm': 0.9824}
+w11 {'replay': 0.99, 'prodR': 0.9515, 'fixR': 0.9808, 'fixR_norm': 0.9807}
+w12 {'replay': 0.99, 'prodR': 0.9505, 'fixR': 0.9801, 'fixR_norm': 0.9801}
+w13 {'replay': 0.99, 'prodR': 0.9496, 'fixR': 0.9795, 'fixR_norm': 0.9795}
+w14 {'replay': 0.99, 'prodR': 0.9495, 'fixR': 0.9796, 'fixR_norm': 0.9795}
+w15 {'replay': 0.99, 'prodR': 0.9488, 'fixR': 0.9792, 'fixR_norm': 0.979}
+w16 {'replay': 0.99, 'prodR': 0.9493, 'fixR': 0.9802, 'fixR_norm': 0.9801}
+w17 {'replay': 0.99, 'prodR': 0.9484, 'fixR': 0.9799, 'fixR_norm': 0.9797}
+w18 {'replay': 0.99, 'prodR': 0.9442, 'fixR': 0.976, 'fixR_norm': 0.9759}
+mean sum of target shares over receivers who played (TOT 0.99 )
+  replay     targets 0.9900  carries 0.8053  n 512
+  prodR      targets 0.9442  carries 0.7747  n 512
+  fixR       targets 0.9760  carries 0.7965  n 512
+  fixR_norm  targets 0.9759  carries 0.7963  n 512
+by number of rotation receivers with P(plays) < 0.9:
+  fixR       nlow 0: 0.9808 (n 126)
+  fixR       nlow 1: 0.9792 (n 166)
+  fixR       nlow 2: 0.9790 (n 125)
+  fixR       nlow 3: 0.9600 (n 95)
+  fixR_norm  nlow 0: 0.9808 (n 126)
+  fixR_norm  nlow 1: 0.9791 (n 166)
+  fixR_norm  nlow 2: 0.9788 (n 125)
+  fixR_norm  nlow 3: 0.9598 (n 95)
+  prodR      nlow 0: 0.9725 (n 126)
+  prodR      nlow 1: 0.9531 (n 166)
+  prodR      nlow 2: 0.9354 (n 125)
+  prodR      nlow 3: 0.9026 (n 95)
+  replay     nlow 0: 0.9900 (n 126)
+  replay     nlow 1: 0.9900 (n 166)
+  replay     nlow 2: 0.9900 (n 125)
+  replay     nlow 3: 0.9900 (n 95)

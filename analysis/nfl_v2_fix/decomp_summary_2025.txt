@@ -1,0 +1,70 @@
+== 2025 team volume (n team-games 512) — actual / projected ==
+  team_targets    act  30.50 proj  30.89 ratio 0.987
+  team_carries    act  26.88 proj  26.76 ratio 1.005
+  team_dropbacks  act  34.42 proj  34.72 ratio 0.991
+  team_plays      act  61.30 proj  61.44 ratio 0.998
+== receivers (trail tgt>=3): n 2127 ==
+  actual tgt/g 5.11; trailing-4 5.58
+  replay n 2127 proj targets  5.09 act/proj 1.004 trail/proj 1.096 | share proj 0.1641 act 0.1667 ratio 1.016 | norm mean 1.172
+        receptions       act   3.42 mu   3.44 act/mu 0.993  bias -0.02
+        receiving_yards  act  39.27 mu  39.19 act/mu 1.002  bias +0.08
+        yds/target act 7.688 proj 7.709 | catch rate act 0.670 proj 0.677
+  prodA  n 2059 proj targets  4.90 act/proj 1.053 trail/proj 1.141 | share proj 0.1582 act 0.1684 ratio 1.065 | norm mean 1.051
+        receptions       act   3.47 mu   3.32 act/mu 1.044  bias +0.15
+        receiving_yards  act  39.66 mu  37.78 act/mu 1.050  bias +1.88
+        yds/target act 7.685 proj 7.713 | catch rate act 0.672 proj 0.678
+  fixA   n 2059 proj targets  4.97 act/proj 1.037 trail/proj 1.124 | share proj 0.1605 act 0.1684 ratio 1.049 | norm mean 0.982
+        receptions       act   3.47 mu   3.37 act/mu 1.029  bias +0.10
+        receiving_yards  act  39.66 mu  38.35 act/mu 1.034  bias +1.31
+        yds/target act 7.685 proj 7.712 | catch rate act 0.672 proj 0.677
+  prodB  n 2059 proj targets  5.32 act/proj 0.970 trail/proj 1.051 | share proj 0.1715 act 0.1684 ratio 0.982 | norm mean 1.203
+        receptions       act   3.47 mu   3.60 act/mu 0.962  bias -0.14
+        receiving_yards  act  39.66 mu  40.94 act/mu 0.969  bias -1.28
+        yds/target act 7.685 proj 7.702 | catch rate act 0.672 proj 0.678
+  prodR  n 2111 proj targets  4.99 act/proj 1.030 trail/proj 1.120 | share proj 0.1609 act 0.1676 ratio 1.042 | norm mean 1.129
+        receptions       act   3.44 mu   3.38 act/mu 1.019  bias +0.06
+        receiving_yards  act  39.46 mu  38.44 act/mu 1.027  bias +1.02
+        yds/target act 7.683 proj 7.711 | catch rate act 0.670 proj 0.677
+  fix1R  n 2111 proj targets  5.14 act/proj 1.000 trail/proj 1.088 | share proj 0.1656 act 0.1676 ratio 1.012 | norm mean 1.167
+        receptions       act   3.44 mu   3.48 act/mu 0.989  bias -0.04
+        receiving_yards  act  39.46 mu  39.57 act/mu 0.997  bias -0.11
+        yds/target act 7.683 proj 7.710 | catch rate act 0.670 proj 0.677
+  fixR   n 2111 proj targets  5.22 act/proj 0.985 trail/proj 1.071 | share proj 0.1682 act 0.1676 ratio 0.996 | norm mean 1.032
+        receptions       act   3.44 mu   3.53 act/mu 0.975  bias -0.09
+        receiving_yards  act  39.46 mu  40.19 act/mu 0.982  bias -0.74
+        yds/target act 7.683 proj 7.712 | catch rate act 0.670 proj 0.677
+== backs (trail car>=6): n 746 ==
+  actual car/g 12.08; trailing-4 12.55
+  replay n  746 proj carries 12.00 act/proj 1.007 trail/proj 1.046 | share proj 0.4475 act 0.4515 ratio 1.009 | norm mean 1.177
+        rush_yards act  53.37 mu  52.83 act/mu 1.010 bias +0.54
+        yds/carry act 4.417 proj 4.397
+  prodA  n  723 proj carries 11.69 act/proj 1.055 trail/proj 1.082 | share proj 0.4361 act 0.4611 ratio 1.057 | norm mean 1.088
+        rush_yards act  54.67 mu  51.56 act/mu 1.060 bias +3.11
+        yds/carry act 4.431 proj 4.403
+  fixA   n  723 proj carries 11.81 act/proj 1.045 trail/proj 1.071 | share proj 0.4405 act 0.4611 ratio 1.047 | norm mean 1.023
+        rush_yards act  54.67 mu  52.05 act/mu 1.050 bias +2.62
+        yds/carry act 4.431 proj 4.401
+  prodB  n  723 proj carries 12.52 act/proj 0.985 trail/proj 1.010 | share proj 0.4672 act 0.4611 ratio 0.987 | norm mean 1.206
+        rush_yards act  54.67 mu  55.16 act/mu 0.991 bias -0.50
+        yds/carry act 4.431 proj 4.399
+  prodR  n  733 proj carries 11.87 act/proj 1.032 trail/proj 1.064 | share proj 0.4431 act 0.4582 ratio 1.034 | norm mean 1.142
+        rush_yards act  54.20 mu  52.33 act/mu 1.036 bias +1.88
+        yds/carry act 4.421 proj 4.399
+  fix1R  n  733 proj carries 12.15 act/proj 1.009 trail/proj 1.039 | share proj 0.4534 act 0.4582 ratio 1.010 | norm mean 1.168
+        rush_yards act  54.20 mu  53.55 act/mu 1.012 bias +0.65
+        yds/carry act 4.421 proj 4.399
+  fixR   n  733 proj carries 12.06 act/proj 1.017 trail/proj 1.047 | share proj 0.4499 act 0.4582 ratio 1.018 | norm mean 1.060
+        rush_yards act  54.20 mu  53.11 act/mu 1.021 bias +1.10
+        yds/carry act 4.421 proj 4.398
+== receivers by trailing-4 target share tier: projected targets (act/proj) per arm ==
+  (0.0, 0.1]     n  176 act tgt  3.03 trail  3.20 | replay  2.86 (1.061) | prodR  2.80 (1.094) | fix1R  2.90 (1.057) | fixR  2.97 (1.033)
+  (0.1, 0.15]    n  664 act tgt  3.62 trail  3.92 | replay  3.62 (1.001) | prodR  3.53 (1.036) | fix1R  3.65 (1.001) | fixR  3.71 (0.987)
+  (0.15, 0.2]    n  581 act tgt  5.06 trail  5.39 | replay  4.97 (1.018) | prodR  4.85 (1.047) | fix1R  4.99 (1.017) | fixR  5.14 (0.988)
+  (0.2, 0.25]    n  407 act tgt  6.29 trail  6.99 | replay  6.33 (0.994) | prodR  6.22 (1.013) | fix1R  6.39 (0.986) | fixR  6.52 (0.965)
+  (0.25, 1.0]    n  299 act tgt  8.10 trail  9.10 | replay  8.19 (0.989) | prodR  8.06 (1.008) | fix1R  8.27 (0.983) | fixR  8.22 (0.989)
+== backs by trailing-4 carry share tier: projected carries (act/proj) per arm ==
+  (0.0, 0.25]    n   58 act car  6.14 trail  6.88 | replay  6.73 (0.912) | prodR  6.91 (0.916) | fix1R  7.07 (0.895) | fixR  7.30 (0.867)
+  (0.25, 0.4]    n  227 act car  8.43 trail  8.79 | replay  8.76 (0.962) | prodR  8.60 (1.006) | fix1R  8.89 (0.973) | fixR  8.86 (0.977)
+  (0.4, 0.55]    n  195 act car 13.17 trail 13.06 | replay 12.58 (1.047) | prodR 12.40 (1.073) | fix1R 12.65 (1.051) | fixR 12.63 (1.053)
+  (0.55, 0.7]    n  226 act car 15.49 trail 16.35 | replay 15.31 (1.012) | prodR 15.03 (1.031) | fix1R 15.34 (1.010) | fixR 15.10 (1.026)
+  (0.7, 1.0]     n   40 act car 16.88 trail 18.13 | replay 16.46 (1.025) | prodR 16.29 (1.036) | fix1R 16.55 (1.020) | fixR 16.13 (1.046)

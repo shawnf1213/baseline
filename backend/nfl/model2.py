@@ -49,8 +49,78 @@ the public functions.
 
 import logging
 import math
+import os
 
 log = logging.getLogger("baseline.nfl.model2")
+
+# ── NFL_V2_FIX (2026-11-02): who plays is a PROBABILITY live ────────────────
+# The acceptance replay (nfl/backtest2.py) priced every week with the men who
+# actually took a snap — perfect knowledge of the inactives. Production cannot
+# know them: its rotation is everyone who played one of the team's last two
+# games, minus the report's OUT list, plus anyone the report lists. That set
+# carries men who will not play — a receiver who missed last week plays 41%
+# of the time, a low-snap one who played it 83%, a questionable one 70%
+# (2024 frequencies, analysis/nfl_v2_fix/fit_participation.py; 2025 the same
+# to two points) — and v2 treated every one of them as certain twice:
+#   1. the share normalisation split the team's targets/carries among all of
+#      them, so every starter's share was diluted (board-relevant receivers'
+#      targets 5.3% low on 2025 with no report, ~2.5% with a realistic one;
+#      the replay itself is unbiased: 1.004);
+#   2. the context weighting cut every game in which a "listed active" key
+#      teammate was absent to x0.30 — so a man who will likely not play
+#      decided which of the priced player's games counted.
+# The fix, part 1, keeps the rotation and weights each man by his probability
+# of playing (PLAY_P): each player's share is normalised CONDITIONAL ON HIM
+# PLAYING (a DNP voids the line) against the others' EXPECTED shares, and a key
+# teammate's in/out mismatch costs a game in proportion to how sure we are of
+# it. With every probability 1 (the replay's known line-up) part 1 reduces
+# exactly to the old arithmetic. Part 2 (FIX_SHARES below) changes the share
+# weighting itself, replay and live alike. NFL_V2_FIX=0 restores production's
+# v2 to the last digit (analysis/nfl_v2_fix/verify_fix_off.py).
+FIX = os.getenv("NFL_V2_FIX", "1").strip().lower() in ("1", "true", "yes", "on")
+# P(takes an offensive snap) for a skill player in production's rotation, by
+# (A: played the team's last game / B: missed it, played the one before /
+# C: in neither, added from the report), listed QUESTIONABLE, and his median
+# snap share over his last four games (low < 0.25 <= mid < 0.60 <= high).
+# SHARE-WEIGHTED — weighted by each man's trailing target ("ts") or carry
+# ("cs") share — because the normalisation needs the share MASS that turns
+# up, and bigger roles play more reliably: the plain frequencies (A-low 0.83,
+# B-high 0.52) left the rotation's expected mass short and over-allocated
+# 2.5% (analysis/nfl_v2_fix/diag_mass.py). Fitted on 2024-25 (n 12,968
+# rotation-weeks, fit_participation.py); thin cells pooled across tiers.
+PLAY_P = {
+    "ts": {("A", False): {"high": 0.992, "mid": 0.973, "low": 0.928},
+           ("A", True): {"high": 0.771, "mid": 0.771, "low": 0.771},
+           ("B", False): {"high": 0.804, "mid": 0.621, "low": 0.319},
+           ("B", True): {"high": 0.688, "mid": 0.688, "low": 0.688},
+           ("C", False): {"high": 0.987, "mid": 0.770, "low": 0.770},
+           ("C", True): {"high": 0.739, "mid": 0.739, "low": 0.739}},
+    "cs": {("A", False): {"high": 0.982, "mid": 0.973, "low": 0.861},
+           ("A", True): {"high": 0.739, "mid": 0.739, "low": 0.739},
+           ("B", False): {"high": 0.468, "mid": 0.607, "low": 0.325},
+           ("B", True): {"high": 0.484, "mid": 0.484, "low": 0.484},
+           ("C", False): {"high": 0.862, "mid": 0.862, "low": 0.862},
+           ("C", True): {"high": 0.644, "mid": 0.644, "low": 0.644}},
+}
+# Men who play but were in no rotation production could see (not in the last
+# two games, not on the report) take this much of the team's targets / carries
+# per team-game (2024-25: 0.0085 / 0.0093). The replay hands it to them; live
+# it is held back from the rotation's total rather than spread over it.
+ENTRANT = {"ts": 0.0085, "cs": 0.0093}
+# THE SHARE'S GAME SELECTION ASSUMED THE SAME PERFECT KNOWLEDGE. LAMBDA_CTX
+# cut a game to x0.30 for every one of up to five key teammates whose in/out
+# differed from "this week" — so a share rested on one to three games, and
+# live "this week" is the uncertain rotation above. Re-scored on the same
+# walk-forward events under production's information (sweep.py), turning the
+# selection off and giving shares the rates' memory (half-life 10 games)
+# beat the shipped 0.30 / 3 on hit rate, Brier and log loss in 2025 and again,
+# out of sample, in 2026 — and does so with perfect knowledge too
+# (analysis/nfl_v2_fix/score_final.md; the HL search is sweep.py, plateau at
+# 10-25). NFL_V2_FIX_SHARES=0 keeps 0.30 / 3 with the participation fix alone.
+FIX_SHARES = FIX and os.getenv("NFL_V2_FIX_SHARES", "1").strip().lower() in (
+    "1", "true", "yes", "on")
+FIX_HL_SHARE = 10.0
+FIX_LAMBDA_CTX = 1.0
 
 # ── fitted / chosen on the walk-forward backtest (nfl/backtest2.py) ─────────
 HL_SHARE = 3.0        # games; opportunity shares move with the role
@@ -330,6 +400,42 @@ def active_set(team: str, season: int, week: int, out_keys: set = None) -> set:
     return keys - set(out_keys or ())
 
 
+def _snap_tier(hist: list) -> str:
+    """low / mid / high: median offensive snap share over his last four games."""
+    s = sorted(g["snap"] for g in hist[:4] if g.get("snap") is not None)
+    if not s:
+        return "low"
+    m = s[len(s) // 2]
+    return "low" if m < 0.25 else "mid" if m < 0.60 else "high"
+
+
+def participation(team: str, season: int, week: int, active: set,
+                  questionable: set = None) -> dict:
+    """{"ts": {key: p}, "cs": {key: p}}: each man in production's rotation's
+    share-weighted probability of playing (PLAY_P), for the target and the
+    carry normalisation.
+
+    `questionable` is the report's QUESTIONABLE names for this team. The priced
+    player's own share is normalised conditional on him playing whatever his
+    entry here says (project_team)."""
+    cur = prep(season)
+    src = cur
+    wks = sorted(w for w in cur["teams"].get(team, {}) if w < week)
+    if not wks:  # week 1: last season's last two games, as active_set
+        src = prep(season - 1)
+        wks = sorted(src["teams"].get(team, {}))
+    last = src["played"].get((team, wks[-1]), set()) if wks else set()
+    prev = src["played"].get((team, wks[-2]), set()) if len(wks) > 1 else set()
+    q = set(questionable or ())
+    out = {"ts": {}, "cs": {}}
+    for k in active or ():
+        cat = "A" if k in last else "B" if k in prev else "C"
+        tier = _snap_tier(_history(k, season, week))
+        for m in out:
+            out[m][k] = PLAY_P[m][(cat, k in q)][tier]
+    return out
+
+
 # ── the projection ──────────────────────────────────────────────────────────
 def _history(key: str, season: int, week: int) -> list:
     cur, pri = prep(season), prep(season - 1)
@@ -358,14 +464,36 @@ def _key_teammates(team: str, season: int, week: int, metric: str) -> list:
     return [k for k, _ in ranked[:N_KEY[metric]]]
 
 
-def _ctx_weight(g: dict, team: str, key_status: list, played: dict) -> float:
+def _ctx_weight(g: dict, team: str, key_status: list, played: dict,
+                lam: float = None) -> float:
     if g["team"] != team:
         return LAMBDA_TEAM
+    lam = LAMBDA_CTX if lam is None else lam
+    if lam == 1.0:
+        return 1.0
     pl = played.get(g["season"], {}).get((team, g["week"]), set())
     w = 1.0
     for k, act in key_status:
         if (k in pl) != act:
-            w *= LAMBDA_CTX
+            w *= lam
+    return w
+
+
+def _ctx_weight_p(g: dict, team: str, key_p: list, played: dict,
+                  lam: float = None) -> float:
+    """_ctx_weight with each key teammate's P(plays this week) in place of a
+    certain in/out: the game's expected weight. p in {0, 1} gives the same
+    factors as _ctx_weight."""
+    if g["team"] != team:
+        return LAMBDA_TEAM
+    lam = LAMBDA_CTX if lam is None else lam
+    if lam == 1.0:
+        return 1.0
+    pl = played.get(g["season"], {}).get((team, g["week"]), set())
+    w = 1.0
+    for k, p in key_p:
+        agree = p if k in pl else 1.0 - p
+        w *= lam + (1.0 - lam) * agree
     return w
 
 
@@ -389,18 +517,30 @@ def _rate(hist, season, num_key, den_key, prior, k):
 
 def project_team(team: str, season: int, week: int, active: set = None,
                  opponent: str = None, spread=None, total=None,
-                 out_keys: set = None) -> dict:
+                 out_keys: set = None, avail: dict = None,
+                 shares: bool = None) -> dict:
     """Every active player's opportunities, rates and means for one team-game.
 
     `active` is who plays (the backtest passes who actually did; live leaves
     it None and active_set() reads the last two games minus `out_keys`).
+    `avail` (participation(): {"ts": {key: p}, "cs": {key: p}}, NFL_V2_FIX)
+    makes that uncertain: None is the original arithmetic exactly.
+    `shares` (default FIX_SHARES) prices the share with FIX_HL_SHARE and
+    FIX_LAMBDA_CTX instead of HL_SHARE and LAMBDA_CTX.
     Returns {key: projection}. Never raises.
     """
     try:
         cur, pri = prep(season), prep(season - 1)
+        shares = FIX_SHARES if shares is None else bool(shares)
+        hl_share = FIX_HL_SHARE if shares else HL_SHARE
+        lam = FIX_LAMBDA_CTX if shares else LAMBDA_CTX
         if active is None:
             active = active_set(team, season, week, out_keys)
         active = set(active or ())
+        if avail is not None:
+            avail = {m: {k: min(1.0, max(0.0, float((avail.get(m) or {}).get(k, 1.0))))
+                         for k in active} for m in ("ts", "cs")}
+            avail["ds"] = avail["ts"]
         played = {season: cur["played"], season - 1: pri["played"]}
         tv = team_volume(team, season, week, spread, total)
         keys = {m: _key_teammates(team, season, week, m) for m in N_KEY}
@@ -421,12 +561,17 @@ def project_team(team: str, season: int, week: int, active: set = None,
             snaps = sorted(g["snap"] for g in hist if g.get("snap"))
             med_snap = snaps[len(snaps) // 2] if snaps else None
             for m in N_KEY:
-                ks = [(x, x in active) for x in keys[m] if x != k]
+                if avail is None:
+                    ks = [(x, x in active) for x in keys[m] if x != k]
+                    cw = _ctx_weight
+                else:
+                    ks = [(x, avail[m][x] if x in active else 0.0) for x in keys[m] if x != k]
+                    cw = _ctx_weight_p
                 num = den = 0.0
                 for age, g in enumerate(hist):
-                    w = (0.5 ** (age / HL_SHARE)
+                    w = (0.5 ** (age / hl_share)
                          * (1.0 if g["season"] == season else RHO_SHARE)
-                         * _ctx_weight(g, team, ks, played))
+                         * cw(g, team, ks, played, lam))
                     if med_snap and g.get("snap") is not None and g["snap"] < 0.5 * med_snap:
                         w *= PARTIAL_W
                     num += w * g[m]
@@ -453,11 +598,35 @@ def project_team(team: str, season: int, week: int, active: set = None,
             for k in members:
                 rows[k][metric] *= f
             return f
+
+        per_f = {}
+
+        def _norm_p(metric, members, total):
+            """Each man's share CONDITIONAL ON HIM PLAYING: his own raw share
+            against the others' expected ones (their raw x P(plays)), with the
+            entrants' share held back from the total (ENTRANT)."""
+            if not members:
+                return 1.0
+            pm = avail[metric]
+            total = max(0.0, total - ENTRANT.get(metric, 0.0))
+            raw = {k: rows[k][metric] for k in members}
+            sp = sum(pm[k] * raw[k] for k in members)
+            fs = {}
+            for k in members:
+                s = sp - pm[k] * raw[k] + raw[k]
+                fs[k] = total / s if s > 0 else 1.0
+            for k in members:
+                rows[k][metric] = raw[k] * fs[k]
+                per_f.setdefault(k, {})[metric] = fs[k]
+            # the team-level figure reported beside each row: the rotation's
+            # mean factor (each row carries its own in per_f)
+            return sum(fs.values()) / len(fs)
+        nf = _norm if avail is None else _norm_p
         recv = [k for k, r in rows.items() if r["position"] in ("WR", "TE", "RB")]
-        f_ts = _norm("ts", recv, TOT_TARGETS)
+        f_ts = nf("ts", recv, TOT_TARGETS)
         backs = [k for k, r in rows.items() if r["position"] == "RB"]
         rb_tot = _rb_carry_share(team, season, week)
-        f_cs = _norm("cs", backs, rb_tot)
+        f_cs = nf("cs", backs, rb_tot)
         # ONE QUARTERBACK STARTS. Proportional normalisation split Philadelphia's
         # dropbacks 86/14 between Tanner McKee and a backup whose share was
         # earned starting elsewhere a season ago. The starter (the highest share
@@ -490,7 +659,11 @@ def project_team(team: str, season: int, week: int, active: set = None,
                 r["pass_attempts"] = r["dropbacks"] * (1.0 - r["sack"])
                 mu["pass_yards"] = (r["pass_attempts"] * r["cmp"] * of_ypa * r["ypcmp"])
             r["mu"] = mu
-            r["norm"] = {"ts": round(f_ts, 3), "cs": round(f_cs, 3), "ds": round(f_ds, 3)}
+            pf = per_f.get(k, {})
+            r["norm"] = {"ts": round(pf.get("ts", f_ts), 3), "cs": round(pf.get("cs", f_cs), 3),
+                         "ds": round(f_ds, 3)}
+            if avail is not None:
+                r["p_play"] = {m: round(avail[m].get(k, 1.0), 3) for m in ("ts", "cs")}
             r["opp_factor"] = {"ypa": of_ypa, "cmp": of_cmp, "ypc": of_ypc}
             r["team_volume"] = {kk: (round(vv, 3) if isinstance(vv, float) else vv)
                                 for kk, vv in tv.items() if kk != "weights"}
@@ -563,14 +736,24 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                 act.add(k)
         if key not in act and _history(key, season, week):
             act.add(key)
+        # NFL_V2_FIX: the rotation is uncertain — weight each man by his
+        # probability of playing (see FIX at the top of this module).
+        avail = None
+        if FIX:
+            from . import availability as _av
+            qs = {k for k, v in (inj or {}).items()
+                  if v.get("team") == team and _av.is_questionable(v.get("status"))}
+            avail = participation(team, season, week, act, qs)
         sig = (team, season, week, tuple(sorted(act)), (game or {}).get("player_spread"),
-               (game or {}).get("total"), (game or {}).get("opponent_team"))
+               (game or {}).get("total"), (game or {}).get("opponent_team"),
+               tuple((m, tuple(sorted(avail[m].items()))) for m in sorted(avail))
+               if avail else None)
         hit = _TEAM_CACHE.get(sig)
         if not hit or time.time() - hit[0] > TEAM_CACHE_TTL:
             rows = project_team(team, season, week, active=act,
                                 opponent=(game or {}).get("opponent_team"),
                                 spread=(game or {}).get("player_spread"),
-                                total=(game or {}).get("total"))
+                                total=(game or {}).get("total"), avail=avail)
             _TEAM_CACHE[sig] = (time.time(), rows)
             if len(_TEAM_CACHE) > 400:
                 for k in sorted(_TEAM_CACHE, key=lambda s: _TEAM_CACHE[s][0])[:200]:
@@ -630,7 +813,8 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "role_change": None,
             "availability": {"out": sorted(outs)[:20],
                              "norm": r["norm"]["ts" if prop in ("receptions", "receiving_yards")
-                                               else "cs" if prop == "rush_yards" else "ds"]},
+                                               else "cs" if prop == "rush_yards" else "ds"],
+                             "fix": FIX, "fix_shares": FIX_SHARES},
         }
         if isinstance(line, (int, float)):
             e = _d.p_over(prop, mu, float(line), vol)

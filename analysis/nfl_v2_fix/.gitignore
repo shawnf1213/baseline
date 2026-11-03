@@ -1,0 +1,4 @@
+# run outputs (regenerate with harness.py / decompose.py / sweep.py)
+*.csv
+*.log
+__pycache__/
