@@ -382,7 +382,9 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             out["model_version"] = _ver.CHANGES[0][0]
         return out
     from . import model2 as _m2
-    out = _m2.project(player, prop, line=line, game=game, season=season)
+    # v3 is v2 with the rotation priced as uncertain; pricing AS v2 keeps v2.
+    out = _m2.project(player, prop, line=line, game=game, season=season,
+                      fix=_ver.applies("v2_fix", version))
     if not out or out.get("skipped"):
         return out
     out["model_version"] = _ver.MODEL_VERSION

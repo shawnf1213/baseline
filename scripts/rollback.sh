@@ -17,8 +17,8 @@ BE=(-p ac937057-cffe-4d0e-bee1-1546cdb054d1 -s fc24dfe5-5a75-455c-aad6-bf02b08a0
 usage() {
   cat <<'EOF'
 changes (what the rollback restores):
-  nfl-v2            NFL boards priced by v2 again (NFL_LIVE_VERSION=latest)            bot + backend
-  nfl-v3            (if shipped) back to v1 from the fixed build (NFL_LIVE_VERSION=2026.10.25-nfl-v1)  bot + backend
+  nfl-v3            NFL boards back on v1 from v3, the fixed v2 (NFL_LIVE_VERSION=2026.10.25-nfl-v1)  bot + backend
+  nfl-v2            NFL boards on the unfixed v2 (NFL_LIVE_VERSION=2026.10.26-nfl-v2) — not advised  bot + backend
   nfl-snap-grading  the old stat-table DNP rule (NFL_SNAP_GRADING=0)                    bot
   slip-band-rule    the old slips, every board play slip-eligible (SLIP_BAND_RULE=0)    bot
   nba-calibrated    NBA posts the framework confidence again (NBA_CONF_CALIBRATED=0)    bot + backend
@@ -41,7 +41,7 @@ setvar() {   # setvar <bot|backend> KEY=VALUE
 
 change="${1:-}"
 case "$change" in
-  nfl-v2)           setvar bot NFL_LIVE_VERSION=latest; setvar backend NFL_LIVE_VERSION=latest; svcs="backend bot" ;;
+  nfl-v2)           setvar bot NFL_LIVE_VERSION=2026.10.26-nfl-v2; setvar backend NFL_LIVE_VERSION=2026.10.26-nfl-v2; svcs="backend bot" ;;
   nfl-v3)           setvar bot NFL_LIVE_VERSION=2026.10.25-nfl-v1; setvar backend NFL_LIVE_VERSION=2026.10.25-nfl-v1; svcs="backend bot" ;;
   nfl-snap-grading) setvar bot NFL_SNAP_GRADING=0; svcs="bot" ;;
   slip-band-rule)   setvar bot SLIP_BAND_RULE=0; svcs="bot" ;;

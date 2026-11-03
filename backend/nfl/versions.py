@@ -31,6 +31,10 @@ CHANGES = [
     ("2026.10.26-nfl-v2", "v2",
      "opportunity share x efficiency with availability; walk-forward "
      "distribution, calibrated and market-anchored probability (FREEZE_LOG 64)"),
+    ("2026.11.03-nfl-v3", "v2_fix",
+     "v2 with the live rotation priced as uncertain: each man's share normalised "
+     "on his chance of playing, shares on a 10-game half-life with the teammate "
+     "context cut off (model2 NFL_V2_FIX; FREEZE_LOG 82)"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]
@@ -44,8 +48,13 @@ MODEL_VERSION = CHANGES[-1][0]
 # same games. NFL_LIVE_VERSION names any tag in CHANGES ("latest" = the newest);
 # unset, the code default below applies. index(None) — "the current build" —
 # reads the pin, so applies(), project() and every stamp follow it.
+#
+# THE FIXED BUILD WON (2026-11-03): v3 beat v1 on the same games, pooled over
+# the props, on hit rate, projection error and calibration on proxy 2025, proxy
+# 2026 and the book lines (FREEZE_LOG 82, analysis/nfl_v2_fix/score_final.md),
+# so the pin moves to it. NFL_LIVE_VERSION=2026.10.25-nfl-v1 is the rollback.
 import os as _os
-_LIVE_DEFAULT = "2026.10.25-nfl-v1"
+_LIVE_DEFAULT = "2026.11.03-nfl-v3"
 LIVE_VERSION = (_os.getenv("NFL_LIVE_VERSION", _LIVE_DEFAULT) or _LIVE_DEFAULT).strip()
 if LIVE_VERSION == "latest" or LIVE_VERSION not in [t for t, _, _ in CHANGES]:
     LIVE_VERSION = MODEL_VERSION

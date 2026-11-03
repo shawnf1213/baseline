@@ -707,12 +707,20 @@ def _game_week(game: dict, season: int):
 
 
 def project(player: str, prop: str, line: float = None, game: dict = None,
-            season: int = None, week: int = None, inj: dict = None) -> dict:
+            season: int = None, week: int = None, inj: dict = None,
+            fix: bool = None) -> dict:
     """v2 projection for one player-prop, in nfl.props.project()'s shape.
 
     {} when the player is out, not in the rotation, or has too little history;
     {"skipped": True, ...} below the volume floor, exactly as v1.
+
+    `fix` is the version's say (props.project passes
+    versions.applies("v2_fix", version), so pricing AS 2026.10.26-nfl-v2 is
+    production's v2 to the digit); None leaves it to the NFL_V2_FIX switches.
+    The env switches can only turn the fix off, never on for v2.
     """
+    use_fix = FIX if fix is None else (FIX and bool(fix))
+    use_shares = FIX_SHARES if fix is None else (FIX_SHARES and bool(fix))
     import time
     from . import client, props as _p, dist2 as _d
     from .usage import _norm_player
@@ -739,7 +747,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         # NFL_V2_FIX: the rotation is uncertain — weight each man by his
         # probability of playing (see FIX at the top of this module).
         avail = None
-        if FIX:
+        if use_fix:
             from . import availability as _av
             qs = {k for k, v in (inj or {}).items()
                   if v.get("team") == team and _av.is_questionable(v.get("status"))}
@@ -747,13 +755,14 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         sig = (team, season, week, tuple(sorted(act)), (game or {}).get("player_spread"),
                (game or {}).get("total"), (game or {}).get("opponent_team"),
                tuple((m, tuple(sorted(avail[m].items()))) for m in sorted(avail))
-               if avail else None)
+               if avail else None, use_shares)
         hit = _TEAM_CACHE.get(sig)
         if not hit or time.time() - hit[0] > TEAM_CACHE_TTL:
             rows = project_team(team, season, week, active=act,
                                 opponent=(game or {}).get("opponent_team"),
                                 spread=(game or {}).get("player_spread"),
-                                total=(game or {}).get("total"), avail=avail)
+                                total=(game or {}).get("total"), avail=avail,
+                                shares=use_shares)
             _TEAM_CACHE[sig] = (time.time(), rows)
             if len(_TEAM_CACHE) > 400:
                 for k in sorted(_TEAM_CACHE, key=lambda s: _TEAM_CACHE[s][0])[:200]:
@@ -814,7 +823,7 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             "availability": {"out": sorted(outs)[:20],
                              "norm": r["norm"]["ts" if prop in ("receptions", "receiving_yards")
                                                else "cs" if prop == "rush_yards" else "ds"],
-                             "fix": FIX, "fix_shares": FIX_SHARES},
+                             "fix": use_fix, "fix_shares": use_shares},
         }
         if isinstance(line, (int, float)):
             e = _d.p_over(prop, mu, float(line), vol)

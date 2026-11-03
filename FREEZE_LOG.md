@@ -6531,13 +6531,15 @@ historical data. It ships only if it's better (hit rate and projection error)
 and calibration isn't worse" / then, on the slip design: "i want this applied
 to all slips, i dont want nba posts excluded".
 
-**1. NFL live posting back on v1** (`nfl/versions.py` LIVE_VERSION, code
-default `2026.10.25-nfl-v1`; `NFL_LIVE_VERSION=latest` restores v2).
-`index(None)` reads the pin, so project(), applies() and every stamp follow
-it on the boards, the website and the priced-line log. Why: v2 projected
-starters 15-36% under the line on every posted play (Chase receiving yards
-56.8 vs 81.5), leaned UNDER ~90% of the time, and its top confidence bands
-hit 21-40%. The v2 volume investigation and its backtest: see "Investigations".
+**1. NFL live posting: off v2, onto the fixed v2 (`2026.11.03-nfl-v3`)**
+(`nfl/versions.py` LIVE_VERSION; NFL_LIVE_VERSION names any tag).
+`index(None)` reads the pin, so project(), applies() and every stamp follow it
+on the boards, the website and the priced-line log. Why v2 came off: it
+projected starters 15-36% under the line on every posted play (Chase
+receiving yards 56.8 vs 81.5), leaned UNDER about 90% of the time, and its top
+confidence bands hit 21-40%. The pin went to v1 first, as ordered. The fixed
+build then beat v1 on the same games (see "Investigations"), so the release
+ships v3 as live. Rollback to v1: `scripts/rollback.sh nfl-v3`.
 
 **2. NFL grader: "did not play" from snap counts** (`nfl/recap.py`
 snap_participation / regrade_voids, `nfl/pricedlines.py` settle /
@@ -6613,7 +6615,7 @@ every website refresh; `CLOSING_LINES=0` = off). Each refresh writes each
 book's current line onto that book's PENDING posted picks of today and later;
 the books pull a line at tip-off / kickoff, so the last write is the close.
 
-**Rollback.** `scripts/rollback.sh <change>` — nfl-v2, nfl-snap-grading,
+**Rollback.** `scripts/rollback.sh <change>` — nfl-v3 (to v1), nfl-v2, nfl-snap-grading,
 slip-band-rule, nba-calibrated, pp-shared-fetch, pp-fixed-timers,
 closing-lines (+ the investigations' switches below): sets the env switch
 with --skip-deploys and redeploys the affected service(s) through deploy.sh.
@@ -6663,6 +6665,55 @@ priced_plays.bias now carries the newest earlier version's value per prop
 until the new version has its own (`PRICED_BIAS_CARRY`): Total Games keeps its
 +0.766 exactly (verified on the logged plays), Aces / DF stay uncorrected as
 before.
+
+*NFL v2 volume step — fixed v2 SHIPPED as `2026.11.03-nfl-v3` (model2 change
+key `v2_fix`; props.project passes applies("v2_fix", version), so pricing AS
+v2 is production's v2 exactly: 18 of 18 pending lines identical, 16 of them
+moved by v3).*
+- **Cause.** The acceptance replay priced each week with the men who actually
+  played. Production's rotation is a guess (the last two games, minus OUT,
+  plus anyone the report lists), and v2 treated that guess as certain twice:
+  1. The team's targets and carries were shared over men who would not play.
+     Board-relevant targets came out 3.0-5.1% low (2025 / 2026) against 0.4-2.9%
+     in the replay, and 5-8% low with no report.
+  2. Each listed-active key teammate cut a game to x0.30, so shares rested on
+     1-3 games, and the board selected the noisiest gaps.
+  - Ruled out: team volume, rates, the prior-season blend and the left-early
+    weight. Over all 464 priced lines the mean was only a few percent low; the
+    15-36% gaps are the board choosing its biggest disagreements.
+  - Tonight's MNF lines reproduce production to the cent.
+- **Fix.**
+  1. Each man's share is normalised on his fitted probability of playing
+     (PLAY_P, 2024-25, share-weighted), with a small entrant reserve.
+  2. Shares use a 10-game half-life with the teammate-context cut off.
+  - Part 1 alone failed the rule (2026 hit .614 vs v1 .624); part 2 earns
+    the pass.
+- **Backtest: v1 -> v2 as live -> v3, pooled over props, on identical events.**
+
+  | set | n | hit | MAE | Brier | log loss |
+  |---|---|---|---|---|---|
+  | proxy 2025 | 5,429 | .622 / .625 / .636 | 19.17 / 18.24 / 18.24 | .2283 / .2253 / .2221 | .6482 / .6432 / .6353 |
+  | proxy 2026 | 2,184 | .624 / .615 / .629 | 19.80 / 19.43 / 19.22 | .2309 / .2318 / .2253 | .6555 / .6581 / .6420 |
+  | book 2026 | 308 | .477 / .545 / .536 | 26.54 / 24.26 / 24.11 | .2893 / .2566 / .2565 | .7888 / .7070 / .7069 |
+
+- **Disclosed exceptions.**
+  - Receptions miss on hit rate on 2026 proxy lines (.624 vs .633), and are
+    worse on book MAE (2.09 vs 2.08).
+  - Receiving yards tie on hit rate on book lines and are worse on MAE (25.38
+    vs 25.35).
+  - The 2026 pooled hit edge (+0.5 points, 95% CI -1.6 to +2.3) is not
+    significant. Brier and MAE gains hold in both seasons.
+  - The book lines are mostly v1's own selections, which favours v3.
+- **Not changed.**
+  - Every model is still over-confident in the 60-70% bands on book lines
+    (v3: 60-65% shown -> 46.5% hit, n 86).
+  - The UNDER tilt comes from the probability layer (`_ratios2` / `dist2.CAL`).
+    The next step is refitting it on v3, or publishing the shadow `conf_market`
+    (book Brier .2565 -> .2494).
+  - Found, left: `prep()` merges two players' histories when their names
+    collide.
+- **Files.** Commits 15a2587 + c319959 (`analysis/nfl_v2_fix/`). The
+  verification is `verify_versions.py`.
 
 ## Entry 83 — Premium access: nothing automatic takes it away — the role sync only grants, past_due keeps access, a failed Discord lookup uses the last answer (operator 2026-11-03)
 
