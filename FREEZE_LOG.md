@@ -6715,6 +6715,31 @@ moved by v3).*
 - **Files.** Commits 15a2587 + c319959 (`analysis/nfl_v2_fix/`). The
   verification is `verify_versions.py`.
 
+**Deploy record (2026-11-03 ET).** Entries 82 and 83 went out together.
+- *Backend 4fae60cd, live 00:29 (commit 6279c58).* Live checks:
+  - the revoke list is 0 and the grant list 12;
+  - `/api/nfl/priced/voids`, `/api/admin/book_plays` and `/api/nba/calibration`
+    answer 200;
+  - no startup errors.
+  - It replaced 049cea3a (00:25, the same release without NFL v3).
+- *Bot 43533abc, live 00:33.* The startup reads "Subscription role sync ...
+  GRANT-ONLY", and FanDuel is still in shadow.
+  - The env overrides are only FANDUEL_PLAYS_ENABLED=0 (bot) and
+    SUB_REVOKE_GRACE_DAYS=0 (backend); every other switch runs on its code
+    default.
+  - The startup banner for the band rule (log text only) is committed and
+    goes out with the next bot deploy.
+- *INCIDENT, 00:13-00:25.* Setting SUB_REVOKE_GRACE_DAYS without
+  --skip-deploys made Railway rebuild the backend (4b10492a) from OLD source,
+  from before late October.
+  - The evidence: the routes above returned 404, the subscribers debug had only
+    ready/rows/sample, and the revoke list was 57 because the old code ignores
+    the grace setting.
+  - For about 9 minutes the website and app ran that old code.
+  - The bot removed nobody in that window (no sync line). Its first cycle on
+    the fixed backend was +3 roles, the past_due members.
+  - Rule restated in the deploy memory: never let a variable change redeploy.
+
 ## Entry 83 — Premium access: nothing automatic takes it away — the role sync only grants, past_due keeps access, a failed Discord lookup uses the last answer (operator 2026-11-03)
 
 **Operator words.** "a side task, users keep reporting they're being kicked in

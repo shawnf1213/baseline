@@ -9979,6 +9979,15 @@ async def on_ready():
                     MAX_SLIPS_A_DAY,
                     ("no " + " or ".join(sorted(TENNIS_SLIP_EXCLUDE_PROPS)))
                     if TENNIS_SLIP_EXCLUDE_PROPS else "every prop")
+    if SLIP_BAND_RULE:
+        # FREEZE_LOG 82 decides which plays may be legs; the line above only
+        # describes the slip count and the rescans.
+        log.warning("SLIP BAND RULE ON (operator 2026-11-02, FREEZE_LOG 82): a leg needs a "
+                    "confidence band with >= %.0f%% hit over >= %d graded posted picks of its "
+                    "sport; every other board play posts in one Singles post (lower "
+                    "confidence); no qualifying leg -> no slip that day; the ⭐ shows only "
+                    "when its own band qualifies (SLIP_BAND_RULE=0 = the old slips)",
+                    SLIP_BAND_MIN_HIT * 100, SLIP_BAND_MIN_N)
     # Daily picks are pre-generated at 5:50 PM ET; the recap job posts the ranked
     # list + 3x right after the 6 PM recap.
     if POD_CHANNEL_ID and not daily_picks_generate.is_running():
