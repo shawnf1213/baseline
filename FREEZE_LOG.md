@@ -6908,3 +6908,38 @@ guild: SUB_SYNC_REVOKE=0 grants 1 and removes 0; =1 removes the 2 lapsed again.
 - `role-fail-closed` (ROLE_LAST_KNOWN=0, backend)
 
 Shipped in the same batched deploy as entry 82.
+
+## Entry 84 — /prop, /match and /spread price a scheduled match at its own venue when no tournament is picked (operator 2026-11-03)
+
+**Operator words.** "it was a user error, they didnt input the surface, some
+users could miss this step so instead if a match is fetched and it matches up
+with a scheduled match it should fetch the surface the same way the bot does
+when it scans the board".
+
+**The case.** A member asked /prop for Fritz vs Molčan Break Points Won 2.5
+with the tournament left as None. The command priced a generic court
+("Generic surface · ST 36"): 3.0, OVER, 60%. The board priced the scheduled
+venue, Paris indoor, a quick court: 2.0, UNDER, 68%. Re-sent both ways
+against the live backend, the court was the only difference.
+
+**The change** (bot.schedule_fill). When the tournament is None, the commands
+read both players' next scheduled match with the board's own lookup
+(/api/player/next-match). If one is against the other, the request takes
+exactly the board's fields:
+- the tournament as the court;
+- its surface;
+- qualifying from its name;
+- indoor when Sofascore says True (the backend's list otherwise);
+- the start time.
+
+The card then shows the tournament. A tournament the member picks still
+stands. A matchup that isn't scheduled, or a lookup that fails, prices as
+before.
+
+**Checked.**
+- Fritz vs Molčan now sends "Paris, France" + indoor + start and gets 2.0,
+  UNDER, 68%, the board's number.
+- 5 offline checks pass: a scheduled match fills the fields; other matchups
+  are untouched; an explicit tournament is respected; the opponent's feed and
+  a name match are used, qualifying is read from the name, and indoor None
+  defers; a failure leaves the request alone.

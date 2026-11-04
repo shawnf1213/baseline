@@ -480,6 +480,59 @@ async def resolve_player(value: str):
     return None, None, value
 
 
+SCHEDULE_TIMEOUT = 20   # the backend's own next-match deadline
+
+
+async def schedule_fill(payload: dict, court: str, p_id, p_tour, p_name,
+                        o_id, o_tour, o_name):
+    """THE SCHEDULED MATCH FILLS IN THE VENUE (operator 2026-11-03: "some users
+    could miss this step so instead if a match is fetched and it matches up with
+    a scheduled match it should fetch the surface the same way the bot does when
+    it scans the board"). A member who left the tournament as None got a generic
+    court — Fritz's Break Points Won read 3.0 OVER on /prop against 2.0 UNDER on
+    the board, Paris indoor being a quick court.
+
+    Only when `court` is None, and only when one player's next scheduled match
+    (the board's own lookup, /api/player/next-match) is against the other. Then
+    exactly the board's request fields: the tournament as the court, its
+    surface, qualifying from its name, indoor when Sofascore says so (True adds,
+    False defers to the backend's list), and the start time. Returns the
+    tournament for the card, or None when there is no such match. Never raises."""
+    if (court or "None") != "None":
+        return None
+    try:
+        a, b = await asyncio.gather(
+            backend_get("/api/player/next-match", {"player_id": p_id, "tour": p_tour}, SCHEDULE_TIMEOUT),
+            backend_get("/api/player/next-match", {"player_id": o_id, "tour": o_tour}, SCHEDULE_TIMEOUT),
+            return_exceptions=True)
+    except Exception:  # noqa: BLE001
+        return None
+
+    def _vs(nm, other_id, other_name) -> bool:
+        if not isinstance(nm, dict) or not nm.get("tournament"):
+            return False
+        if nm.get("opponent_id") is not None and str(nm.get("opponent_id")) == str(other_id):
+            return True
+        return bool(other_name) and (pick_of_day._norm(nm.get("opponent_name") or "")
+                                     == pick_of_day._norm(other_name))
+
+    nm = a if _vs(a, o_id, o_name) else b if _vs(b, p_id, p_name) else None
+    if not nm:
+        return None
+    tournament = str(nm["tournament"])
+    payload["court"] = tournament
+    if nm.get("surface"):
+        payload["surface"] = nm["surface"]
+    payload["qualifying"] = "qualif" in tournament.lower()
+    if nm.get("indoor") is True:
+        payload["indoor"] = True
+    if isinstance(nm.get("start_timestamp"), (int, float)) and nm.get("start_timestamp"):
+        payload["start_timestamp"] = nm["start_timestamp"]
+    log.info("schedule fill | %s vs %s -> %s (%s%s)", p_name, o_name, tournament,
+             payload.get("surface"), ", indoor" if payload.get("indoor") else "")
+    return tournament
+
+
 # ── Embed builders ──────────────────────────────────────────────────────────────
 def error_embed(message: str) -> discord.Embed:
     e = discord.Embed(title="⚠️ Error", description=message, color=COLOR_ERROR)
@@ -1220,6 +1273,9 @@ async def prop(
             "prop_line": float(line),
             "qualifying": qualifying,
         }
+        _sched = await schedule_fill(payload, court, p_id, tour, p_name, o_id, o_tour or tour, o_name)
+        if _sched:
+            court_display, surface_val = _sched, payload["surface"]
 
         try:
             data = await backend_post("/api/prop/calculate", payload, PROP_TIMEOUT)
@@ -1417,6 +1473,9 @@ async def match_outlook(
             "prop_line": _MATCH_NEUTRAL_LINE,
             "qualifying": qualifying,
         }
+        _sched = await schedule_fill(payload, court, p_id, tour, p_name, o_id, o_tour or tour, o_name)
+        if _sched:
+            court_display, surface_val = _sched, payload["surface"]
 
         try:
             data = await backend_post("/api/prop/calculate", payload, PROP_TIMEOUT)
@@ -1608,6 +1667,9 @@ async def spread_cmd(
             "spread": float(spread),
             "qualifying": qualifying,
         }
+        _sched = await schedule_fill(payload, court, p_id, tour, p_name, o_id, o_tour or tour, o_name)
+        if _sched:
+            court_display, surface_val = _sched, payload["surface"]
         try:
             data = await backend_post("/api/prop/calculate", payload, PROP_TIMEOUT)
         except NETWORK_ERRORS:
