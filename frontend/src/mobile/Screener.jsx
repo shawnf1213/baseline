@@ -6,6 +6,8 @@ import { TeamMark } from './nflviz'
 import { SlipAdd } from './SlipSheet'
 import { useRowHistory, hitRate } from './rowHistory'
 import { gameTime } from './games'
+import { FdOdds } from './hitbits'
+import { useFanduel, fanduelFor } from './fanduel'
 
 // ── THE SCREENER (website revamp, 2026-10-21) ────────────────────────────────
 // Operator: "our website is still nowhere near as visually appealing" — next
@@ -87,6 +89,12 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
   const [sort, setSort] = useState({ key: 'confidence', dir: -1 })
   const [page, setPage] = useState(0)
   const hist = useRowHistory(useMemo(() => rows.slice(0, 200), [rows]))
+  // FanDuel's line and prices under each line FanDuel lists (operator
+  // 2026-11-04). One shared read per sport; a row FanDuel does not list, or
+  // a read that has not answered, draws exactly what it drew before.
+  const fdIdx = useFanduel(rows[0]?.sport)
+  const fdOf = (r) => fanduelFor(fdIdx, { player: r.player, prop: r.prop, line: r.line,
+                                          opponent: r.opponent, start: r.start })
 
   const sorted = useMemo(() => {
     const col = COLS.find(c => c.key === sort.key)
@@ -131,7 +139,8 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
     return (
       <PhoneScreener title={title} sub={sub} right={right} loading={loading} empty={empty}
                      rows={rows} pageRows={pageRows} hist={hist} sort={sort} setSort={setSort}
-                     pg={pg} pages={pages} setPage={setPage} total={sorted.length} onOpen={onOpen} />
+                     pg={pg} pages={pages} setPage={setPage} total={sorted.length} onOpen={onOpen}
+                     fdOf={fdOf} />
     )
   }
 
@@ -179,6 +188,7 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
                                              overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 <b style={{ color: lt }}>{r.lean ? r.lean[0] : '·'}</b> {r.line} {r.propLabel}
                               </span>
+                              <FdOdds fd={fdOf(r)} block label="FanDuel" side={r.lean} />
                             </span>
                           </span>
                         )
@@ -288,7 +298,7 @@ const PHONE_SORTS = [
 ]
 
 function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist, sort, setSort,
-                         pg, pages, setPage, total, onOpen }) {
+                         pg, pages, setPage, total, onOpen, fdOf = () => null }) {
   const top = rows.filter(r => typeof r.confidence === 'number' && typeof r.edge === 'number')
     .sort((a, b) => b.confidence - a.confidence).slice(0, 5)
   return (
@@ -369,6 +379,7 @@ function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist
                       <b style={{ color: lt }}>{r.lean ? r.lean[0] : '·'}</b> {r.line} {r.propLabel}
                       <span style={{ color: T.muted2 }}> · {gameTime(r.start)}</span>
                     </span>
+                    <FdOdds fd={fdOf(r)} block label="FanDuel" side={r.lean} />
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                       <Bars values={values} line={r.line} w={5} h={16} />
                       <span style={{ fontSize: 11, color: T.muted2, whiteSpace: 'nowrap' }}>

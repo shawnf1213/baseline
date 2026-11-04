@@ -659,7 +659,17 @@ export function BoardSummary({ rows, projecting }) {
 // Ranked by CONVICTION TIER FIRST and edge only within a tier. Sorting by raw
 // edge would put a wild number on a thin projection at the top of the page,
 // which is exactly the play a reader should be least led towards.
+// What fanduel.js needs from a board row: the raw prop key when the row
+// carries its pick (NBA, NFL), else the tennis prop name; the raw opponent.
+export const sportOfTour = (t) => (t === 'NBA' ? 'nba' : t === 'NFL' ? 'nfl' : 'tennis')
+export const fdArgs = (r, player) => ({
+  player: r.player || player, prop: r._pick?.prop_type || r.propType, line: r.line,
+  opponent: r._pick?.opponent || r.opponent, start: r.startTs })
+
 export function TopPlays({ rows, onOpen, saved, onSave, slipLeg }) {
+  // FanDuel on each top play (operator 2026-11-04) — called before the early
+  // return below so the hook order never changes.
+  const fdIdx = useFanduel(sportOfTour(rows?.[0]?.tour))
   // `gate` is the RAW model score and drives ranking, tiering and whether this
   // section appears at all; `confidence` is the calibrated number the card
   // prints, so it matches the board below, the projection screen and Discord.
@@ -765,6 +775,14 @@ export function TopPlays({ rows, onOpen, saved, onSave, slipLeg }) {
                       <div style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>
                         {shortProp(r.propType)} · vs {r.opponent}
                       </div>
+                      {(() => {
+                        const fd = fanduelFor(fdIdx, fdArgs(r))
+                        return fd ? (
+                          <div style={{ marginTop: 3 }}>
+                            <FdOdds fd={fd} block label="FanDuel" side={side} />
+                          </div>
+                        ) : null
+                      })()}
                     </div>
 
                     {slipLeg ? <SlipAdd leg={slipLeg(r)} /> : null}
@@ -845,6 +863,7 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
   // this card is on; until it answers, or for a prop FanDuel does not list,
   // the row draws exactly what it drew before. Display only.
   const fdIdx = useFanduel(best.tour === 'NBA' ? 'nba' : isNfl ? 'nfl' : 'tennis')
+  const bestFd = fanduelFor(fdIdx, fdArgs(best, g.player))
 
   return (
     <Card index={index} style={{
@@ -893,6 +912,14 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
               {g.rows.length} prop{g.rows.length === 1 ? '' : 's'}
             </span>
           </div>
+          {/* FanDuel on the play the closed card leads with (operator
+              2026-11-04: "they should appear on the closed card as well"). */}
+          {bestFd ? (
+            <div style={{ marginTop: 2 }}>
+              <FdOdds fd={bestFd} block label="FanDuel" unit={shortProp(best.propType)}
+                      side={best._state === 'done' ? side : null} />
+            </div>
+          ) : null}
         </div>
 
         {/* The BEST play on this player, because that is what decides whether
@@ -981,9 +1008,7 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
                 projection lives on the player page's own prop cards. */}
             {g.rows.map((r, i) => {
               const st = sideTone(r._state === 'done' ? r.edge : null)
-              const fd = fanduelFor(fdIdx, {
-                player: r.player || g.player, prop: r._pick?.prop_type || r.propType, line: r.line,
-                opponent: r._pick?.opponent || r.opponent, start: r.startTs })
+              const fd = fanduelFor(fdIdx, fdArgs(r, g.player))
               return (
                 <Tap plain key={r.key}
                      onClick={(e) => { e.stopPropagation(); onOpen?.(r) }}
@@ -1053,7 +1078,8 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
 
                   {fd ? (
                     <div style={{ marginTop: 5 }}>
-                      <FdOdds fd={fd} block label="FanDuel" />
+                      <FdOdds fd={fd} block label="FanDuel"
+                              side={r._state === 'done' ? st.side : null} />
                     </div>
                   ) : null}
 

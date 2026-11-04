@@ -29,6 +29,7 @@ import service_token as _service_token   # X-Service-Token for every backend cal
 import push_notify      # app push after a Discord post succeeds (fire-and-forget)
 import pick_of_day      # isolated Pick of the Day feature (own failure handling)
 import book_board       # FanDuel tennis plays: the bar and the post's lines (FREEZE_LOG 81)
+import fanduel_view     # FanDuel's line and prices beside our projections (display only)
 import matchups         # Tennis Matchups: top-3 best / worst per prop (operator 2026-11-03)
 import underdog         # Underdog Fantasy board client (own failure handling)
 import results_tracker   # Feature 1 — durable results log (own failure handling)
@@ -373,6 +374,66 @@ async def backend_post(path: str, payload: dict, timeout: int):
     """Semaphore-guarded POST — counts against the global concurrency cap."""
     async with API_SEMAPHORE:
         return await asyncio.to_thread(_post, path, payload, timeout)
+
+
+# ── FANDUEL BESIDE THE PROJECTION COMMANDS (operator 2026-11-04) ─────────────
+# "deploy this to the website and discord as well when using projections":
+# /prop, /nbaprop and /nflprop add FanDuel's line and prices for the same prop
+# where FanDuel lists it (fanduel_view.py has the rule — the website's). One
+# read of the backend's /api/fanduel/props per sport, held FD_PROJ_TTL
+# seconds, at most one in flight per sport, and OUTSIDE API_SEMAPHORE: a cold
+# read (the backend sweeping FanDuel) can take a minute and must never hold
+# one of the five command slots. A reply waits at most FD_PROJ_WAIT seconds
+# for it; slower, the reply goes without the field and the read finishes in
+# the background for the next ask. Display only — FD_PROJ=0 turns it off.
+FD_PROJ_ON = (os.getenv("FD_PROJ", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+FD_PROJ_TTL = 240
+FD_PROJ_WAIT = float(os.getenv("FD_PROJ_WAIT", "6") or 6)
+_FD_PROJ: dict = {}          # sport -> (at, fanduel_view index)
+_FD_PROJ_TASK: dict = {}     # sport -> the read in flight
+
+
+async def _fd_load(sport: str):
+    d = await asyncio.to_thread(_get, "/api/fanduel/props", {"sport": sport}, 95)
+    idx = fanduel_view.index(sport, (d or {}).get("rows") or [])
+    if (d or {}).get("available"):
+        _FD_PROJ[sport] = (time.time(), idx)
+    return idx
+
+
+async def fanduel_for(sport: str, player, prop, line, opponent=None, start_ts=None):
+    """FanDuel's {line, over, under, one_sided} for one of our lines, or None."""
+    if (not FD_PROJ_ON or sport not in fanduel_view.SPORTS or not player
+            or not fanduel_view.canon_prop(sport, prop)):   # a prop FanDuel never lists: no read
+        return None
+    try:
+        hit = _FD_PROJ.get(sport)
+        if hit and time.time() - hit[0] < FD_PROJ_TTL:
+            idx = hit[1]
+        else:
+            t = _FD_PROJ_TASK.get(sport)
+            if t is None or t.done():
+                t = asyncio.create_task(_fd_load(sport))
+                _FD_PROJ_TASK[sport] = t
+            try:
+                idx = await asyncio.wait_for(asyncio.shield(t), timeout=FD_PROJ_WAIT)
+            except Exception:  # noqa: BLE001 — slow or failed: a stale read beats none
+                idx = hit[1] if hit else None
+        return fanduel_view.pick(idx, player, prop, line, opponent=opponent, start_ts=start_ts)
+    except Exception:  # noqa: BLE001
+        log.warning("FANDUEL | lookup failed for %s %s", player, prop)
+        return None
+
+
+def add_fanduel_field(e, fd, side=None):
+    """The reply's '💵 FanDuel' field; nothing when FanDuel does not list it."""
+    if e is None or not fd:
+        return e
+    try:
+        e.add_field(name="💵 FanDuel", value=fanduel_view.text(fd, side), inline=False)
+    except Exception:  # noqa: BLE001
+        pass
+    return e
 
 
 async def search_players(query: str, tour: str, timeout: int = SEARCH_TIMEOUT,
@@ -1278,6 +1339,10 @@ async def prop(
         if _sched:
             court_display, surface_val = _sched, payload["surface"]
 
+        # FanDuel's line for the same prop, read while the projection prices
+        # (operator 2026-11-04). Display only; None when FanDuel lacks it.
+        _fd_task = asyncio.create_task(fanduel_for("tennis", p_name, prop_type.value, float(line),
+                                                   opponent=o_name))
         try:
             data = await backend_post("/api/prop/calculate", payload, PROP_TIMEOUT)
         except NETWORK_ERRORS:
@@ -1294,10 +1359,13 @@ async def prop(
                 data.get("note") or "No projection available for this matchup/prop.")
             return
 
-        await interaction.followup.send(
-            embed=prop_embed(p_name, o_name, prop_type.value, surface_val, court_display, float(line), data),
-            ephemeral=True,
-        )
+        _e = prop_embed(p_name, o_name, prop_type.value, surface_val, court_display, float(line), data)
+        try:
+            _fd = await asyncio.wait_for(_fd_task, timeout=FD_PROJ_WAIT + 1)
+        except Exception:  # noqa: BLE001
+            _fd = None
+        add_fanduel_field(_e, _fd, (data.get("lean") or "").upper())
+        await interaction.followup.send(embed=_e, ephemeral=True)
     except Exception:  # noqa: BLE001 — never let a command crash the process
         log.exception("UNHANDLED /prop error")
         await _send_error(interaction, MSG_GENERIC)
@@ -6849,8 +6917,13 @@ async def nbaprop(interaction: discord.Interaction, player: str,
                                if isinstance(g.get("value"), (int, float))]}
         except Exception:  # noqa: BLE001
             hist = None
-        await interaction.followup.send(
-            embed=npost.build_prop_embed(r, hist=hist, game=game), ephemeral=True)
+        _e = npost.build_prop_embed(r, hist=hist, game=game)
+        # FanDuel's line for the same prop (operator 2026-11-04), its price on
+        # the side the reply leans bold. Display only.
+        _line = r.get("line") if isinstance(r.get("line"), (int, float)) else line
+        add_fanduel_field(_e, await fanduel_for("nba", r.get("player") or player, prop.value, _line),
+                          npost._side(r))
+        await interaction.followup.send(embed=_e, ephemeral=True)
     except Exception:  # noqa: BLE001 — never let a command crash the process
         log.exception("UNHANDLED /nbaprop error")
         await _send_error(interaction, MSG_GENERIC)
@@ -7110,8 +7183,13 @@ async def nflprop(interaction: discord.Interaction, player: str,
                 f"No usable game log for **{player}**. Check the spelling — or "
                 f"he may not have enough games for the model to project.")
             return
-        await interaction.followup.send(embed=npost.build_prop_embed(r),
-                                        ephemeral=True)
+        _e = npost.build_prop_embed(r)
+        # FanDuel's line for the same prop (operator 2026-11-04). Display only.
+        if not r.get("skipped"):
+            _line = r.get("line") if isinstance(r.get("line"), (int, float)) else line
+            add_fanduel_field(_e, await fanduel_for("nfl", r.get("player") or player, prop.value, _line),
+                              npost._side(r))
+        await interaction.followup.send(embed=_e, ephemeral=True)
     except Exception:  # noqa: BLE001 — never let a command crash the process
         log.exception("UNHANDLED /nflprop error")
         await _send_error(interaction, MSG_GENERIC)

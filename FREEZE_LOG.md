@@ -6943,3 +6943,61 @@ before.
   are untouched; an explicit tournament is respected; the opponent's feed and
   a name match are used, qualifying is read from the name, and indoor None
   defers; a failure leaves the request alone.
+
+## Entry 85 — FanDuel's line and prices beside our lines: the website's boards and the projection commands; everything else built 11/03 ships dark (operator 2026-11-04)
+
+**Operator words.** "the fanduel odds for where props can be fetched need to
+be shown to end users as well" (11/03); "i dont see fanduel lines anywhere on
+the website, they should appear on the closed card as well"; "deploy this to
+the website and discord as well when using projections only live at this
+time"; "add it to lists and slips too but send these to test channel first".
+
+**Display only.** Nothing here feeds a projection, a confidence, a pick, a
+slip or a record. FanDuel's line is shown beside ours where FanDuel lists the
+same prop; where it does not, nothing is drawn.
+
+**The data** (backend `src/fanduel_props.py`, `GET /api/fanduel/props?sport=`;
+built 11/03, 52 tests). FanDuel's public API, NJ host, curl_cffi, no
+User-Agent override; cached in-process ~7 min per read; a member route, the
+bot reads it with the service token. Coverage measured 11/03: NBA 87% of our
+lines, NFL 58%, tennis 60%. FanDuel has no Break Points or Double Faults
+markets, so tennis shows Total Games and Aces only.
+
+**The row shown for one of our lines** — one rule in three places (website
+`frontend/src/mobile/fanduel.js`, bot `discord-bot/fanduel_view.py`,
+Matchups `matchups._fd_pick`):
+- FanDuel's MAIN line when it has one, its own number even when ours differs;
+- no main line (tennis aces; a bench player FanDuel only ladders): the rung
+  nearest our line, only within 1.0 of it — "25+ points +1800" beside an 8.5
+  line is a real price that says nothing about ours. Ties: two-sided first,
+  then nearest even money;
+- names without accents, periods or Jr./Sr./II-IV; first initial + surname
+  only when exactly one FanDuel player fits.
+The price on our side reads bold.
+
+**Live in this release.**
+- Website: the board's closed card (its headline play), every prop row of the
+  open card, Top Plays, and the desktop Screener rows (wide and narrow) — NBA,
+  NFL and tennis. One shared read per sport, held 4 minutes.
+- Discord: /prop (tennis Total Games, Aces), /nbaprop and /nflprop add a
+  "💵 FanDuel" field. The reply never waits more than 6 s for FanDuel (a cold
+  read finishes in the background for the next ask) and the read never holds
+  one of the five backend command slots. `FD_PROJ=0` turns it off.
+
+**Shipped dark (the operator has not released them).**
+- Tennis Matchups (bot `TENNIS_MATCHUPS` unset = off; the website view has no
+  way in — its switch is not rendered, to fix when it ships).
+- Hit rates (website `HITRATES_ON = false`; backend `/api/hitrate*` unused;
+  `discord-bot/hitrates.py` not wired).
+- The Discord lists and slips do not carry FanDuel yet: test-channel mock
+  first, then the operator's word.
+
+**Checked.**
+- 18 matching cases on FanDuel's saved responses pass on the website matcher;
+  the bot module gives the same 18 answers; the Matchups rule agrees on all 8
+  tennis cases.
+- The bot's read: a slow cold read answers in 1 s without the field; a second
+  ask while it is in flight starts no second read; after it lands the answer
+  is cached; a prop FanDuel never lists reads nothing; a failing backend
+  answers None at once.
+- Website build passes; bot compiles.

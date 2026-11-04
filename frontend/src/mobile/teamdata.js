@@ -35,6 +35,9 @@ export const NBA_UPDATES_KEY = 'updates'
 // The prop-tab key that opens the hit-rate list ("Props Today", HitRates.jsx,
 // operator 2026-11-03) in the board's place — on every sport.
 export const HITRATE_KEY = 'hitrates'
+// HIDDEN until the operator ships it: the 11/04 release put FanDuel's lines
+// live and nothing else ("only live at this time"). true shows the tab.
+export const HITRATES_ON = false
 
 export const propLabelFor = (sport, key) =>
   (sport === 'nfl' ? NFL_PROP_LABEL : sport === 'nba' ? NBA_PROP_LABEL : {})[key] || key

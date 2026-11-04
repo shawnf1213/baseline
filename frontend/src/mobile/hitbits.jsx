@@ -70,13 +70,20 @@ export function GradeChip({ grade, size = 32, caption = true }) {
 // THE FANDUEL SLOT. `fd` = {line, over, under} (American prices) from
 // fanduel.js; absent (FanDuel does not list the prop) it draws nothing.
 const px = (v) => (typeof v === 'number' ? (v > 0 ? `+${v}` : `${v}`) : '—')
-export function FdOdds({ fd, block = false, label = 'FD' }) {
+// `unit` names the prop when the line stands alone ("FanDuel 24.5 PTS"); with
+// `side` (the bot's OVER / UNDER) that side's price reads white and bold.
+export function FdOdds({ fd, block = false, label = 'FD', unit = '', side = null }) {
   if (!fd || (fd.line == null && fd.over == null && fd.under == null)) return null
+  const lean = String(side || '').toUpperCase()
+  const price = (v, me) => (lean
+    ? <b style={{ color: lean === me ? T.white : T.muted, fontWeight: lean === me ? 800 : 500 }}>{px(v)}</b>
+    : px(v))
   return (
     <span style={{ display: block ? 'block' : 'inline', marginLeft: block ? 0 : 8, color: T.muted,
-                   fontSize: 11.5, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                   fontSize: 11.5, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
+                   ...(block ? { overflow: 'hidden', textOverflow: 'ellipsis' } : null) }}>
       <span style={{ color: '#1493FF', fontWeight: 800 }}>{label}</span>
-      {fd.line != null ? ` ${fd.line}` : ''} · O {px(fd.over)} / U {px(fd.under)}
+      {fd.line != null ? ` ${fd.line}` : ''}{unit ? ` ${unit}` : ''} · O {price(fd.over, 'OVER')} / U {price(fd.under, 'UNDER')}
     </span>
   )
 }
