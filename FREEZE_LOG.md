@@ -7001,3 +7001,20 @@ The price on our side reads bold.
   is cached; a prop FanDuel never lists reads nothing; a failing backend
   answers None at once.
 - Website build passes; bot compiles.
+
+**Deployed 2026-11-04** (one at a time, through `scripts/deploy.sh`; outside
+every no-deploy window; the NBA recap poller re-checks the channel, so the bot
+restart cannot double-post a recap):
+- backend `3437e2ff` at 01:09 ET. Live check with the service token at 01:18:
+  `/api/fanduel/props` served tennis 334 rows (87 events), NBA 1,228 (14),
+  NFL 190 (15), all `available`. Tonight's boards through the website matcher:
+  NBA 146 of 160 lines carry a FanDuel price (132 at our exact line), NFL 142
+  of 208 (107 exact; most misses are later-week games FanDuel has not posted).
+- bot `784bf810` at 01:19 ET; slash commands synced 01:22:46, no errors.
+- website: Vercel `baseline-d2ceo7syi`, `assets/index-BO0xYvS3.js`, aliased to
+  baselineev.com, www.baselineev.com and baselineev.vercel.app (all three
+  verified serving it). The bundle carries the FanDuel reader and labels; the
+  hit-rate chip is absent.
+- Rollback: redeploy the previous builds (website `baseline-59n7zjbzg`), or
+  `FD_PROJ=0` on the bot (`--skip-deploys`, then `deploy.sh bot`) to drop the
+  Discord field alone.
