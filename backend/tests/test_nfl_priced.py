@@ -220,10 +220,12 @@ class Versions(unittest.TestCase):
         self.assertEqual(versions.ladder()[0], V1)
         self.assertEqual(versions.ladder()[-1], CUR)
 
-    def test_v2_is_current_and_switchable(self):
-        self.assertEqual(CUR, "2026.10.26-nfl-v2")
-        self.assertEqual(versions.previous(), V1)
-        self.assertTrue(versions.applies("v2"))
+    def test_v3_is_current_and_switchable(self):
+        # Live since 2026-11-03 (FREEZE_LOG 82): the fixed v2, change key v2_fix.
+        self.assertEqual(CUR, "2026.11.03-nfl-v3")
+        self.assertEqual(versions.previous(), "2026.10.26-nfl-v2")
+        self.assertTrue(versions.applies("v2") and versions.applies("v2_fix"))
+        self.assertFalse(versions.applies("v2_fix", "2026.10.26-nfl-v2"))  # pricing AS v2: no fix
         self.assertFalse(versions.applies("v2", V1))   # a re-price as v1 turns v2 off
 
     def test_applies_like_the_nba(self):

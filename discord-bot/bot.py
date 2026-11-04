@@ -8094,7 +8094,15 @@ async def _tennis_matchups_run(channel_id: int = None, star=None) -> str:
         return "off"
     try:
         rows = await pick_of_day.matchup_rows()
-        res = matchups.build(rows, star=star)
+        # FanDuel's line and prices where it lists the same prop (operator
+        # 2026-11-03). A failed read only leaves the rows without them.
+        fd = []
+        try:
+            _fdr = await backend_get("/api/fanduel/props", {"sport": "tennis"}, 60)
+            fd = (_fdr or {}).get("rows") or []
+        except Exception:  # noqa: BLE001
+            log.warning("TENNIS MATCHUPS: FanDuel prices unavailable — rows go without them")
+        res = matchups.build(rows, star=star, fd=fd)
         if not res:
             log.info("TENNIS MATCHUPS: nothing to grade (%d priced line(s))", len(rows))
             return "nothing to grade"

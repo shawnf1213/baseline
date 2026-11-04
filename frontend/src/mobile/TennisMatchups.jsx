@@ -26,6 +26,9 @@ const gradeTone = (g) => ({ A: T.green, B: LIME, C: T.amber, D: ORANGE }[String(
 const HEAD = { fontFamily: T.cond, fontWeight: 800, fontSize: 12, letterSpacing: 1.4,
                textTransform: 'uppercase' }
 
+// FanDuel's American price, signed.
+const am = (v) => (typeof v === 'number' ? (v > 0 ? `+${Math.round(v)}` : `${Math.round(v)}`) : '—')
+
 function cardLabel(card) {
   const [y, m, d] = String(card || '').split('-').map(Number)
   return y ? `${m}/${d}` : ''
@@ -87,6 +90,14 @@ function Row({ row }) {
           {where ? ` · ${where}` : ''}
         </div>
         <div style={{ fontSize: 12, marginTop: 7 }}><L5 row={row} /></div>
+        {row.fd && row.fd.line != null ? (
+          <div style={{ fontSize: 12, marginTop: 6, color: T.muted }}>
+            <span style={{ color: T.blue, fontWeight: 800, fontFamily: T.cond, letterSpacing: 0.6 }}>FD</span>
+            {' '}{row.fd.line}
+            <span style={{ color: T.muted2 }}> · O </span>{am(row.fd.over)}
+            {row.fd.one_sided ? null : (<><span style={{ color: T.muted2 }}> / U </span>{am(row.fd.under)}</>)}
+          </div>
+        ) : null}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
           {(row.metrics || []).map((m) => (
             <span key={m.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6,

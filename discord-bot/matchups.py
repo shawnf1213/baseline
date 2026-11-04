@@ -140,7 +140,28 @@ def _tour(r) -> str:
     return "WTA" if "WTA" in t else "ATP" if "ATP" in t else t or "?"
 
 
-def build(rows: list, star=None) -> dict:
+def _fd_index(fd_rows) -> dict:
+    """{(player, prop): FanDuel row} from /api/fanduel/props?sport=tennis — the
+    book's line and prices where FanDuel lists the same prop (operator
+    2026-11-03: "the fanduel odds for where props can be fetched need to be
+    shown to end users as well"). Main lines first; a ladder rung only fills a
+    gap."""
+    idx = {}
+    for f in fd_rows or []:
+        if not isinstance(f, dict) or f.get("line") is None:
+            continue
+        k = (_norm(f.get("player")), f.get("prop"))
+        if k not in idx or (idx[k].get("market") != "main" and f.get("market") == "main"):
+            idx[k] = f
+    return idx
+
+
+def _fd_view(f: dict) -> dict:
+    return {"line": f.get("line"), "over": f.get("over_american"), "under": f.get("under_american"),
+            "one_sided": bool(f.get("one_sided"))}
+
+
+def build(rows: list, star=None, fd=None) -> dict:
     """{prop: {"metrics": [labels], "n": lines graded, "best": [...], "worst": [...]}}
     from the board's priced rows (each with the backend's answer in row["data"]).
     One row per player per prop; Total Games once per match.
@@ -155,6 +176,7 @@ def build(rows: list, star=None) -> dict:
     opponent's hold is the same number in every prop), the tours pooled only
     when one has fewer than MIN_REF values."""
     cands = {}
+    fdx = _fd_index(fd)
     for prop in PROPS:
         spec = METRICS[prop]
         cand, seen = [], set()
@@ -193,6 +215,9 @@ def build(rows: list, star=None) -> dict:
                 # OVER lean, unders for an UNDER lean.
                 "l5_lean_hit": sum(1 for h in hist if (h > line if lean == "OVER" else h < line)),
                 "l5_avg": round(sum(hist) / len(hist), 1) if hist else None,
+                "fd": (_fd_view(fdx[(_norm(p), prop)]) if (_norm(p), prop) in fdx
+                       else _fd_view(fdx[(_norm(o), prop)])
+                       if prop == "Total Games" and (_norm(o), prop) in fdx else None),
             })
         if cand:
             cands[prop] = cand
@@ -299,6 +324,12 @@ def row_field(c: dict) -> tuple:
     l5 = (f"L5  {dots}  **{c['l5_lean_hit']}/{len(c['l5'])} {c['lean'].lower()}** · avg {c['l5_avg']:g}"
           if c["l5"] else "L5  —")
     ctx = "\n".join(f"{chip(m['pct'])}  {m['label']}  **{m['display']}**" for m in c["metrics"])
+    fd = c.get("fd")
+    if fd and fd.get("line") is not None:
+        def _am(v):
+            return "—" if not isinstance(v, (int, float)) else (f"+{int(v)}" if v > 0 else str(int(v)))
+        sides = (f"O {_am(fd.get('over'))}" + ("" if fd.get("one_sided") else f" / U {_am(fd.get('under'))}"))
+        ctx += f"\n💵  FanDuel  **{fd['line']:g}** · {sides}"
     proj = f" · proj {c['projection']:g}" if isinstance(c.get("projection"), (int, float)) else ""
     name = (f"{grade_dot(c['grade'])}  {c['grade']}   ·   {'⭐ ' if c.get('star') else ''}"
             f"{c['player']} vs {_short(c['opponent'])}   ·   {c['lean']} {c['line']:g}{proj}")
