@@ -24,6 +24,12 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import discord  # noqa: E402
 import bot  # noqa: E402
 
+# A LOCAL RUN SHARES THE BOT'S TOKEN WITH THE LIVE BOT, so Discord hands it the
+# members' slash commands too. It must never answer one: on 2026-11-03 six
+# /prop calls failed on the live bot ("Unknown interaction") while a dry run
+# was connected and acknowledged them first. Interactions stay with the live bot.
+bot.client.tree._from_interaction = lambda interaction: None
+
 PRINT_ONLY = "--print" in sys.argv
 # Where the dry run posts (operator 2026-11-03: "it needs to post here
 # 1564444694778478722" — the test channel). --channel <id> overrides.
