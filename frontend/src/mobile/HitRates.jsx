@@ -4,8 +4,9 @@ import { Spinner, Empty, Pill } from './bits'
 import PlayerPhoto from './PlayerPhoto'
 import { gameTime, matchKey } from './games'
 import { gameOf } from './teamFilters'
-import { fetchHitRateBoard, fetchFanduelProps } from '../utils/api'
-import { sortRows, PROP_SHORT, fdKey, fanduelMap } from './hitrateLogic'
+import { fetchHitRateBoard } from '../utils/api'
+import { sortRows, PROP_SHORT } from './hitrateLogic'
+import { useFanduel, fanduelFor } from './fanduel'
 import { HitStrip, GradeChip, FdOdds } from './hitbits'
 import HitRateGraph from './HitRateGraph'
 
@@ -20,23 +21,14 @@ import HitRateGraph from './HitRateGraph'
 // NBA and NFL rate every prop the board carries; tennis rates Aces, Total
 // Games and Double Faults, the props whose lines it actually lists.
 //
-// `fanduel` is the FanDuel slot: a map fdKey(row) -> {line, over, under}.
-// Not passed, the list reads /api/fanduel/props for its sport itself
-// (operator 2026-11-03: show FanDuel's odds wherever the props can be
-// fetched). A row FanDuel does not list draws nothing, and the column only
-// appears when at least one row on screen has a FanDuel price.
+// FanDuel's line and prices sit beside each row where FanDuel lists the prop
+// (operator 2026-11-03; fanduel.js). A row FanDuel does not list draws
+// nothing, and the column only appears when a row on screen has a price.
 
 const TTL = 4 * 60 * 1000
 const cache = new Map()        // `${sport}|${book}` -> {at, data}
 const fresh = (k) => {
   const hit = cache.get(k)
-  return hit && Date.now() - hit.at < TTL ? hit.data : null
-}
-// FanDuel by sport — the same for every book tab, and the backend already
-// caches its reads ~7 min, so one read per sport per TTL is plenty.
-const fdCache = new Map()      // sport -> {at, data: fdKey map}
-const fdFresh = (s) => {
-  const hit = fdCache.get(s)
   return hit && Date.now() - hit.at < TTL ? hit.data : null
 }
 const canceled = (e) => e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED'
@@ -62,7 +54,7 @@ function LineCell({ r, stacked }) {
 }
 
 export default function HitRatesBoard({ sport = 'nba', book = 'prizepicks', game = 'All', match = 'All',
-                                        onOpenPlayer, fanduel = null }) {
+                                        onOpenPlayer }) {
   const wide = useIsWide()
   const ck = `${sport}|${book}`
   // Answers by sport and book, so switching either never shows the other's
@@ -88,22 +80,8 @@ export default function HitRatesBoard({ sport = 'nba', book = 'prizepicks', game
     return () => c.abort()
   }, [ck, sport, book])
 
-  // FanDuel's line and prices. A failed or empty read leaves the map empty —
-  // the list never waits on FanDuel and never shows an error for it.
-  const [fdAnswers, setFdAnswers] = useState({})
-  const fdMap = fanduel || fdFresh(sport) || fdAnswers[sport] || null
-  useEffect(() => {
-    if (fanduel || fdFresh(sport)) return undefined
-    const c = new AbortController()
-    fetchFanduelProps(sport, c.signal)
-      .then(d => {
-        const m = fanduelMap(sport, d?.rows)
-        if (d?.available) fdCache.set(sport, { at: Date.now(), data: m })
-        setFdAnswers(a => ({ ...a, [sport]: m }))
-      })
-      .catch(e => { if (!canceled(e)) setFdAnswers(a => ({ ...a, [sport]: {} })) })
-    return () => c.abort()
-  }, [sport, fanduel])
+  // The list never waits on FanDuel and never shows an error for it.
+  const fdIdx = useFanduel(sport)
 
   const props = data?.props || []
   const active = props.some(p => p.key === prop) ? prop : (props[0]?.key || null)
@@ -114,7 +92,8 @@ export default function HitRatesBoard({ sport = 'nba', book = 'prizepicks', game
     // The key never depends on the sort, so the open row survives a re-sort.
     return sortRows(mine, sort).map(r => ({ ...r, key: `${r.player}|${r.prop}|${r.line}|${r.opponent}|${r.start}` }))
   }, [data, active, sport, game, match, sort])
-  const fdOf = (r) => (fdMap ? fdMap[fdKey({ ...r, sport })] || null : null)
+  const fdOf = (r) => fanduelFor(fdIdx, { player: r.player, prop: r.prop, line: r.line,
+                                          opponent: r.opponent, start: r.start })
   const showFd = rows.some(r => fdOf(r))
   const selected = rows.find(r => r.key === openKey) || (wide ? rows[0] : null)
 

@@ -141,23 +141,56 @@ def _tour(r) -> str:
 
 
 def _fd_index(fd_rows) -> dict:
-    """{(player, prop): FanDuel row} from /api/fanduel/props?sport=tennis — the
-    book's line and prices where FanDuel lists the same prop (operator
+    """{(player, prop): [FanDuel rows]} from /api/fanduel/props?sport=tennis —
+    the book's line and prices where FanDuel lists the same prop (operator
     2026-11-03: "the fanduel odds for where props can be fetched need to be
-    shown to end users as well"). Main lines first; a ladder rung only fills a
-    gap."""
+    shown to end users as well")."""
     idx = {}
     for f in fd_rows or []:
-        if not isinstance(f, dict) or f.get("line") is None:
+        if not isinstance(f, dict) or not isinstance(f.get("line"), (int, float)):
             continue
-        k = (_norm(f.get("player")), f.get("prop"))
-        if k not in idx or (idx[k].get("market") != "main" and f.get("market") == "main"):
-            idx[k] = f
+        idx.setdefault((_norm(f.get("player")), f.get("prop")), []).append(f)
     return idx
 
 
-def _fd_view(f: dict) -> dict:
-    return {"line": f.get("line"), "over": f.get("over_american"), "under": f.get("under_american"),
+# A ladder rung counts as FanDuel's price for our line only this close to it.
+FD_RUNG_MAX = 1.0
+
+
+def _fd_p_over(f: dict) -> float:
+    if f.get("over_decimal"):
+        return 1.0 / float(f["over_decimal"])
+    if f.get("under_decimal"):
+        return 1.0 - 1.0 / float(f["under_decimal"])
+    return 0.5
+
+
+def _fd_pick(rows, line):
+    """FanDuel's row for one of our lines, or None. Its MAIN line when it has
+    one (its own number even when ours differs); with no main line (tennis
+    aces are a ladder) the rung nearest our line, only within FD_RUNG_MAX —
+    the 0.5-aces rung at -700 says nothing about a 4.5 line. Ties: two-sided
+    first, then nearest even money. The website's fanduel.js uses the same
+    rule."""
+    if not rows:
+        return None
+    has = isinstance(line, (int, float))
+    dist = (lambda f: abs(f["line"] - line)) if has else (lambda f: 0.0)
+    pool = [f for f in rows if f.get("market") == "main"]
+    if not pool:
+        if not has:
+            return None
+        pool = [f for f in rows if dist(f) <= FD_RUNG_MAX + 1e-9]
+        if not pool:
+            return None
+    return min(pool, key=lambda f: (dist(f), bool(f.get("one_sided")), abs(_fd_p_over(f) - 0.5)))
+
+
+def _fd_view(f):
+    if not f:
+        return None
+    return {"line": f.get("line"), "over": f.get("over_american"),
+            "under": None if f.get("one_sided") else f.get("under_american"),
             "one_sided": bool(f.get("one_sided"))}
 
 
@@ -215,9 +248,10 @@ def build(rows: list, star=None, fd=None) -> dict:
                 # OVER lean, unders for an UNDER lean.
                 "l5_lean_hit": sum(1 for h in hist if (h > line if lean == "OVER" else h < line)),
                 "l5_avg": round(sum(hist) / len(hist), 1) if hist else None,
-                "fd": (_fd_view(fdx[(_norm(p), prop)]) if (_norm(p), prop) in fdx
-                       else _fd_view(fdx[(_norm(o), prop)])
-                       if prop == "Total Games" and (_norm(o), prop) in fdx else None),
+                # Total Games is the match's line, listed under either player.
+                "fd": _fd_view(_fd_pick(fdx.get((_norm(p), prop))
+                                        or (fdx.get((_norm(o), prop)) if prop == "Total Games" else None),
+                                        line)),
             })
         if cand:
             cands[prop] = cand

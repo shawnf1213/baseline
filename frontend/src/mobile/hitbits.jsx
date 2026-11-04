@@ -67,15 +67,15 @@ export function GradeChip({ grade, size = 32, caption = true }) {
   )
 }
 
-// THE FANDUEL SLOT. `fd` = {line, over, under} (American prices) once the
-// FanDuel props feed lands; until then it is absent and this draws nothing.
+// THE FANDUEL SLOT. `fd` = {line, over, under} (American prices) from
+// fanduel.js; absent (FanDuel does not list the prop) it draws nothing.
 const px = (v) => (typeof v === 'number' ? (v > 0 ? `+${v}` : `${v}`) : '—')
-export function FdOdds({ fd, block = false }) {
+export function FdOdds({ fd, block = false, label = 'FD' }) {
   if (!fd || (fd.line == null && fd.over == null && fd.under == null)) return null
   return (
     <span style={{ display: block ? 'block' : 'inline', marginLeft: block ? 0 : 8, color: T.muted,
                    fontSize: 11.5, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-      <span style={{ color: '#1493FF', fontWeight: 800 }}>FD</span>
+      <span style={{ color: '#1493FF', fontWeight: 800 }}>{label}</span>
       {fd.line != null ? ` ${fd.line}` : ''} · O {px(fd.over)} / U {px(fd.under)}
     </span>
   )

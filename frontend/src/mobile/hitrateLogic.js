@@ -93,25 +93,6 @@ export function sortRows(rows, by = 'l10') {
 }
 
 // ── THE FANDUEL SLOT ─────────────────────────────────────────────────────────
-// FanDuel's line and prices (/api/fanduel/props, operator 2026-11-03: "the
-// fanduel odds for where props can be fetched need to be shown to end users").
 // Rows and the graph take an optional `fd` = {line, over, under} (American
-// prices) and draw NOTHING when it is absent — this is the one key they read.
-// Names compare without accents, periods or suffixes (Jokić / Jokic, Jr.).
-const normName = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '')
-  .toLowerCase().replace(/\./g, '').replace(/\b(jr|sr|ii|iii|iv)\b/g, '').replace(/\s+/g, ' ').trim()
-export const fdKey = (r) => `${r?.sport || ''}|${normName(r?.player)}|${r?.prop || ''}`
-
-// {fdKey: {line, over, under}} from the FanDuel feed's rows — the main line
-// first; a ladder rung only fills a gap, and a one-sided rung has no under.
-export function fanduelMap(sport, rows) {
-  const out = {}
-  for (const f of rows || []) {
-    if (!f || f.line == null) continue
-    const k = fdKey({ sport, player: f.player, prop: f.prop })
-    if (out[k] && out[k]._main && f.market !== 'main') continue
-    out[k] = { line: f.line, over: f.over_american ?? null,
-               under: f.one_sided ? null : (f.under_american ?? null), _main: f.market === 'main' }
-  }
-  return out
-}
+// prices) and draw NOTHING when it is absent. It comes from fanduel.js — the
+// one FanDuel reader the boards and this list share.

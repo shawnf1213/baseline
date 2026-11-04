@@ -24,6 +24,8 @@ import NbaUpdates from './NbaUpdates'
 import TennisMatchups from './TennisMatchups'
 import HitRatesBoard from './HitRates'
 import { teamLeg } from './useSlip'
+import { FdOdds } from './hitbits'
+import { useFanduel, fanduelFor } from './fanduel'
 
 export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
 
@@ -838,6 +840,11 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
   const conf = best._state === 'done' ? best.confidence : null
   const w = tier(conf).weight
   const isNfl = best.tour === 'NFL'
+  // FanDuel's line and prices for each prop FanDuel lists (operator
+  // 2026-11-03). One shared read per sport (fanduel.js), whichever board
+  // this card is on; until it answers, or for a prop FanDuel does not list,
+  // the row draws exactly what it drew before. Display only.
+  const fdIdx = useFanduel(best.tour === 'NBA' ? 'nba' : isNfl ? 'nfl' : 'tennis')
 
   return (
     <Card index={index} style={{
@@ -974,6 +981,9 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
                 projection lives on the player page's own prop cards. */}
             {g.rows.map((r, i) => {
               const st = sideTone(r._state === 'done' ? r.edge : null)
+              const fd = fanduelFor(fdIdx, {
+                player: r.player || g.player, prop: r._pick?.prop_type || r.propType, line: r.line,
+                opponent: r._pick?.opponent || r.opponent, start: r.startTs })
               return (
                 <Tap plain key={r.key}
                      onClick={(e) => { e.stopPropagation(); onOpen?.(r) }}
@@ -1040,6 +1050,12 @@ export function PlayerGroup({ g, saved, onSave, onOpen, index = 0,
                         : 'No projection for this line yet.'}
                     </div>
                   )}
+
+                  {fd ? (
+                    <div style={{ marginTop: 5 }}>
+                      <FdOdds fd={fd} block label="FanDuel" />
+                    </div>
+                  ) : null}
 
                   {footNoteFor ? (
                     <div style={{ color: T.muted2, fontSize: 10.5,
