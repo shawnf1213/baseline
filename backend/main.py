@@ -1669,6 +1669,31 @@ async def nba_priced_summary(req: Request, version: str = ""):
     return await loop.run_in_executor(None, _np.summary, version or None)
 
 
+# ── TENNIS MATCHUPS (operator 2026-11-03) ────────────────────────────────────
+# The bot builds the top-3 best / worst matchups per prop from the board it
+# scans (discord-bot/matchups.py) and pushes them here; the website reads the
+# latest. POST is the bot's (service token, gate.RESTRICTED_METHOD); GET is a
+# member route.
+TENNIS_MATCHUPS_KEY = "tennis_matchups:latest"
+
+
+@app.post("/api/tennis/matchups")
+async def tennis_matchups_push(req: Request, payload: dict = Body(...)):
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import database
+    body = {"card": str(payload.get("card") or ""), "generated_at": time.time(),
+            "props": payload.get("props") or {}}
+    ok = database.cache_set(TENNIS_MATCHUPS_KEY, body, ttl_seconds=3 * 86400)
+    return {"ok": bool(ok), "props": len(body["props"])}
+
+
+@app.get("/api/tennis/matchups")
+async def tennis_matchups_get():
+    from src import database
+    return database.cache_get(TENNIS_MATCHUPS_KEY) or {"card": None, "props": {}}
+
+
 @app.get("/api/admin/nba_priced/rows")
 async def nba_priced_rows(req: Request, version: str = "", graded_only: bool = True):
     """The graded priced NBA lines themselves (trimmed fields), for offline

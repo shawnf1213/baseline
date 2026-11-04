@@ -194,6 +194,10 @@ export const fetchNbaLog = (player, prop, line, n = 40, signal) =>
 export const fetchNbaUpdates = (days = 3, signal) =>
   api.get('/api/nba/updates', { params: { days }, signal }).then(r => r.data)
 
+// Tennis Matchups (operator 2026-11-03): the bot's top-3 best / worst per prop.
+export const fetchTennisMatchups = (signal) =>
+  api.get('/api/tennis/matchups', { signal }).then(r => r.data)
+
 export const fetchNbaMatchup = (opponent, team, position, signal) =>
   api.get('/api/nba/matchup', { params: { opponent, team: team || undefined,
                                            position: position || undefined }, signal })

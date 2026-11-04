@@ -29,6 +29,7 @@ import service_token as _service_token   # X-Service-Token for every backend cal
 import push_notify      # app push after a Discord post succeeds (fire-and-forget)
 import pick_of_day      # isolated Pick of the Day feature (own failure handling)
 import book_board       # FanDuel tennis plays: the bar and the post's lines (FREEZE_LOG 81)
+import matchups         # Tennis Matchups: top-3 best / worst per prop (operator 2026-11-03)
 import underdog         # Underdog Fantasy board client (own failure handling)
 import results_tracker   # Feature 1 — durable results log (own failure handling)
 import line_monitor      # Feature 2 — automated line-movement monitor (bot-only)
@@ -4006,6 +4007,12 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
                 log.exception("daily picks: the list pass failed — the list is the slips' pass")
         status = await _tennis_potd_slip(channel, ranked, has_star, track,
                                          list_ranked=list_ranked)
+        # The card's Matchups follow the board (website + the Matchups channel),
+        # its ⭐ graded A+.
+        if track and str(status).startswith("posted"):
+            _sk = ((ranked[0].get("player"), ranked[0].get("prop_type"))
+                   if (has_star and ranked) else None)
+            asyncio.create_task(_tennis_matchups_run(star=_sk))
         if _shadow:
             log.info("SHADOW | logging %d qualified play(s) not posted", len(_shadow))
             await _log_picks_pending(_shadow, group="shadow", excluded=True)
@@ -8051,6 +8058,62 @@ FANDUEL_POST_HOUR = int(os.getenv("FANDUEL_POST_HOUR", "17") or "17")
 FANDUEL_POST_MINUTE = int(os.getenv("FANDUEL_POST_MINUTE", "0") or "0")
 COLOR_FANDUEL = 0x1493FF
 _FD_POSTED = {"card": None}
+
+
+# ── TENNIS MATCHUPS (operator 2026-11-03) ────────────────────────────────────
+# "is it possible to add a feature like this first focusing on tennis" / "if
+# its discord it has to use an embed but id like this to appear on the website
+# as well". After the tennis board posts, the Matchups props are priced on the
+# whole card (pick_of_day.matchup_rows — the projection cache makes it cheap),
+# graded (matchups.build), pushed to the backend for the website, and posted
+# as one embed per prop to TENNIS_MATCHUPS_CHANNEL_ID when one is set. 0 keeps
+# Discord quiet and still feeds the website. OFF BY DEFAULT (operator
+# 2026-11-03: "DO NOT PUBLISH ANYTHING") — TENNIS_MATCHUPS=1 turns it on.
+TENNIS_MATCHUPS = (os.getenv("TENNIS_MATCHUPS", "0") or "0").strip().lower() in (
+    "1", "true", "yes", "on")
+TENNIS_MATCHUPS_CHANNEL_ID = int(os.getenv("TENNIS_MATCHUPS_CHANNEL_ID", "0") or 0)
+
+
+def matchups_embeds(result: dict, when) -> list:
+    out = []
+    for title, desc, fields, n in matchups.embed_payloads(result, when):
+        e = discord.Embed(title=title, color=COLOR_PAIRING, description=desc)
+        for name, value in fields:
+            e.add_field(name=name, value=value[:1024], inline=False)
+        e.set_footer(text="Grade = how strongly the matchup backs our projection's lean, vs the "
+                          "same tour tonight · ✅ backs the lean · ➖ neutral · ❌ against it · Baseline")
+        out.append(e)
+    return out
+
+
+async def _tennis_matchups_run(channel_id: int = None, star=None) -> str:
+    """Build, publish (website) and post (Discord, when a channel is set) the
+    card's Matchups. `star` = (player, prop) of the card's ⭐, graded A+.
+    Never raises — the board it follows has already posted."""
+    if not TENNIS_MATCHUPS:
+        return "off"
+    try:
+        rows = await pick_of_day.matchup_rows()
+        res = matchups.build(rows, star=star)
+        if not res:
+            log.info("TENNIS MATCHUPS: nothing to grade (%d priced line(s))", len(rows))
+            return "nothing to grade"
+        card = _tennis_next_card()
+        await backend_post("/api/tennis/matchups", {"card": card, "props": res}, 60)
+        cid = TENNIS_MATCHUPS_CHANNEL_ID if channel_id is None else channel_id
+        posted = 0
+        if cid:
+            ch = client.get_channel(cid) or await client.fetch_channel(cid)
+            for e in matchups_embeds(res, datetime.datetime.strptime(card, "%Y-%m-%d")):
+                await ch.send(embed=e)
+                posted += 1
+        log.warning("TENNIS MATCHUPS (%s): %s | published to the website%s", card,
+                    ", ".join(f"{p} {r['n']}" for p, r in res.items()),
+                    f", {posted} embed(s) posted to {cid}" if posted else ", no Discord channel set")
+        return "ok"
+    except Exception:  # noqa: BLE001 — Rule 2: never cost the board
+        log.exception("TENNIS MATCHUPS failed (the board is unaffected)")
+        return "failed"
 
 
 def fanduel_embed(plays: list, *, when) -> discord.Embed:

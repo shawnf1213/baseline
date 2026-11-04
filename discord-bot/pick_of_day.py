@@ -755,8 +755,10 @@ def _fetch_board():
 
 
 # ── STEP 2: filter to eligible tennis props ─────────────────────────────────
-def _parse_board(board: dict) -> list:
-    """Eligible tennis props: [{player, opponent, prop_type, line}]."""
+def _parse_board(board: dict, keep: set = None) -> list:
+    """Eligible tennis props: [{player, opponent, prop_type, line}]. `keep`
+    lets a caller that shows context rather than picks (the Matchups) keep a
+    prop the board excludes (_POD_EXCLUDE_PROPS)."""
     if not board or not isinstance(board, dict):
         return []
     included = {(i.get("type"), i.get("id")): i for i in board.get("included", [])}
@@ -764,7 +766,7 @@ def _parse_board(board: dict) -> list:
     for proj in board.get("data", []):
         attr = proj.get("attributes", {}) or {}
         prop_type = PROP_MAP.get((attr.get("stat_type") or "").strip().lower())
-        if not prop_type or prop_type in _POD_EXCLUDE_PROPS:
+        if not prop_type or (prop_type in _POD_EXCLUDE_PROPS and prop_type not in (keep or ())):
             continue
         # ONLY standard lines are evaluated. PrizePicks also lists "demon" (boosted,
         # higher line) and "goblin" (reduced, lower line) variants — BOTH are
@@ -1316,6 +1318,39 @@ async def book_markets_pass(props: list = None) -> list:
     priced = sum(1 for r in rows if ((r.get("data") or {}).get("book_markets") or {}).get("found"))
     log.info("BOOK_PASS | %d matches on the board, %d evaluated, %d on FanDuel",
              len(by_match), len(rows), priced)
+    return rows
+
+
+MATCHUP_PROPS = ("Break Points Won", "Aces", "Total Games", "Fantasy Score")
+
+
+async def matchup_rows(props: list = None) -> list:
+    """Every standard line of the Matchups props on the next card (operator
+    2026-11-03; discord-bot/matchups.py), priced through _evaluate itself — the
+    board's player resolution, scheduled-opponent rule and card-date filter —
+    with no open-play exclusion (the matchups cover the whole card) and no
+    priced-play record. One line per player per prop. It rides the 30-minute
+    projection cache, so right after a board scan it costs almost nothing."""
+    if props is None:
+        board = await asyncio.to_thread(_fetch_board)
+        # Total Games is off the board as a PICK (_POD_EXCLUDE_PROPS) but a
+        # matchup is context, so its lines are kept here.
+        props = _parse_board(board, keep=set(MATCHUP_PROPS))
+    seen, todo = set(), []
+    for pr in props or []:
+        if ((pr.get("odds_type") or "standard") != "standard"
+                or pr.get("prop_type") not in MATCHUP_PROPS or not pr.get("opponent")):
+            continue
+        key = (_norm(pr.get("player") or ""), pr["prop_type"])
+        if key in seen:
+            continue
+        seen.add(key)
+        todo.append(pr)
+    sem = asyncio.Semaphore(MAX_CONCURRENT)
+    res = await asyncio.gather(*[_evaluate(pr, sem, extra={"priced_play": False}) for pr in todo],
+                               return_exceptions=True)
+    rows = [r for r in res if isinstance(r, dict)]
+    log.info("MATCHUPS | %d line(s) on the board, %d priced", len(todo), len(rows))
     return rows
 
 

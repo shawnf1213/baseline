@@ -80,6 +80,7 @@ RESTRICTED_PREFIX = (
 # path with the member-facing GETs.
 RESTRICTED_METHOD = (
     ("POST", "/api/nfl/board"), ("POST", "/api/nfl/players"), ("POST", "/api/nba/board"),
+    ("POST", "/api/tennis/matchups"),     # the bot's push; GET stays a member route
     ("DELETE", "/api/results/"),
 )
 

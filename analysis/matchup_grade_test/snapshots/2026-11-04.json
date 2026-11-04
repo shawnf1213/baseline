@@ -1,0 +1,1925 @@
+{
+ "card": "2026-11-04",
+ "snapshot_at": 1793767266.8768935,
+ "snapshot_at_iso": "2026-11-04T04:41:06.876895+00:00",
+ "star": [
+  "Alexandra Shubladze",
+  "Break Points Won"
+ ],
+ "lines": [
+  {
+   "prop": "Break Points Won",
+   "player": "Alexandra Shubladze",
+   "opponent": "Elena Pridankina",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 4.5,
+   "lean": "OVER",
+   "projection": 5.0,
+   "grade": "A+",
+   "score": 1.01,
+   "softness": 0.952,
+   "star": true,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 9.23,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 63.9,
+     "soft": 0.857
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 44.5,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Janice Tjen",
+   "opponent": "Joanna Garland",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 3.5,
+   "lean": "UNDER",
+   "projection": 3.0,
+   "grade": "A+",
+   "score": 0.952,
+   "softness": 0.048,
+   "star": false,
+   "start_timestamp": 1793788800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 6.82,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 77.3,
+     "soft": 0.143
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 50.95,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Taylor Fritz",
+   "opponent": "Alex Molčan",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 2.5,
+   "lean": "UNDER",
+   "projection": 2.0,
+   "grade": "A-",
+   "score": 0.798,
+   "softness": 0.202,
+   "star": false,
+   "start_timestamp": 1793800200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 4.43,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 83.8,
+     "soft": 0.357
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 57.64,
+     "soft": 0.25
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Arthur Rinderknech",
+   "opponent": "Mattia Bellucci",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 1.5,
+   "lean": "UNDER",
+   "projection": 1.0,
+   "grade": "A-",
+   "score": 0.75,
+   "softness": 0.25,
+   "star": false,
+   "start_timestamp": 1793786400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 4.62,
+     "soft": 0.25
+    },
+    {
+     "label": "Opp hold",
+     "value": 89.3,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 56.35,
+     "soft": 0.5
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Alexander Zverev",
+   "opponent": "Lorenzo Musetti",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 2.5,
+   "lean": "UNDER",
+   "projection": 2.0,
+   "grade": "B",
+   "score": 0.619,
+   "softness": 0.381,
+   "star": false,
+   "start_timestamp": 1793795400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 4.83,
+     "soft": 0.5
+    },
+    {
+     "label": "Opp hold",
+     "value": 82.47,
+     "soft": 0.643
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 58.1,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Arthur Fils",
+   "opponent": "Tomaš Machač",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 2.5,
+   "lean": "UNDER",
+   "projection": 2.0,
+   "grade": "C",
+   "score": 0.429,
+   "softness": 0.571,
+   "star": false,
+   "start_timestamp": 1793820600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 5.51,
+     "soft": 0.75
+    },
+    {
+     "label": "Opp hold",
+     "value": 86.2,
+     "soft": 0.214
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 51.45,
+     "soft": 0.75
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Alexandra Eala",
+   "opponent": "Tereza Valentová",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 4.5,
+   "lean": "UNDER",
+   "projection": 4.0,
+   "grade": "C",
+   "score": 0.412,
+   "softness": 0.588,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 6.97,
+     "soft": 0.667
+    },
+    {
+     "label": "Opp hold",
+     "value": 67.67,
+     "soft": 0.429
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 45.9,
+     "soft": 0.667
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Elena Pridankina",
+   "opponent": "Alexandra Shubladze",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 3.5,
+   "lean": "OVER",
+   "projection": 4.0,
+   "grade": "D",
+   "score": 0.222,
+   "softness": 0.222,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 6.95,
+     "soft": 0.333
+    },
+    {
+     "label": "Opp hold",
+     "value": 78.7,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 49.74,
+     "soft": 0.333
+    }
+   ]
+  },
+  {
+   "prop": "Break Points Won",
+   "player": "Karen Khachanov",
+   "opponent": "Nuno Borges",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 2.5,
+   "lean": "UNDER",
+   "projection": 2.0,
+   "grade": "F",
+   "score": 0.095,
+   "softness": 0.905,
+   "star": false,
+   "start_timestamp": 1793802600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp BP faced",
+     "value": 5.67,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 82.0,
+     "soft": 0.714
+    },
+    {
+     "label": "Opp 2nd serve",
+     "value": 48.72,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Aces",
+   "player": "Janice Tjen",
+   "opponent": "Joanna Garland",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 4.5,
+   "lean": "OVER",
+   "projection": 5.3,
+   "grade": "A",
+   "score": 0.833,
+   "softness": 0.833,
+   "star": false,
+   "start_timestamp": 1793788800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp aces allowed",
+     "value": 2.4,
+     "soft": 1.0
+    },
+    {
+     "label": "Court pace",
+     "value": 36.0,
+     "soft": 0.5
+    },
+    {
+     "label": "Opp 1st-serve return",
+     "value": 33.98,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Aces",
+   "player": "Polina Kudermetova",
+   "opponent": "Oksana Selekhmeteva",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 2.5,
+   "lean": "UNDER",
+   "projection": 2.4,
+   "grade": "A",
+   "score": 0.833,
+   "softness": 0.167,
+   "star": false,
+   "start_timestamp": 1793784600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Opp aces allowed",
+     "value": 1.5,
+     "soft": 0.0
+    },
+    {
+     "label": "Court pace",
+     "value": 36.0,
+     "soft": 0.5
+    },
+    {
+     "label": "Opp 1st-serve return",
+     "value": 38.46,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Arthur Rinderknech",
+   "opponent": "Mattia Bellucci",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 23.5,
+   "lean": "OVER",
+   "projection": 24.8,
+   "grade": "A+",
+   "score": 0.939,
+   "softness": 0.939,
+   "star": false,
+   "start_timestamp": 1793786400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 54.6,
+     "soft": 0.909
+    },
+    {
+     "label": "Holds",
+     "value": 88.11,
+     "soft": 1.0
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 22.75,
+     "soft": 0.909
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Ugo Humbert",
+   "opponent": "Matteo Berrettini",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 25.5,
+   "lean": "OVER",
+   "projection": 26.0,
+   "grade": "A+",
+   "score": 0.939,
+   "softness": 0.939,
+   "star": false,
+   "start_timestamp": 1793806800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 52.2,
+     "soft": 1.0
+    },
+    {
+     "label": "Holds",
+     "value": 87.22,
+     "soft": 0.818
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 23.9,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Janice Tjen",
+   "opponent": "Joanna Garland",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 22.3,
+   "grade": "A-",
+   "score": 0.769,
+   "softness": 0.769,
+   "star": false,
+   "start_timestamp": 1793788800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 65.2,
+     "soft": 0.462
+    },
+    {
+     "label": "Holds",
+     "value": 75.62,
+     "soft": 0.923
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 11.65,
+     "soft": 0.923
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Robin Montgomery",
+   "opponent": "Jeline Vandromme",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 22.7,
+   "grade": "A-",
+   "score": 0.744,
+   "softness": 0.744,
+   "star": false,
+   "start_timestamp": 1793784600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 55.3,
+     "soft": 1.0
+    },
+    {
+     "label": "Holds",
+     "value": 71.48,
+     "soft": 0.846
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 9.15,
+     "soft": 0.385
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Alexander Zverev",
+   "opponent": "Lorenzo Musetti",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.5,
+   "lean": "OVER",
+   "projection": 23.4,
+   "grade": "B+",
+   "score": 0.697,
+   "softness": 0.697,
+   "star": false,
+   "start_timestamp": 1793795400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 67.4,
+     "soft": 0.455
+    },
+    {
+     "label": "Holds",
+     "value": 87.51,
+     "soft": 0.909
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 19.7,
+     "soft": 0.727
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Frances Tiafoe",
+   "opponent": "Quentin Halys",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 24.5,
+   "lean": "OVER",
+   "projection": 25.2,
+   "grade": "B+",
+   "score": 0.697,
+   "softness": 0.697,
+   "star": false,
+   "start_timestamp": 1793786400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 60.7,
+     "soft": 0.818
+    },
+    {
+     "label": "Holds",
+     "value": 85.31,
+     "soft": 0.455
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 20.35,
+     "soft": 0.818
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Gina Feistel",
+   "opponent": "Isabella Shinikova",
+   "tour": "WTA",
+   "tournament": "Luanda, Angola",
+   "line": 20.5,
+   "lean": "OVER",
+   "projection": 23.7,
+   "grade": "B+",
+   "score": 0.667,
+   "softness": 0.667,
+   "star": false,
+   "start_timestamp": 1793791200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 57.7,
+     "soft": 0.769
+    },
+    {
+     "label": "Holds",
+     "value": 66.77,
+     "soft": 0.462
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 10.9,
+     "soft": 0.769
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Polina Kudermetova",
+   "opponent": "Oksana Selekhmeteva",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 22.5,
+   "grade": "B+",
+   "score": 0.667,
+   "softness": 0.667,
+   "star": false,
+   "start_timestamp": 1793784600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 57.2,
+     "soft": 0.846
+    },
+    {
+     "label": "Holds",
+     "value": 64.88,
+     "soft": 0.308
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 11.35,
+     "soft": 0.846
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Alexandra Eala",
+   "opponent": "Tereza Valentová",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 22.6,
+   "grade": "B+",
+   "score": 0.641,
+   "softness": 0.641,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 59.3,
+     "soft": 0.692
+    },
+    {
+     "label": "Holds",
+     "value": 68.3,
+     "soft": 0.538
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 10.65,
+     "soft": 0.692
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Carlos Alcaraz",
+   "opponent": "Alex Michelsen",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 21.5,
+   "lean": "UNDER",
+   "projection": 21.2,
+   "grade": "B",
+   "score": 0.636,
+   "softness": 0.364,
+   "star": false,
+   "start_timestamp": 1793815200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 81.3,
+     "soft": 0.091
+    },
+    {
+     "label": "Holds",
+     "value": 86.22,
+     "soft": 0.727
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 17.75,
+     "soft": 0.273
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Leyre Romero Gormaz",
+   "opponent": "Solana Sierra",
+   "tour": "WTA",
+   "tournament": "Cali, Colombia",
+   "line": 21.0,
+   "lean": "OVER",
+   "projection": 24.6,
+   "grade": "B",
+   "score": 0.615,
+   "softness": 0.615,
+   "star": false,
+   "start_timestamp": 1793819400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 56.7,
+     "soft": 0.923
+    },
+    {
+     "label": "Holds",
+     "value": 65.57,
+     "soft": 0.385
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 10.2,
+     "soft": 0.538
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Jan-Lennard Struff",
+   "opponent": "Thiago Agustin Tirante",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 23.5,
+   "lean": "UNDER",
+   "projection": 23.2,
+   "grade": "B",
+   "score": 0.606,
+   "softness": 0.394,
+   "star": false,
+   "start_timestamp": 1793804400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 63.8,
+     "soft": 0.727
+    },
+    {
+     "label": "Holds",
+     "value": 82.88,
+     "soft": 0.273
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 16.55,
+     "soft": 0.182
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Taylor Fritz",
+   "opponent": "Alex Molčan",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.5,
+   "lean": "OVER",
+   "projection": 22.6,
+   "grade": "B-",
+   "score": 0.515,
+   "softness": 0.515,
+   "star": false,
+   "start_timestamp": 1793800200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 77.5,
+     "soft": 0.273
+    },
+    {
+     "label": "Holds",
+     "value": 85.84,
+     "soft": 0.636
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 19.1,
+     "soft": 0.636
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Martyna Kubka",
+   "opponent": "Franziska Sziedat",
+   "tour": "WTA",
+   "tournament": "Luanda, Angola",
+   "line": 17.5,
+   "lean": "OVER",
+   "projection": 20.5,
+   "grade": "B-",
+   "score": 0.513,
+   "softness": 0.513,
+   "star": false,
+   "start_timestamp": 1793791200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 89.7,
+     "soft": 0.077
+    },
+    {
+     "label": "Holds",
+     "value": 76.21,
+     "soft": 1.0
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 9.5,
+     "soft": 0.462
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Arthur Fils",
+   "opponent": "Tomaš Machač",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.5,
+   "lean": "OVER",
+   "projection": 23.3,
+   "grade": "B-",
+   "score": 0.5,
+   "softness": 0.5,
+   "star": false,
+   "start_timestamp": 1793820600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 64.1,
+     "soft": 0.636
+    },
+    {
+     "label": "Holds",
+     "value": 85.22,
+     "soft": 0.364
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 18.6,
+     "soft": 0.5
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Alexandra Shubladze",
+   "opponent": "Elena Pridankina",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 21.6,
+   "grade": "C+",
+   "score": 0.487,
+   "softness": 0.487,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 63.9,
+     "soft": 0.538
+    },
+    {
+     "label": "Holds",
+     "value": 71.3,
+     "soft": 0.769
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 8.2,
+     "soft": 0.154
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Weronika Falkowska",
+   "opponent": "Maaya Rajeshwaran Revathi",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 22.6,
+   "grade": "C+",
+   "score": 0.461,
+   "softness": 0.461,
+   "star": false,
+   "start_timestamp": 1793793000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 59.5,
+     "soft": 0.615
+    },
+    {
+     "label": "Holds",
+     "value": 69.0,
+     "soft": 0.692
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 7.75,
+     "soft": 0.077
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Novak Djokovic",
+   "opponent": "Rinky Hijikata",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.5,
+   "lean": "OVER",
+   "projection": 22.6,
+   "grade": "C-",
+   "score": 0.364,
+   "softness": 0.364,
+   "star": false,
+   "start_timestamp": 1793799600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 77.9,
+     "soft": 0.182
+    },
+    {
+     "label": "Holds",
+     "value": 85.61,
+     "soft": 0.545
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 18.15,
+     "soft": 0.364
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Leolia Jeanjean",
+   "opponent": "Carolina Alves",
+   "tour": "WTA",
+   "tournament": "Cali, Colombia",
+   "line": 19.0,
+   "lean": "OVER",
+   "projection": 20.5,
+   "grade": "C-",
+   "score": 0.359,
+   "softness": 0.359,
+   "star": false,
+   "start_timestamp": 1793808000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 78.7,
+     "soft": 0.308
+    },
+    {
+     "label": "Holds",
+     "value": 61.68,
+     "soft": 0.154
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 10.3,
+     "soft": 0.615
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Sorana Cirstea",
+   "opponent": "Mary Stoiana",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 20.5,
+   "lean": "UNDER",
+   "projection": 20.1,
+   "grade": "C-",
+   "score": 0.333,
+   "softness": 0.667,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 74.4,
+     "soft": 0.385
+    },
+    {
+     "label": "Holds",
+     "value": 68.31,
+     "soft": 0.615
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 11.85,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Learner Tien",
+   "opponent": "Luca Van Assche",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.5,
+   "lean": "OVER",
+   "projection": 23.1,
+   "grade": "D",
+   "score": 0.212,
+   "softness": 0.212,
+   "star": false,
+   "start_timestamp": 1793790600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 66.1,
+     "soft": 0.545
+    },
+    {
+     "label": "Holds",
+     "value": 79.1,
+     "soft": 0.0
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 15.55,
+     "soft": 0.091
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Daniil Medvedev",
+   "opponent": "Ignacio Buse",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 20.5,
+   "lean": "OVER",
+   "projection": 21.1,
+   "grade": "D",
+   "score": 0.197,
+   "softness": 0.197,
+   "star": false,
+   "start_timestamp": 1793794800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 83.1,
+     "soft": 0.0
+    },
+    {
+     "label": "Holds",
+     "value": 81.58,
+     "soft": 0.091
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 18.6,
+     "soft": 0.5
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Tommy Paul",
+   "opponent": "Daniel Merida",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 21.5,
+   "lean": "OVER",
+   "projection": 21.9,
+   "grade": "D",
+   "score": 0.182,
+   "softness": 0.182,
+   "star": false,
+   "start_timestamp": 1793791800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 72.8,
+     "soft": 0.364
+    },
+    {
+     "label": "Holds",
+     "value": 81.86,
+     "soft": 0.182
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 14.05,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Sofya Lansere",
+   "opponent": "Kristina Novak",
+   "tour": "WTA",
+   "tournament": "Luanda, Angola",
+   "line": 18.5,
+   "lean": "OVER",
+   "projection": 19.2,
+   "grade": "D",
+   "score": 0.18,
+   "softness": 0.18,
+   "star": false,
+   "start_timestamp": 1793782800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 84.2,
+     "soft": 0.231
+    },
+    {
+     "label": "Holds",
+     "value": 56.16,
+     "soft": 0.0
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 9.05,
+     "soft": 0.308
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Suzan Lamens",
+   "opponent": "Kristina Kroitor",
+   "tour": "WTA",
+   "tournament": "Luanda, Angola",
+   "line": 18.0,
+   "lean": "OVER",
+   "projection": 19.6,
+   "grade": "D-",
+   "score": 0.128,
+   "softness": 0.128,
+   "star": false,
+   "start_timestamp": 1793787000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 84.5,
+     "soft": 0.154
+    },
+    {
+     "label": "Holds",
+     "value": 62.12,
+     "soft": 0.231
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 5.3,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Total Games",
+   "player": "Noma Noha Akugue",
+   "opponent": "Wozuko Mdlulwa",
+   "tour": "WTA",
+   "tournament": "Luanda, Angola",
+   "line": 16.5,
+   "lean": "OVER",
+   "projection": 19.4,
+   "grade": "D-",
+   "score": 0.103,
+   "softness": 0.103,
+   "star": false,
+   "start_timestamp": 1793787000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Favourite",
+     "value": 90.5,
+     "soft": 0.0
+    },
+    {
+     "label": "Holds",
+     "value": 60.41,
+     "soft": 0.077
+    },
+    {
+     "label": "Tiebreaks",
+     "value": 8.8,
+     "soft": 0.231
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Alexandra Shubladze",
+   "opponent": "Elena Pridankina",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 16.5,
+   "lean": "OVER",
+   "projection": 21.0,
+   "grade": "A-",
+   "score": 0.786,
+   "softness": 0.786,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 63.9,
+     "soft": 0.667
+    },
+    {
+     "label": "Opp hold",
+     "value": 63.9,
+     "soft": 0.857
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 2.15,
+     "soft": 0.833
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Polina Kudermetova",
+   "opponent": "Oksana Selekhmeteva",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 14.5,
+   "lean": "UNDER",
+   "projection": 13.0,
+   "grade": "A-",
+   "score": 0.754,
+   "softness": 0.246,
+   "star": false,
+   "start_timestamp": 1793784600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 57.2,
+     "soft": 0.167
+    },
+    {
+     "label": "Opp hold",
+     "value": 65.95,
+     "soft": 0.571
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 1.46,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Robin Montgomery",
+   "opponent": "Jeline Vandromme",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 15.5,
+   "lean": "UNDER",
+   "projection": 14.0,
+   "grade": "A-",
+   "score": 0.738,
+   "softness": 0.262,
+   "star": false,
+   "start_timestamp": 1793784600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 55.3,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 73.2,
+     "soft": 0.286
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 1.68,
+     "soft": 0.5
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Jan-Lennard Struff",
+   "opponent": "Thiago Agustin Tirante",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.0,
+   "lean": "UNDER",
+   "projection": 19.0,
+   "grade": "B+",
+   "score": 0.656,
+   "softness": 0.344,
+   "star": false,
+   "start_timestamp": 1793804400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 63.8,
+     "soft": 0.308
+    },
+    {
+     "label": "Opp hold",
+     "value": 82.6,
+     "soft": 0.571
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 4.87,
+     "soft": 0.154
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Carlos Alcaraz",
+   "opponent": "Alex Michelsen",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.0,
+   "lean": "OVER",
+   "projection": 22.0,
+   "grade": "B",
+   "score": 0.63,
+   "softness": 0.63,
+   "star": false,
+   "start_timestamp": 1793815200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 81.3,
+     "soft": 0.923
+    },
+    {
+     "label": "Opp hold",
+     "value": 83.31,
+     "soft": 0.429
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 6.58,
+     "soft": 0.538
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Weronika Falkowska",
+   "opponent": "Maaya Rajeshwaran Revathi",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 15.5,
+   "lean": "OVER",
+   "projection": 22.0,
+   "grade": "B-",
+   "score": 0.556,
+   "softness": 0.556,
+   "star": false,
+   "start_timestamp": 1793793000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 59.5,
+     "soft": 0.5
+    },
+    {
+     "label": "Opp hold",
+     "value": 60.41,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 1.52,
+     "soft": 0.167
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Alexandra Eala",
+   "opponent": "Tereza Valentová",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 16.0,
+   "lean": "UNDER",
+   "projection": 14.5,
+   "grade": "B-",
+   "score": 0.524,
+   "softness": 0.476,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 59.3,
+     "soft": 0.333
+    },
+    {
+     "label": "Opp hold",
+     "value": 67.67,
+     "soft": 0.429
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 1.88,
+     "soft": 0.667
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Tommy Paul",
+   "opponent": "Daniel Merida",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 21.5,
+   "lean": "UNDER",
+   "projection": 20.5,
+   "grade": "B-",
+   "score": 0.509,
+   "softness": 0.491,
+   "star": false,
+   "start_timestamp": 1793791800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 72.8,
+     "soft": 0.615
+    },
+    {
+     "label": "Opp hold",
+     "value": 78.99,
+     "soft": 0.857
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 3.46,
+     "soft": 0.0
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Alexander Zverev",
+   "opponent": "Lorenzo Musetti",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.0,
+   "lean": "UNDER",
+   "projection": 19.5,
+   "grade": "C+",
+   "score": 0.478,
+   "softness": 0.522,
+   "star": false,
+   "start_timestamp": 1793795400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 67.4,
+     "soft": 0.538
+    },
+    {
+     "label": "Opp hold",
+     "value": 82.47,
+     "soft": 0.643
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 5.9,
+     "soft": 0.385
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Learner Tien",
+   "opponent": "Luca Van Assche",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 20.5,
+   "lean": "UNDER",
+   "projection": 19.0,
+   "grade": "C+",
+   "score": 0.459,
+   "softness": 0.541,
+   "star": false,
+   "start_timestamp": 1793790600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 66.1,
+     "soft": 0.462
+    },
+    {
+     "label": "Opp hold",
+     "value": 78.85,
+     "soft": 0.929
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 5.64,
+     "soft": 0.231
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Arthur Fils",
+   "opponent": "Tomaš Machač",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 18.0,
+   "lean": "OVER",
+   "projection": 19.5,
+   "grade": "C",
+   "score": 0.43,
+   "softness": 0.43,
+   "star": false,
+   "start_timestamp": 1793820600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 64.1,
+     "soft": 0.385
+    },
+    {
+     "label": "Opp hold",
+     "value": 86.2,
+     "soft": 0.214
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 7.24,
+     "soft": 0.692
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Taylor Fritz",
+   "opponent": "Alex Molčan",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 26.0,
+   "lean": "UNDER",
+   "projection": 25.5,
+   "grade": "C",
+   "score": 0.394,
+   "softness": 0.606,
+   "star": false,
+   "start_timestamp": 1793800200,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 77.5,
+     "soft": 0.692
+    },
+    {
+     "label": "Opp hold",
+     "value": 83.8,
+     "soft": 0.357
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 7.45,
+     "soft": 0.769
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Frances Tiafoe",
+   "opponent": "Quentin Halys",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 16.5,
+   "lean": "OVER",
+   "projection": 18.0,
+   "grade": "C",
+   "score": 0.383,
+   "softness": 0.383,
+   "star": false,
+   "start_timestamp": 1793786400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 60.7,
+     "soft": 0.154
+    },
+    {
+     "label": "Opp hold",
+     "value": 87.67,
+     "soft": 0.071
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 8.12,
+     "soft": 0.923
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Novak Djokovic",
+   "opponent": "Rinky Hijikata",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 24.0,
+   "lean": "UNDER",
+   "projection": 22.5,
+   "grade": "C-",
+   "score": 0.372,
+   "softness": 0.628,
+   "star": false,
+   "start_timestamp": 1793799600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 77.9,
+     "soft": 0.769
+    },
+    {
+     "label": "Opp hold",
+     "value": 83.3,
+     "soft": 0.5
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 7.13,
+     "soft": 0.615
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Karen Khachanov",
+   "opponent": "Nuno Borges",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 21.0,
+   "lean": "UNDER",
+   "projection": 19.5,
+   "grade": "C-",
+   "score": 0.352,
+   "softness": 0.648,
+   "star": false,
+   "start_timestamp": 1793802600,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 63.3,
+     "soft": 0.231
+    },
+    {
+     "label": "Opp hold",
+     "value": 82.0,
+     "soft": 0.714
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 8.44,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Janice Tjen",
+   "opponent": "Joanna Garland",
+   "tour": "WTA",
+   "tournament": "Chennai, India",
+   "line": 19.5,
+   "lean": "UNDER",
+   "projection": 17.5,
+   "grade": "C-",
+   "score": 0.341,
+   "softness": 0.659,
+   "star": false,
+   "start_timestamp": 1793788800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 65.2,
+     "soft": 0.833
+    },
+    {
+     "label": "Opp hold",
+     "value": 77.3,
+     "soft": 0.143
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 2.43,
+     "soft": 1.0
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Sorana Cirstea",
+   "opponent": "Mary Stoiana",
+   "tour": "WTA",
+   "tournament": "Hong Kong, Hong Kong",
+   "line": 21.0,
+   "lean": "UNDER",
+   "projection": 20.5,
+   "grade": "D+",
+   "score": 0.318,
+   "softness": 0.682,
+   "star": false,
+   "start_timestamp": 1793858400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 74.4,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 65.0,
+     "soft": 0.714
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 1.59,
+     "soft": 0.333
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Daniil Medvedev",
+   "opponent": "Ignacio Buse",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 24.5,
+   "lean": "UNDER",
+   "projection": 23.0,
+   "grade": "D+",
+   "score": 0.308,
+   "softness": 0.692,
+   "star": false,
+   "start_timestamp": 1793794800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 83.1,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 76.5,
+     "soft": 1.0
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 4.0,
+     "soft": 0.077
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Mattia Bellucci",
+   "opponent": "Arthur Rinderknech",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 14.5,
+   "lean": "OVER",
+   "projection": 18.0,
+   "grade": "D",
+   "score": 0.227,
+   "softness": 0.227,
+   "star": false,
+   "start_timestamp": 1793786400,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 54.6,
+     "soft": 0.077
+    },
+    {
+     "label": "Opp hold",
+     "value": 86.92,
+     "soft": 0.143
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 6.04,
+     "soft": 0.462
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Matteo Berrettini",
+   "opponent": "Ugo Humbert",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 13.0,
+   "lean": "OVER",
+   "projection": 15.5,
+   "grade": "D",
+   "score": 0.198,
+   "softness": 0.198,
+   "star": false,
+   "start_timestamp": 1793806800,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 47.8,
+     "soft": 0.0
+    },
+    {
+     "label": "Opp hold",
+     "value": 84.81,
+     "soft": 0.286
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 5.77,
+     "soft": 0.308
+    }
+   ]
+  },
+  {
+   "prop": "Fantasy Score",
+   "player": "Alex de Minaur",
+   "opponent": "Tomas Martin Etcheverry",
+   "tour": "ATP",
+   "tournament": "Paris, France",
+   "line": 22.0,
+   "lean": "UNDER",
+   "projection": 21.5,
+   "grade": "D-",
+   "score": 0.174,
+   "softness": 0.826,
+   "star": false,
+   "start_timestamp": 1793796000,
+   "pre_match": true,
+   "metrics": [
+    {
+     "label": "Win chance",
+     "value": 79.3,
+     "soft": 0.846
+    },
+    {
+     "label": "Opp hold",
+     "value": 81.33,
+     "soft": 0.786
+    },
+    {
+     "label": "Opp aces allowed",
+     "value": 7.87,
+     "soft": 0.846
+    }
+   ]
+  }
+ ]
+}

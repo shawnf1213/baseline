@@ -21,6 +21,7 @@ import Screener from './Screener'
 import { applyTeamFilters, propChips, gameChips } from './teamFilters'
 import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY } from './teamdata'
 import NbaUpdates from './NbaUpdates'
+import TennisMatchups from './TennisMatchups'
 import { teamLeg } from './useSlip'
 
 export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
@@ -126,6 +127,8 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
   const [nflMeta, setNflMeta] = useState({})
   const [nbaMeta, setNbaMeta] = useState({})
   const [openKey, setOpenKey] = useState(null)
+  // Tennis only: the lines, or the Matchups (operator 2026-11-03).
+  const [tennisView, setTennisView] = useState('lines')
   // Which page of the board is rendered. Reset whenever the view changes, or a
   // reader on page 5 of tennis lands past the end of a shorter NFL board.
   const [page, setPage] = useState(0)
@@ -264,6 +267,36 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
     </div>
   )
 
+  // TENNIS: LINES OR MATCHUPS (operator 2026-11-03: "id like this to appear on
+  // the website as well"). The same quiet pill switch as the book.
+  const TennisViewSwitch = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8,
+                  marginTop: T.s2, marginBottom: T.s3 }}>
+      <span style={{ fontFamily: T.cond, fontWeight: 700, fontSize: 9.5,
+                     letterSpacing: 1.2, textTransform: 'uppercase',
+                     color: T.muted2 }}>View</span>
+      <div style={{ display: 'flex', gap: 4, padding: 3, borderRadius: 999,
+                    background: 'rgba(255,255,255,0.025)',
+                    border: `1px solid ${T.glassLine}` }}>
+        {[{ key: 'lines', label: 'Lines' }, { key: 'matchups', label: 'Matchups' }].map(v => {
+          const on = v.key === tennisView
+          return (
+            <button key={v.key} onClick={() => setTennisView(v.key)} style={{
+              minHeight: 30, padding: '0 13px', borderRadius: 999,
+              cursor: 'pointer',
+              border: on ? `1px solid ${T.green}55` : '1px solid transparent',
+              background: on ? `${T.green}1C` : 'transparent',
+              color: on ? T.green : T.muted2,
+              fontFamily: T.cond, fontWeight: 800, fontSize: 12,
+              letterSpacing: 1, textTransform: 'uppercase',
+              WebkitTapHighlightColor: 'transparent',
+            }}>{v.label}</button>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   // THE FILTER BUTTON, one for every sport.
   const filterButton = (count, onClick) => (
     <button onClick={onClick} style={{
@@ -336,6 +369,21 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
       }
     })
   }, [desktopChrome, teamSport, shown, sport, teamData, book, teamFilters])
+
+  // THE TENNIS MATCHUPS take the board's place while that view is selected,
+  // on the phone and on the desktop frame alike.
+  if (sport === 'tennis' && tennisView === 'matchups') {
+    return (
+      <div style={{ paddingBottom: 8 }}>
+        <PageTitle sub={<span style={{ color: T.muted2 }}>How soft tonight's matchups are, by prop</span>}>
+          Matchups
+        </PageTitle>
+        {desktopChrome ? null : SportSwitch}
+        {TennisViewSwitch}
+        <TennisMatchups />
+      </div>
+    )
+  }
 
   if (desktopChrome) {
     // The NBA status-updates sub-tab (operator, 2026-10-21) takes the board's
