@@ -2354,6 +2354,52 @@ async def nba_board_get(book: str = None, slate_date: str = None):
             "ready": database.is_ready()}
 
 
+# ── HIT RATES (operator, 2026-11-03) ─────────────────────────────────────────
+# How often a player cleared TONIGHT's line over his recent games, with a
+# matchup grade beside it — the "Props Today" list, the player graph and its
+# filter bar (src/hitrate.py; nba/hitrate.py, nfl/hitrate.py). NBA and NFL
+# read the boards the bot published; tennis covers Aces, Total Games and
+# Double Faults off the live market. Read-only and cached; a member route
+# (the gate's default class); never raises — an empty answer says why.
+@app.get("/api/hitrate")
+async def hitrate_player(sport: str = "nba", player: str = "", prop: str = "",
+                         line: float = None, n: int = 10, opponent: str = "",
+                         position: str = "", player_id: str = "", opponent_id: str = "",
+                         tour: str = "", surface: str = ""):
+    """One player's prop against a line: every game we hold, newest first
+    ({date, label, opponent, value, hit, ...} plus minutes, snap share or
+    surface for the filters), the L{n} strip and count, season_avg,
+    graph_avg (the L{n} average), the matchup grade and the opponent's
+    defensive context chips."""
+    loop = asyncio.get_event_loop()
+    try:
+        from src import hitrate as _hr
+        return await asyncio.wait_for(loop.run_in_executor(None, lambda: _hr.player(
+            sport, player, prop, line, n, opponent, position, player_id, opponent_id,
+            tour, surface)), timeout=120.0)
+    except Exception as exc:  # noqa: BLE001 — Rule 2: never raise at the edge
+        logger.warning("hitrate %s %s %s failed: %s", sport, player, prop, exc)
+        return {"sport": sport, "player": player, "prop": prop, "line": line, "games": [],
+                "strip": [], "hit": None, "n": 0, "season_avg": None, "graph_avg": None,
+                "ready": False, "reason": "unavailable"}
+
+
+@app.get("/api/hitrate/board")
+async def hitrate_board(sport: str = "nba", book: str = "prizepicks", n: int = 10,
+                        prop: str = ""):
+    """Tonight's board for one sport and book, every line with its L{n} strip,
+    hit count, averages and matchup grade — one request for the whole list."""
+    loop = asyncio.get_event_loop()
+    try:
+        from src import hitrate as _hr
+        return await asyncio.wait_for(loop.run_in_executor(
+            None, lambda: _hr.board(sport, book, n, prop)), timeout=150.0)
+    except Exception as exc:  # noqa: BLE001 — Rule 2: never raise at the edge
+        logger.warning("hitrate board %s %s failed: %s", sport, book, exc)
+        return {"sport": sport, "book": book, "n": n, "rows": [], "props": [],
+                "ready": False, "reason": "unavailable"}
+
+
 @app.get("/api/nfl/results/pending")
 async def nfl_results_pending():
     from src import database

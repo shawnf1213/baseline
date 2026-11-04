@@ -212,6 +212,18 @@ export const fetchNbaHistory = (player, opponent, prop, line, signal) =>
                                            line: line ?? undefined }, signal })
      .then(r => r.data)
 
+// ── HIT RATES (operator, 2026-11-03) ─────────────────────────────────────────
+// How often a player cleared TONIGHT's line over his recent games, with a
+// matchup grade (backend src/hitrate.py). The board form is the whole
+// "Props Today" list in ONE request — never one per row; the player form is
+// every game we hold for the graph and its filter bar. Both read-only.
+export const fetchHitRateBoard = (sport, book, n = 10, signal) =>
+  api.get('/api/hitrate/board', { params: { sport, book, n }, signal, timeout: 150000 })
+     .then(r => r.data)
+
+export const fetchHitRate = (params, signal) =>
+  api.get('/api/hitrate', { params, signal, timeout: 120000 }).then(r => r.data)
+
 // Generous timeout for the same reason calcProp has one: a player the container
 // has not touched today pulls a season of game logs through the proxy.
 export const projectNba = (body, opts) =>

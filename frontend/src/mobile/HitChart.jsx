@@ -33,7 +33,11 @@ function fit(text, slot) {
   return t.length <= max ? t : t.slice(0, max)
 }
 
-export default function HitChart({ games = [], line = null, proj = null, projTone = T.green, bookName = 'Book' }) {
+// `lineDash` draws the book's line dashed — the hit-rate graph (HitRateGraph,
+// 2026-11-03), which charts history against the line with no projection
+// beside it. Off by default, so the prop page keeps its solid line.
+export default function HitChart({ games = [], line = null, proj = null, projTone = T.green, bookName = 'Book',
+                                   lineDash = false }) {
   const wrap = useRef(null)
   const [w, setW] = useState(640)
   const [hover, setHover] = useState(null)
@@ -96,7 +100,7 @@ export default function HitChart({ games = [], line = null, proj = null, projTon
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginBottom: 6, fontSize: 12 }}>
         {typeof line === 'number' ? (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: T.white }}>
-            <span style={{ width: 18, height: 0, borderTop: '2px solid #fff' }} />
+            <span style={{ width: 18, height: 0, borderTop: `2px ${lineDash ? 'dashed' : 'solid'} #fff` }} />
             {bookName} line <b>{line}</b>
           </span>
         ) : null}
@@ -153,7 +157,8 @@ export default function HitChart({ games = [], line = null, proj = null, projTon
         {typeof line === 'number' ? (
           <g pointerEvents="none">
             <line x1={PAD.l} x2={right} y1={g.y(line)} y2={g.y(line)} stroke="rgba(0,0,0,0.75)" strokeWidth="5" />
-            <line x1={PAD.l} x2={right} y1={g.y(line)} y2={g.y(line)} stroke="#ffffff" strokeWidth="2" />
+            <line x1={PAD.l} x2={right} y1={g.y(line)} y2={g.y(line)} stroke="#ffffff" strokeWidth="2"
+                  strokeDasharray={lineDash ? '7 5' : undefined} />
           </g>
         ) : null}
         {typeof proj === 'number' ? (

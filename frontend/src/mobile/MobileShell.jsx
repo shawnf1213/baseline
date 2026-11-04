@@ -8,7 +8,7 @@ import TopBar, { PropTabs } from './TopBar'
 import { MobileHeader, SportBar, GameStrip } from './MobileChrome'
 import { nbaGames, nflGames, tennisGames } from './games'
 import { TEAM_DEFAULT, propChips } from './teamFilters'
-import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY } from './teamdata'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY, HITRATE_KEY } from './teamdata'
 import ProjectionsTab from './ProjectionsTab'
 import PicksTab from './PicksTab'
 import PlayersTab from './PlayersTab'
@@ -191,14 +191,17 @@ export default function MobileShell() {
     setTab('board')
   }, [sport])
   const propOptions = useMemo(() => {
-    if (sport === 'tennis') return PROP_TYPES.map(p => ({ key: p.key, label: p.short }))
+    // THE HIT-RATE LIST (operator, 2026-11-03), first after "All props" on
+    // every sport, so it is in view on a phone without scrolling the row.
+    const hit = { key: HITRATE_KEY, label: '🔥 Hit rates' }
+    if (sport === 'tennis') return [hit, ...PROP_TYPES.map(p => ({ key: p.key, label: p.short }))]
     const rows = (sport === 'nba' ? teamData.nba.rows : teamData.nfl.rows) || []
     const opts = propChips(rows.filter(r => !r.book || r.book === book),
                            sport === 'nba' ? NBA_PROP_LABEL : NFL_PROP_LABEL)
       .map(p => ({ key: p.key, label: p.short }))
     // NBA'S STATUS UPDATES, a sub-tab of NBA (operator, 2026-10-21): next to
     // "All props" so it is in view on a phone without scrolling the row.
-    return sport === 'nba' ? [{ key: NBA_UPDATES_KEY, label: '🔔 Updates' }, ...opts] : opts
+    return sport === 'nba' ? [hit, { key: NBA_UPDATES_KEY, label: '🔔 Updates' }, ...opts] : [hit, ...opts]
   }, [sport, teamData, book])
   const propValue = isTennis ? tennisFilters.prop : teamFilters.prop
   const setProp = useCallback((k) => {

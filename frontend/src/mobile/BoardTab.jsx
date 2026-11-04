@@ -19,9 +19,10 @@ import { tennisLeg } from './useSlip'
 import { matchKey, nbaSlate, nflSlates } from './games'
 import Screener from './Screener'
 import { applyTeamFilters, propChips, gameChips } from './teamFilters'
-import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY } from './teamdata'
+import { NBA_PROP_LABEL, NFL_PROP_LABEL, NBA_UPDATES_KEY, HITRATE_KEY } from './teamdata'
 import NbaUpdates from './NbaUpdates'
 import TennisMatchups from './TennisMatchups'
+import HitRatesBoard from './HitRates'
 import { teamLeg } from './useSlip'
 
 export const DEFAULT_FILTERS = { prop: 'All', tour: 'All', surface: 'All', sort: 'start', match: 'All' }
@@ -383,6 +384,14 @@ export default function BoardTab({ boards, book, setBook, loading, error, onOpen
         <TennisMatchups />
       </div>
     )
+  }
+
+  // THE HIT-RATE LIST (operator, 2026-11-03) takes the board's place while
+  // its prop tab is selected, on every sport — after every hook above, so the
+  // hook order never depends on the tab.
+  if ((teamSport ? teamFilters.prop : filters.prop) === HITRATE_KEY) {
+    return <HitRatesBoard sport={sport} book={book} game={teamFilters.game} match={filters.match}
+                          onOpenPlayer={onOpenPlayer} />
   }
 
   if (desktopChrome) {

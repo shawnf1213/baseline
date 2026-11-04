@@ -32,6 +32,10 @@ export const NBA_PROP_LABEL = {
 // board (NbaUpdates.jsx, operator 2026-10-21) — a sub-tab of NBA.
 export const NBA_UPDATES_KEY = 'updates'
 
+// The prop-tab key that opens the hit-rate list ("Props Today", HitRates.jsx,
+// operator 2026-11-03) in the board's place — on every sport.
+export const HITRATE_KEY = 'hitrates'
+
 export const propLabelFor = (sport, key) =>
   (sport === 'nfl' ? NFL_PROP_LABEL : sport === 'nba' ? NBA_PROP_LABEL : {})[key] || key
 
