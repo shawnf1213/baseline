@@ -296,6 +296,11 @@ export function deriveBoard(record, slate) {
 // today's. Must match the bot exactly or the app groups picks differently than
 // the recap does.
 export function slateDateOf(p) {
+  // An admin-moved pick (record field slate_date, operator 2026-11-04: the
+  // 11/3 22:00 board's Thursday ⭐ slip and Eala) shows on its moved day —
+  // bot.py::_recap_date_of, so the app and the recap still agree.
+  const moved = typeof p?.slate_date === 'string' ? p.slate_date.trim() : ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(moved)) return moved
   const raw = p?.generated_at
   if (!raw) return null
   try {

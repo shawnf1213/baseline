@@ -7090,3 +7090,47 @@ restart False -> True; the same with the board excluded False -> True; today's
 False.
 
 Not deployed with this entry; it ships with the next bot deploy.
+
+## Entry 88 — A tennis pick can be moved onto another day's recap; the 11/3 22:00 board's Thursday plays recap with 11/5 (operator 2026-11-04)
+
+**Operator words.** "Move the whole ⭐ slip (Shubladze + Tjen) and Eala to
+Thursday … Wednesday's recap shows Fritz + Medvedev plus the singles, and can
+post Wednesday night. Thursday's recap shows last night's ⭐ slip, which
+settles Thursday anyway, alongside today's board. this option".
+
+**Why the whole slip.** The recap rebuilds a day's slips by pairing that day's
+slip legs in posting order (slipview.groups). Moving Shubladze alone would
+have paired Tjen + Fritz and left Medvedev alone on 11/4, and shown Shubladze
+as a one-leg slip on 11/5. The ⭐ slip moves as a unit.
+
+**The change.**
+- Record: `picks.slate_override` (nullable; its own migration transaction,
+  first, so the column exists even if a later migration statement fails),
+  served as `slate_date` only on a moved pick. `POST /api/results/slate`
+  {ids, slate_date | null} sets or clears it (admin token, gate-restricted).
+  `scripts/set_pick_date.py`. Nothing is deleted; results are untouched.
+- Bot: `_recap_date_of` reads it — daily_recap_embed, _post_recap_for and
+  _maybe_post_ready_recap only. Posting keeps `_slate_date_of` (the duplicate
+  guard, the day's slip count, the open-play filter, the POTD trigger, the
+  second wave, the Underdog board), so a moved pick never makes a card look
+  posted. A slip led by a ⭐ reads "⭐ Slip" wherever it falls; a moved-in
+  slip reads "· from the M/D board".
+- Website: `slateDateOf` reads it, so the Picks tab and the recap agree.
+- Backend `_slate_date_of` (the ⭐ month record) reads it too.
+
+**Checked.**
+- `tests/test_pick_slate.py` (5, real database layer on SQLite): unmoved
+  picks carry no slate_date; move and clear; nothing else on the pick changes;
+  a malformed date is refused; the backend date rule reads the move.
+- Backend suite 182/182.
+- On the live record, print-only: 11/4 becomes Slip 1 Fritz + Medvedev and the
+  singles (⭐ Borges, Zverev, Rinderknech, Fils, Falkowska, Djokovic); 11/5
+  shows "⭐ Slip · from the 11/3 board" Shubladze + Tjen and Eala; today's
+  15:00 poll still sees the 11/5 card as unposted.
+
+**Applied** after the deploy: ids 1779 (Shubladze ⭐), 1780 (Tjen), 1784
+(Eala) -> 2026-11-05. Undo: `scripts/set_pick_date.py --clear 1779 1780 1784`.
+
+Also in this deploy: `.railwayignore` keeps `/.claude/` (agent worktrees) and
+`/content/` (video output) out of the bot upload — neither is read by either
+service; C: had run out of space (0.4 GB free after clearing).

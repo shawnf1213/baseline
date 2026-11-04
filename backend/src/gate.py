@@ -64,6 +64,7 @@ PUBLIC_PREFIX = ("/api/auth/", "/docs", "/openapi", "/redoc")
 
 RESTRICTED_PREFIX = (
     "/api/results/audit", "/api/results/bias", "/api/results/exclude", "/api/results/setline",
+    "/api/results/slate",             # move picks onto another day's recap (admin)
     "/api/results/log", "/api/results/update", "/api/results/resolve", "/api/results/pending",
     "/api/results/observe-line",
     "/api/nfl/results/log", "/api/nfl/results/pending", "/api/nfl/results/update",

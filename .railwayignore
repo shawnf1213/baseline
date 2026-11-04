@@ -1,0 +1,4 @@
+# Not part of either service: agent worktree copies and the how-to video
+# pipeline's output (~435 MB). Neither is read by the bot or the backend.
+/.claude/
+/content/

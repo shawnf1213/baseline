@@ -467,6 +467,12 @@ try:
         # Lets the tracker / recaps / hit-rate reports segment standard vs demon.
         # Existing rows are backfilled to "standard".
         odds_type = Column(String, default="standard")
+        # The ET date a pick is RECAPPED on when it is not its board's card
+        # (operator 2026-11-04). NULL — every pick but an admin move — means
+        # the noon rule on generated_at. First set for the 11/3 22:00 board's
+        # Thursday plays (the ⭐ slip Shubladze + Tjen, and Eala), which recap
+        # with 11/5. Set only by /api/results/slate; posting guards ignore it.
+        slate_override = Column(String, nullable=True)
         # 1 = this record is a superseded / earlier-generation / duplicate pick that
         # must NOT count toward the public record or appear in recaps. Kept in the
         # DB for the reproducibility audit, never deleted. Default 0 = counts.
@@ -557,6 +563,9 @@ try:
                 "pre_guard": int(self.pre_guard or 0),
                 "board_policy_version": (self.board_policy_version or "v1"),
                 "odds_type": (self.odds_type or "standard"),
+                # Present only on a moved pick: the bot's and the website's
+                # recap date reads it; everything else keeps the noon rule.
+                **({"slate_date": self.slate_override} if self.slate_override else {}),
                 "excluded_from_record": int(self.excluded_from_record or 0),
                 "model_version": (self.model_version or "pre-a2"),
                 "result_value": self.result_value,
@@ -860,6 +869,18 @@ def init_db() -> None:
         _engine = create_engine(DATABASE_URL, pool_pre_ping=True, pool_recycle=300)
         _Session = sessionmaker(bind=_engine, expire_on_commit=False)
         Base.metadata.create_all(_engine)   # CREATE TABLE IF NOT EXISTS — never drops
+        # slate_override: the recap date of an admin-moved pick (2026-11-04;
+        # nullable, no backfill — NULL is the noon rule). In its OWN
+        # transaction, first: every picks query selects this column, so it
+        # must exist even if a statement in the block below fails — one
+        # failure aborts a whole Postgres transaction.
+        try:
+            from sqlalchemy import text as _text
+            with _engine.begin() as conn:
+                conn.execute(_text(
+                    "ALTER TABLE picks ADD COLUMN IF NOT EXISTS slate_override VARCHAR"))
+        except Exception as exc:  # noqa: BLE001 — SQLite: create_all already made it
+            logger.info("picks slate_override migration skipped: %s", str(exc)[:120])
         # Lightweight migration: create_all won't ALTER an existing table, so
         # add columns introduced after the table was first created. IF NOT
         # EXISTS makes this idempotent and safe on every boot.
@@ -1212,6 +1233,29 @@ def update_result(pick_id: int, result: str, value: float = None) -> bool:
     except Exception as exc:  # noqa: BLE001
         logger.exception("update_result failed: %s", exc)
         return False
+
+
+def set_slate_override(ids: list, slate_date) -> int:
+    """Set (YYYY-MM-DD) or clear (None) the recap date of pick rows. Only that
+    field changes; nothing is deleted. Returns the number of rows updated."""
+    if not _READY or not ids:
+        return 0
+    if slate_date is not None:
+        import datetime as _d
+        _d.date.fromisoformat(str(slate_date))      # raises on a malformed date
+    try:
+        n = 0
+        with _session() as s:
+            for pid in ids:
+                row = s.get(Pick, int(pid))
+                if row is None:
+                    continue
+                row.slate_override = (str(slate_date) if slate_date is not None else None)
+                n += 1
+        return n
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("set_slate_override failed: %s", exc)
+        return 0
 
 
 def set_excluded(ids: list, excluded: bool = True) -> int:
@@ -2288,8 +2332,17 @@ def _slate_date_of(p: dict) -> str:
 
     resolved_at is closer but not reliable either: a late grade (Sloane
     Stephens, 9/15 slate) resolves on the 16th, so it matched 9 of 11.
+
+    An admin-moved pick (slate_override, served as "slate_date", 2026-11-04)
+    reports on its moved day, as the bot's recap does (bot._recap_date_of).
     """
     import datetime as _dt
+    _sd = str(p.get("slate_date") or "").strip()
+    if _sd:
+        try:
+            return _dt.date.fromisoformat(_sd).isoformat()
+        except ValueError:
+            pass
     raw = p.get("generated_at")
     if not raw:
         return ""

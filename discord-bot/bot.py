@@ -8496,6 +8496,34 @@ def _slate_date_of(p: dict) -> str:
     return _d.strftime("%Y-%m-%d")
 
 
+def _recap_date_of(p: dict) -> str:
+    """The day a pick is RECAPPED on: the record's `slate_date` when an admin
+    moved it (/api/results/slate, scripts/set_pick_date.py), else its card by
+    the noon rule. Operator 2026-11-04: the 11/3 22:00 board's Thursday plays
+    — the ⭐ slip Shubladze + Tjen, and Eala — recap with 11/5.
+
+    Only the recaps read this. Posting keeps _slate_date_of — the duplicate
+    guard, the day's slip count, the open-play filter — so a moved pick can
+    never make a card look already posted."""
+    _sd = str((p or {}).get("slate_date") or "").strip()
+    if _sd:
+        try:
+            return datetime.date.fromisoformat(_sd).isoformat()
+        except ValueError:
+            pass
+    return _slate_date_of(p)
+
+
+def _posted_md(p: dict) -> str:
+    """'11/3' — the ET date a pick was posted (its generated_at)."""
+    try:
+        _g = datetime.datetime.fromisoformat(
+            (p.get("generated_at") or "").replace("Z", "+00:00")).astimezone(POD_TZINFO)
+        return f"{_g.month}/{_g.day}"
+    except Exception:  # noqa: BLE001
+        return "?"
+
+
 def daily_recap_embed(rec: dict, target_date: str = None,
                       source: str = "prizepicks", as_slips: bool = False) -> discord.Embed:
     """Date-based daily recap. Header 'M/D PrizePicks Recap', that date's picks with
@@ -8538,7 +8566,7 @@ def daily_recap_embed(rec: dict, target_date: str = None,
     # with the readiness check and the carryover line, which are both slate-based.
     graded = [p for p in picks
               if p.get("result") in ("W", "L", "PUSH", "VOID")
-              and _slate_date_of(p) == target_date]
+              and _recap_date_of(p) == target_date]
     today = graded
 
     # CASHED = W + PUSH — a push didn't miss, so it counts as cashed. The
@@ -8577,7 +8605,7 @@ def daily_recap_embed(rec: dict, target_date: str = None,
         for p in picks:
             if p.get("excluded_from_record") or not p.get("is_potd"):
                 continue
-            _sd = _slate_date_of(p)
+            _sd = _recap_date_of(p)
             if not _sd or not (_win_start <= _sd <= target_date):
                 continue
             _r = p.get("result")
@@ -8631,9 +8659,17 @@ def daily_recap_embed(rec: dict, target_date: str = None,
     # still pending can never shift the pairs; the recap posts only once all
     # are settled anyway.
     sv = _slipview() if as_slips else None
-    _day_rows = [p for p in picks if _slate_date_of(p) == target_date
+    _day_rows = [p for p in picks if _recap_date_of(p) == target_date
                  and not p.get("excluded_from_record")]
     slips = sv.groups(_day_rows) if sv else []
+    # A slip led by a ⭐ reads "⭐ Slip" wherever it falls, and a slip MOVED in
+    # from another card's board says which board (2026-11-04: the 11/3 22:00
+    # board's ⭐ slip recaps on 11/5 beside that day's own ⭐ slip).
+    if slips:
+        slips = [(("⭐ Slip" if sv.is_star(legs[0]) else f"Slip {i}")
+                  + ("" if any(_slate_date_of(p) == target_date for p in legs)
+                     else f" · from the {_posted_md(legs[0])} board"), legs)
+                 for i, (_lab, legs) in enumerate(slips, 1)]
     _singles = sv.singles(_day_rows) if sv else []
     slip_res = [sv.result(legs) for _, legs in slips]
     if slips or _singles:
@@ -8703,7 +8739,7 @@ def daily_recap_embed(rec: dict, target_date: str = None,
         # — while 8/2 lost its 3x block entirely. Slate date can't drift like that,
         # and since a day only posts once every pick is settled, the slip is always
         # complete by the time its recap goes out.
-        _legs = [p for p in _legs_all if _slate_date_of(p) == target_date]
+        _legs = [p for p in _legs_all if _recap_date_of(p) == target_date]
         if any(p.get("result") not in ("W", "L", "PUSH", "VOID") for p in _legs):
             _legs = []                        # slip still has a live leg — hold it
         if _legs:
@@ -8763,7 +8799,7 @@ def daily_recap_embed(rec: dict, target_date: str = None,
         _pending = [p for p in picks
                     if p.get("result") not in ("W", "L", "PUSH", "VOID")
                     and not p.get("excluded_from_record")
-                    and _slate_date_of(p) == target_date]
+                    and _recap_date_of(p) == target_date]
         if _pending:
             _nd = datetime.datetime.strptime(target_date, "%Y-%m-%d") + datetime.timedelta(days=1)
             _names = ", ".join(sorted({(p.get("player") or "").split()[-1] for p in _pending}))
@@ -9298,7 +9334,7 @@ async def _post_recap_for(channel, date_str: str, why: str,
     # date. VOID/DNP never played and is out of both sides.
     _played = [p for p in (_book.get("picks") or [])
                if p.get("result") in ("W", "L", "PUSH")
-               and _slate_date_of(p) == date_str]
+               and _recap_date_of(p) == date_str]
     _cash = sum(1 for p in _played if p["result"] in ("W", "PUSH"))
     if not _recap_rate_ok(_cash, len(_played), f"{source} {date_str}"):
         return False
@@ -9672,7 +9708,7 @@ async def _maybe_post_ready_recap():
     picks = _books[0][1]                      # batch hold below is PrizePicks-only
 
     def _day_ready(d):
-        dp = [p for p in picks if _slate_date_of(p) == d]
+        dp = [p for p in picks if _recap_date_of(p) == d]
         return bool(dp) and not [p for p in dp if p.get("result") not in _GRADED_RESULTS]
 
     # ONE-OFF BATCH HOLD — release the listed days together or not at all.
@@ -9721,7 +9757,7 @@ async def _maybe_post_ready_recap():
             # (not the one-off EVENING_RESCAN_DATE, which lands at 8 PM and so
             # cannot orphan a morning recap), this wait has to come back with
             # it — keyed to that scan's hour, not hardcoded to 9.
-            day_picks = [p for p in _src_picks if _slate_date_of(p) == day]
+            day_picks = [p for p in _src_picks if _recap_date_of(p) == day]
             if not day_picks:
                 continue
             blocking = [p for p in day_picks if p.get("result") not in _GRADED_RESULTS]

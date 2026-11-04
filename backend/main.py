@@ -2604,6 +2604,31 @@ async def results_exclude(http_req: Request, req: ExcludeRequest):
     return {"updated": database.set_excluded(req.ids, req.excluded)}
 
 
+class SlateRequest(BaseModel):
+    ids: list[int]
+    slate_date: str | None = None     # YYYY-MM-DD; null puts the noon rule back
+
+
+@app.post("/api/results/slate")
+async def results_slate(http_req: Request, req: SlateRequest):
+    """Move tennis picks onto another day's RECAP (or back), keeping them in the
+    record (operator 2026-11-04: the 11/3 22:00 board's Thursday plays — the ⭐
+    slip Shubladze + Tjen, and Eala — recap with 11/5). The bot's recaps and
+    the website's Picks tab read the date; posting guards keep the board's own
+    card, so a moved pick never makes a card look posted. Admin-gated: it
+    changes how the published record is grouped. Nothing is deleted."""
+    _require_admin(http_req)
+    from src import database
+    if req.slate_date is not None:
+        try:
+            datetime.date.fromisoformat(req.slate_date)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="slate_date must be YYYY-MM-DD or null")
+    logger.warning("RESULTS_SLATE | ids=%s slate_date=%s | authorised admin edit",
+                   req.ids, req.slate_date)
+    return {"updated": database.set_slate_override(req.ids, req.slate_date)}
+
+
 @app.post("/api/nba/results/exclude")
 async def nba_results_exclude(http_req: Request, req: ExcludeRequest):
     """The NBA twin of /api/results/exclude, against nba_picks: test or
