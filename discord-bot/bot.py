@@ -7916,13 +7916,27 @@ async def _tennis_card_posted() -> bool:
     try:
         _rec_g = await asyncio.to_thread(results_tracker.get_record)
         for _q in (_rec_g or {}).get("picks", []):
-            if (_q.get("pick_group") or "potd") != "potd" or _q.get("excluded_from_record"):
+            # EVERY PICK THE BOARD LOGS COUNTS, not only its slip legs
+            # (2026-11-04). The 11/03 15:00 board posted singles only (the
+            # band rule: 0 slips, 4 singles, pick_group "single"); the 21:05
+            # deploy restarted the bot and cleared _TENNIS_POLL_POSTED, this
+            # check looked for "potd" alone, and the 22:00 last poll posted a
+            # second board for the same card — with two Thursday matches on
+            # it. A board pick later excluded from the record was still
+            # POSTED, so it counts too: a card is never posted twice.
+            if (_q.get("pick_group") or "potd") not in _TENNIS_BOARD_GROUPS:
                 continue
             if _slate_date_of(_q) == _target_slate:
                 return True
     except Exception:  # noqa: BLE001
         pass
     return False
+
+
+# The pick groups a tennis BOARD logs: its slip legs (and a lone ⭐) under
+# "potd", the rest of its list under "single" (_tennis_potd_slip). The Late
+# Value ("evening-rescan") and the second wave are not the board.
+_TENNIS_BOARD_GROUPS = ("potd", "single")
 
 
 # The pick groups a PrizePicks tennis card's slips are logged under: the board

@@ -7058,3 +7058,35 @@ Backend suite 177/177.
 
 **Ships with:** backend/nba changes move the projshare fingerprint, so the
 backend and the bot deploy together (one at a time, `scripts/deploy.sh`).
+
+## Entry 87 — The tennis board's duplicate guard counts every board pick, so a restart cannot post a card twice (operator 2026-11-04)
+
+**Operator words.** "you ran a second board at 10pm, this means plays for
+thursday and wednesday are on that board".
+
+**What happened (11/03).** 15:00 ET: the board posted for the 11/04 card under
+the band rule — ⭐ Nuno Borges and 3 more, 0 slips, all four logged
+`pick_group "single"`. Every later poll said "already posted". 21:05 ET: the
+release deploy (bot `889fda89`) restarted the bot, clearing the in-memory
+`_TENNIS_POLL_POSTED`. 22:00 ET: the last poll asked `_tennis_card_posted()`,
+which looked in the record for `"potd"` picks only, found none, and — the
+last poll posts ungated — posted a second board: ⭐ Alexandra Shubladze, a
+list of 7 and 2 slips (Shubladze + Tjen, Fritz + Medvedev), ids 1779-1785.
+By 22:00 PrizePicks had Thursday's Hong Kong lines up, so two of its plays
+are Thursday matches (Shubladze vs Pridankina and Eala vs Valentová, Thu 11/05
+01:00 ET) while all seven are dated 11/04 (a pick's date is its generation
+time, `_slate_date_of`). Wednesday's recap waits on them.
+
+**The fix** (`_tennis_card_posted`). Every pick a board logs counts —
+`_TENNIS_BOARD_GROUPS = ("potd", "single")` — and a board pick later
+excluded from the record still counts (it was posted). The Late Value's "has
+the board posted?" check is the same function, so it now also sees a
+singles-only board (it skipped those days before).
+
+**Checked** on the real 11/03 record, old guard vs new: 22:00 after the
+restart False -> True; the same with the board excluded False -> True; today's
+15:00 poll for the 11/05 card with both boards in the record False -> False
+(posts, correctly); no board False -> False; a Late Value pick alone False ->
+False.
+
+Not deployed with this entry; it ships with the next bot deploy.
