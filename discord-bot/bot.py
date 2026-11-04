@@ -10409,6 +10409,11 @@ async def on_ready():
                         book_board.AM_LO, book_board.AM_HI, book_board.MAX_PLAYS)
         except Exception:
             log.exception("failed to start the FanDuel plays post")
+    # FanDuel's line beside ours (FREEZE_LOG 85): said once at startup, so a
+    # deploy can be checked from its logs rather than assumed.
+    log.warning("FANDUEL LINES (operator 2026-11-04): projection commands %s; lists, ⭐ cards "
+                "and slip legs %s (FD_ON_BOARDS, one read per board, waited <= %.0fs)",
+                "ON" if FD_PROJ_ON else "OFF", "ON" if FD_ON_BOARDS else "OFF", FD_BOARD_WAIT)
     # The 8 PM rescan — ARMED FOR ONE DATE ONLY (EVENING_RESCAN_DATE). Its own
     # error boundary so a failure here cannot touch the 3 PM board.
     # DIAGNOSTIC (2026-09-24): this guard evaluated False on three consecutive
