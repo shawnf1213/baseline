@@ -85,6 +85,20 @@ def _row(r: dict) -> dict:
         "p_over": _num(r.get("p_over")), "p_side": _num(p_side),
         "edge": _num(r.get("edge"), 3), "edge_sd": _num(r.get("edge_sd"), 3),
         "confidence": _num(r.get("confidence"), 1),
+        # WHAT THE BOARD RANKS BY, AND HOW THE SHOWN NUMBER WAS MADE (operator
+        # 2026-11-04). Since 2026.11.03-calibrated `confidence` is the
+        # calibrated chance; the board still qualifies and ranks by the
+        # framework's number (board._rank_key: confidence_framework, then
+        # edge_sd). Without it a graded line cannot be re-ranked the way the
+        # board ranked it — the 11/04 calibrated-ranking backtest could not
+        # rebuild the live arm on 11.03 rows. p_under / p_push and the slope
+        # (conf_k) with its unrounded result (p_hit) make the shown % exactly
+        # reproducible: calibrated_p(p_side, p_push, k). Logged only — nothing
+        # here is read by the board.
+        "confidence_framework": _num(r.get("confidence_framework"), 1),
+        "p_under": _num(pu), "p_push": _num(r.get("p_push")),
+        "conf_k": _num((r.get("conf_shadow") or {}).get("k")),
+        "p_hit": _num((r.get("conf_shadow") or {}).get("p_hit")),
         "minutes": _num(r.get("minutes"), 2), "rotation": r.get("rotation") or "",
         # The minutes derivation, so every graded line can be read for the
         # minutes error with and without each term (2026.10.27): the usage

@@ -7018,3 +7018,43 @@ restart cannot double-post a recap):
 - Rollback: redeploy the previous builds (website `baseline-59n7zjbzg`), or
   `FD_PROJ=0` on the bot (`--skip-deploys`, then `deploy.sh bot`) to drop the
   Discord field alone.
+
+## Entry 86 — NBA priced lines record what the board ranks by: confidence_framework, edge_sd served, and the calibrated %'s inputs (operator 2026-11-04)
+
+**Operator words.** "Do this task here: 'Log framework confidence on NBA priced
+lines'" (the follow-up raised by the 11/04 calibrated-ranking backtest).
+
+**The gap.** Since 2026.11.03-calibrated, `confidence` on every NBA line is
+the calibrated chance members see; the board still qualifies and ranks by
+`confidence_framework`, then `edge_sd` (`nba.board._passes` / `_rank_key`).
+The priced-line record (`nba/pricedlines._row`) never carried
+`confidence_framework`, and its export (`src/nba_priced.ROW_KEYS`) dropped
+`edge_sd` — so `/api/admin/nba_priced/rows` could not rebuild the live
+ranking on any 11.03 line, and the backtest's caveat 1 said so.
+
+**The change. Logged only: nothing the board reads changes.**
+- `nba/pricedlines._row` adds `confidence_framework`, `p_under`, `p_push`, and
+  the calibration it was shown with: `conf_k` (the slope) and `p_hit` (the
+  unrounded calibrated chance). With them the shown % is exactly
+  `calibrated_p(p_side, p_push, conf_k)`.
+- `src/nba_priced.ROW_KEYS` serves those and `edge_sd`. `edge_sd` has been
+  stored on every row since the record began (10/19), so it now serves for
+  every past line. The other fields arrive with the next pricing; older lines
+  simply lack them (nothing is invented). The store keeps the latest pre-tip
+  pricing, so any scan after the deploy fills today's lines too.
+- No MODEL_VERSION change.
+
+**Checked.** `tests/test_nba_priced.py`, 10 tests:
+- every field the row carried before is byte-identical to the deployed code's
+  output on the same fixture;
+- the scan rows are never modified (the board posts exactly what it did);
+- stored and served through a JSON round trip;
+- a line stored in the old shape now serves its `edge_sd`;
+- a served row gives the same `_rank_key` and `_passes` as the scan row, and
+  the posted order is rebuilt exactly; without the framework number it would
+  not be;
+- the shown % is reproducible from the row.
+Backend suite 177/177.
+
+**Ships with:** backend/nba changes move the projshare fingerprint, so the
+backend and the bot deploy together (one at a time, `scripts/deploy.sh`).

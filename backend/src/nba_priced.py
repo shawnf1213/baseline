@@ -188,10 +188,15 @@ def slope_fits() -> dict:
     return fits
 
 
+# edge_sd, p_under, p_push, conf_k and p_hit (operator 2026-11-04): what the
+# board ranks by besides the framework number, and what reproduces the shown
+# calibrated %. edge_sd has been stored on every row all along — it was only
+# missing here — so it serves for past lines too; the others arrive from the
+# bot's next pricing (nba/pricedlines._row) and are absent on older lines.
 ROW_KEYS = ("slate_date", "book", "player", "team", "opponent", "prop", "line", "lean",
-            "p_side", "p_over", "confidence", "confidence_framework", "edge", "projection",
-            "projection_mean", "actual", "result", "status", "qualified", "model_version",
-            "tipoff", "minutes", "posted")
+            "p_side", "p_over", "p_under", "p_push", "confidence", "confidence_framework",
+            "conf_k", "p_hit", "edge", "edge_sd", "projection", "projection_mean", "actual",
+            "result", "status", "qualified", "model_version", "tipoff", "minutes", "posted")
 
 
 def rows(version: str = None, graded_only: bool = True) -> list:
