@@ -7134,3 +7134,26 @@ as a one-leg slip on 11/5. The ⭐ slip moves as a unit.
 Also in this deploy: `.railwayignore` keeps `/.claude/` (agent worktrees) and
 `/content/` (video output) out of the bot upload — neither is read by either
 service; C: had run out of space (0.4 GB free after clearing).
+
+**Deployed 2026-11-04 — entries 86, 87, 88 and FanDuel on the lists/slips
+(entry 85, operator: "Now, FanDuel lists on")**, one at a time through
+`scripts/deploy.sh`:
+- 02:13 the first attempt failed before anything shipped: C: was full (0 GB),
+  so the Railway CLI could not save its refreshed login and answered
+  "Unauthorized". The operator cleared space; the login refreshed by itself.
+- `FD_ON_BOARDS=1` set on the bot with `--skip-deploys` (no build triggered).
+- backend `1766cd5f` 02:32 ET, live 02:35: `/api/results/slate` answers 401
+  "admin token required" to the service token; `/api/results/record` loads
+  (1,055 PrizePicks + 369 Underdog picks — the new column is fine);
+  `/api/admin/nba_priced/rows` serves `edge_sd` on 2,741 of 2,741 10.31 rows.
+- bot `6b75ac04` 02:35 ET (smaller upload: `.railwayignore`): slash commands
+  synced 02:36; "FANDUEL LINES … projection commands ON; lists, ⭐ cards and
+  slip legs ON"; no errors.
+- website `baseline-23hd05gqf` (`assets/index-CULHuBwu.js`) aliased to
+  baselineev.com, www.baselineev.com and baselineev.vercel.app; all three
+  verified serving it.
+- Then `scripts/set_pick_date.py 2026-11-05 1779 1780 1784` -> updated 3. The
+  live record serves slate_date 2026-11-05 on exactly those three; rebuilt
+  from it, 11/4's recap is Slip 1 Fritz + Medvedev and the singles, 11/5's is
+  "⭐ Slip · from the 11/3 board" Shubladze + Tjen and Eala, and today's 15:00
+  poll still sees the 11/5 card as unposted.
