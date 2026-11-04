@@ -6642,6 +6642,35 @@ such".*
   changes: Dart W + Fernandez VOID was already refunded.
 - **Shipped.** Bot afe827a3, live 05:59 ET (commit d437007), bot only:
   slipview is not in the projshare fingerprint.
+
+*AMENDED 2026-11-03 ~21:00 ET (operator), on a mock in the test channel:
+"subscribers still want slips"; "For subscribers to get slips daily, the slip
+legs have to come from the top four plays, as before ... top four plays";
+"list first".*
+- **The band rule is OFF** (`SLIP_BAND_RULE` default 0). Slips come from the
+  board's top four plays again: the ⭐ + #2 and #3 + #4, one per match / game,
+  at most MAX_SLIPS_A_DAY. `SLIP_BAND_RULE=1` brings the gate back for the
+  legs.
+- **Every board posts its LIST first,** under the @everyone: the ⭐ card, then
+  the board, up to MAX_RANKED_PLAYS (tennis) / NBA_MAX_PLAYS / NFL_MAX_PLAYS.
+  It uses the board embed each sport posted before 10/26. The slips follow,
+  unpinged.
+- **Tennis runs two passes.** The list comes from a pass with every prop,
+  Aces and Double Faults included (10/18). The ⭐ and the slip legs come from
+  the slips' pass without them, dropped before the dedupes (FREEZE_LOG 80).
+  The ⭐ replaces its own copy on the list.
+- **Every posted play is logged and graded.** Slip legs are logged in slip
+  order. The rest of the list is logged as pick_group / post_kind "single", so
+  the recaps show "⭐ Slip", "Slip 2" and "Today's Picks".
+  - The repeat guard remembers the whole list, so the rescans never re-post a
+    listed play.
+- **Backtest route.** Read-only `GET /api/admin/nba_priced/rows?version=`
+  (service / admin token) returns the graded NBA priced lines with trimmed
+  fields. It is for the calibrated re-ranking backtest.
+- **Bot path.** bot.board_post / _post_list_and_slips / pair_slips /
+  _slip_legs_for.
+- **Tests.** 7 offline checks (list first, ⭐ slip and slip 2, no-⭐ board,
+  sender order, Aces kept on the list, ⭐ not duplicated, push text).
 - **Checked live.** The 11/02 ⭐ slip now reads REFUNDED. The tennis dry run
   posts "⭐ PICK OF THE DAY — 11/4" (Zverev) over the "🎾 11/4 PrizePicks
   Board".

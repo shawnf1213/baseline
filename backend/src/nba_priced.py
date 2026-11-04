@@ -188,6 +188,27 @@ def slope_fits() -> dict:
     return fits
 
 
+ROW_KEYS = ("slate_date", "book", "player", "team", "opponent", "prop", "line", "lean",
+            "p_side", "p_over", "confidence", "confidence_framework", "edge", "projection",
+            "projection_mean", "actual", "result", "status", "qualified", "model_version",
+            "tipoff", "minutes", "posted")
+
+
+def rows(version: str = None, graded_only: bool = True) -> list:
+    """Graded priced lines (or every line), trimmed to ROW_KEYS, for offline
+    re-ranking backtests (operator 2026-11-03: "lets do a calibrated
+    backtest"). Read-only; never pooled — each row carries its model_version."""
+    from . import database as db
+    out = []
+    for r in db.cache_values_with_prefix(PREFIX, limit=60000):
+        if version and str(r.get("model_version") or "?") != version:
+            continue
+        if graded_only and r.get("status") != "graded":
+            continue
+        out.append({k: r.get(k) for k in ROW_KEYS if k in r})
+    return out
+
+
 def _band(c) -> str:
     if not isinstance(c, (int, float)):
         return "?"

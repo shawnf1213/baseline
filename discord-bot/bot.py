@@ -3118,7 +3118,11 @@ async def _post_potd_slips(ch, star, first: list, second: list, *, when, sport: 
 # here"): the band rule only decides whether the ⭐ may be a slip LEG; a ⭐ that
 # is not one posts as it always did, its card on top of the board.
 # SLIP_BAND_RULE=0 restores the previous slips (every board play slip-eligible).
-SLIP_BAND_RULE = (os.getenv("SLIP_BAND_RULE", "1") or "1").strip().lower() in (
+# OFF SINCE 2026-11-03 EVENING (operator: "For subscribers to get slips daily,
+# the slip legs have to come from the top four plays, as before" -> "top four
+# plays", "list first"). The board posts its LIST, then slips from its top four
+# plays; SLIP_BAND_RULE=1 brings the band gate back for the legs.
+SLIP_BAND_RULE = (os.getenv("SLIP_BAND_RULE", "0") or "0").strip().lower() in (
     "1", "true", "yes", "on")
 SLIP_BAND_MIN_HIT = float(os.getenv("SLIP_BAND_MIN_HIT", "0.60") or 0.60)
 SLIP_BAND_MIN_N = int(os.getenv("SLIP_BAND_MIN_N", "30") or 30)
@@ -3232,55 +3236,63 @@ def nfl_board_embeds(rows: list, star=None, *, book: str, when, date_label: str,
                                 when=when, date_label=date_label, max_plays=NFL_MAX_PLAYS)]
 
 
-def board_post(star, slips: list, singles: list, *, when, sport: str, leg, board) -> tuple:
-    """(head, messages): each slip its own message (the first under the head),
-    then one message with the other plays in the sport's board format —
-    `board(rows, star_or_None)` -> embeds. The live post and the dry run both
-    build from here."""
-    msgs = [[slip_embed(s, when=when, sport=sport, leg=leg,
-                        star=(star if (i == 0 and star is not None and s and s[0] is star) else None))]
-            for i, s in enumerate(slips)]
-    star_on_board = star is not None and any(x is star for x in singles)
-    if singles:
-        emb = [e for e in (board(singles, star if star_on_board else None) or []) if e is not None]
+def pair_slips(legs: list) -> list:
+    """The board's top four plays as slips (operator 2026-11-03: "top four
+    plays"): [⭐ or #1, #2] and [#3, #4], at most MAX_SLIPS_A_DAY. A slip is
+    two legs or nothing — a lone ⭐ is already the list's headline card."""
+    return [legs[i:i + 2] for i in range(0, len(legs) // 2 * 2, 2)][:max(0, MAX_SLIPS_A_DAY)]
+
+
+async def _slip_legs_for(sport: str, rows: list, game_of, star) -> list:
+    """The slips' legs: the ⭐ then the strongest plays, one per match / game,
+    four in all — every board play eligible, unless SLIP_BAND_RULE puts the
+    band gate back (then the ⭐ leads only from a qualifying band)."""
+    if not SLIP_BAND_RULE:
+        return slip_legs(rows, game_of, star, n=SLIP_LEGS)
+    bands = await slip_bands(sport)
+    st = star if (star is not None and leg_ok(star, bands)) else None
+    return slip_legs([r for r in rows or [] if leg_ok(r, bands)], game_of, st, n=SLIP_LEGS)
+
+
+def board_post(star, slips: list, list_rows: list, *, when, sport: str, leg, board) -> tuple:
+    """(head, messages): THE LIST FIRST (operator 2026-11-03: "list first") —
+    the sport's board over `list_rows` via `board(rows, star)`, the ⭐ card on
+    top when there is a ⭐ — under the head; then each slip as its own message,
+    the ⭐ slip first. The live post and the dry run both build from here."""
+    msgs = []
+    if list_rows:
+        emb = [e for e in (board(list_rows, star) or []) if e is not None]
         if emb:
-            # A ⭐ that is not a slip leg is the headline, as it always was:
-            # its card and the board go first.
-            if star_on_board:
-                msgs.insert(0, emb[:10])
-            else:
-                msgs.append(emb[:10])
-    if star is not None:
-        head = "@everyone"
-    else:
-        head = "@everyone\n" + (MSG_NO_POTD_SLIP if slips else MSG_NO_POTD_HAS_BOARD)
+            msgs.append(emb[:10])
+    msgs += [[slip_embed(s, when=when, sport=sport, leg=leg,
+                         star=(star if (i == 0 and star is not None and s and s[0] is star) else None))]
+             for i, s in enumerate(slips)]
+    head = "@everyone" if star is not None else f"@everyone\n{MSG_NO_POTD_HAS_BOARD}"
     return head, msgs
 
 
-async def _post_slips_and_singles(ch, star, slips: list, singles: list, *, when, sport: str,
-                                  leg, label: str, board) -> bool:
-    """The board: its slips (the first under the @everyone, the ⭐ slip when
-    the ⭐ leads it), then the other plays in the board's own format. No slip:
-    the board carries the ping. Returns whether anything posted."""
-    head, msgs = board_post(star, slips, singles, when=when, sport=sport, leg=leg, board=board)
+async def _post_list_and_slips(ch, star, slips: list, list_rows: list, *, when, sport: str,
+                               leg, label: str, board) -> bool:
+    """The board: the list under the @everyone, then its slips (no ping).
+    Returns whether anything posted."""
+    head, msgs = board_post(star, slips, list_rows, when=when, sport=sport, leg=leg, board=board)
     if not msgs:
         log.info("BOARD (%s): nothing to post", label)
         return False
     await ch.send(content=head, embeds=msgs[0], allowed_mentions=EVERYONE_MENTION)
     for m in msgs[1:]:
         await ch.send(embeds=m)
-    log.warning("BOARD (%s): ⭐ %s | %d slip(s) %s | %d board play(s) %s", label,
-                (star or {}).get("player") or "none", len(slips),
-                " / ".join(" + ".join(str(p.get("player")) for p in s) for s in slips) or "-",
-                len(singles), ", ".join(str(p.get("player")) for p in singles) or "-")
+    log.warning("BOARD (%s): ⭐ %s | list of %d | %d slip(s) %s", label,
+                (star or {}).get("player") or "none", len(list_rows or []), len(slips),
+                " / ".join(" + ".join(str(p.get("player")) for p in s) for s in slips) or "-")
     return True
 
 
-def _board_push(sport: str, star, slips: list, singles: list, where: str) -> tuple:
+def _board_push(sport: str, star, slips: list, list_rows: list, where: str) -> tuple:
     if slips:
         return _slips_push(sport, star, slips[1] if len(slips) > 1 else [], where)
     return (f"{sport} board is up",
-            f"{len(singles)} play{'s' if len(singles) != 1 else ''} {where} — tap to see the board.")
+            f"{len(list_rows)} play{'s' if len(list_rows) != 1 else ''} {where} — tap to see the board.")
 
 
 def _mark_singles(rows: list) -> list:
@@ -3315,41 +3327,53 @@ def _nfl_pairing_leg(r: dict) -> str:
     return f"{LEAN_DOT.get(lean, '⚪')} **{r.get('player')}** — {play}{tail}"
 
 
-async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool) -> str:
-    """The tennis board under POTD_PAIR_ONLY: the ⭐ slip, then the second
-    slip; every slip play is logged with the ⭐. Raises like the sends it wraps."""
+def _tennis_play_key(p: dict) -> tuple:
+    return (pick_of_day._norm(p.get("player") or ""), p.get("prop_type"))
+
+
+async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool,
+                            list_ranked: list = None) -> str:
+    """The tennis board: the LIST (the ⭐ card, then the board from #2), then
+    slips from the top four plays (operator 2026-11-03: "top four plays",
+    "list first"). `ranked` is the slips' pass (no Aces / Double Faults); the
+    list comes from `list_ranked` (every prop) when given. Every posted play is
+    logged and graded — slip legs in slip order, the rest of the list as
+    singles so no recap pairs them. Raises like the sends it wraps."""
     star = ranked[0] if (has_star and ranked) else None
     # `ranked` is the full scan's top MAX_RANKED_PLAYS, already one per match,
     # so its first four ARE the scan's four strongest — the cut never reaches them.
-    # SLIPS ONLY FROM PROVEN BANDS (FREEZE_LOG 82): those four split into slips
-    # (legs whose confidence band has a 60%+ graded record) and singles.
-    bands = await slip_bands("tennis")
-    plays = slip_legs(ranked, pick_of_day._match_key, star, n=SLIP_LEGS)
-    slips, singles, star = split_board(plays, bands, star)
-    when = _slate_date([star] if star else (plays or ranked))
-    if not await _post_slips_and_singles(channel, star, slips, singles, when=when,
-                                         sport="Tennis", leg=_tennis_pairing_leg,
-                                         label="tennis prizepicks", board=tennis_board_embeds):
+    legs = await _slip_legs_for("tennis", ranked, pick_of_day._match_key, star)
+    slips = pair_slips(legs)
+    lst = list(list_ranked) if list_ranked else list(ranked)
+    if star is not None:
+        lst = [star] + [r for r in lst if _tennis_play_key(r) != _tennis_play_key(star)]
+    lst = lst[:pick_of_day.MAX_RANKED_PLAYS]
+    when = _slate_date([star] if star else (lst or ranked))
+    if not await _post_list_and_slips(channel, star, slips, lst, when=when,
+                                      sport="Tennis", leg=_tennis_pairing_leg,
+                                      label="tennis prizepicks", board=tennis_board_embeds):
         return "nothing posted"
-    _slip_remember("tennis", "prizepicks", [_tennis_slip_entry(p) for p in plays])
+    slip_rows = [p for s in slips for p in s]
+    _in_slip = {_tennis_play_key(p) for p in slip_rows}
+    list_only = [r for r in lst if _tennis_play_key(r) not in _in_slip]
+    _slip_remember("tennis", "prizepicks", [_tennis_slip_entry(p) for p in slip_rows + list_only])
     if track:
         push_notify.notify("board", "tennis",
-                           *_board_push("Tennis", star, slips, singles, "on PrizePicks"))
+                           *_board_push("Tennis", star, slips, lst, "on PrizePicks"))
         # Every play is logged and graded with the ⭐ (operator, 2026-10-26:
-        # "slips should be graded along with the pick of the day"); singles
-        # under their own group so no recap pairs them into a slip.
-        slip_rows = [p for s in slips for p in s]
+        # "slips should be graded along with the pick of the day"); the rest of
+        # the list under its own group so no recap pairs it into a slip.
         if star is not None:
             star["is_potd"] = True
         if slip_rows:
             await _log_picks_pending(slip_rows, group="potd")
-        if singles:
-            await _log_picks_pending(singles, group="single")
-        if slip_rows or singles:
+        if list_only:
+            await _log_picks_pending(list_only, group="single")
+        if slip_rows or list_only:
             # Watched for closing-line value only — POTD_PAIR_ONLY keeps its alerts silent.
-            _start_line_monitor(channel, slip_rows + singles)
+            _start_line_monitor(channel, slip_rows + list_only)
     return (f"posted ⭐ {star['player']} {star['prop_type']}" if star else "posted no ⭐") + (
-        f" | {len(slips)} slip(s), {len(singles)} single(s)")
+        f" | list of {len(lst)}, {len(slips)} slip(s)")
 
 
 # ── Ranked plays list (the daily post) ───────────────────────────────────────
@@ -3905,7 +3929,21 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
     # list and no Pairing list; the slip plays are logged with the ⭐. Shadow
     # props still log.
     if POTD_PAIR_ONLY:
-        status = await _tennis_potd_slip(channel, ranked, has_star, track)
+        # THE LIST (operator 2026-11-03: "list first"): the board as it posted
+        # before the slips, every prop — Aces and Double Faults included (10/18)
+        # — from a second pass without the slips' drop_props, on the same open-
+        # play keys. The ⭐ and the slip legs stay with the slips' pass, so
+        # neither is ever an Ace or Double Fault (FREEZE_LOG 80).
+        list_ranked = None
+        if _tennis_drop_props():
+            try:
+                _lb = await pick_of_day.generate_ranked_and_slip(
+                    exclude=_pre_keys, exclude_matches=_pre_matches, drop_props=None)
+                list_ranked = [p for p in (_lb.get("ranked") or []) if not _is_open(p)]
+            except Exception:  # noqa: BLE001 — the slips' pass is still a list
+                log.exception("daily picks: the list pass failed — the list is the slips' pass")
+        status = await _tennis_potd_slip(channel, ranked, has_star, track,
+                                         list_ranked=list_ranked)
         if _shadow:
             log.info("SHADOW | logging %d qualified play(s) not posted", len(_shadow))
             await _log_picks_pending(_shadow, group="shadow", excluded=True)
@@ -5027,30 +5065,31 @@ async def _nfl_post_board(book: str, day=None, window_days: int = None,
             multi = len({r.get("game_id") for r in rows if r.get("game_id")}) > 1
             _game = ((lambda r: r.get("game_id") or ("player", r.get("player"))) if multi
                      else (lambda r: ("player", r.get("player"))))
-            # SLIPS ONLY FROM PROVEN BANDS, the rest singles (FREEZE_LOG 82).
-            bands = await slip_bands("nfl")
-            plays = slip_legs(rows, _game, star, n=SLIP_LEGS)
-            slips, singles, star = split_board(plays, bands, star)
+            # THE LIST, THEN SLIPS FROM THE TOP FOUR (operator 2026-11-03).
+            legs = await _slip_legs_for("nfl", rows, _game, star)
+            slips = pair_slips(legs)
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
-            if not await _post_slips_and_singles(
-                    ch, star, slips, singles, when=day, sport="NFL", leg=_nfl_pairing_leg,
+            if not await _post_list_and_slips(
+                    ch, star, slips, shown, when=day, sport="NFL", leg=_nfl_pairing_leg,
                     label=f"nfl {book}",
                     board=lambda rows_, st: nfl_board_embeds(rows_, st, book=book, when=day,
                                                              date_label=_dl, shadow=shadow)):
                 return
             push_notify.notify("board", "nfl",
-                               *_board_push("NFL", star, slips, singles, f"on {_bk} for {day}"))
-            await asyncio.to_thread(nb.record_posted, list(plays), str(day), book)
+                               *_board_push("NFL", star, slips, shown, f"on {_bk} for {day}"))
+            slip_rows = [p for s in slips for p in s]
+            list_only = [r for r in shown if all(r is not p for p in slip_rows)]
+            await asyncio.to_thread(nb.record_posted, slip_rows + list_only, str(day), book)
             # Every play is graded with the ⭐ (operator, 2026-10-26: "slips
-            # should be graded along with the pick of the day"); singles marked.
+            # should be graded along with the pick of the day"); the rest of the
+            # list marked single so no recap pairs it into a slip.
             try:
                 nstore = _nfl_import("nfl.store")
                 _sp = (star or {}).get("player")
-                slip_rows = [p for s in slips for p in s]
                 if slip_rows:
                     await asyncio.to_thread(nstore.log_board, slip_rows, book, str(day), _sp, shadow)
-                if singles:
-                    await asyncio.to_thread(nstore.log_board, _mark_singles(singles), book,
+                if list_only:
+                    await asyncio.to_thread(nstore.log_board, _mark_singles(list_only), book,
                                             str(day), _sp, shadow)
             except Exception:  # noqa: BLE001 — never cost the post
                 log.exception("NFL store logging failed (plays already posted)")
@@ -5587,24 +5626,25 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             _bk = "Underdog" if book == "underdog" else "PrizePicks"
             # The FULL scan, not the NBA_MAX_PLAYS cut: one per game can pass
             # over several of the top ten on a small slate.
-            # SLIPS ONLY FROM PROVEN BANDS, the rest singles — NBA included,
-            # under the same rule (FREEZE_LOG 82).
-            bands = await slip_bands("nba")
-            plays = slip_legs(rows, _nba_game_of, star, n=SLIP_LEGS)
-            slips, singles, star = split_board(plays, bands, star)
-            if await _post_slips_and_singles(
-                    ch, star, slips, singles, when=datetime.date.fromisoformat(slate), sport="NBA",
+            # THE LIST (the ⭐ card + the board, NBA_MAX_PLAYS), THEN SLIPS FROM
+            # THE TOP FOUR (operator 2026-11-03: "top four plays", "list first").
+            legs = await _slip_legs_for("nba", rows, _nba_game_of, star)
+            slips = pair_slips(legs)
+            if await _post_list_and_slips(
+                    ch, star, slips, top, when=datetime.date.fromisoformat(slate), sport="NBA",
                     leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL), label=f"nba {book}",
                     board=lambda rows_, st: nba_board_embeds(rows_, st, book=book, slate=slate,
                                                              shadow=_sh)):
-                _slip_remember("nba", book, [{"key": npost._play_key(r)} for r in plays])
-                push_notify.notify("board", "nba",
-                                   *_board_push("NBA", star, slips, singles, f"on {_bk} for {slate}"))
                 slip_rows = [p for s in slips for p in s]
+                list_only = [r for r in top if all(r is not p for p in slip_rows)]
+                _slip_remember("nba", book, [{"key": npost._play_key(r)}
+                                             for r in slip_rows + list_only])
+                push_notify.notify("board", "nba",
+                                   *_board_push("NBA", star, slips, top, f"on {_bk} for {slate}"))
                 if slip_rows:
                     await _nba_log_slip_plays(nstore, npost, slip_rows, book, slate, star, _sh)
-                if singles:
-                    await _nba_log_slip_plays(nstore, npost, _mark_singles(singles), book,
+                if list_only:
+                    await _nba_log_slip_plays(nstore, npost, _mark_singles(list_only), book,
                                               slate, star, _sh)
             await asyncio.to_thread(npub.publish, rows, book, slate)
             return
@@ -10016,13 +10056,14 @@ async def on_ready():
         except Exception:
             log.exception("guild command sync failed")
     if POTD_PAIR_ONLY:
-        log.warning("POTD_PAIR_ONLY ON, AT MOST %d SLIP(S) A DAY per book (operator 2026-11-02): "
-                    "tennis / NBA / NFL boards post the ⭐ slip (@everyone; the ⭐ alone when no "
-                    "other play clears the bar)%s; the NBA 3 PM rescan and the tennis Late Value "
+        log.warning("POTD_PAIR_ONLY ON, AT MOST %d SLIP(S) A DAY per book (operator 2026-11-03: "
+                    "\"top four plays\", \"list first\"): tennis / NBA / NFL boards post the LIST "
+                    "(@everyone; the ⭐ card, then the board) and then the ⭐ slip from the top "
+                    "four plays%s; the NBA 3 PM rescan and the tennis Late Value "
                     "post one slip only while the day has fewer than %d; tennis slips carry %s; "
-                    "no lists, line alerts or slate post; every slip play graded; MLB untouched",
+                    "no line alerts or slate post; every posted play graded; MLB untouched",
                     MAX_SLIPS_A_DAY,
-                    " + one more slip from the next two strongest" if MAX_SLIPS_A_DAY >= 2 else "",
+                    " + the second slip" if MAX_SLIPS_A_DAY >= 2 else "",
                     MAX_SLIPS_A_DAY,
                     ("no " + " or ".join(sorted(TENNIS_SLIP_EXCLUDE_PROPS)))
                     if TENNIS_SLIP_EXCLUDE_PROPS else "every prop")

@@ -1669,6 +1669,19 @@ async def nba_priced_summary(req: Request, version: str = ""):
     return await loop.run_in_executor(None, _np.summary, version or None)
 
 
+@app.get("/api/admin/nba_priced/rows")
+async def nba_priced_rows(req: Request, version: str = "", graded_only: bool = True):
+    """The graded priced NBA lines themselves (trimmed fields), for offline
+    re-ranking backtests. Service or admin token; read-only."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import nba_priced as _np
+    loop = asyncio.get_event_loop()
+    rows = await loop.run_in_executor(None, _np.rows, version or None, bool(graded_only))
+    return {"rows": rows, "n": len(rows)}
+
+
 # ── EVERY PRICED NFL LINE (2026-10-25) ───────────────────────────────────────
 # The NBA routes above, for the NFL: the rebuild's selection-free record (only
 # posted plays reach nfl_picks). Same auth — the service token for the bot's

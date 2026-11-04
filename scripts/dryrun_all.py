@@ -32,7 +32,7 @@ CHANNEL = int(sys.argv[sys.argv.index("--channel") + 1] if "--channel" in sys.ar
 SPORTS = (sys.argv[sys.argv.index("--sports") + 1].split(",") if "--sports" in sys.argv
           else ["tennis", "nba", "nfl"])
 # --clean posts ONLY what subscribers would receive — each board's live
-# messages, grouped exactly as bot._post_slips_and_singles sends them — with no
+# messages, grouped exactly as bot._post_list_and_slips sends them — with no
 # banner and no notes (operator 2026-11-03: "the extra text needs to be removed
 # by the time boards post to subscribers"). Nobody is pinged either way.
 CLEAN = "--clean" in sys.argv
@@ -48,16 +48,17 @@ def _bands_line(b):
     return f"qualifying bands: {', '.join(sorted(b['ok'])) or 'none'} | record: {tab}"
 
 
-def _summary(sport, book, star, slips, singles, rows_n, bands, extra=""):
+def _summary(sport, book, star, slips, lst, rows_n, bands, extra=""):
     return (f"**{sport} · {book}** — {rows_n} qualified play(s) on the scan; "
             f"⭐ {('**' + str(star.get('player')) + '**') if star else 'none'}; "
-            f"{len(slips)} slip(s), {len(singles)} board play(s){extra}\n{_bands_line(bands)}")
+            f"list of {len(lst)}, {len(slips)} slip(s){extra}\n{_bands_line(bands)}")
 
 
-def _embeds(star, slips, singles, **kw):
-    """Exactly the live post's messages (bot.board_post), flattened; the head
-    line rides first as text. The unflattened messages are kept for --clean."""
-    head, msgs = bot.board_post(star, slips, singles, **kw)
+def _embeds(star, slips, lst, **kw):
+    """Exactly the live post's messages (bot.board_post: the list, then the
+    slips), flattened; the head line rides first as text. The unflattened
+    messages are kept for --clean."""
+    head, msgs = bot.board_post(star, slips, lst, **kw)
     LIVE.append((head, msgs))
     return head, [e for m in msgs for e in m]
 
@@ -74,13 +75,25 @@ async def _tennis():
         RESULTS.append(("Tennis", "prizepicks", "**Tennis** — the PrizePicks board could not be read", []))
         return
     star = ranked[0] if (bundle.get("has_star") and ranked) else None
-    plays = bot.slip_legs(ranked, bot.pick_of_day._match_key, star, n=bot.SLIP_LEGS)
-    slips, singles, star = bot.split_board(plays, bands, star)
-    when = bot._slate_date([star] if star else (plays or ranked))
-    head, embeds = _embeds(star, slips, singles, when=when, sport="Tennis",
+    # The list pass, exactly as _post_daily_picks runs it (every prop).
+    is_open = (lambda p: bot.pick_of_day.is_open_play(p, _pre_keys, _pre_matches))
+    list_ranked = None
+    if bot._tennis_drop_props():
+        lb = await bot.pick_of_day.generate_ranked_and_slip(exclude=_pre_keys,
+                                                            exclude_matches=_pre_matches,
+                                                            drop_props=None)
+        list_ranked = [p for p in (lb.get("ranked") or []) if not is_open(p)]
+    legs = await bot._slip_legs_for("tennis", ranked, bot.pick_of_day._match_key, star)
+    slips = bot.pair_slips(legs)
+    lst = list(list_ranked) if list_ranked else list(ranked)
+    if star is not None:
+        lst = [star] + [r for r in lst if bot._tennis_play_key(r) != bot._tennis_play_key(star)]
+    lst = lst[:bot.pick_of_day.MAX_RANKED_PLAYS]
+    when = bot._slate_date([star] if star else (lst or ranked))
+    head, embeds = _embeds(star, slips, lst, when=when, sport="Tennis",
                            leg=bot._tennis_pairing_leg, board=bot.tennis_board_embeds)
     RESULTS.append(("Tennis", "prizepicks",
-                    _summary("Tennis", "prizepicks", star, slips, singles, len(ranked), bands)
+                    _summary("Tennis", "prizepicks", star, slips, lst, len(ranked), bands)
                     + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
 
@@ -102,16 +115,19 @@ async def _nba():
                 slate = str(d)
                 break
         star = nb.pick_star(rows) if rows else None
-        plays = bot.slip_legs(rows, bot._nba_game_of, star, n=bot.SLIP_LEGS)
-        slips, singles, star = bot.split_board(plays, bands, star)
+        top = rows[:bot.NBA_MAX_PLAYS]
+        if star is not None:
+            top = [star] + [r for r in top if r is not star][:max(0, bot.NBA_MAX_PLAYS - 1)]
+        plays = await bot._slip_legs_for("nba", rows, bot._nba_game_of, star)
+        slips = bot.pair_slips(plays)
         when = datetime.date.fromisoformat(slate)
         _sh = bool(getattr(bot._nba_import("nba"), "SHADOW", False))   # as the live post reads it
-        head, embeds = _embeds(star, slips, singles, when=when, sport="NBA", leg=leg,
+        head, embeds = _embeds(star, slips, top, when=when, sport="NBA", leg=leg,
                                board=lambda r_, st, b=book, s=slate, sh=_sh: bot.nba_board_embeds(
                                    r_, st, book=b, slate=s, shadow=sh))
         cal = [f"{r.get('player')} {r.get('prop')}: shown {r.get('confidence')} "
                f"(framework {r.get('confidence_framework')})" for r in plays]
-        RESULTS.append(("NBA", book, _summary("NBA", book, star, slips, singles, len(rows), bands,
+        RESULTS.append(("NBA", book, _summary("NBA", book, star, slips, top, len(rows), bands,
                                               f" · slate {slate}")
                         + ("\ncalibrated confidence: " + "; ".join(cal) if cal else "")
                         + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
@@ -138,14 +154,14 @@ async def _nfl():
         multi = len({r.get("game_id") for r in rows if r.get("game_id")}) > 1
         _game = ((lambda r: r.get("game_id") or ("player", r.get("player"))) if multi
                  else (lambda r: ("player", r.get("player"))))
-        plays = bot.slip_legs(rows, _game, star, n=bot.SLIP_LEGS)
-        slips, singles, star = bot.split_board(plays, bands, star)
+        legs = await bot._slip_legs_for("nfl", rows, _game, star)
+        slips = bot.pair_slips(legs)
         shadow = not getattr(bot._nfl_import("nfl"), "NFL_ENABLED", False)
-        head, embeds = _embeds(star, slips, singles, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
+        head, embeds = _embeds(star, slips, shown, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
                                board=lambda r_, st, b=book, d=day, sh=shadow: bot.nfl_board_embeds(
                                    r_, st, book=b, when=d, date_label=f"{d.month}/{d.day}", shadow=sh))
         vers = sorted({str(r.get("model_version")) for r in rows})
-        RESULTS.append(("NFL", book, _summary("NFL", book, star, slips, singles, len(rows), bands,
+        RESULTS.append(("NFL", book, _summary("NFL", book, star, slips, shown, len(rows), bands,
                                               f" · slate {day} · priced by {', '.join(vers)}")
                         + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
@@ -186,9 +202,8 @@ async def on_ready():       # REPLACES bot.on_ready — no other startup work ru
             stamp = datetime.datetime.now(bot.POD_TZINFO).strftime("%Y-%m-%d %H:%M ET")
             await ch.send(f"🧪 **DRY RUN — {stamp}** (FREEZE_LOG 82). Every sport's real scan, built "
                           f"with this release's code and posted HERE only: nothing went to a member "
-                          f"channel, nobody was pinged, no pick was logged. Slips only from confidence "
-                          f"bands with a 60%+ graded record (30+ picks); every other play posts on "
-                          f"the board as before. These notes are the dry run's own — the board "
+                          f"channel, nobody was pinged, no pick was logged. Each board posts its "
+                          f"list, then slips from its top four plays. These notes are the dry run's own — the board "
                           f"posts carry none of them (--clean shows only what subscribers get).",
                           allowed_mentions=NONE)
             for sport, book, summary, embeds in RESULTS:
