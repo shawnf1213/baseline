@@ -149,13 +149,15 @@ def _am(v) -> str:
     return f"{int(v):+d}" if isinstance(v, (int, float)) else "—"
 
 
-def text(fd: Optional[dict], side=None) -> str:
-    """'**24.5** · O **-104** / U -128' — the price on our side in bold."""
+def text(fd: Optional[dict], side=None, bold_line: bool = True) -> str:
+    """'**24.5** · O **-104** / U -128' — the price on our side in bold.
+    bold_line=False (the lists and slips, under a bold play) leaves the
+    number plain."""
     if not fd:
         return ""
     s = str(side or "").upper()
     o = f"**{_am(fd.get('over'))}**" if s == "OVER" else _am(fd.get("over"))
-    out = f"**{fd['line']:g}** · O {o}"
+    out = (f"**{fd['line']:g}**" if bold_line else f"{fd['line']:g}") + f" · O {o}"
     if not fd.get("one_sided"):
         u = f"**{_am(fd.get('under'))}**" if s == "UNDER" else _am(fd.get("under"))
         out += f" / U {u}"

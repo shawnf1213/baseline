@@ -60,10 +60,20 @@ def _summary(sport, book, star, slips, lst, rows_n, bands, extra=""):
             f"list of {len(lst)}, {len(slips)} slip(s){extra}\n{_bands_line(bands)}")
 
 
-def _embeds(star, slips, lst, **kw):
+# --fanduel stamps FanDuel's line on each play FanDuel lists, exactly as the
+# live post does with FD_ON_BOARDS=1 (operator 2026-11-04: "add it to lists
+# and slips too but send these to test channel first").
+FANDUEL = "--fanduel" in sys.argv
+
+
+async def _embeds(star, slips, lst, **kw):
     """Exactly the live post's messages (bot.board_post: the list, then the
     slips), flattened; the head line rides first as text. The unflattened
     messages are kept for --clean."""
+    if FANDUEL:
+        n = await bot.annotate_fanduel(kw.get("sport"), [star] + list(lst or []) + [x for s in slips for x in s],
+                                       force=True)
+        log.info("dry run: %s — %d play(s) carry FanDuel's line", kw.get("sport"), n)
     head, msgs = bot.board_post(star, slips, lst, **kw)
     LIVE.append((head, msgs))
     return head, [e for m in msgs for e in m]
@@ -96,7 +106,7 @@ async def _tennis():
         lst = [star] + [r for r in lst if bot._tennis_play_key(r) != bot._tennis_play_key(star)]
     lst = lst[:bot.pick_of_day.MAX_RANKED_PLAYS]
     when = bot._slate_date([star] if star else (lst or ranked))
-    head, embeds = _embeds(star, slips, lst, when=when, sport="Tennis",
+    head, embeds = await _embeds(star, slips, lst, when=when, sport="Tennis",
                            leg=bot._tennis_pairing_leg, board=bot.tennis_board_embeds)
     RESULTS.append(("Tennis", "prizepicks",
                     _summary("Tennis", "prizepicks", star, slips, lst, len(ranked), bands)
@@ -128,7 +138,7 @@ async def _nba():
         slips = bot.pair_slips(plays)
         when = datetime.date.fromisoformat(slate)
         _sh = bool(getattr(bot._nba_import("nba"), "SHADOW", False))   # as the live post reads it
-        head, embeds = _embeds(star, slips, top, when=when, sport="NBA", leg=leg,
+        head, embeds = await _embeds(star, slips, top, when=when, sport="NBA", leg=leg,
                                board=lambda r_, st, b=book, s=slate, sh=_sh: bot.nba_board_embeds(
                                    r_, st, book=b, slate=s, shadow=sh))
         cal = [f"{r.get('player')} {r.get('prop')}: shown {r.get('confidence')} "
@@ -163,7 +173,7 @@ async def _nfl():
         legs = await bot._slip_legs_for("nfl", rows, _game, star)
         slips = bot.pair_slips(legs)
         shadow = not getattr(bot._nfl_import("nfl"), "NFL_ENABLED", False)
-        head, embeds = _embeds(star, slips, shown, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
+        head, embeds = await _embeds(star, slips, shown, when=day, sport="NFL", leg=bot._nfl_pairing_leg,
                                board=lambda r_, st, b=book, d=day, sh=shadow: bot.nfl_board_embeds(
                                    r_, st, book=b, when=d, date_label=f"{d.month}/{d.day}", shadow=sh))
         vers = sorted({str(r.get("model_version")) for r in rows})

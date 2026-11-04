@@ -231,7 +231,8 @@ def build_board_embed(rows: list, book: str, shadow: bool = True,
                 and isinstance(c, (int, float)) and c < 80):
             blocks.append("**— Volume plays (60–79%) —**")
             divided = True
-        blocks.append(_ranked_line(r, i))
+        # FanDuel's line under the play when the bot stamped one (`fd_line`).
+        blocks.append(_ranked_line(r, i) + (f"\n{r['fd_line']}" if r.get("fd_line") else ""))
     e.description = "\n\n".join(blocks)[:4000]
     if preseason:
         e.description = (PRESEASON_NOTE + "\n\n" + e.description)[:4000]
@@ -292,6 +293,10 @@ def build_potd_embed(row: dict, slate: str = None):
     if str(row.get("availability") or "").lower() == "questionable":
         _d = row.get("availability_detail")
         head.append("❓ Questionable" + (f" ({str(_d).lower()})" if _d else ""))
+    # FanDuel's line for the ⭐ when the bot stamped one (`fd_line`, display
+    # only — discord-bot annotate_fanduel, FD_ON_BOARDS).
+    if row.get("fd_line"):
+        head.append(str(row["fd_line"]))
     e = discord.Embed(title="⭐ NBA PICK OF THE DAY" + (f" — {md}" if md else ""),
                       colour=COLOR, description="\n".join(head))
     ks = _key_stats(row)

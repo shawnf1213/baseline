@@ -401,28 +401,93 @@ async def _fd_load(sport: str):
     return idx
 
 
+async def _fd_idx(sport: str, wait: float):
+    """The sport's FanDuel index — cached, else the one read in flight, waited
+    on at most `wait` seconds (it keeps running for the next ask); a stale
+    index beats none. None when FanDuel has never answered."""
+    hit = _FD_PROJ.get(sport)
+    if hit and time.time() - hit[0] < FD_PROJ_TTL:
+        return hit[1]
+    t = _FD_PROJ_TASK.get(sport)
+    if t is None or t.done():
+        t = asyncio.create_task(_fd_load(sport))
+        _FD_PROJ_TASK[sport] = t
+    try:
+        return await asyncio.wait_for(asyncio.shield(t), timeout=wait)
+    except Exception:  # noqa: BLE001 — slow or failed
+        return hit[1] if hit else None
+
+
 async def fanduel_for(sport: str, player, prop, line, opponent=None, start_ts=None):
     """FanDuel's {line, over, under, one_sided} for one of our lines, or None."""
     if (not FD_PROJ_ON or sport not in fanduel_view.SPORTS or not player
             or not fanduel_view.canon_prop(sport, prop)):   # a prop FanDuel never lists: no read
         return None
     try:
-        hit = _FD_PROJ.get(sport)
-        if hit and time.time() - hit[0] < FD_PROJ_TTL:
-            idx = hit[1]
-        else:
-            t = _FD_PROJ_TASK.get(sport)
-            if t is None or t.done():
-                t = asyncio.create_task(_fd_load(sport))
-                _FD_PROJ_TASK[sport] = t
-            try:
-                idx = await asyncio.wait_for(asyncio.shield(t), timeout=FD_PROJ_WAIT)
-            except Exception:  # noqa: BLE001 — slow or failed: a stale read beats none
-                idx = hit[1] if hit else None
+        idx = await _fd_idx(sport, FD_PROJ_WAIT)
         return fanduel_view.pick(idx, player, prop, line, opponent=opponent, start_ts=start_ts)
     except Exception:  # noqa: BLE001
         log.warning("FANDUEL | lookup failed for %s %s", player, prop)
         return None
+
+
+# ── FANDUEL ON THE LISTS AND SLIPS (operator 2026-11-04) ─────────────────────
+# "add it to lists and slips too but send these to test channel first". Each
+# play FanDuel lists carries one more line, "💵 FanDuel 24.5 · O -104 / U -128"
+# (our side bold): under the play on the list, on the ⭐ card and under its
+# slip leg — every sport, both books. OFF until the operator approves the
+# test-channel mock: FD_ON_BOARDS=1 turns it on (the dry run forces it). One
+# FanDuel read per board, waited on at most FD_BOARD_WAIT seconds, so a board
+# never waits longer for FanDuel and posts without the lines when the read is
+# slow or down. The line rides on the play as `fd_line`, a key no store copies
+# (the records map their fields explicitly). Display only.
+FD_ON_BOARDS = (os.getenv("FD_ON_BOARDS", "0") or "0").strip().lower() in ("1", "true", "yes", "on")
+FD_BOARD_WAIT = float(os.getenv("FD_BOARD_WAIT", "30") or 30)
+
+
+def _fd_play_args(sport: str, r: dict) -> dict:
+    if sport == "tennis":
+        return {"player": r.get("player"), "prop": r.get("prop_type"), "line": r.get("line"),
+                "opponent": r.get("opponent")}
+    return {"player": r.get("player"), "prop": r.get("prop"), "line": r.get("line"),
+            "opponent": r.get("opponent")}
+
+
+async def annotate_fanduel(sport_label: str, plays, force: bool = False) -> int:
+    """Stamp `fd_line` on each play FanDuel lists (the list, the ⭐ card and the
+    slips read it); clear it on the rest. Returns how many carry one."""
+    s = str(sport_label or "").strip().lower()
+    if not (FD_ON_BOARDS or force) or s not in fanduel_view.SPORTS:
+        return 0
+    seen, todo = set(), []
+    for r in plays or []:
+        if isinstance(r, dict) and id(r) not in seen:
+            seen.add(id(r))
+            todo.append(r)
+    if not todo:
+        return 0
+    try:
+        idx = await _fd_idx(s, FD_BOARD_WAIT)
+    except Exception:  # noqa: BLE001
+        idx = None
+    n = 0
+    for r in todo:
+        fd = fanduel_view.pick(idx, **_fd_play_args(s, r))
+        side = _lean_of(r) if s == "tennis" else str(r.get("lean") or "").upper()
+        if fd:
+            r["fd_line"] = "💵 FanDuel " + fanduel_view.text(fd, side, bold_line=False)
+            n += 1
+        else:
+            r.pop("fd_line", None)
+    log.info("FANDUEL | %s board: %d of %d play(s) carry FanDuel's line%s", s, n, len(todo),
+             "" if idx else " (FanDuel unavailable)")
+    return n
+
+
+def _with_fd(text: str, r) -> str:
+    """A play's text plus its FanDuel line, when it carries one."""
+    fl = (r or {}).get("fd_line") if isinstance(r, dict) else None
+    return f"{text}\n{fl}" if fl else text
 
 
 def add_fanduel_field(e, fd, side=None):
@@ -3205,7 +3270,8 @@ def slip_embed(legs: list, *, when, sport: str, leg, star=None) -> discord.Embed
     just the sport and the date (operator, 2026-10-26: "the header for all
     sports should just be ie: 'Tennis 10/26', 'NBA 10/26'")."""
     e = discord.Embed(title=f"{sport} {when.month}/{when.day}", color=COLOR_PAIRING)
-    e.description = "\n".join(("⭐ " if x is star else "") + leg(x) for x in legs)
+    # Each leg's FanDuel line under it when it carries one (FD_ON_BOARDS).
+    e.description = "\n".join(_with_fd(("⭐ " if x is star else "") + leg(x), x) for x in legs)
     return _stamped_footer(e, when=when)
 
 
@@ -3406,6 +3472,11 @@ async def _post_list_and_slips(ch, star, slips: list, list_rows: list, *, when, 
                                leg, label: str, board) -> bool:
     """The board: the list under the @everyone, then its slips (no ping).
     Returns whether anything posted."""
+    # FanDuel's line on each play FanDuel lists (FD_ON_BOARDS; off = no read).
+    try:
+        await annotate_fanduel(sport, [star] + list(list_rows or []) + [x for s in slips for x in s])
+    except Exception:  # noqa: BLE001 — display data never costs the board
+        log.exception("FANDUEL | board annotation failed (%s) — posting without it", label)
     head, msgs = board_post(star, slips, list_rows, when=when, sport=sport, leg=leg, board=board)
     if not msgs:
         log.info("BOARD (%s): nothing to post", label)
@@ -3739,7 +3810,8 @@ def _ranked_line(pick: dict, rank: int, suppress_correlation_note: bool = False)
     # member-facing row without changing the play. Divergence is still computed
     # and available (tg_divergent / tg_book_line / tg_model_proj) for logs+audits.
     # Fantasy Score shows NO implied-claim line — it reads like any other prop.
-    return out
+    # FanDuel's line for the play, when it carries one (FD_ON_BOARDS).
+    return _with_fd(out, pick)
 
 
 def potd_embed(pick: dict) -> discord.Embed:
@@ -3784,7 +3856,8 @@ def potd_embed(pick: dict) -> discord.Embed:
         head.append(" · ".join(row))
     if loc:
         head.append(f"_{loc}_")
-    e.description = "\n".join(head)
+    # FanDuel's line for the ⭐, when it carries one (FD_ON_BOARDS).
+    e.description = _with_fd("\n".join(head), pick)
 
     stats = _ranked_stats(pick["prop_type"], data)
     if pick.get("coin_flip"):

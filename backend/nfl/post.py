@@ -198,7 +198,7 @@ def build_potd_embed(row: dict, when=None, date_label: str = None):
 
     e = discord.Embed(title=f"⭐ NFL PICK OF THE DAY — {label}",
                       color=COLOR,
-                      description=NL.join(head))
+                      description=NL.join(head + ([str(row["fd_line"])] if row.get("fd_line") else [])))
 
     # KEY STATS — the terms this number is actually made of.
     d_ = row.get("drivers") or {}
@@ -258,7 +258,8 @@ def build_board_embed(rows: list, book: str, shadow: bool = True,
         # start_rank exists because the ⭐ POTD takes #1 and the board lists
         # from #2 — the same numbering the tennis board uses, so the two read
         # as one drop rather than two competing lists.
-        description=(NL + NL).join(_ranked_line(r, i)
+        # FanDuel's line under each play the bot stamped one on (`fd_line`).
+        description=(NL + NL).join(_ranked_line(r, i) + (NL + str(r["fd_line"]) if r.get("fd_line") else "")
                                    for i, r in enumerate(shown, start_rank)))
     e.set_footer(text=f"{FOOTER_PROJECTION} • {label}")
     return e
