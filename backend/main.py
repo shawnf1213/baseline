@@ -576,6 +576,51 @@ async def board_live(book: str = "prizepicks"):
         return {"book": b, "rows": [], "count": 0, "available": False}
 
 
+@app.get("/api/fanduel/props")
+async def fanduel_props_get(sport: str = "nba", date: str = None, alt: int = 0):
+    """FanDuel's line and over/under prices on the player props we price, for
+    members to see beside our own line ("FD 13.5 · O -130 / U -102"). See
+    src/fanduel_props for the row. Display data only — nothing here feeds a
+    projection or a pick.
+
+    sport  nba | nfl | tennis
+    date   an ET date, YYYY-MM-DD; omitted = the sport's window (NBA and
+           tennis the next 30 h, NFL the next 7 days)
+    alt    1 = every alternative / ladder rung too; default 0 is the compact
+           view (the main line, and every rung only where a ladder is all
+           FanDuel offers)
+
+    Read-only: FanDuel's public API, cached in-process (~7 min per read);
+    writes nothing. A member route (gate PREMIUM, the /api default). Never
+    raises at the edge: an unreachable book answers rows [] with available
+    false and the reason."""
+    from src import fanduel_props as _fdp
+    s = (sport or "").strip().lower()
+    if s not in _fdp.SPORTS:
+        raise HTTPException(status_code=400, detail="sport must be nba, nfl or tennis")
+    d = (date or "").strip() or None
+    if d:
+        try:
+            datetime.datetime.strptime(d, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="date must be YYYY-MM-DD")
+    loop = asyncio.get_event_loop()
+    try:
+        rows = await asyncio.wait_for(
+            loop.run_in_executor(None, _fdp.props, s, d, bool(alt)), timeout=90.0)
+    except Exception as exc:  # noqa: BLE001 — Rule 2: never raise at the edge
+        logger.warning("fanduel props unavailable (%s %s): %s", s, d, exc)
+        rows = []
+    st = _fdp.status(s)
+    # available: FanDuel's listing was read (fresh or, while refused, the last
+    # good one). refused: this sweep hit a 403/429 and served cached reads.
+    return {"sport": s, "date": d, "alt": bool(alt), "rows": rows, "n": len(rows),
+            "fetched_at": _fdp.oldest_fetch(rows),
+            "available": bool(st.get("available")), "refused": bool(st.get("refused")),
+            "reason": st.get("reason"),
+            "events": st.get("events"), "missing_reads": st.get("missing")}
+
+
 @app.get("/api/nfl/players")
 async def nfl_players_get(slate_date: str = None, player: str = None):
     """Published NFL player profiles. Public, read-only."""

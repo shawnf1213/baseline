@@ -1,0 +1,122 @@
+{
+ "alcaraz": {
+  "competition_id": 12842240,
+  "event_id": 36277500,
+  "event_name": "Alex Michelsen v Carlos Alcaraz",
+  "found": true,
+  "game_spread": {
+   "opponent": {
+    "american": -120,
+    "decimal": 1.8333,
+    "handicap": 4.5,
+    "runner": "Alex Michelsen +4.5"
+   },
+   "player": {
+    "american": -135,
+    "decimal": 1.7407,
+    "handicap": -4.5,
+    "runner": "Carlos Alcaraz -4.5"
+   }
+  },
+  "moneyline": {
+   "opponent": {
+    "american": 460,
+    "decimal": 5.6,
+    "runner": "Alex Michelsen"
+   },
+   "player": {
+    "american": -650,
+    "decimal": 1.1538,
+    "runner": "Carlos Alcaraz"
+   }
+  },
+  "open_ts": 1793815200.0,
+  "source": "fanduel",
+  "win_a_set": {
+   "opponent": {
+    "no": {
+     "american": -168,
+     "decimal": 1.5952,
+     "runner": "Alex Michelsen No"
+    },
+    "yes": {
+     "american": 124,
+     "decimal": 2.24,
+     "runner": "Alex Michelsen Yes"
+    }
+   },
+   "player": {
+    "no": {
+     "american": 730,
+     "decimal": 8.3,
+     "runner": "Carlos Alcaraz No"
+    },
+    "yes": {
+     "american": -1800,
+     "decimal": 1.0556,
+     "runner": "Carlos Alcaraz Yes"
+    }
+   }
+  }
+ },
+ "michelsen": {
+  "competition_id": 12842240,
+  "event_id": 36277500,
+  "event_name": "Alex Michelsen v Carlos Alcaraz",
+  "found": true,
+  "game_spread": {
+   "opponent": {
+    "american": -135,
+    "decimal": 1.7407,
+    "handicap": -4.5,
+    "runner": "Carlos Alcaraz -4.5"
+   },
+   "player": {
+    "american": -120,
+    "decimal": 1.8333,
+    "handicap": 4.5,
+    "runner": "Alex Michelsen +4.5"
+   }
+  },
+  "moneyline": {
+   "opponent": {
+    "american": -650,
+    "decimal": 1.1538,
+    "runner": "Carlos Alcaraz"
+   },
+   "player": {
+    "american": 460,
+    "decimal": 5.6,
+    "runner": "Alex Michelsen"
+   }
+  },
+  "open_ts": 1793815200.0,
+  "source": "fanduel",
+  "win_a_set": {
+   "opponent": {
+    "no": {
+     "american": 730,
+     "decimal": 8.3,
+     "runner": "Carlos Alcaraz No"
+    },
+    "yes": {
+     "american": -1800,
+     "decimal": 1.0556,
+     "runner": "Carlos Alcaraz Yes"
+    }
+   },
+   "player": {
+    "no": {
+     "american": -168,
+     "decimal": 1.5952,
+     "runner": "Alex Michelsen No"
+    },
+    "yes": {
+     "american": 124,
+     "decimal": 2.24,
+     "runner": "Alex Michelsen Yes"
+    }
+   }
+  }
+ }
+}
