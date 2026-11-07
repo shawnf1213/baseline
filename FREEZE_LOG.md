@@ -7204,3 +7204,12 @@ read the tag.
 
 **Deploy.** nba/store.py is in the projshare fingerprint, so backend and bot
 both, one at a time.
+
+**Deployed 2026-11-07**, one at a time through `scripts/deploy.sh`:
+- backend `270e6a5a` 12:40 ET, live 12:43: NBA record, tennis record and
+  /api/sports answer 200.
+- bot `22d017aa` 12:43 ET, live 12:45: slash commands synced; "FANDUEL LINES
+  … ON"; NBA boards 11:00, rescan 15:00, resolver and recaps armed with the
+  durable posted mark; the catch-up skipped every recap already posted
+  (nothing re-posted); no errors.
+- Tonight's 11/7 NBA recaps are the first built this way.
