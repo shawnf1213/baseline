@@ -95,7 +95,8 @@ def _key_id() -> str:
 
 
 def _private_key_pem() -> str:
-    return (os.getenv("APPLE_SIWA_PRIVATE_KEY") or "").strip().replace("\\n", "\n")
+    # Pasted on one line ("\n" written out) or piped from a Windows shell (CRLF).
+    return (os.getenv("APPLE_SIWA_PRIVATE_KEY") or "").strip().replace("\\n", "\n").replace("\r", "")
 
 
 def revocation_configured() -> bool:

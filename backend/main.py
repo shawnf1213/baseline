@@ -4763,6 +4763,22 @@ async def magic_code(req: Request):
             "email": email}
 
 
+@app.get("/api/auth/apple/config")
+def auth_apple_config():
+    """Which Sign in with Apple settings are present (never a value), and
+    whether the key loads — so a deploy can be checked without reading it."""
+    from src import apple_signin
+    out = apple_signin.config_status()
+    if out.get("revocation_ready"):
+        try:
+            apple_signin.client_secret()
+            out["key_loads"] = True
+        except Exception as exc:  # noqa: BLE001
+            out["key_loads"] = False
+            out["key_error"] = type(exc).__name__
+    return out
+
+
 @app.post("/api/auth/apple")
 async def auth_apple(req: Request):
     """Sign in with Apple (App Review guideline 4.8, 2026-11-07) — see

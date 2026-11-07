@@ -245,6 +245,22 @@ class WithKey(Base):
                          (siwa.REVOKE_URL, "rt-1", "refresh_token"))
         self.assertFalse([k for k in self.cache.d if not k.startswith("siwa_used:")])
 
+    def test_a_key_piped_from_a_windows_shell_loads(self):
+        with mock.patch.dict(os.environ, {"APPLE_SIWA_PRIVATE_KEY": EC_PEM.replace("\n", "\r\n")}):
+            self.assertTrue(siwa.revocation_configured())
+            siwa.client_secret()
+
+    @unittest.skipIf(_main is None if "_main" in globals() else False, "main.py did not import here")
+    def test_config_endpoint_reports_presence_only(self):
+        out = _main.auth_apple_config()
+        self.assertEqual((out["key_id_set"], out["private_key_set"], out["revocation_ready"],
+                          out["key_loads"]), (True, True, True, True))
+        self.assertNotIn("BEGIN", json.dumps(out))
+        self.assertNotIn("ABC123DEFG", json.dumps(out))
+        with mock.patch.dict(os.environ, {"APPLE_SIWA_KEY_ID": "", "APPLE_SIWA_PRIVATE_KEY": ""}):
+            out = _main.auth_apple_config()
+        self.assertEqual((out["revocation_ready"], "key_loads" in out), (False, False))
+
     def test_a_failed_exchange_still_signs_in(self):
         with mock.patch("requests.post", self.fake_post({siwa.TOKEN_URL: FakeResp(400, {"error": "invalid_grant"})})):
             out = siwa.sign_in(token(), authorization_code="stale")
