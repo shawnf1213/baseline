@@ -35,6 +35,17 @@ def is_star(r) -> bool:
     return bool(r.get("is_star") or r.get("is_potd"))
 
 
+# THE NBA RECORD'S DRIVERS WERE CUT AT 4,000 CHARACTERS (nba/store.py until
+# 2026-11-07, FREEZE_LOG 89). Since the absences block joined them (10/29) nearly
+# every NBA row is unparseable JSON, so the list's "single" tag went unread and
+# the recaps paired the whole list into slips — 5 "slips" where 2 posted
+# (operator, 2026-11-07: "nba recaps posting slips that did not post only 2
+# slips for nba post at this time"). The tag sits ~1,700 characters in, well
+# inside the kept part, written by json.dumps exactly as below, so a cut
+# document is read by its text.
+_SINGLE_TAG = '"post_kind": "single"'
+
+
 def is_single(r) -> bool:
     """A play posted as a SINGLE (FREEZE_LOG 82: slips only from confidence
     bands with a 60%+ graded record): tennis logs it as pick_group "single",
@@ -46,8 +57,8 @@ def is_single(r) -> bool:
         try:
             import json as _json
             d = _json.loads(d)
-        except Exception:  # noqa: BLE001
-            d = None
+        except Exception:  # noqa: BLE001 — a cut document: read the tag's text
+            return _SINGLE_TAG in d
     return isinstance(d, dict) and d.get("post_kind") == "single"
 
 

@@ -66,6 +66,36 @@ def available() -> bool:
     return bool(d.get("ready"))
 
 
+# THE DRIVERS DOCUMENT IS NEVER CUT MID-DOCUMENT (2026-11-07, FREEZE_LOG 89).
+# It was sliced at 4,000 characters, and once the absences block joined it
+# (10/29) nearly every posted pick's drivers were unparseable JSON: the recap
+# could not read the list's "single" tag and showed the whole list as slips
+# (operator: "nba recaps posting slips that did not post"). The column is
+# unbounded; the cap only keeps a runaway row small. Over it, the bulkiest
+# blocks go first (named in "_shed"), then everything but the scalars —
+# nfl/store._drivers_json made the same fix.
+DRIVERS_MAX = 16000
+_DRIVERS_SHED = ("absences", "projection_by_version", "per_stat")
+
+
+def _drivers_json(d: dict) -> str:
+    """`d` as JSON no longer than DRIVERS_MAX that always parses."""
+    s = _json.dumps(d, default=str)
+    shed = []
+    for k in _DRIVERS_SHED:
+        if len(s) <= DRIVERS_MAX:
+            break
+        if k in d:
+            d = {kk: vv for kk, vv in d.items() if kk != k}
+            shed.append(k)
+            s = _json.dumps({**d, "_shed": shed}, default=str)
+    if len(s) > DRIVERS_MAX:
+        s = _json.dumps({"_truncated": True, **{k: v for k, v in d.items()
+                                                if v is None or isinstance(v, (bool, int, float, str))}},
+                        default=str)
+    return s
+
+
 def log_board(rows: list, book: str, slate_date: str, star_player=None,
               shadow: bool = True, season=None, preseason: bool = False) -> int:
     """Persist a posted board. Returns rows written; 0 when unavailable.
@@ -112,7 +142,10 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
             # under-projected, and only the drivers could say whether the volume
             # term or the rate term was at fault. Here the equivalent question
             # is minutes versus per-minute rate, and it will be asked.
-            "drivers": _json.dumps({
+            "drivers": _drivers_json({
+                # Slip or single (FREEZE_LOG 82) — the recap reads it. First,
+                # so it leads the document whatever follows.
+                "post_kind": r.get("post_kind"),
                 # model_projection is the fair line since 2026-10-12; the
                 # expected value rides here for any mean-based analysis.
                 "projection_mean": r.get("projection_mean"),
@@ -136,8 +169,6 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 # FREEZE_LOG 82: `confidence` is the calibrated chance shown;
                 # the framework's number that chose the play rides here.
                 "confidence_framework": r.get("confidence_framework"),
-                # Slip or single (FREEZE_LOG 82) — the recap reads it.
-                "post_kind": r.get("post_kind"),
                 "calibration": r.get("calibration"),
                 # The calibrated chance of hitting, in shadow (2026.10.22).
                 "conf_shadow": r.get("conf_shadow"),
@@ -163,7 +194,7 @@ def log_board(rows: list, book: str, slate_date: str, star_player=None,
                 "minutes_current": r.get("minutes_current"),
                 "minutes_prior": r.get("minutes_prior"),
                 "absences": r.get("absences"),
-            }, default=str)[:4000],
+            }),
         } for r in rows if r.get("player")]
         d = _post("/api/nba/results/log", {"picks": payload})
         n = int(d.get("written") or 0)

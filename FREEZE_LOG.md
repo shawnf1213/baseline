@@ -7157,3 +7157,50 @@ service; C: had run out of space (0.4 GB free after clearing).
   from it, 11/4's recap is Slip 1 Fritz + Medvedev and the singles, 11/5's is
   "⭐ Slip · from the 11/3 board" Shubladze + Tjen and Eala, and today's 15:00
   poll still sees the 11/5 card as unposted.
+
+## Entry 89 — The NBA recaps show the slips that posted; the record's drivers are never cut mid-document (operator 2026-11-07)
+
+*Operator, 2026-11-07, on the 11/6 recaps: "nba recaps posting slips that did
+not post only 2 slips for nba post at this time".*
+
+**What happened.** The NBA board posts its LIST (up to 10 plays), then at most
+two slips from the top four (entry 82). Every play is logged; the list-only
+plays carry `drivers.post_kind = "single"`, which is how slipview keeps them
+out of the slips. nba/store.py sliced the drivers JSON at 4,000 characters,
+and since the absences block joined it (10/29) the slice cut nearly every row
+mid-document: 125 of 142 NBA rows since 10/28, every list-only row from
+11/4 on. The tag was in the text but the document did not parse, so the
+11/4-11/7 recaps paired the whole list into five "slips" (11/6 PrizePicks
+read "Slips 3/5"; two slips posted). Tennis (pick_group column) and NFL
+(nfl/store._drivers_json, never cut) were not affected; the website does not
+read the tag.
+
+**The fix.**
+- `slipview.is_single` reads a document that does not parse by its text:
+  `"post_kind": "single"`, written by json.dumps exactly so, ~1,700
+  characters in, inside the kept part on every row. That fixes the reading of
+  every row already logged, tonight's 11/7 included.
+- `nba/store._drivers_json` writes the drivers whole (the column is
+  unbounded); over `DRIVERS_MAX` 16,000 it sheds absences, then
+  projection_by_version, then per_stat (named in `_shed`), and as a last
+  resort keeps the scalars with `_truncated`. It always parses. `post_kind`
+  now leads the document.
+- Rows logged before this keep their cut tails (mostly the absences block):
+  that part is gone.
+
+**Checked.**
+- `tests/test_nba_recap_singles.py` (10): cut documents read by the tag; the
+  11/6 PrizePicks record rebuilds as ⭐ Slip + Slip 2 + six singles, Slips
+  2/2; drivers always parse, shed only past the cap; log_board writes the tag
+  first. Related suites (nba_priced, pick_slate, nfl_priced) 54/54.
+- On the live record, print-only, the new code builds: 11/6 PrizePicks ⭐
+  Slip Queta + SGA (cashed), Slip 2 Keldon Johnson + Jaylen Brown (cashed),
+  Today's Picks the other six, Slips 2/2, Picks 7/10; 11/6 Underdog ⭐ Slip
+  Okongwu + Brown (missed), Slip 2 LaMelo Ball + Coby White (cashed), Slips
+  1/2; 11/7 Underdog ⭐ Slip Towns + Nembhard, Slip 2 Avdija + Jalen Johnson
+  — the slips as posted. 11/5 posted one slip a book (one per game) and reads
+  so.
+- The posted 11/4-11/6 recaps stand as posted (no message is deleted).
+
+**Deploy.** nba/store.py is in the projshare fingerprint, so backend and bot
+both, one at a time.
