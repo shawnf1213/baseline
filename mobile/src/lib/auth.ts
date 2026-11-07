@@ -16,6 +16,7 @@
 // to baseline://auth. The redirect registered with Discord is the backend
 // callback either way, so nothing changes in the Discord developer portal.
 import { Platform } from 'react-native'
+import * as AppleAuthentication from 'expo-apple-authentication'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import * as Linking from 'expo-linking'
@@ -72,6 +73,41 @@ export async function signInWithDiscord(force = false): Promise<Me> {
   const tok = Linking.parse(res.url).queryParams?.session
   if (typeof tok !== 'string' || !tok) throw new Error('No session returned')
   await setSession(tok)
+  return fetchMe()
+}
+
+// ── Sign in with Apple ───────────────────────────────────────────────────────
+// App Review guideline 4.8 (2026-11-07): an app with Discord sign-in must also
+// offer a login that collects only name and email, lets the user keep their
+// email private, and does no ad tracking — Sign in with Apple. iOS shows
+// Apple's own sheet; the backend verifies Apple's signed identity token
+// (backend src/apple_signin.py) and answers with the same email session the
+// email code does, so membership, In-App Purchase and account deletion work
+// unchanged. Only the email scope is asked for — never the name.
+export async function appleSignInAvailable(): Promise<boolean> {
+  if (Platform.OS !== 'ios') return false
+  try { return await AppleAuthentication.isAvailableAsync() } catch { return false }
+}
+
+// Resolves null when the user closes Apple's sheet — nothing to report.
+export async function signInWithApple(): Promise<Me | null> {
+  let cred: AppleAuthentication.AppleAuthenticationCredential
+  try {
+    cred = await AppleAuthentication.signInAsync({
+      requestedScopes: [AppleAuthentication.AppleAuthenticationScope.EMAIL],
+    })
+  } catch (e: any) {
+    if (e?.code === 'ERR_REQUEST_CANCELED') return null
+    throw new Error('Apple sign-in did not complete. Please try again.')
+  }
+  if (!cred.identityToken) throw new Error('Apple sign-in did not complete. Please try again.')
+  // The authorization code lets the backend revoke Apple's tokens if the
+  // account is ever deleted (guideline 5.1.1(v)).
+  const r = await api.post<{ session: string }>('/api/auth/apple', {
+    identity_token: cred.identityToken,
+    ...(cred.authorizationCode ? { authorization_code: cred.authorizationCode } : {}),
+  })
+  await setSession(r.session)
   return fetchMe()
 }
 

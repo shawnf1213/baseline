@@ -46,7 +46,7 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
   </header>
 
   <h1>Privacy Policy</h1>
-  <p class="meta">Last updated 6 October 2026</p>
+  <p class="meta">Last updated 7 November 2026</p>
 
   <p>Baseline (“we”, “us”) operates <a href="https://baselineev.com">baselineev.com</a>,
   the Baseline iOS app, and an associated Discord bot. This policy explains
@@ -69,6 +69,12 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
     <li><strong>Discord user ID and username</strong> — if you connect Discord.
     We use this to check whether you hold the premium role in our server and to
     grant it after a purchase.</li>
+    <li><strong>The email address Apple shares</strong> — if you use Sign in
+    with Apple in the iOS app. If you chose Hide My Email, this is a private
+    relay address Apple forwards to you, and we never see your real one. We do
+    not ask Apple for your name. We also keep Apple's identifier for your
+    sign-in and a token Apple issues, used only to revoke the connection when
+    you delete your account.</li>
   </ul>
 
   <h3>Billing</h3>
@@ -104,15 +110,15 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
 
   <h3>The iOS app</h3>
   <p>The app signs you in the same way the website does (Discord, or a code
-  sent to your email) and holds the same account data — nothing extra about you
-  is created by installing it. Two things live on your phone only and never
+  sent to your email), or with Sign in with Apple, and holds the same account
+  data — nothing extra about you is created by installing it. Two things live on your phone only and never
   reach us: the players you save, and your notification preferences. If you
   turn on notifications, we store the <strong>push token</strong> Apple and Expo
   issue for your install, tied to your account, so that we can tell you when a
   board or a day's results post. It is removed when you sign out, when you
   delete your account, or when your membership lapses. The app contains no
   analytics, advertising or tracking SDKs, and no third-party login other than
-  Discord.</p>
+  Discord and Sign in with Apple.</p>
 
   <h2>2. What we do <em>not</em> do</h2>
   <ul>
@@ -133,6 +139,7 @@ footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);
     <tr><th>Provider</th><th>What it handles</th></tr>
     <tr><td>Stripe</td><td>Payments and subscription billing</td></tr>
     <tr><td>Discord</td><td>Sign-in and premium role in our server</td></tr>
+    <tr><td>Apple</td><td>Sign in with Apple and App Store subscriptions (In-App Purchase) in the iOS app</td></tr>
     <tr><td>Resend</td><td>Sending sign-in links and codes by email</td></tr>
     <tr><td>Railway</td><td>Application hosting and database</td></tr>
     <tr><td>Vercel</td><td>Website hosting</td></tr>

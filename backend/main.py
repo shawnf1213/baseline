@@ -4598,11 +4598,22 @@ def account_delete(req: Request, payload: dict = Body(default=None)):
     if not res.get("ok"):
         raise HTTPException(status_code=503,
                             detail=res.get("reason") or "could not delete")
+    # SIGN IN WITH APPLE TOKENS ARE REVOKED (guideline 5.1.1(v)) and every
+    # siwa_* entry for the address forgotten — src/apple_signin.py. Never
+    # blocks the deletion, which has already happened.
+    apple_revoked = None
+    if kind == "email":
+        try:
+            from src import apple_signin
+            apple_revoked = apple_signin.revoke_for_email(sub).get("revoked")
+        except Exception:  # noqa: BLE001
+            logger.exception("account delete: Sign in with Apple revocation failed")
     # Say plainly that billing is untouched. Cancelling here would throw away
     # time already paid for; leaving it unsaid would surprise them on the next
     # invoice. Neither is acceptable, so it is reported.
     return {"ok": True,
             "deleted": {"subscriptions": res.get("subscriptions", 0)},
+            **({"apple_tokens_revoked": apple_revoked} if apple_revoked is not None else {}),
             "billing_still_active": res.get("active_subscription", False),
             "note": ("Your personal data has been removed. A paid subscription "
                      "is NOT cancelled by deleting your account — manage or "
@@ -4750,6 +4761,45 @@ async def magic_code(req: Request):
     return {"session": discord_auth.make_session(email, email.split("@")[0],
                                                  kind="email"),
             "email": email}
+
+
+@app.post("/api/auth/apple")
+async def auth_apple(req: Request):
+    """Sign in with Apple (App Review guideline 4.8, 2026-11-07) — see
+    src/apple_signin.py. Body: {"identity_token", "authorization_code"?,
+    "nonce"?}. Answers like /api/auth/magic/code: an EMAIL session for the
+    address Apple vouches for (real, or a private relay with Hide My Email), so
+    access, In-App Purchase linking and deletion follow the email paths."""
+    from src import apple_signin, discord_auth, magic_link
+    try:
+        body = await req.json()
+    except Exception:  # noqa: BLE001
+        body = None
+    body = body if isinstance(body, dict) else {}
+    tok = str(body.get("identity_token") or "")
+    if not tok:
+        raise HTTPException(status_code=400, detail="identity_token required")
+    try:
+        out = await asyncio.to_thread(apple_signin.sign_in, tok,
+                                      str(body.get("authorization_code") or ""),
+                                      str(body.get("nonce") or ""))
+    except apple_signin.NoEmail:
+        raise HTTPException(status_code=400,
+                            detail="Your Apple ID didn't share an email address. "
+                                   "Use Continue with email instead.")
+    except apple_signin.NotVerified as exc:
+        logger.warning("apple sign-in refused: %s", exc)
+        raise HTTPException(status_code=401,
+                            detail="Apple sign-in could not be verified. Please try again.")
+    email = out["email"]
+    # Same open sign-up rule as the email code (FREEZE_LOG 72).
+    if not magic_link.OPEN_SIGNUP and not discord_auth.access_for_email(email).get("active"):
+        raise HTTPException(status_code=403, detail="no active subscription")
+    # A relay address's local part is random letters, so a private one shows
+    # as "Apple ID" wherever the app names the account.
+    name = "Apple ID" if out.get("private") else email.split("@")[0]
+    return {"session": discord_auth.make_session(email, name, kind="email"),
+            "email": email, "private_email": bool(out.get("private"))}
 
 
 # ── BILLING (Stripe) ─────────────────────────────────────────────────────────

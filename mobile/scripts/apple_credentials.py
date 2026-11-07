@@ -169,5 +169,74 @@ def main():
     print("wrote credentials.json (git-ignored) — eas.json production profile uses credentialsSource: local")
 
 
+def _bundle_id() -> str:
+    st, d = call("GET", f"/v1/bundleIds?filter[identifier]={BUNDLE_ID}")
+    rows = [b for b in d.get("data", []) if b["attributes"].get("identifier") == BUNDLE_ID] if st == 200 else []
+    if not rows:
+        fail("bundle id lookup", d)
+    return rows[0]["id"]
+
+
+def _ensure_capability(bid: str, cap: str, settings: list = None) -> None:
+    st, d = call("GET", f"/v1/bundleIds/{bid}/bundleIdCapabilities")
+    if st != 200:
+        fail("capability lookup", d)
+    if cap in {c["attributes"].get("capabilityType") for c in d.get("data", [])}:
+        print(f"{cap}: already on")
+        return
+    attrs = {"capabilityType": cap, **({"settings": settings} if settings else {})}
+    st, d = call("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+        "attributes": attrs, "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}}}}})
+    if st not in (200, 201):
+        fail(f"{cap} capability", d)
+    print(f"{cap}: enabled")
+
+
+def siwa_profile():
+    """SIGN IN WITH APPLE (App Review guideline 4.8, 2026-11-07).
+
+        python scripts/apple_credentials.py --siwa-profile
+
+    Turns on the App ID's Sign in with Apple capability (as a primary App ID)
+    and issues a NEW App Store profile for the SAME distribution certificate
+    credentials.json already names — a capability change invalidates the old
+    profile, and minting a second certificate (main()) is not needed. Replaces
+    .secrets/baseline_appstore.mobileprovision (the old one is kept beside it
+    as .bak); credentials.json is unchanged. Nothing secret is printed."""
+    creds = json.load(open(os.path.join(ROOT, "credentials.json")))["ios"]
+    serial = os.path.basename(creds["distributionCertificate"]["path"])[len("dist_"):-len(".p12")].upper()
+    bid = _bundle_id()
+    print(f"bundle id: {BUNDLE_ID} ({bid})")
+    _ensure_capability(bid, "PUSH_NOTIFICATIONS")
+    _ensure_capability(bid, "APPLE_ID_AUTH", [{"key": "APPLE_ID_AUTH_APP_CONSENT",
+                                               "options": [{"key": "PRIMARY_APP_CONSENT"}]}])
+    st, d = call("GET", "/v1/certificates?filter[certificateType]=DISTRIBUTION&limit=200")
+    if st != 200:
+        fail("certificate lookup", d)
+    certs = [c for c in d.get("data", []) if str(c["attributes"].get("serialNumber") or "").upper() == serial]
+    if not certs:
+        fail(f"the distribution certificate {serial[:8]}… named by credentials.json is not on the account")
+    cert_id = certs[0]["id"]
+    print(f"distribution certificate: {serial[:8]}… expires {certs[0]['attributes'].get('expirationDate')}")
+    name = f"{APP_NAME} App Store SIWA {dt.date.today().isoformat()}"
+    st, d = call("POST", "/v1/profiles", {"data": {"type": "profiles",
+        "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
+        "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bid}},
+                          "certificates": {"data": [{"type": "certificates", "id": cert_id}]}}}})
+    if st not in (200, 201):
+        fail("profile create", d)
+    prof = d["data"]["attributes"]
+    raw = base64.b64decode(prof["profileContent"])
+    if b"com.apple.developer.applesignin" not in raw:
+        fail("the new profile does not carry the Sign in with Apple entitlement")
+    prof_path = os.path.join(ROOT, creds["provisioningProfilePath"])
+    if os.path.exists(prof_path):
+        os.replace(prof_path, prof_path + f".{dt.date.today().isoformat()}.bak")
+    with open(prof_path, "wb") as f:
+        f.write(raw)
+    print(f"provisioning profile created: {prof['name']} (uuid {prof.get('uuid')}, "
+          f"expires {prof.get('expirationDate')}) — carries com.apple.developer.applesignin")
+
+
 if __name__ == "__main__":
-    main()
+    siwa_profile() if "--siwa-profile" in sys.argv else main()

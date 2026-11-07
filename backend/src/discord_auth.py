@@ -426,7 +426,10 @@ def access_for_email(email: str) -> dict:
         "plan": sub.get("plan") or "", "period_end": sub.get("period_end"),
         "cancels_at_period_end": sub.get("cancels_at_period_end", False),
         "subscription_status": sub.get("status") or "none",
-        "email": email, "username": email.split("@")[0] if email else "",
+        # A Sign in with Apple private relay's local part is random letters
+        # (src/apple_signin.py), so it is named for what it is.
+        "email": email, "username": (("Apple ID" if email.lower().endswith("@privaterelay.appleid.com")
+                                      else email.split("@")[0]) if email else ""),
         # Drives the in-app "connect Discord for the server role" prompt. False
         # means this subscriber is paying for a role the sync cannot grant,
         # because it skips every subscription with no Discord id.

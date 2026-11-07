@@ -1782,6 +1782,23 @@ def cache_set(key: str, value, ttl_seconds: int = None) -> bool:
         return False
 
 
+def cache_delete(key: str) -> bool:
+    """Remove ``key`` (account deletion forgets what sign-in stored, see
+    apple_signin.revoke_for_email). True when the row is gone or never existed;
+    False when the store is unavailable."""
+    if not _READY:
+        return False
+    try:
+        with _session() as s:
+            row = s.get(CacheEntry, key)
+            if row is not None:
+                s.delete(row)
+            return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("cache_delete(%s) failed: %s", key, str(exc)[:120])
+        return False
+
+
 def cache_stats() -> dict:
     """Row count + oldest/newest write — for verifying the layer is actually
     persisting rather than silently no-opping."""

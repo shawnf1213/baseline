@@ -7213,3 +7213,62 @@ both, one at a time.
   durable posted mark; the catch-up skipped every recap already posted
   (nothing re-posted); no errors.
 - Tonight's 11/7 NBA recaps are the first built this way.
+
+## Entry 90 — Sign in with Apple in the iOS app (App Review guideline 4.8, 2026-11-07) — LOCAL, NOT DEPLOYED
+
+*App Review rejected version 1.0 under Guideline 4.8 (Login Services): the
+app uses a third-party login (Discord) but offers no equivalent login that
+limits data collection to name and email, lets users keep their email
+private, and does no ad tracking. Sign in with Apple meets all three; the
+email-code sign-in cannot keep the address private.*
+
+**The app** (both trees: the review line `E:\tmp\ios-release` /
+`ios-1.0-review`, and this branch):
+- Apple's own "Continue with Apple" button heads the sign-in screen, white on
+  the dark ground, the same size as the others, shown where iOS supports it.
+- It asks for the email scope only, never the name. A closed sheet is not an
+  error.
+- `expo-apple-authentication ~57.0.2`, `ios.usesAppleSignIn`. The build
+  carries `com.apple.developer.applesignin` beside push (expo config
+  introspection).
+
+**The backend** — `POST /api/auth/apple`, `src/apple_signin.py`:
+- Verifies Apple's RS256 identity token against appleid.apple.com/auth/keys:
+  issuer, audience com.baselineev.app, expiry (2-minute skew), a subject, and
+  the nonce when one is sent.
+- Each token signs in once.
+- Answers with the SAME email session the email code mints. Access, In-App
+  Purchase linking (app_email), push, P/L and account deletion therefore need
+  no new branch.
+- The first address seen for an Apple user is kept (`siwa_sub`), so later
+  sign-ins land on the same account.
+- Hide My Email relay addresses work; /api/auth/me names them "Apple ID".
+- Account deletion revokes Apple's tokens (guideline 5.1.1(v)) once a Sign in
+  with Apple key is set (`APPLE_SIWA_KEY_ID`, `APPLE_SIWA_PRIVATE_KEY`).
+  Sign-in exchanges the authorization code for a refresh token (`siwa_rt`);
+  deletion revokes it. Every siwa_* entry for the address is forgotten either
+  way (`database.cache_delete`, new).
+
+**Signing.** `scripts/apple_credentials.py --siwa-profile` turns on the App ID's
+Sign in with Apple capability (primary App ID). It issues a new App Store
+profile for the SAME certificate credentials.json names (dist_5393CB85…), and
+refuses a profile without the entitlement.
+
+**Privacy page.** Sign in with Apple, what Apple shares, and Apple as a provider.
+
+**Checked.**
+- `tests/test_apple_signin.py` (21), against a stand-in Apple key:
+  - refused tokens: wrong app, issuer, expiry, future iat, key, kid, alg,
+    tampering; the nonce;
+  - one use per token; the kept address; relay addresses;
+  - the code exchange's ES256 client secret, which verifies;
+  - revocation with and without a key;
+  - the endpoint, and deletion revoking for email sessions only.
+- Backend suite 213/213. Both app trees typecheck.
+
+**Waiting on the operator.**
+- The Apple capability + profile (ASC API).
+- Backend and website deploys.
+- EAS build 16 from the review line, and its upload.
+- The Sign in with Apple key.
+- The resubmission.

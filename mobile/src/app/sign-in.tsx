@@ -1,10 +1,12 @@
-// Sign in — both doors the website has, nothing it does not (ruling 1).
-import { useState } from 'react'
+// Sign in — both doors the website has, plus Sign in with Apple, which App
+// Review requires beside Discord (guideline 4.8, 2026-11-07).
+import { useEffect, useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
+import * as AppleAuthentication from 'expo-apple-authentication'
 import { Redirect, router } from 'expo-router'
 import { Screen } from '@/components/Screen'
 import { Button, Card, Disclaimer, Muted } from '@/components/ui'
-import { signInWithDiscord, requestEmailCode, verifyEmailCode } from '@/lib/auth'
+import { appleSignInAvailable, signInWithApple, signInWithDiscord, requestEmailCode, verifyEmailCode } from '@/lib/auth'
 import { useSession } from '@/lib/session'
 import { F, T } from '@/theme'
 import { FooterLinks } from './welcome'
@@ -24,6 +26,8 @@ export default function SignIn() {
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [appleOk, setAppleOk] = useState(false)
+  useEffect(() => { appleSignInAvailable().then(setAppleOk) }, [])
   // Already a member (cold start restored a keychain session, or a deep link
   // landed here) — there is nothing to sign in to.
   if (status === 'active') return <Redirect href="/(tabs)" />
@@ -37,6 +41,12 @@ export default function SignIn() {
   }
   const discord = (force = false) => run(async () => {
     const me = await signInWithDiscord(force)
+    apply(me)
+    router.replace(me.active ? '/(tabs)' : '/locked')
+  })
+  const apple = () => run(async () => {
+    const me = await signInWithApple()
+    if (!me) return            // closed Apple's sheet
     apply(me)
     router.replace(me.active ? '/(tabs)' : '/locked')
   })
@@ -59,6 +69,16 @@ export default function SignIn() {
 
       {step === 'choose' ? (
         <>
+          {/* Apple's own button, first and the same size as the others (Human
+              Interface Guidelines); white on the app's dark ground. */}
+          {appleOk ? (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+              cornerRadius={T.r2}
+              style={s.apple}
+              onPress={() => { if (!busy) apple() }} />
+          ) : null}
           <Button label="Continue with Discord" onPress={() => discord(false)} busy={busy} />
           <Button label="Use a different Discord account" kind="quiet" onPress={() => discord(true)} disabled={busy} />
           <View style={s.or}><View style={s.rule} /><Muted>or</Muted><View style={s.rule} /></View>
@@ -117,6 +137,7 @@ export default function SignIn() {
 const s = StyleSheet.create({
   brand: { alignItems: 'center', marginTop: T.s6, marginBottom: T.s5, gap: 6 },
   wordmark: { fontFamily: F.condHeavy, fontSize: 34, letterSpacing: 6, color: T.white },
+  apple: { width: '100%', height: 52 },
   or: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: T.s2 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: T.glassLine },
   label: { fontFamily: F.condBold, fontSize: 11, letterSpacing: 1.3, textTransform: 'uppercase', color: T.muted, marginBottom: 8 },

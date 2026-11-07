@@ -11,6 +11,7 @@
     "ios": {
       "bundleIdentifier": "com.baselineev.app",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UIViewControllerBasedStatusBarAppearance": false
@@ -35,6 +36,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-apple-authentication",
       "expo-iap",
       [
         "expo-font",
