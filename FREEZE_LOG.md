@@ -7294,3 +7294,7 @@ refuses a profile without the entitlement.
   the new profile. Submitted to App Store Connect (submission `5ead22c6`),
   VALID 13:52, attached to version 1.0 (REJECTED -> awaiting the operator's
   Add for Review + Submit).
+- The operator set `APPLE_SIWA_PRIVATE_KEY` (key 4V3RZ4W9ZS) with
+  `--skip-deploys`. backend `38300de8` 14:01 ET, live 14:03:
+  `/api/auth/apple/config` answers revocation_ready true, key_loads true
+  (presence only, no value). Account deletion now revokes Apple's tokens.
