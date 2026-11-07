@@ -7272,3 +7272,25 @@ refuses a profile without the entitlement.
 - EAS build 16 from the review line, and its upload.
 - The Sign in with Apple key.
 - The resubmission.
+
+**Shipped 2026-11-07 (operator: "yes" to the capability, backend, website and build 16):**
+- 13:2x: Sign in with Apple turned on for com.baselineev.app (ASC API,
+  primary App ID). New App Store profile "Baseline App Store SIWA
+  2026-11-07" for the same certificate, carrying
+  com.apple.developer.applesignin; copied into both .secrets folders (the old
+  profile kept as .bak).
+- `APPLE_SIWA_KEY_ID` set on the backend with `--skip-deploys` (the Key ID is
+  not secret). The private key is the operator's to set; Claude does not
+  enter keys.
+- backend `ac279a7f` 13:31 ET, live 13:34. POST /api/auth/apple answers 400
+  to an empty body and 401 to a forged token; /api/auth/me and the summary
+  are unchanged. The config endpoint (`8023a36`) goes out with the redeploy
+  that loads the key.
+- website `baseline-ayo6pf4ef`, aliased to baselineev.com, www and
+  baselineev.vercel.app: the privacy page is updated on all three. The main
+  bundle is unchanged (Vercel rebuilt index-CULHuBwu.js, byte for byte the
+  11/04 build).
+- iOS build 16, EAS `9fddd119`, from the review line `a426160`, signed with
+  the new profile. Submitted to App Store Connect (submission `5ead22c6`),
+  VALID 13:52, attached to version 1.0 (REJECTED -> awaiting the operator's
+  Add for Review + Submit).
