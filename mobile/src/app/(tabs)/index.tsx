@@ -21,13 +21,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useIsFocused } from 'expo-router'
-import { Disclaimer, Empty, Icon, Muted, PageTitle, SectionLabel } from '@/components/ui'
+import { Disclaimer, Empty, Icon, Muted, PageTitle } from '@/components/ui'
 import { SkeletonCard } from '@/components/Skeleton'
 import { PickSheet } from '@/components/PickSheet'
 import { HeaderAccount } from '@/components/HeaderAccount'
 import { PlayerAvatar } from '@/components/Avatar'
-import { ConfRing } from '@/components/Ring'
-import { AmbientGlow, CardGlow } from '@/components/Glow'
+import { AmbientGlow } from '@/components/Glow'
 import { ScreenerRow } from '@/components/ScreenerRow'
 import { Pager, PropTabs, ScreenerHeader, SortChips, SportBar } from '@/components/ScreenerChrome'
 import { GamesStrip } from '@/components/GamesStrip'
@@ -38,8 +37,7 @@ import { BoardData, BoardFilters, BoardGame, BoardRow, BoardSortState, DEFAULT_S
          propTabs, sortBoard, stripGames, updateRow } from '@/lib/board'
 import { historyOf, hitRate, useHistoryVersion, useRequestHistory } from '@/lib/rowHistory'
 import { useLiveRefresh } from '@/lib/useLiveRefresh'
-import { Book, PickRow, fmtLine, fmtSigned, kickoffLabel, normName, prettyDate, propLabel,
-         startTimeLabel } from '@/lib/picks'
+import { Book, PickRow, fmtLine, prettyDate, propLabel } from '@/lib/picks'
 import { SportKey, useSport } from '@/lib/sports'
 import { useSession } from '@/lib/session'
 import { F, T, sideTone } from '@/theme'
@@ -206,13 +204,12 @@ export default function Board() {
 
   // The strongest priced plays on the whole board (not the filtered list), one
   // per player so the strip is a spread of the slate, not one name four times.
-  const top = useMemo(() => {
-    const seen = new Set<string>()
-    return [...baseRows].filter(r => r.state === 'done' && r.confidence != null)
-      .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
-      .filter(r => { const k = normName(r.player); if (seen.has(k)) return false; seen.add(k); return true })
-      .slice(0, 8)
-  }, [baseRows])
+  // THE TOP PLAYS STRIP, the website's (Screener.jsx PhoneScreener): the five
+  // highest-confidence priced lines on the board, as they come.
+  const top = useMemo(() => [...baseRows]
+    .filter(r => typeof r.confidence === 'number' && typeof r.edge === 'number')
+    .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+    .slice(0, 5), [baseRows])
 
   const filterCount = activeFilters(filters)
   const filtering = !!query.trim() || filterCount > 0
@@ -361,16 +358,14 @@ const Intro = memo(function Intro(p: IntroProps) {
       <GamesStrip sport={p.sport} games={p.games} active={p.game} onGame={p.onGame} />
       {p.updates ? null : (
         <View style={{ paddingHorizontal: 16 }}>
-          {p.showTop ? (
-            <>
-              <SectionLabel right={`${p.top.length} plays`}>Top plays</SectionLabel>
-              <FlatList horizontal data={p.top} keyExtractor={r => `top-${r.key}`} showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }} style={{ marginHorizontal: -16 }}
-                        renderItem={({ item }) => <TopCard r={item} onPress={p.onOpen} />} />
-            </>
-          ) : null}
           <ScreenerHeader title={p.title} live={p.live} sub={p.sub} filters={p.filterCount} onFilter={p.onFilter} />
           {p.failed ? <Muted size={11.5} style={{ marginBottom: 8 }}>Couldn't refresh just now — showing the last board.</Muted> : null}
+          {/* Under the header, as on the website (2026-11-13 parity pass). */}
+          {p.showTop ? (
+            <FlatList horizontal data={p.top} keyExtractor={r => `top-${r.key}`} showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} style={{ marginHorizontal: -16, marginBottom: 12 }}
+                      renderItem={({ item }) => <TopPill r={item} onPress={p.onOpen} />} />
+          ) : null}
           <View style={s.searchWrap}>
             <Icon name="magnifyingglass" size={15} color={T.muted2} />
             <TextInput value={p.query} onChangeText={p.onQuery} placeholder={`Search ${sportWord} players or props`}
@@ -384,29 +379,21 @@ const Intro = memo(function Intro(p: IntroProps) {
   )
 })
 
-function TopCard({ r, onPress }: { r: BoardRow; onPress: (r: PickRow) => void }) {
+// One top play, the website's pill: photo, name, the lean's initial with the
+// line and prop, and the confidence in green. Opens the prop page.
+function TopPill({ r, onPress }: { r: BoardRow; onPress: (r: PickRow) => void }) {
   const side = sideTone(r.lean)
-  const when = r.sport === 'tennis' ? startTimeLabel(r.startTs) : kickoffLabel(r.startsAt)
   return (
-    <Pressable onPress={() => { tap(); onPress(r) }} style={({ pressed }) => [pressed && { transform: [{ scale: 0.97 }] }]}>
-      <View style={[s.top, { borderColor: `${side.tone}55` }]}>
-        <CardGlow color={side.tone} strength={0.3} />
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-          <PlayerAvatar sport={r.sport} name={r.player} size={54} ring={side.tone} team={r.team} />
-          <ConfRing conf={r.confidence} size={46} />
-        </View>
+    <Pressable onPress={() => { tap(); onPress(r) }} style={({ pressed }) => [s.top, pressed && { opacity: 0.8 }]}>
+      <PlayerAvatar sport={r.sport} name={r.player} size={34} ring={null} team={r.team} />
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.topName} numberOfLines={1}>{r.player}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 2 }}>
-          <Text style={[s.topSide, { color: side.tone }]}>{r.lean || '—'}</Text>
-          <Text style={s.topLine}>{fmtLine(r.line)}</Text>
-          <Text style={s.topProp} numberOfLines={1}>{propLabel(r.sport, r.propType)}</Text>
-        </View>
-        <View style={s.topFoot}>
-          <Text style={s.topMeta} numberOfLines={1}>vs {r.opponent}</Text>
-          {r.edge != null ? <Text style={[s.topEdge, { color: side.tone }]}>{fmtSigned(r.edge)}</Text> : null}
-        </View>
-        {when ? <Text style={[s.topMeta, { marginTop: 2 }]} numberOfLines={1}>{when}</Text> : null}
+        <Text style={s.topCall} numberOfLines={1}>
+          <Text style={{ color: side.tone, fontFamily: F.bodySemi }}>{r.lean ? r.lean[0] : ''}</Text>
+          {` ${fmtLine(r.line)} ${propLabel(r.sport, r.propType)}`}
+        </Text>
       </View>
+      <Text style={s.topConf}>{r.confidence != null ? Math.round(r.confidence) : '—'}</Text>
     </Pressable>
   )
 }
@@ -416,13 +403,9 @@ const s = StyleSheet.create({
                 backgroundColor: 'rgba(255,255,255,0.045)', borderWidth: 1, borderColor: T.glassLine,
                 borderRadius: T.r2 },
   search: { flex: 1, color: T.white, fontFamily: F.body, fontSize: 16, minHeight: 46 },
-  top: { width: 210, padding: 14, borderRadius: T.r3, borderWidth: 1, overflow: 'hidden',
-         backgroundColor: 'rgba(255,255,255,0.03)' },
-  topName: { fontFamily: F.condBlack, fontSize: 18, color: T.white, marginTop: 10 },
-  topSide: { fontFamily: F.condHeavy, fontSize: 14, letterSpacing: 0.8 },
-  topLine: { fontFamily: F.condHeavy, fontSize: 17, color: T.white },
-  topProp: { fontFamily: F.condBold, fontSize: 13, color: T.muted, flexShrink: 1 },
-  topFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 6 },
-  topMeta: { fontFamily: F.body, fontSize: 11.5, color: T.muted2, flexShrink: 1 },
-  topEdge: { fontFamily: F.condHeavy, fontSize: 14 },
+  top: { width: 190, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 9, paddingHorizontal: 10,
+         borderRadius: 12, borderWidth: 1, borderColor: T.glassLine, backgroundColor: '#0f0f0f' },
+  topName: { fontFamily: F.bodySemi, fontSize: 13, color: T.white },
+  topCall: { fontFamily: F.body, fontSize: 11.5, color: T.muted, marginTop: 1 },
+  topConf: { fontFamily: F.bodySemi, fontSize: 14, color: T.green },
 })

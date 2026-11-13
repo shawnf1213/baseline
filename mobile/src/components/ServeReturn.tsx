@@ -118,17 +118,23 @@ const hand = (h: unknown) => {
 const chips = (serve: unknown, arch: unknown, hd: string | null) =>
   [serve ? `\u{1F3BE} ${serve}` : '', arch ? String(arch) : '', hd ? `✋ ${hd}` : ''].filter(Boolean)
 
-// One player's one-sided stats, anchored to that player's side of the card.
+// One player's one-sided stats, in that player's own column under the
+// matchup above. SIDE BY SIDE (website 2026-10-29, operator: "the formatting
+// for players should be side by side and currently they're stacked"): two
+// columns, each one tile wide on a phone, the tiles filling it.
 function SideTiles({ name, rows, right }: { name: string; rows: StatRow[]; right?: boolean }) {
-  if (!rows.length) return null
   return (
-    <View style={{ alignItems: right ? 'flex-end' : 'flex-start' }}>
-      <Text style={[s.who, right && { textAlign: 'right' }]} numberOfLines={1}>{name}</Text>
-      <View style={[s.tiles, right && { justifyContent: 'flex-end' }]}>
-        {rows.map(r => (
-          <MiniTile key={r.label} label={r.label} text={r.text} accent={/^Projected/.test(r.label)} style={s.tile} />
-        ))}
-      </View>
+    <View style={s.col}>
+      {rows.length ? (
+        <>
+          <Text style={[s.who, right && { textAlign: 'right' }]} numberOfLines={1}>{name}</Text>
+          <View style={s.stack}>
+            {rows.map(r => (
+              <MiniTile key={r.label} label={r.label} text={r.text} accent={/^Projected/.test(r.label)} style={s.tile} />
+            ))}
+          </View>
+        </>
+      ) : null}
     </View>
   )
 }
@@ -149,7 +155,7 @@ export function ServeReturn({ prop, res, surface, playerName, opponentName }:
         right={{ name: opponentName, avatar: <PlayerAvatar sport="tennis" name={opponentName} size={34} />,
                  tags: chips(res?.opponent_serve_profile, res?.opponent_archetype, hand(res?.opponent_handedness)) }} />
       {pOnly.length || oOnly.length ? (
-        <View style={{ gap: 12, marginBottom: duels.length ? 14 : 0 }}>
+        <View style={[s.cols, { marginBottom: duels.length ? 14 : 0 }]}>
           <SideTiles name={playerName} rows={pOnly} />
           <SideTiles name={opponentName} rows={oOnly} right />
         </View>
@@ -176,7 +182,9 @@ export function ServeReturn({ prop, res, surface, playerName, opponentName }:
 const s = StyleSheet.create({
   who: { fontFamily: F.condBold, fontSize: 10.5, letterSpacing: 1.1, textTransform: 'uppercase', color: T.muted,
          marginBottom: 7 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignSelf: 'stretch' },
-  tile: { flexGrow: 0, flexShrink: 1, flexBasis: 132, minWidth: 104 },
+  cols: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  col: { flex: 1, minWidth: 0 },
+  stack: { gap: 6, alignSelf: 'stretch' },
+  tile: { alignSelf: 'stretch' },
   names: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 2 },
 })

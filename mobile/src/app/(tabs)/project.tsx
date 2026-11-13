@@ -15,7 +15,7 @@
 // string, `indoor` only when the schedule says TRUE, and the scheduled start —
 // pick_of_day._evaluate's payload. An answer is shown only while the form
 // still asks the question it answers.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { Screen } from '@/components/Screen'
@@ -351,14 +351,14 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
           {mode === 'spread' ? <SpreadVerdict res={res} spread={spread} player={player} opponent={opponent} surface={surface} court={court} />
            : mode === 'match' ? <MatchVerdict res={res} player={player} opponent={opponent} surface={surface} court={court} />
            : <PropResult res={res} hist={hist} prop={prop} line={line} player={player} opponent={opponent}
-                         surface={surface} court={court} />}
-
-          {/* The evidence behind the number — the rows Discord shows. PROP
-              ONLY: a serve table under a match verdict answers a question
-              that verdict did not ask. */}
-          {mode === 'prop' ? (
-            <ServeReturn prop={prop} res={res} surface={surface} playerName={player.name} opponentName={opponent.name} />
-          ) : null}
+                         surface={surface} court={court}>
+               {/* The evidence behind the number, the rows Discord shows,
+                   between the verdict and the bar chart (website 2026-10-29,
+                   operator: "serve and return should be shown before last 5
+                   bar graphs"). PROP ONLY: a serve table under a match verdict
+                   answers a question that verdict did not ask. */}
+               <ServeReturn prop={prop} res={res} surface={surface} playerName={player.name} opponentName={opponent.name} />
+             </PropResult>}
 
           {/* Ratings, market, schedule and conditions — in every mode, since
               they describe the match rather than one prop. Readings only. */}
@@ -415,9 +415,9 @@ const etToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Americ
 // head-to-head — the same one the Board and Picks open (components/PropBody),
 // handed the answer just run so nothing is priced twice. The line is the one
 // typed here, so it reads "Your line", not a book's.
-function PropResult({ res, prop, line, player, opponent, surface, court }:
+function PropResult({ res, prop, line, player, opponent, surface, court, children }:
   { res: any; hist?: Hist | null; prop: string; line: string; player: PickedPlayer; opponent: PickedPlayer;
-    surface: string; court: string }) {
+    surface: string; court: string; children?: ReactNode }) {
   const row = useMemo(() => {
     const r = blankRow('tennis', '' as Book, etToday())
     const proj = typeof res?.model_projection === 'number' ? res.model_projection : null
@@ -433,7 +433,7 @@ function PropResult({ res, prop, line, player, opponent, surface, court }:
     })
     return r
   }, [res, prop, line, player.id, opponent.id, surface, court])  // eslint-disable-line react-hooks/exhaustive-deps
-  return <PropBody row={row} result={res} />
+  return <PropBody row={row} result={res} between={children} />
 }
 
 function SpreadVerdict({ res, spread, player, opponent, surface, court }:

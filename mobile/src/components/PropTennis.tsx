@@ -11,7 +11,7 @@
 // surface — GET /api/history twice. The side column is the opponent: the
 // head-to-head (POST /api/h2h over every surface), what the two have served in
 // their meetings, the last six, and the surface and event the row is priced on.
-import { useEffect, useMemo, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { BookLine, ChartPanel, LinesPanel, Panel, PRow, PropChips, PropHeader, Win, one, ps } from './PropParts'
 import { PlayerAvatar } from './Avatar'
@@ -29,6 +29,10 @@ type Props = {
   lines: BookLine[]
   onPick: (r: PickRow) => void
   onProject?: (h: ProjectHandoff) => void
+  // Drawn between the header and the bar chart: the Project tab's Serve &
+  // return card (website 2026-10-29, operator: "serve and return should be
+  // shown before last 5 bar graphs").
+  between?: ReactNode
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -39,7 +43,7 @@ const meetDate = (d: unknown) => {
   return y && m && dd ? `${Number(m)}/${Number(dd)}/${y.slice(2)}` : ''
 }
 
-export function TennisProp({ row, result, siblings, lines, onPick, onProject }: Props) {
+export function TennisProp({ row, result, siblings, lines, onPick, onProject, between }: Props) {
   const { player, propType: prop, line, opponent } = row
   const surface = row.surface || ''
   // undefined = looking, null = not found
@@ -132,6 +136,7 @@ export function TennisProp({ row, result, siblings, lines, onPick, onProject }: 
                   t={{ proj, lean, line, book: row.book, conf, pOver: null,
                        avg10: mean(l10), avgLabel: surface ? `L10 ${surface}` : 'L10 avg', over10: overRate(l10, line) }} />
       <PropChips rows={siblings} current={row} onPick={onPick} />
+      {between}
       <ChartPanel title={`${shortProp(prop)} · last matches`} wins={wins} value={range} onChange={setRange}
                   state={chartState} none="This player could not be matched to a profile." games={shown}
                   line={line} proj={proj} projTone={st.tone} book={row.book} foot={foot} />

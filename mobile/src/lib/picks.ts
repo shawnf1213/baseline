@@ -145,6 +145,11 @@ export function kickoffLabel(iso?: string | null) {
 // Mirrors discord-bot/bot.py::_slate_date_of — the ET date a pick's match is
 // PLAYED. A list built from noon onward is tomorrow's card; earlier is today's.
 export function slateDateOf(p: any): string | null {
+  // An admin-moved pick (the record's slate_date, operator 2026-11-04,
+  // FREEZE_LOG 88) shows on its moved day: bot.py::_recap_date_of and the
+  // website's slateDateOf, so the app, the website and the recap agree.
+  const moved = typeof p?.slate_date === 'string' ? p.slate_date.trim() : ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(moved)) return moved
   const raw = p?.generated_at
   if (!raw) return null
   try {

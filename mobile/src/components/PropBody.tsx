@@ -17,7 +17,7 @@
 // belongs to that row only: a chip switch to another prop reads that prop's
 // own. Leave `onProject` off where "Full projection →" would point back at
 // the screen it sits on.
-import { useEffect, useMemo, useState } from 'react'
+import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { TeamProp } from './PropTeam'
 import { TennisProp } from './PropTennis'
 import type { BookLine } from './PropParts'
@@ -29,9 +29,12 @@ export type PropBodyProps = {
   row: PickRow                               // the prop the page opens on
   result?: any                               // a projection already run for `row`
   onProject?: (h: ProjectHandoff) => void    // "Full projection →"; hidden without it
+  // Tennis only: drawn between the header and the bar chart while the page is
+  // on the row it opened on (the Project tab's Serve & return card).
+  between?: ReactNode
 }
 
-export function PropBody({ row, result, onProject }: PropBodyProps) {
+export function PropBody({ row, result, onProject, between }: PropBodyProps) {
   const opened = rowId(row)
   const [cur, setCur] = useState<PickRow>(row)
   const [board, setBoard] = useState<BoardRow[]>([])
@@ -60,7 +63,12 @@ export function PropBody({ row, result, onProject }: PropBodyProps) {
     ...others.map(o => ({ book: o.book, line: o.line, lean: o.lean })),
   ]
 
-  const Page = cur.sport === 'tennis' ? TennisProp : TeamProp
-  return <Page key={rowId(cur)} row={view} result={rowId(cur) === opened ? result : undefined}
-               siblings={siblings} lines={lines} onPick={setCur} onProject={onProject} />
+  const mine = rowId(cur) === opened
+  if (cur.sport === 'tennis') {
+    return <TennisProp key={rowId(cur)} row={view} result={mine ? result : undefined}
+                       siblings={siblings} lines={lines} onPick={setCur} onProject={onProject}
+                       between={mine ? between : undefined} />
+  }
+  return <TeamProp key={rowId(cur)} row={view} result={mine ? result : undefined}
+                   siblings={siblings} lines={lines} onPick={setCur} onProject={onProject} />
 }
