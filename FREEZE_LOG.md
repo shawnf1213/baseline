@@ -7298,3 +7298,40 @@ refuses a profile without the entitlement.
   `--skip-deploys`. backend `38300de8` 14:01 ET, live 14:03:
   `/api/auth/apple/config` answers revocation_ready true, key_loads true
   (presence only, no value). Account deletion now revokes Apple's tokens.
+
+## Entry 91 — iOS 1.1: the app on the website's UI; 1.0 live on the App Store (operator 2026-11-13)
+
+**1.0 is live.** BaselineEV 1.0 (build 16, the review line `a426160`) went on
+sale 2026-11-13 08:00Z: https://apps.apple.com/us/app/baselineev/id6819564801.
+
+**Operator words.** "what comes next is getting all the app UI to match the
+website as close as possible not breaking anything not breaking projections etc
+and then ship that update out to the app store". Same day: FanDuel stays out
+of the app for this review; TestFlight first; after testing build 17,
+"everythings good".
+
+**The change** (trunk `bb561ab`, app only; no backend, no website):
+- The 10/27 website port (`94ae927`, `dfc45dd`) ships for the first time: the
+  screener Board, the prop page, NBA status updates, the Project tab.
+- Project: Serve & return between the verdict tiles and the bar chart, the
+  players' tiles side by side (website `8dc8136`).
+- Picks: a moved pick shows on its moved day (record `slate_date`, Entry 88).
+- Board: the website's Top plays strip (five compact pills under the
+  "Prop Lines" header).
+- Off the app by ruling: P/L and the slip "+", slow mode, hit-rate lists,
+  Tennis Matchups, FanDuel. No projection, confidence or ranking logic touched.
+
+**Checked.** tsc clean. The web export on every tab with live data: no page
+errors, no failed API calls. Side by side with baselineev.com at phone size.
+The operator tested build 17 on TestFlight.
+
+**Shipped.**
+- Build 17 (1.1.0), EAS `1eba2dfa`, from branch `ios-1.1`. app.json, eas.json
+  and package.json are identical to 1.0's.
+- The first upload was refused for an expired Apple agreement; the operator
+  accepted it and the re-upload went through.
+- App Store Connect (API): version 1.1 with release type AFTER_APPROVAL, build
+  17, What's New, new screenshots (`mobile/store/screenshots`). The App Review
+  information carried over from 1.0.
+- Submitted: review submission `65c72806`, WAITING_FOR_REVIEW. Details are in
+  `mobile/docs/release-1.1.md`.
