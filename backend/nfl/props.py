@@ -383,8 +383,11 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         return out
     from . import model2 as _m2
     # v3 is v2 with the rotation priced as uncertain; pricing AS v2 keeps v2.
+    # v4 (held behind the live pin) normalises shares part-way and reads its
+    # own probability table; pricing AS v3 keeps v3.
     out = _m2.project(player, prop, line=line, game=game, season=season,
-                      fix=_ver.applies("v2_fix", version))
+                      fix=_ver.applies("v2_fix", version),
+                      v4=_ver.applies("v4_share", version))
     if not out or out.get("skipped"):
         return out
     out["model_version"] = _ver.MODEL_VERSION

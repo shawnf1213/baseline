@@ -1,0 +1,4 @@
+# run outputs (regenerate with harness.py / score4.py)
+*.csv
+*.log
+__pycache__/

@@ -1,0 +1,95 @@
+live de-duplicated graded lines: 7333
+
+1. accuracy and how far the projection's gap to the line carries (slope 1 = the gap is right on average)
+  pts              n  1128  MAE proj  4.962 line  4.845  bias proj -0.101 line +0.223  slope +0.138 (SE 0.120)
+  reb              n   892  MAE proj  2.062 line  2.042  bias proj -0.074 line +0.033  slope +0.417 (SE 0.145)
+  ast              n   573  MAE proj  1.766 line  1.762  bias proj -0.014 line +0.130  slope +0.438 (SE 0.171)
+  fg3m             n   371  MAE proj  1.119 line  1.115  bias proj +0.048 line +0.220  slope +0.207 (SE 0.268)
+  nba_fantasy_pts  n   678  MAE proj  8.659 line  8.411  bias proj +0.130 line -0.176  slope +0.022 (SE 0.143)
+  pra              n  1106  MAE proj  6.355 line  6.155  bias proj -0.175 line -0.063  slope +0.079 (SE 0.113)
+  pr               n   994  MAE proj  5.825 line  5.664  bias proj -0.112 line +0.058  slope +0.028 (SE 0.125)
+  pa               n   799  MAE proj  5.812 line  5.680  bias proj +0.005 line +0.106  slope +0.119 (SE 0.149)
+  ra               n   792  MAE proj  2.890 line  2.857  bias proj -0.010 line -0.008  slope +0.306 (SE 0.143)
+  ALL              n  7333  MAE proj  4.703 line  4.589  bias proj -0.053 line +0.052  slope +0.253 (SE 0.047)
+
+2. log(actual/proj) = minutes part + rate part, single stats with minutes, by lean
+  OVER  n  1471  total -0.2511  minutes part -0.0423  rate part -0.2088  | minutes MAE 4.11 bias -0.35
+  UNDER n  2171  total -0.0946  minutes part +0.0164  rate part -0.1109  | minutes MAE 4.50 bias +0.98
+
+3. OVER vs UNDER by population (bias = actual - projection mean; hit = lean right)
+  -- projected minutes
+     20-26                        OVER  n   814 hit  48.0%  bias -1.190  min bias -0.72
+     20-26                        UNDER n  1263 hit  51.8%  bias +0.790  min bias +1.77
+     26-32                        OVER  n   917 hit  48.6%  bias -1.275  min bias -0.30
+     26-32                        UNDER n  1855 hit  53.3%  bias +0.539  min bias +0.65
+     32+                          OVER  n   809 hit  48.8%  bias -1.393  min bias -0.82
+     32+                          UNDER n   933 hit  53.0%  bias +0.595  min bias +0.02
+     <20                          OVER  n   222 hit  43.9%  bias -1.493  min bias -1.01
+     <20                          UNDER n   520 hit  54.8%  bias +1.253  min bias +2.40
+  -- games this season
+     ?                            OVER  n   181 hit  55.1%  bias -1.138  min bias -0.72
+     ?                            UNDER n   347 hit  48.2%  bias +1.118  min bias +1.98
+     g10+                         OVER  n   923 hit  49.5%  bias -0.736  min bias -0.10
+     g10+                         UNDER n  1499 hit  51.6%  bias +1.117  min bias +1.57
+     g5-9                         OVER  n  1590 hit  46.9%  bias -1.554  min bias -0.87
+     g5-9                         UNDER n  2586 hit  54.2%  bias +0.436  min bias +0.59
+     g<5                          OVER  n    68 hit  39.4%  bias -3.527  min bias -2.05
+     g<5                          UNDER n   139 hit  57.2%  bias +0.108  min bias +1.10
+  -- teammate term on this stat
+     teammate term down 3%+       OVER  n   516 hit  46.4%  bias -1.435  min bias -1.10
+     teammate term down 3%+       UNDER n   777 hit  56.1%  bias +0.673  min bias +0.96
+     teammate term up 3%+         OVER  n   537 hit  52.8%  bias -0.993  min bias -0.55
+     teammate term up 3%+         UNDER n   944 hit  49.4%  bias +1.195  min bias +2.38
+     teammate term ~0             OVER  n  1709 hit  47.1%  bias -1.359  min bias -0.52
+     teammate term ~0             UNDER n  2850 hit  53.3%  bias +0.545  min bias +0.60
+  -- minutes components
+     blowout                      OVER  n   551 hit  47.1%  bias -1.849  min bias -0.79
+     blowout                      UNDER n   856 hit  56.4%  bias +0.277  min bias +0.05
+     blowout+rest                 OVER  n    50 hit  59.2%  bias +0.326  min bias -0.05
+     blowout+rest                 UNDER n   177 hit  54.0%  bias -0.250  min bias +1.13
+     none                         OVER  n  1780 hit  47.9%  bias -1.232  min bias -0.75
+     none                         UNDER n  2844 hit  51.6%  bias +0.831  min bias +1.16
+     rest                         OVER  n   235 hit  48.9%  bias -0.682  min bias -0.23
+     rest                         UNDER n   598 hit  54.7%  bias +0.718  min bias +1.26
+     role_trend                   OVER  n   100 hit  59.6%  bias -0.256  min bias +2.09
+     role_trend                   UNDER n    46 hit  32.6%  bias +3.357  min bias +5.08
+  -- gap to the line (projection)
+     gap10-20%                    OVER  n  1036 hit  47.3%  bias -1.462  min bias -0.49
+     gap10-20%                    UNDER n   736 hit  55.1%  bias +1.723  min bias +1.83
+     gap20%+                      OVER  n   563 hit  51.1%  bias -1.481  min bias -1.17
+     gap20%+                      UNDER n   191 hit  56.1%  bias +3.159  min bias +5.10
+     gap5-10%                     OVER  n   785 hit  46.2%  bias -1.489  min bias -0.57
+     gap5-10%                     UNDER n  1200 hit  54.6%  bias +0.552  min bias +0.97
+     gap<5%                       OVER  n   378 hit  49.7%  bias -0.208  min bias -0.37
+     gap<5%                       UNDER n  2444 hit  51.3%  bias +0.275  min bias +0.50
+  -- prop
+     ast                          OVER  n   191 hit  51.6%  bias -0.476  min bias -0.11
+     ast                          UNDER n   382 hit  53.3%  bias +0.217  min bias +0.68
+     fg3m                         OVER  n   182 hit  52.2%  bias -0.065  min bias +0.05
+     fg3m                         UNDER n   189 hit  49.7%  bias +0.158  min bias +1.83
+     nba_fantasy_pts              OVER  n   255 hit  50.0%  bias -2.264  min bias -0.35
+     nba_fantasy_pts              UNDER n   423 hit  53.2%  bias +1.574  min bias +0.79
+     pa                           OVER  n   288 hit  50.3%  bias -1.468  min bias -0.97
+     pa                           UNDER n   511 hit  51.8%  bias +0.836  min bias +1.17
+     pr                           OVER  n   366 hit  45.5%  bias -1.857  min bias -1.12
+     pr                           UNDER n   628 hit  52.5%  bias +0.904  min bias +1.23
+     pra                          OVER  n   379 hit  45.1%  bias -2.121  min bias -1.12
+     pra                          UNDER n   727 hit  54.3%  bias +0.840  min bias +1.11
+     pts                          OVER  n   504 hit  47.9%  bias -1.178  min bias -0.61
+     pts                          UNDER n   624 hit  52.2%  bias +0.769  min bias +1.17
+     ra                           OVER  n   258 hit  47.0%  bias -0.886  min bias -0.47
+     ra                           UNDER n   534 hit  53.4%  bias +0.413  min bias +0.75
+     reb                          OVER  n   339 hit  48.0%  bias -0.554  min bias -0.32
+     reb                          UNDER n   553 hit  54.1%  bias +0.220  min bias +0.84
+  -- rotation flag
+     stable                       OVER  n  2237 hit  47.8%  bias -1.355  min bias -0.65
+     stable                       UNDER n  3647 hit  53.6%  bias +0.571  min bias +0.75
+     variable                     OVER  n   473 hit  48.7%  bias -1.064  min bias -0.56
+     variable                     UNDER n   818 hit  51.1%  bias +1.207  min bias +1.93
+     volatile                     OVER  n    52 hit  57.7%  bias -1.184  min bias -0.66
+     volatile                     UNDER n   106 hit  45.7%  bias +1.268  min bias +3.55
+  -- availability
+     not listed                   OVER  n  2721 hit  48.2%  bias -1.306  min bias -0.65
+     not listed                   UNDER n  4420 hit  52.7%  bias +0.739  min bias +1.07
+     questionable                 OVER  n    41 hit  41.5%  bias -1.054  min bias +0.55
+     questionable                 UNDER n   151 hit  62.4%  bias -0.405  min bias -0.25

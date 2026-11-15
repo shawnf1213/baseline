@@ -1,0 +1,29 @@
+lines 13217, priced both ways 13217, no replay 0
+# NBA candidate C vs live on the graded book lines
+Lines: 13217 graded on 2026.10.31-matchup, 2026.11.03-calibrated; priced both ways 13217 (no replay: 0).
+
+## 2026.10.31-matchup (3 slates)
+- projection error (one row per player/prop/slate, n 1969): MAE live 4.8949 → candidate 4.9034 (Δ +0.0085 [-0.0069, +0.0225]); bias -0.628 → -0.718; mean projection 15.375 → 15.465
+- every line: hit live 50.85% → candidate 49.45% (n 2716 / 2716); Brier 0.2506 → 0.2505; log loss 0.6944 → 0.6941
+- leans flipped: 134
+  - OVER: live 436-650 (40.1%) → candidate 442-694 (38.9%)
+  - UNDER: live 945-685 (58.0%) → candidate 901-679 (57.0%)
+  - gap ≥ 0.25 sd: live 50.99% (n 906) → candidate 51.81% (n 886)
+  - gap ≥ 0.5 sd: live 56.32% (n 261) → candidate 54.20% (n 238)
+  - the live board's qualified lines (same rows): live 51.60% → candidate 51.60% (n 595)
+  - check: live arm's lean equals the stored lean on 2568 of 2716 lines
+  - by prop (hit live → candidate): ast 55.7→57.1 (n 212); fg3m 59.9→55.4 (n 157); nba_fantasy_pts 50.4→48.4 (n 250); pa 48.1→46.6 (n 208); pr 46.9→45.3 (n 254); pra 48.4→47.5 (n 570); pts 48.3→46.9 (n 524); ra 54.4→51.8 (n 195); reb 54.6→53.2 (n 346)
+  - back-to-back lines (n 377): MAE 4.780 → 4.839, bias +0.693 → +0.235
+
+## 2026.11.03-calibrated (11 slates)
+- projection error (one row per player/prop/slate, n 7333): MAE live 4.7030 → candidate 4.6977 (Δ -0.0052 [-0.0129, +0.0027]); bias -0.053 → -0.125; mean projection 14.887 → 14.958
+- every line: hit live 51.29% → candidate 51.74% (n 10368 / 10368); Brier 0.2501 → 0.2501; log loss 0.6935 → 0.6933
+- leans flipped: 578
+  - OVER: live 2138-2268 (48.5%) → candidate 2295-2379 (49.1%)
+  - UNDER: live 3180-2782 (53.3%) → candidate 3069-2625 (53.9%)
+  - gap ≥ 0.25 sd: live 54.64% (n 2998) → candidate 54.52% (n 2887)
+  - gap ≥ 0.5 sd: live 54.71% (n 680) → candidate 54.00% (n 613)
+  - the live board's qualified lines (same rows): live 53.72% → candidate 53.72% (n 2014)
+  - check: live arm's lean equals the stored lean on 9847 of 10368 lines
+  - by prop (hit live → candidate): ast 53.9→53.4 (n 827); fg3m 49.1→49.0 (n 588); nba_fantasy_pts 52.2→52.1 (n 965); pa 51.3→51.1 (n 798); pr 49.6→49.7 (n 991); pra 50.8→51.3 (n 2069); pts 51.0→52.3 (n 1995); ra 50.8→52.0 (n 760); reb 52.6→53.1 (n 1375)
+  - back-to-back lines (n 1207): MAE 4.957 → 4.988, bias +0.542 → +0.103

@@ -122,6 +122,27 @@ FIX_SHARES = FIX and os.getenv("NFL_V2_FIX_SHARES", "1").strip().lower() in (
 FIX_HL_SHARE = 10.0
 FIX_LAMBDA_CTX = 1.0
 
+# ── v4 (2026-11-15): THE NORMALISATION MOVES A SHARE ONLY PART OF THE WAY ───
+# v3 scales every man's raw share by the factor that makes the rotation's
+# shares add up to the team total — all of it. When a starter is out, his
+# backup's share is multiplied by up to 3x (Devin Singletary 4.5 trailing
+# carries -> 17.2 projected; Tyler Allgeier 10 -> 19.7); when a starter comes
+# back, everyone else is scaled down by the same proportion. On the 2023-26
+# walk-forward under production's information only ~0.60 of the carry boost
+# and ~0.51 of the target boost materialise (a = 0.57 / 0.57 / 0.61 / 0.73 by
+# season for carries), and the men scaled DOWN take 6-9% more than projected:
+# the vacated (or returning) share does not go to the men already in the
+# rotation in proportion to their raw shares — part goes to players outside
+# it (call-ups, signings, a fullback, the quarterback), part is a returning
+# man's ramp. A man keeps NORM_PARTIAL of his factor:
+#     share = raw x (1 + NORM_PARTIAL x (f - 1)).
+# Least squares on 2023-24 gives 0.55 (carries) and 0.50 (targets); the same
+# on 2023-25 gives 0.55 / 0.50; projection error falls in every season
+# 2023-2026 for rushing yards, receiving yards and receptions
+# (analysis/nfl_v3_rushpass/partial.py). Quarterback dropbacks keep v3's
+# starter rule. Applies only when pricing as 2026.11.15-nfl-v4 or later.
+NORM_PARTIAL = {"cs": 0.55, "ts": 0.50}
+
 # ── fitted / chosen on the walk-forward backtest (nfl/backtest2.py) ─────────
 HL_SHARE = 3.0        # games; opportunity shares move with the role
 HL_RATE = 10.0        # games; efficiency is stable
@@ -518,7 +539,7 @@ def _rate(hist, season, num_key, den_key, prior, k):
 def project_team(team: str, season: int, week: int, active: set = None,
                  opponent: str = None, spread=None, total=None,
                  out_keys: set = None, avail: dict = None,
-                 shares: bool = None) -> dict:
+                 shares: bool = None, partial: bool = False) -> dict:
     """Every active player's opportunities, rates and means for one team-game.
 
     `active` is who plays (the backtest passes who actually did; live leaves
@@ -527,6 +548,8 @@ def project_team(team: str, season: int, week: int, active: set = None,
     makes that uncertain: None is the original arithmetic exactly.
     `shares` (default FIX_SHARES) prices the share with FIX_HL_SHARE and
     FIX_LAMBDA_CTX instead of HL_SHARE and LAMBDA_CTX.
+    `partial` (v4) applies the target and carry normalisation part-way
+    (NORM_PARTIAL); False is v3's arithmetic exactly.
     Returns {key: projection}. Never raises.
     """
     try:
@@ -590,11 +613,16 @@ def project_team(team: str, season: int, week: int, active: set = None,
             rows[k] = r
 
         # ── normalise shares within the team ──────────────────────────────
+        def _part(metric, f):
+            """v4: the part of the normalisation factor a man keeps."""
+            a = NORM_PARTIAL.get(metric) if partial else None
+            return f if a is None else 1.0 + a * (f - 1.0)
+
         def _norm(metric, members, total):
             s = sum(rows[k][metric] for k in members)
             if s <= 0 or not members:
                 return 1.0
-            f = total / s
+            f = _part(metric, total / s)
             for k in members:
                 rows[k][metric] *= f
             return f
@@ -614,7 +642,7 @@ def project_team(team: str, season: int, week: int, active: set = None,
             fs = {}
             for k in members:
                 s = sp - pm[k] * raw[k] + raw[k]
-                fs[k] = total / s if s > 0 else 1.0
+                fs[k] = _part(metric, total / s) if s > 0 else 1.0
             for k in members:
                 rows[k][metric] = raw[k] * fs[k]
                 per_f.setdefault(k, {})[metric] = fs[k]
@@ -708,7 +736,7 @@ def _game_week(game: dict, season: int):
 
 def project(player: str, prop: str, line: float = None, game: dict = None,
             season: int = None, week: int = None, inj: dict = None,
-            fix: bool = None) -> dict:
+            fix: bool = None, v4: bool = None) -> dict:
     """v2 projection for one player-prop, in nfl.props.project()'s shape.
 
     {} when the player is out, not in the rotation, or has too little history;
@@ -718,9 +746,16 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
     versions.applies("v2_fix", version), so pricing AS 2026.10.26-nfl-v2 is
     production's v2 to the digit); None leaves it to the NFL_V2_FIX switches.
     The env switches can only turn the fix off, never on for v2.
+    `v4` likewise (versions.applies("v4_share", version)): the part-way
+    normalisation and v4's probability table. None asks the live pin.
     """
     use_fix = FIX if fix is None else (FIX and bool(fix))
     use_shares = FIX_SHARES if fix is None else (FIX_SHARES and bool(fix))
+    if v4 is None:
+        from . import versions as _ver
+        v4 = _ver.applies("v4_share")
+    # v4 is built on the fixed v2: without the fix there is no v4.
+    use_v4 = bool(v4) and use_fix and use_shares
     import time
     from . import client, props as _p, dist2 as _d
     from .usage import _norm_player
@@ -755,14 +790,14 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
         sig = (team, season, week, tuple(sorted(act)), (game or {}).get("player_spread"),
                (game or {}).get("total"), (game or {}).get("opponent_team"),
                tuple((m, tuple(sorted(avail[m].items()))) for m in sorted(avail))
-               if avail else None, use_shares)
+               if avail else None, use_shares, use_v4)
         hit = _TEAM_CACHE.get(sig)
         if not hit or time.time() - hit[0] > TEAM_CACHE_TTL:
             rows = project_team(team, season, week, active=act,
                                 opponent=(game or {}).get("opponent_team"),
                                 spread=(game or {}).get("player_spread"),
                                 total=(game or {}).get("total"), avail=avail,
-                                shares=use_shares)
+                                shares=use_shares, partial=use_v4)
             _TEAM_CACHE[sig] = (time.time(), rows)
             if len(_TEAM_CACHE) > 400:
                 for k in sorted(_TEAM_CACHE, key=lambda s: _TEAM_CACHE[s][0])[:200]:
@@ -825,8 +860,10 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
                                                else "cs" if prop == "rush_yards" else "ds"],
                              "fix": use_fix, "fix_shares": use_shares},
         }
+        if use_v4:
+            out["availability"]["v4"] = True
         if isinstance(line, (int, float)):
-            e = _d.p_over(prop, mu, float(line), vol)
+            e = _d.p_over(prop, mu, float(line), vol, v4=use_v4)
             if e:
                 mr = e.get("median_ratio")
                 fair = round(mu * float(mr), 2) if isinstance(mr, (int, float)) and mr > 0 else None

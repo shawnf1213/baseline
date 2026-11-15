@@ -35,6 +35,12 @@ CHANGES = [
      "v2 with the live rotation priced as uncertain: each man's share normalised "
      "on his chance of playing, shares on a 10-game half-life with the teammate "
      "context cut off (model2 NFL_V2_FIX; FREEZE_LOG 82)"),
+    ("2026.11.15-nfl-v4", "v4_share",
+     "v3 with the team-share normalisation applied part-way — a man keeps 0.55 of "
+     "his carry factor and 0.50 of his target factor, because only about half of a "
+     "vacated (or returning) share moves to the men already in the rotation — and "
+     "the probability refitted on v4's own walk-forward errors under production's "
+     "information (model2.NORM_PARTIAL, _ratios4; analysis/nfl_v3_rushpass)"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]
@@ -53,6 +59,10 @@ MODEL_VERSION = CHANGES[-1][0]
 # the props, on hit rate, projection error and calibration on proxy 2025, proxy
 # 2026 and the book lines (FREEZE_LOG 82, analysis/nfl_v2_fix/score_final.md),
 # so the pin moves to it. NFL_LIVE_VERSION=2026.10.25-nfl-v1 is the rollback.
+#
+# v4 (2026-11-15) IS HELD BEHIND THE PIN: tagged and priceable on request
+# (version="2026.11.15-nfl-v4", or NFL_LIVE_VERSION naming it), but the code
+# default stays v3 until the operator ships it.
 import os as _os
 _LIVE_DEFAULT = "2026.11.03-nfl-v3"
 LIVE_VERSION = (_os.getenv("NFL_LIVE_VERSION", _LIVE_DEFAULT) or _LIVE_DEFAULT).strip()
@@ -110,6 +120,7 @@ def describe(tag: str = None) -> str:
 def ladder(since: str = None) -> list:
     """The tags from `since` (default: the first) up to the current one,
     oldest first — what a scan re-prices each row under for
-    drivers.projection_by_version once there is more than one tag."""
+    drivers.projection_by_version once there is more than one tag. Stops at
+    the LIVE build: a newer tag held behind the pin is not on the ladder."""
     i0 = index(since) if since else 0
-    return [t for t, _, _ in CHANGES[i0:]]
+    return [t for t, _, _ in CHANGES[i0:index() + 1]]

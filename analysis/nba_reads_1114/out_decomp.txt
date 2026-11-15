@@ -1,0 +1,14 @@
+lines to decompose: 6313
+  500 / 6313 done, kept 500, 24s
+  1000 / 6313 done, kept 1000, 47s
+  1500 / 6313 done, kept 1500, 71s
+  2000 / 6313 done, kept 2000, 94s
+  2500 / 6313 done, kept 2498, 118s
+  3000 / 6313 done, kept 2998, 142s
+  3500 / 6313 done, kept 3498, 167s
+  4000 / 6313 done, kept 3998, 192s
+  4500 / 6313 done, kept 4498, 217s
+  5000 / 6313 done, kept 4995, 242s
+  5500 / 6313 done, kept 5495, 267s
+  6000 / 6313 done, kept 5995, 293s
+kept 6306 of 6313 in 309s

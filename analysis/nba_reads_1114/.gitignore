@@ -1,0 +1,4 @@
+# run outputs (regenerate with decompose.py; the priced-line dump and the game
+# logs live in the scratchpad, never the repo)
+decomp.json
+__pycache__/

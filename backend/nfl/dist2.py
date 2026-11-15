@@ -28,13 +28,23 @@ import math
 
 from ._ratios2 import RESID_TABLE
 
+# v4 (2026-11-15): the residual table refitted on v4's OWN walk-forward errors
+# under production's information (the reconstructed report's rotation,
+# participation weights, part-way normalisation) — v2's table came from a
+# replay that knew who played. v4 keeps CAL below: a CAL refitted on v4's
+# out-of-sample events tested worse (analysis/nfl_v3_rushpass/results.md).
+try:
+    from ._ratios4 import RESID_TABLE as RESID_TABLE_V4
+except Exception:  # noqa: BLE001 — a missing table falls back to v3's
+    RESID_TABLE_V4 = None
+
 CAL = {"pass_yards": (0.04, 0.80), "receiving_yards": (-0.26, 0.66),
        "receptions": (-0.22, 0.64), "rush_yards": (-0.10, 0.74)}
 K_MARKET = 0.30
 
 
-def _band(prop: str, vol):
-    bands = RESID_TABLE.get(prop) or []
+def _band(prop: str, vol, table: dict = None):
+    bands = (table or RESID_TABLE).get(prop) or []
     if not bands:
         return None
     v = vol if isinstance(vol, (int, float)) else bands[0]["lo"]
@@ -73,9 +83,12 @@ def anchored(p: float) -> float:
     return 0.5 + K_MARKET * (p - 0.5)
 
 
-def p_over(prop: str, mu: float, line: float, vol) -> dict:
-    """{p_over, p_under, p_over_raw, median_ratio, basis} or {}."""
-    b = _band(prop, vol)
+def p_over(prop: str, mu: float, line: float, vol, v4: bool = False) -> dict:
+    """{p_over, p_under, p_over_raw, median_ratio, basis} or {}.
+
+    `v4` reads v4's residual table (RESID_TABLE_V4); False is v3 exactly."""
+    use4 = bool(v4) and bool(RESID_TABLE_V4)
+    b = _band(prop, vol, RESID_TABLE_V4 if use4 else None)
     if not b or not isinstance(mu, (int, float)) or mu <= 0:
         return {}
     raw = min(0.995, max(0.005, 1.0 - _cdf(b["q"], float(line) / mu)))
@@ -84,4 +97,4 @@ def p_over(prop: str, mu: float, line: float, vol) -> dict:
             "p_under": round(1.0 - po, 4),
             "lean": "OVER" if po >= 0.5 else "UNDER",
             "median_ratio": b["q"][49],
-            "basis": f"v2 walk-forward {prop} {b['lo']}-{b['hi']} (n={b['n']})"}
+            "basis": f"{'v4' if use4 else 'v2'} walk-forward {prop} {b['lo']}-{b['hi']} (n={b['n']})"}

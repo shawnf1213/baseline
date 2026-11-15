@@ -7335,3 +7335,83 @@ The operator tested build 17 on TestFlight.
   information carried over from 1.0.
 - Submitted: review submission `65c72806`, WAITING_FOR_REVIEW. Details are in
   `mobile/docs/release-1.1.md`.
+
+## Entry 92 — NBA: the three pre-registered reads; the gap to the line investigated, nothing passes; NFL v4 (rushing / receiving shares part-way) built and HELD behind the pin (operator 2026-11-14)
+
+**Operator words.** "where are we at with pefecting nba and nfl based on
+recently gathered player data", then, on the three next steps proposed (run the
+NBA reads; NBA: close the gap to the line, starting with the OVERs; NFL:
+rushing and passing yards, refit the probability on v3): "do steps 1-3".
+
+**No model release.** Nothing shipped to either sport. Nothing deployed, no
+env var changed. Under the standing rule (Entry 82: better hit rate AND
+projection error, calibration not worse, on the same data) no candidate passed.
+
+**Data.** Every priced NBA and NFL line, dumped read-only from the backend's
+Postgres through its public proxy in a READ ONLY session (`nbapp:` 25,165 rows,
+`nflpp:` 1,697, 2026-11-15 04:54 ET); this season's NBA game logs through 11/14
+(one GET through the production client and proxy, into the scratchpad); ESPN
+pre-game spreads and totals for the 174 NBA games of 10/22-11/14. Per model
+version, never pooled. Write-ups: `analysis/nba_reads_1114/SUMMARY.md`,
+`analysis/nfl_v3_rushpass/results.md`.
+
+**Step 1 — the NBA reads.**
+- Entry 69 (minutes, due 11/03). Live (11.03) minutes MAE 4.42, bias +0.40;
+  with a listed-out teammate 4.63. The teammate minutes factor helps on every
+  version (with − without −0.13 [−0.19, −0.08] on 11.03). Blowout neutral.
+  The back-to-back minutes cut makes minutes worse (+0.05 / +0.22 / +0.15 on
+  11.03 / 10.31 / 10.28; in the 2024-25 and 2025-26 replays players who play
+  the second night play MORE minutes against the projection than on rest
+  nights, and their per-minute rates do not fall). As pre-registered the read
+  cannot be run: `minutes_prev` is only the previous TAG's minutes, on
+  qualified rows, so the 10/27 terms cannot be separated from stored rows.
+- Entry 77 (the league-wide teammate term, due 11/04): **keep.** On 11.03, lines
+  it moved 2%+: MAE −0.078 [−0.114, −0.040] (points −0.117, rebounds −0.040,
+  assists −0.033); star-out bias +0.65 without it, +0.15 with it. 10.28 points
+  −0.140; 10.31 neutral.
+- Entry 78 (position defence and H2H, due 11/14): position term **keep**
+  (tiny, neutral: −0.015 [−0.035, +0.002]). H2H **stays at weight 0**: slope
+  of the residual on log(shrunk H2H) −0.10 (SE 0.16), n 2,653 (bar n ≥ 500).
+  Post-hoc, 5+ meetings: +1.76 (SE 0.53), n 150 — watch; re-read at n ≥ 500.
+- The pairing double count (owed before pairings apply): no pairing has priced
+  a line yet (the 5-without / 10-with sample needs ~15 games). It starts about
+  now; the replay is still owed (coherent form: ratio / (1 − s + s × ratio), s
+  the base's weighted share of games without him).
+
+**Step 2 — the gap to the line, NBA.** The book's line beats our projection on
+every prop (live MAE 4.59 vs 4.70); the outcome follows only 25% of our gap to
+the line (points 0.14, rebounds 0.42, assists 0.44, fantasy 0.02). OVER leans
+48.3% vs UNDER 53.8% on every line, but 53.5% vs 54.5% among lines that cleared
+the board; the fair line is the median (50.3% of results below it). Tested on
+three seasons of walk-forward replays and on the graded book lines: the base
+constants (no b2b cut, minutes 0.80 / half-life 3, rates half-life 10), each
+alone, an asymmetric trend, fitted weights for pace / defence / market / home,
+the home split dropped, defence at half strength, the teammate term ×1.3.
+History favours the base constants slightly in all three seasons; on the book
+lines every candidate is within noise and none beats live on both live-model
+blocks (11.03 and 10.31). Table in SUMMARY.md. Not changed.
+
+**Step 3 — NFL, `2026.11.15-nfl-v4`, HELD (tagged, priceable on request, NOT
+live).** v3's team-share normalisation hands ALL of a vacated share to the men
+already in the rotation (Singletary 4.5 trailing carries → 17.2 projected);
+only ~0.60 of a carry boost and ~0.51 of a target boost materialise on
+2023-26. v4: a man keeps 0.55 of his carry factor and 0.50 of his target
+factor (least squares on 2023-24, held on 2023-25), and the residual table
+refitted on v4's own walk-forward errors (`_ratios4`); CAL kept (a CAL refit
+failed everywhere and doubled OVER leans that book lines do not support).
+Passing yards: no projection defect found. Verdict (pooled across props per
+data set): proxy-2026, book-priced, book-early, book-all PASS; proxy-2025 FAILS
+on hit by 3 of 5,601 (0.6381 → 0.6376) with MAE, Brier and log loss better.
+Rushing on book lines: hit 0.474 → 0.512, MAE 24.76 → 24.71, but Brier
+0.2719 → 0.2771. Shipping it is the operator's call (`NFL_LIVE_VERSION=
+2026.11.15-nfl-v4`, then both services). The shadow market anchor
+(`conf_market`) would cut book-all Brier to ~0.249 on either build — also his
+call.
+
+**Code (gated, live behaviour unchanged).** `backend/nfl/versions.py` (tag
+`v4_share`, `_LIVE_DEFAULT` still v3; `ladder()` stops at the live build),
+`model2.py` (`NORM_PARTIAL`, `project_team(partial=)`, `project(v4=)`),
+`props.py`, `dist2.py` (`p_over(v4=)`), new `_ratios4.py`,
+`tests/test_nfl_v4.py`. Pricing as v3 reproduces the v3 replay of 2026 (2,954
+rows) exactly. Backend suite 222/222. The nfl package source changed, so the
+next deploy is BOTH services (projshare fingerprint).
