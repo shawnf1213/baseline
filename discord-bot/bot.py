@@ -3451,11 +3451,14 @@ async def _slip_legs_for(sport: str, rows: list, game_of, star) -> list:
     return slip_legs([r for r in rows or [] if leg_ok(r, bands)], game_of, st, n=SLIP_LEGS)
 
 
-def board_post(star, slips: list, list_rows: list, *, when, sport: str, leg, board) -> tuple:
+def board_post(star, slips: list, list_rows: list, *, when, sport: str, leg, board,
+               head: str = None) -> tuple:
     """(head, messages): THE LIST FIRST (operator 2026-11-03: "list first") —
     the sport's board over `list_rows` via `board(rows, star)`, the ⭐ card on
     top when there is a ⭐ — under the head; then each slip as its own message,
-    the ⭐ slip first. The live post and the dry run both build from here."""
+    the ⭐ slip first. The live post and the dry run both build from here.
+    `head` replaces the default head (an NBA wave's header: the "No Pick of the
+    Day" line would be wrong on a day whose ⭐ posts in another wave)."""
     msgs = []
     if list_rows:
         emb = [e for e in (board(list_rows, star) or []) if e is not None]
@@ -3464,12 +3467,13 @@ def board_post(star, slips: list, list_rows: list, *, when, sport: str, leg, boa
     msgs += [[slip_embed(s, when=when, sport=sport, leg=leg,
                          star=(star if (i == 0 and star is not None and s and s[0] is star) else None))]
              for i, s in enumerate(slips)]
-    head = "@everyone" if star is not None else f"@everyone\n{MSG_NO_POTD_HAS_BOARD}"
+    if head is None:
+        head = "@everyone" if star is not None else f"@everyone\n{MSG_NO_POTD_HAS_BOARD}"
     return head, msgs
 
 
 async def _post_list_and_slips(ch, star, slips: list, list_rows: list, *, when, sport: str,
-                               leg, label: str, board) -> bool:
+                               leg, label: str, board, head: str = None) -> bool:
     """The board: the list under the @everyone, then its slips (no ping).
     Returns whether anything posted."""
     # FanDuel's line on each play FanDuel lists (FD_ON_BOARDS; off = no read).
@@ -3477,7 +3481,8 @@ async def _post_list_and_slips(ch, star, slips: list, list_rows: list, *, when, 
         await annotate_fanduel(sport, [star] + list(list_rows or []) + [x for s in slips for x in s])
     except Exception:  # noqa: BLE001 — display data never costs the board
         log.exception("FANDUEL | board annotation failed (%s) — posting without it", label)
-    head, msgs = board_post(star, slips, list_rows, when=when, sport=sport, leg=leg, board=board)
+    head, msgs = board_post(star, slips, list_rows, when=when, sport=sport, leg=leg, board=board,
+                            head=head)
     if not msgs:
         log.info("BOARD (%s): nothing to post", label)
         return False
@@ -5475,6 +5480,31 @@ NBA_RESCAN_HOUR = int(os.getenv("NBA_RESCAN_HOUR", "15") or "15")
 NBA_RESCAN_MINUTE = int(os.getenv("NBA_RESCAN_MINUTE", "0") or "0")
 NBA_MAX_PLAYS = int(os.getenv("NBA_MAX_PLAYS", "10") or "10")
 
+# ── WAVES (operator 2026-11-15: "if wave posting covers the most edges for
+# injury timing lets try that but only one potd should be posted for the
+# entire day") ─────────────────────────────────────────────────────────────────
+# The news the books move on lands in the last hour before tip (FREEZE_LOG 94):
+# the board posts in waves — the day's games grouped by tip-off, each group
+# NBA_WAVE_LEAD_MIN before its first tip, from a fresh scan. ONE ⭐ per book per
+# day (the most-games wave, or a later one), at most MAX_SLIPS_A_DAY slips per
+# book per day. From NBA_WAVES_FROM on, the 11:00 board and the 3 PM rescan do
+# not post. Pure helpers: discord-bot/nba_waves.py.
+NBA_WAVES = os.getenv("NBA_WAVES", "1").strip().lower() in ("1", "true", "yes", "on")
+NBA_WAVES_FROM = (os.getenv("NBA_WAVES_FROM", "2026-11-15") or "").strip()   # operator: "Today, fresh"
+NBA_WAVE_LEAD_MIN = int(os.getenv("NBA_WAVE_LEAD_MIN", "40") or "40")
+NBA_WAVE_SPAN_MIN = int(os.getenv("NBA_WAVE_SPAN_MIN", "60") or "60")
+_NBA_WAVE_PLAN = {}        # slate -> nba_waves.plan(...)
+_NBA_WAVES_DONE = {}       # slate -> {wave id} posted by this process
+_NBA_STAR_DONE = {}        # (book, slate) -> True once this process posted the ⭐
+_NBA_SLIPS_TODAY = {}      # (book, slate) -> slips this process posted
+
+
+def nba_waves_on(slate) -> bool:
+    """Is this slate posted in waves? (NBA_WAVES, from NBA_WAVES_FROM on.)"""
+    s = str(slate or "")
+    return bool(NBA_WAVES and s and (not NBA_WAVES_FROM or s >= NBA_WAVES_FROM))
+
+
 # What THIS process posted per (book, slate): {(player, prop): line}. The
 # rescan diffs against it; after a restart it falls back to the record, which
 # holds exactly what was posted (store.log_board writes the posted plays only).
@@ -5686,8 +5716,12 @@ async def _nba_rescan_availability(nb, nprops, book: str, slate: str) -> list:
 
 
 async def _nba_post_board(book: str, day=None, window_days: int = 0,
-                          rescan: bool = False):
+                          rescan: bool = False, wave: dict = None, potd_plan: dict = None):
     """Scan, post and persist ONE book's NBA board. Never raises.
+
+    `wave` (operator 2026-11-15, NBA_WAVES): post only the plays of that wave's
+    games — see _nba_post_wave and discord-bot/nba_waves.py; `potd_plan` is the
+    day's wave plan, which decides whether this wave may carry the ⭐.
 
     One book failing must not stop the other, and neither may stop tennis —
     the same isolation every sport module here is held to.
@@ -5786,6 +5820,10 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
             log.warning("NBA rescan (%s): posted a slip (@everyone) for %s: %s", book, slate,
                         " + ".join(f"{r.get('player')} {r.get('prop')}" for r in pair))
             await _nba_log_slip_plays(nstore, npost, pair, book, slate, None, _nba_pkg.SHADOW)
+            return
+        if wave is not None:
+            await _nba_post_wave(nb, npost, nstore, npub, nprops, _nba_pkg, book, slate,
+                                 rows, wave, potd_plan or {}, preseason)
             return
         # ── THE TENNIS / NFL SHAPE (operator, 2026-10-19: "the formatting of the
         # rescan and initial post for nba does not match tennis or nfl at all
@@ -5939,6 +5977,163 @@ async def _nba_post_board(book: str, day=None, window_days: int = 0,
         log.exception("NBA board (%s) failed (tennis and NFL unaffected)", book)
 
 
+async def _nba_record_today(nstore, book: str, slate: str):
+    """This book's posted plays for the slate from the record (excluded rows left
+    out), or None when the record cannot be read."""
+    try:
+        rows = await asyncio.to_thread(
+            lambda: nstore.picks_for(slate_date=slate, book=book, preseason="all"))
+        return [p for p in rows or [] if not p.get("excluded_from_record")]
+    except Exception:  # noqa: BLE001
+        log.exception("NBA wave (%s): could not read today's record", book)
+        return None
+
+
+async def nba_wave_build(nb, book: str, slate: str, rows: list, wave: dict, plan: dict,
+                         record: list, star_done: bool = False, slips_held: int = 0,
+                         shown_extra: set = None) -> dict:
+    """What one NBA wave posts — shared by the live wave and the dry run.
+    {tag, head, star, top, slips, legs_logged}. `record` is the book's posted
+    plays today (excluded rows out); `star_done` / `slips_held` / `shown_extra`
+    are what this process knows beyond it."""
+    import nba_waves as _nw
+    ids = {str(i) for i in wave.get("game_ids") or []}
+    shown = {str(p.get("player")) for p in record or []} | set(shown_extra or ())
+    wave_rows = [r for r in rows or [] if str(r.get("game_id")) in ids
+                 and str(r.get("player")) not in shown]
+    _bk = "Underdog" if book == "underdog" else "PrizePicks"
+    out = {"tag": f"NBA wave {wave['id'] + 1} ({book}, {wave.get('label')})",
+           "head": f"@everyone\n🏀 **NBA · {_bk} · {wave.get('label')}**",
+           "star": None, "top": [], "slips": [], "legs_logged": 0}
+    if not wave_rows:
+        return out
+    star_posted = star_done or any(int(p.get("is_star") or 0) for p in record or [])
+    star = nb.pick_star(wave_rows) if _nw.star_allowed(plan, wave, star_posted) else None
+    top = wave_rows[:NBA_MAX_PLAYS]
+    if star is not None:
+        top = [star] + [r for r in top if r is not star][:max(0, NBA_MAX_PLAYS - 1)]
+    sv = _slipview()
+    legs_logged = sum(1 for p in record or [] if not sv.is_single(p))
+    left = _nw.slips_left(legs_logged, MAX_SLIPS_A_DAY, slips_held)
+    legs = await _slip_legs_for("nba", wave_rows, _nba_game_of, star)
+    out.update(star=star, top=top, slips=pair_slips(legs)[:left], legs_logged=legs_logged)
+    return out
+
+
+async def _nba_post_wave(nb, npost, nstore, npub, nprops, nba_pkg, book: str, slate: str,
+                         rows: list, wave: dict, plan: dict, preseason: bool) -> None:
+    """One NBA wave for one book (operator 2026-11-15) — see nba_waves.py.
+
+    The wave's own plays (its games, players not already shown today), up to
+    NBA_MAX_PLAYS, under the wave's header; the ⭐ only where nba_waves.
+    star_allowed says (one a day); slips from the wave's top four, one per game,
+    while the day is short of MAX_SLIPS_A_DAY. Logged like the board: slip legs,
+    then the list's other plays as singles. The website gets the whole scan."""
+    import nba_waves as _nw
+    if rows and not preseason:
+        await asyncio.to_thread(npub.publish, rows, book, slate)
+    if preseason:
+        log.info("NBA wave (%s): preseason slate — waves do not post", book)
+        return
+    record = await _nba_record_today(nstore, book, slate)
+    if record is None:
+        # Without the record the day's ⭐ and slips cannot be counted after a
+        # restart: post nothing rather than risk a second ⭐.
+        if not _NBA_WAVES_DONE.get(slate):
+            log.warning("NBA wave %d (%s): record unreadable — not posting", wave["id"] + 1, book)
+            return
+        record = []
+    b = await nba_wave_build(nb, book, slate, rows, wave, plan, record,
+                             star_done=bool(_NBA_STAR_DONE.get((book, slate))),
+                             slips_held=_NBA_SLIPS_TODAY.get((book, slate), 0),
+                             shown_extra={str(e["key"][0]) for e in _slip_shown("nba", book)})
+    tag = b["tag"]
+    if not b["top"]:
+        log.info("%s: nothing qualified for %s", tag, slate)
+        return
+    star, top, slips, head, legs_logged = b["star"], b["top"], b["slips"], b["head"], b["legs_logged"]
+    ch = client.get_channel(npost.channel_for("board", book) or 0)
+    if ch is None:
+        log.warning("%s: channel not found — not posting", tag)
+        return
+    _sh = nba_pkg.SHADOW
+    _bk = "Underdog" if book == "underdog" else "PrizePicks"
+    if not await _post_list_and_slips(
+            ch, star, slips, top, when=datetime.date.fromisoformat(slate), sport="NBA",
+            leg=lambda r: _nba_pairing_leg(r, nprops.PROP_LABEL), label=tag,
+            board=lambda rows_, st: nba_board_embeds(rows_, st, book=book, slate=slate, shadow=_sh),
+            head=head):
+        return
+    slip_rows = [p for s in slips for p in s]
+    list_only = [r for r in top if all(r is not p for p in slip_rows)]
+    _slip_remember("nba", book, [{"key": npost._play_key(r)} for r in slip_rows + list_only])
+    push_notify.notify("board", "nba", *_board_push("NBA", star, slips, top,
+                                                     f"on {_bk} — {wave.get('label')}"))
+    if slip_rows:
+        await _nba_log_slip_plays(nstore, npost, slip_rows, book, slate, star, _sh)
+    if list_only:
+        await _nba_log_slip_plays(nstore, npost, _mark_singles(list_only), book, slate, star, _sh)
+    _NBA_SLIPS_TODAY[(book, slate)] = (max((legs_logged + 1) // 2,
+                                           _NBA_SLIPS_TODAY.get((book, slate), 0)) + len(slips))
+    if star is not None:
+        _NBA_STAR_DONE[(book, slate)] = True
+    log.warning("%s: posted %d play(s), ⭐ %s, %d slip(s) (day's cap %d)", tag, len(top),
+                (star or {}).get("player") or "none", len(slips), MAX_SLIPS_A_DAY)
+
+
+async def _nba_wave_plan_for(slate: str) -> dict:
+    """The slate's wave plan, built once from the full day's schedule."""
+    hit = _NBA_WAVE_PLAN.get(slate)
+    if hit and hit.get("waves"):
+        return hit
+    import nba_waves as _nw
+    nc = _nba_import("nba.client")
+    games = await asyncio.to_thread(nc.get_schedule, str(slate).replace("-", ""))
+    p = _nw.plan(games, NBA_WAVE_SPAN_MIN)
+    if p.get("waves"):
+        _NBA_WAVE_PLAN[slate] = p
+        for k in [k for k in _NBA_WAVE_PLAN if k != slate]:
+            _NBA_WAVE_PLAN.pop(k, None)
+        log.warning("NBA waves for %s: %s | the ⭐ from wave %s", slate,
+                    "; ".join(f"{w['id'] + 1}: {w['label']} -> posts "
+                              f"{(w['first_tip'] - datetime.timedelta(minutes=NBA_WAVE_LEAD_MIN)).astimezone(POD_TZINFO).strftime('%H:%M')} ET"
+                              for w in p["waves"]),
+                    (p["potd"] + 1) if p.get("potd") is not None else "-")
+    return p
+
+
+@tasks.loop(minutes=5)
+async def nba_wave_boards():
+    """NBA waves (operator 2026-11-15): every five minutes, post any wave whose
+    window [first tip − NBA_WAVE_LEAD_MIN, first tip) is open, both books."""
+    if not NBA_TASKS_ENABLED or not NBA_WAVES:
+        return
+    try:
+        import nba_waves as _nw
+        nb = _nba_import("nba.board")
+        slate = str(nb.slate_date())
+        if not nba_waves_on(slate):
+            return
+        p = await _nba_wave_plan_for(slate)
+        done = _NBA_WAVES_DONE.setdefault(slate, set())
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for w in _nw.due(p, now, done, NBA_WAVE_LEAD_MIN):
+            log.warning("NBA wave %d of %d for %s (%s): posting", w["id"] + 1,
+                        len(p["waves"]), slate, w["label"])
+            for book in ("prizepicks", "underdog"):
+                await _nba_post_board(book, day=slate, window_days=0, wave=w, potd_plan=p)
+            done.add(w["id"])
+        for k in [k for k in _NBA_WAVES_DONE if k != slate]:
+            _NBA_WAVES_DONE.pop(k, None)
+    except Exception:  # noqa: BLE001 — Rule 2
+        log.exception("NBA waves failed (tennis and NFL unaffected)")
+
+
+@nba_wave_boards.before_loop
+async def _before_nba_waves():
+    await client.wait_until_ready()
+
+
 _nba_watch_tasks = {}
 
 
@@ -5988,6 +6183,12 @@ async def nba_daily_boards():
     """Both books' NBA boards, posted the morning of each slate."""
     if not NBA_TASKS_ENABLED:
         return
+    try:
+        if nba_waves_on(_nba_import("nba.board").slate_date()):
+            log.warning("NBA board: today posts in waves (NBA_WAVES) — the 11:00 board stands down")
+            return
+    except Exception:  # noqa: BLE001 — the board posts as before when the check fails
+        log.exception("NBA board: wave check failed — posting the 11:00 board")
     for book in ("prizepicks", "underdog"):
         await _nba_post_board(book, window_days=0)
 
@@ -6003,6 +6204,12 @@ async def nba_rescan_boards():
     """The afternoon rescan of the same slate — see _nba_post_board(rescan=True)."""
     if not NBA_TASKS_ENABLED or NBA_RESCAN_HOUR < 0:
         return
+    try:
+        if nba_waves_on(_nba_import("nba.board").slate_date()):
+            log.warning("NBA rescan: today posts in waves (NBA_WAVES) — the rescan stands down")
+            return
+    except Exception:  # noqa: BLE001
+        log.exception("NBA rescan: wave check failed — rescanning as before")
     for book in ("prizepicks", "underdog"):
         await _nba_post_board(book, window_days=0, rescan=True)
 
@@ -10695,6 +10902,18 @@ async def on_ready():
             log.warning("NBA tasks OFF (set NBA_TASKS_ENABLED=true)")
     except Exception:  # noqa: BLE001
         log.exception("failed to start NBA board loop (other sports unaffected)")
+    try:
+        if NBA_TASKS_ENABLED and NBA_WAVES and not nba_wave_boards.is_running():
+            nba_wave_boards.start()
+            log.warning("NBA WAVES ON from slate %s: each group of tip-offs (within %d min) posts %d min "
+                        "before its first tip; ONE ⭐ per book per day (the most-games wave or later), "
+                        "at most %d slips per book per day; the 11:00 board and the 3 PM rescan stand "
+                        "down on wave days", NBA_WAVES_FROM or "(all)", NBA_WAVE_SPAN_MIN,
+                        NBA_WAVE_LEAD_MIN, MAX_SLIPS_A_DAY)
+        elif not NBA_WAVES:
+            log.warning("NBA waves OFF (NBA_WAVES=0) — the 11:00 board and the 3 PM rescan post")
+    except Exception:  # noqa: BLE001
+        log.exception("failed to start NBA wave loop (other sports unaffected)")
     try:
         if (NBA_TASKS_ENABLED and NBA_RESCAN_HOUR >= 0
                 and not nba_rescan_boards.is_running()):

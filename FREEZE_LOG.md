@@ -7478,3 +7478,48 @@ snapshot, unchanged.
 
 **Deploy** both services (nba and nfl packages changed: projshare
 fingerprint), backend then bot, before the 11:00 NBA board.
+
+## Entry 94 — NBA posts in WAVES before each group of tip-offs; ONE ⭐ per book per day (operator 2026-11-15)
+
+**Operator words.** On Entry 93's finding (the injury news lands in the last
+hour before tip, after our last pricing): "if wave posting covers the most edges
+for injury timing lets try that but only one potd should be posted for the
+entire day". Start: "Today, fresh" — this morning's 11:00 board (posted into the
+NBA channels the operator had hidden) is excluded from the record (ids 661-680,
+`scripts/exclude_picks.py nba ...`; the messages stay where they are; `--undo`
+restores them) and today's waves post the full shape.
+
+**The shape** (`discord-bot/nba_waves.py`, pure; `bot.nba_wave_boards`, every 5
+minutes):
+- Waves: the slate's games sorted by tip-off; a wave is the first remaining game
+  and every game within NBA_WAVE_SPAN_MIN (60) of it; fixed once per slate from
+  the full day's schedule. Each wave posts NBA_WAVE_LEAD_MIN (40) minutes before
+  its first tip, from a fresh scan (fresh injury report, fresh lines), and only
+  its games' plays — players not already shown today — up to NBA_MAX_PLAYS,
+  under the header "🏀 NBA · <book> · <tip window>" (never the No-POTD line).
+- ONE ⭐ per book per day: the wave with the most games (ties: the earlier) may
+  post it; when it has no ⭐-grade play a later wave may; an earlier wave never
+  does. Counted from the record (is_star), so a restart cannot post a second.
+- Slips: at most MAX_SLIPS_A_DAY (2) per book per day across the waves, each from
+  its wave's top four, one per game; counted from the record's slip legs.
+- Logged like the board (slip legs, then the list's other plays as singles); the
+  website table gets every scan. From NBA_WAVES_FROM (2026-11-15) the 11:00 board
+  and the 3 PM rescan stand down (the rescan's availability DM goes with it:
+  each wave already prices from the report of that moment).
+- Switches: NBA_WAVES (default on), NBA_WAVES_FROM, NBA_WAVE_LEAD_MIN,
+  NBA_WAVE_SPAN_MIN. NBA_WAVES=0 restores the 11:00 board and the rescan.
+
+**Dry run** (`scripts/dryrun_all.py --print --sports nbawaves`, today's real
+slate, nothing posted or logged): 4 waves — 1 PM (1 game, posts 12:20), 4-5 PM
+(3, 15:20, the ⭐ wave), 6-7 PM (3, 17:20), 8-9 PM (2, 19:20); ⭐ Sion James
+(rebounds OVER 3.5) on both books in wave 2 only; slips 1 + 1 (the day's cap);
+wave 1 (one game) no slip.
+
+**Checked.** `tests/test_nba_waves.py` (7): Sunday's real schedule groups 1 / 3 /
+3 / 2 with the ⭐ wave second; a weekday 5 / 2; junk and exhibitions left out;
+the posting window and no repeat; one ⭐ (before / at / after the ⭐ wave, never a
+second); the slip cap from the record or this process. Backend suite 239/239.
+The bot imports and compiles locally.
+
+**Deploy.** The bot only (no backend/nba or backend/nfl change: the projshare
+fingerprint is unchanged).

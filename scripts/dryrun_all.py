@@ -149,6 +149,48 @@ async def _nba():
                         + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
 
 
+async def _nba_waves():
+    """NBA WAVES (operator 2026-11-15), simulated as a FRESH wave day over
+    tonight's remaining waves: each wave built by bot.nba_wave_build exactly as
+    the live wave builds it, the day's ⭐ and slips carried from wave to wave.
+    Nothing is logged; the record is not read (a fresh day)."""
+    nb = bot._nba_import("nba.board")
+    nprops = bot._nba_import("nba.props")
+    bands = await bot.slip_bands("nba")
+    leg = (lambda r: bot._nba_pairing_leg(r, nprops.PROP_LABEL))
+    slate = str(nb.slate_date())
+    plan = await bot._nba_wave_plan_for(slate)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    _sh = bool(getattr(bot._nba_import("nba"), "SHADOW", False))
+    for book in ("prizepicks", "underdog"):
+        rows = await asyncio.to_thread(nb.scan_board, book, None, True, slate) or []
+        star_done, slips_held, shown = False, 0, set()
+        for w in plan.get("waves") or []:
+            if w["first_tip"] <= now:
+                continue                                  # tipped: its games are off the scan
+            b = await bot.nba_wave_build(nb, book, slate, rows, w, plan, [], star_done=star_done,
+                                         slips_held=slips_held, shown_extra=shown)
+            post_at = (w["first_tip"] - datetime.timedelta(minutes=bot.NBA_WAVE_LEAD_MIN)
+                       ).astimezone(bot.POD_TZINFO).strftime("%H:%M")
+            if not b["top"]:
+                RESULTS.append(("NBA wave", book, f"**NBA wave {w['id'] + 1} · {book}** — {w['label']} "
+                                f"(posts {post_at} ET): nothing qualified", []))
+                continue
+            head, embeds = await _embeds(b["star"], b["slips"], b["top"],
+                                         when=datetime.date.fromisoformat(slate), sport="NBA", leg=leg,
+                                         board=lambda r_, st, bk=book, s=slate, sh=_sh: bot.nba_board_embeds(
+                                             r_, st, book=bk, slate=s, shadow=sh), head=b["head"])
+            star_done = star_done or b["star"] is not None
+            slips_held += len(b["slips"])
+            shown |= {str(r.get("player")) for r in b["top"]}
+            RESULTS.append(("NBA wave", book,
+                            _summary(f"NBA wave {w['id'] + 1}", book, b["star"], b["slips"], b["top"],
+                                     len([r for r in rows if str(r.get("game_id")) in set(w["game_ids"])]),
+                                     bands, f" · {w['label']} · posts {post_at} ET"
+                                            f"{' · the ⭐ wave' if w['id'] == plan.get('potd') else ''}")
+                            + f"\nhead: {head.replace('@everyone', '[everyone ping]')}", embeds))
+
+
 async def _nfl():
     nb = bot._nfl_import("nfl.board")
     bands = await bot.slip_bands("nfl")
@@ -184,7 +226,7 @@ async def _nfl():
 
 async def run_all():
     t0 = time.time()
-    for s, fn in (("tennis", _tennis), ("nba", _nba), ("nfl", _nfl)):
+    for s, fn in (("tennis", _tennis), ("nba", _nba), ("nbawaves", _nba_waves), ("nfl", _nfl)):
         if s not in SPORTS:
             continue
         try:
