@@ -92,16 +92,19 @@ class _Model(unittest.TestCase):
 
 class Registry(unittest.TestCase):
 
-    def test_v4_is_tagged_and_held(self):
+    def test_v4_is_tagged_and_live(self):
+        # Held 11/15 morning (FREEZE_LOG 92), shipped the same day (FREEZE_LOG 93).
         self.assertIn(V4, versions.tags())
         self.assertEqual(versions.tags()[-1], V4)
-        self.assertEqual(versions.LIVE_VERSION, V3)        # the code default stays v3
-        self.assertEqual(versions.MODEL_VERSION, V3)
-        self.assertFalse(versions.applies("v4_share"))      # live build: no v4
-        self.assertFalse(versions.applies("v4_share", V3))
+        self.assertEqual(versions._LIVE_DEFAULT, V4)       # the code default is v4
+        if not os.getenv("NFL_LIVE_VERSION"):
+            self.assertEqual(versions.LIVE_VERSION, V4)
+            self.assertEqual(versions.MODEL_VERSION, V4)
+            self.assertTrue(versions.applies("v4_share"))   # live build: v4
+            self.assertEqual(versions.ladder()[-1], V4)
+        self.assertFalse(versions.applies("v4_share", V3))  # pricing AS v3 stays v3
         self.assertTrue(versions.applies("v4_share", V4))
         self.assertTrue(versions.applies("v2_fix", V4))     # v4 carries v3's fix
-        self.assertEqual(versions.ladder()[-1], V3)         # the ladder stops at the live build
         self.assertEqual(versions.previous(V4), V3)
 
 

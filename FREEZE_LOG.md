@@ -7415,3 +7415,66 @@ call.
 `tests/test_nfl_v4.py`. Pricing as v3 reproduces the v3 replay of 2026 (2,954
 rows) exactly. Backend suite 222/222. The nfl package source changed, so the
 next deploy is BOTH services (projshare fingerprint).
+
+## Entry 93 — NFL v4 LIVE; NBA `2026.11.15-role-flux`: a player whose role is in flux tonight is scored as rotation risk (operator 2026-11-15)
+
+**Operator words.** On Entry 92's two calls: "carry out step 1 not step 2" —
+ship NFL v4 over the proxy-2025 tie; do NOT publish the market-anchored NFL
+confidence. Then: "figure out the information we lack compared to books, nba
+posting is currently hidden from discord members i did that myself manually, i
+want this fixed before games today"; "injuries cant be the only gap between us
+and the market"; "the nba change should go out before the board posts".
+
+**NFL.** `nfl/versions._LIVE_DEFAULT` = `2026.11.15-nfl-v4` (Entry 92's build:
+shares normalised part-way, its own residual table, v3's CAL). Rollback:
+`scripts/rollback.sh nfl-v4` (NFL_LIVE_VERSION=2026.11.03-nfl-v3). `conf_market`
+stays in shadow.
+
+**What the market knows that we do not** (`analysis/nba_reads_1114/gap_info.md`,
+live-model lines 10/31-11/14, read-only dumps):
+- THE ROTATION. A player who started while usually coming off the bench played
+  +6.3 minutes against the projection (stat +2.88; UNDER leans 42%); a usual
+  starter sent to the bench -4.0 (OVER leans 39%, UNDER 71%). The book's line sat
+  +1.13 / -0.82 off our number on those lines: it knew.
+- LATE NEWS. The first lean (what an early post takes) hit 56.9% when the line
+  later moved toward it and 45.1% when it moved against; the move predicts the
+  result beyond our LAST projection (slope +0.48, SE 0.08). At the moment of
+  pricing the move so far does NOT predict (the line already carries it).
+- UNLISTED ABSENCES. A regular teammate missing tonight but not out on our
+  report (stored teammate term) on 16% of lines; minutes +1.9. (The stored list
+  is truncated at six names, so this over-counts.)
+- These inputs explain ~17% of the book's edge (the outcome follows 78% of the
+  book's disagreement with us, 65% with them beside it). The rest is better
+  minutes and usage information than a box score gives.
+
+**The change, NBA (calibration, not a guard — operator 10/28).** ROLE FLUX from
+what production knows before the game: a bench player (under 30% starts, 3+
+games, rotation snapshot) with a usual starter (70%+) OUT tonight (injury report
+or teammate term), or a fill-in starter (the snapshot's role "starter" — 2 of
+his last 3 — under 70% of the season) with a usual starter BACK. Such a player's
+minutes score as volatile in the framework confidence (minutes stability
+-14, the existing rotation-risk score). Projection, P(side), the calibrated %
+and the edge do not move; the bar and the order read the framework number.
+`nba/props.role_flux`, `confidence.py` (usage["role_flux"]), the priced line
+records `role_flux`. Switch `NBA_ROLE_FLUX` (default on); rollback
+`scripts/rollback.sh nba-role-flux`. A new version uses 11.03's fitted
+calibration slope until it has 150 graded lines, so the shown % is unchanged.
+
+**Backtest** (board re-applied to the stored lines: the bar, one prop per
+player, the order; `roleflux_backtest.py`): 10.31 qualified 51.1 → 52.5%, top-10
+list 60.3 → 66.7%, slip pool (top four) 56.5 → 60.9%; 11.03 qualified 54.6 →
+55.0%, top-10 56.1 → 56.6%, top four 56.8 → 58.0%. Top-10 rows it removed went
+18-27 (40%). Projection error unchanged by construction; calibration of the
+shown % unchanged.
+
+**Checked.** `tests/test_nba_role_flux.py` (10): promotion from the teammate
+term and from the report alone, demotion, a usual starter and a bench mate are
+not flux, thin samples, no snapshot, junk input never raises; the confidence
+component moves and nothing else in the breakdown; the version tag; NFL's
+default. `test_nba_priced` (the new field), `test_nfl_priced` / `test_nfl_v4`
+(v4 live). Backend suite 232/232. Offline smoke: a bench player with a usual
+starter out prices with framework confidence 75 → 53 and the role label; no
+snapshot, unchanged.
+
+**Deploy** both services (nba and nfl packages changed: projshare
+fingerprint), backend then bot, before the 11:00 NBA board.

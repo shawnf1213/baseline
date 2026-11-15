@@ -85,6 +85,80 @@ PROP_LABEL = {
 # waiting until the ledger justifies it.
 B2B_FACTOR = 0.97
 
+# ── ROLE FLUX (2026.11.15-role-flux) ─────────────────────────────────────────
+# Operator 2026-11-15: "figure out the information we lack compared to books".
+# The market knows tonight's rotation; the game log only knows the past one.
+# On the graded lines (analysis/nba_reads_1114/gap_info.md) a player who started
+# while usually coming off the bench played +6.3 minutes against the projection
+# (UNDER leans hit 42%), and a usual starter sent to the bench -4.0 (OVER leans
+# 39%). What production knows BEFORE the game: who is out and who is back (the
+# teammate term) and each player's starts this season (the rotation snapshot,
+# rebuilt every morning). A player whose role those two say is about to change
+# is scored as a volatile rotation in the framework confidence (the bar and the
+# order); the projection, P(side), the calibrated % and the edge do not move.
+ROLE_FLUX_ON = (_os.getenv("NBA_ROLE_FLUX", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
+FLUX_BENCH = 0.30         # under this share of starts: a bench player
+FLUX_STARTER = 0.70       # at or over: a usual starter
+FLUX_MIN_GAMES = 3
+
+
+def role_flux(u: dict, ab: dict, snap: dict = None):
+    """{kind, mates, start_share, basis} when his role is in flux tonight, else
+    None. kind "promotion": a bench player with a usual starter OUT; "demotion":
+    a fill-in starter (the snapshot's role "starter" — 2 of his last 3 — under
+    FLUX_STARTER of the season) with a usual starter BACK. Never raises."""
+    try:
+        from . import rotation as _rot, client as _c
+        s = snap if snap is not None else _rot.current()
+        if not s or not u:
+            return None
+
+        def share(key=None, pid=None):
+            e = _rot.entry(pid, key, snap=s)
+            g = int((e or {}).get("games") or 0)
+            if not e or g < FLUX_MIN_GAMES:
+                return None, e
+            return int(e.get("starts") or 0) / float(g), e
+
+        me, me_e = share(_c._norm_name(u.get("player") or ""), u.get("player_id"))
+        if me is None:
+            return None
+        fitted = (ab or {}).get("fitted") or {}
+        out_names = {str(n) for n in ((ab or {}).get("absent") or [])}
+        back_names = set()
+        for m in fitted.get("mates") or []:
+            if not isinstance(m, dict):
+                continue
+            if m.get("state") == "out":
+                out_names.add(str(m.get("name") or ""))
+            elif m.get("state") == "back":
+                back_names.add(str(m.get("name") or ""))
+
+        def usual_starters(names):
+            hits = []
+            for nm in sorted(n for n in names if n):
+                sh, e = share(_c._norm_name(nm))
+                if sh is not None and sh >= FLUX_STARTER:
+                    hits.append((e or {}).get("player") or nm)
+            return hits
+
+        if me < FLUX_BENCH:
+            outs = usual_starters(out_names)
+            if outs:
+                return {"kind": "promotion", "mates": outs, "start_share": round(me, 3),
+                        "basis": (f"bench player ({100 * me:.0f}% starts) with {', '.join(outs[:3])} "
+                                  f"out — he may start")}
+        if me < FLUX_STARTER and (me_e or {}).get("role") == "starter":
+            backs = usual_starters(back_names)
+            if backs:
+                return {"kind": "demotion", "mates": backs, "start_share": round(me, 3),
+                        "basis": (f"fill-in starter ({100 * me:.0f}% starts) with {', '.join(backs[:3])} "
+                                  f"back — he may go to the bench")}
+        return None
+    except Exception as exc:  # noqa: BLE001 — Rule 2: the flag is a read, never a failure
+        log.warning("nba role_flux failed for %s: %s", (u or {}).get("player"), str(exc)[:120])
+        return None
+
 
 def _combo_sigma(u: dict, prop: str, scale: float) -> float:
     """Measured combo sigma, rescaled to the projected mean.
@@ -594,8 +668,13 @@ def project(player: str, prop: str, line: float = None, game: dict = None,
             if (_v.applies("absence_fit", version) and isinstance(_ref_c, (int, float))
                     and float(_ref_c) <= float(line)):
                 _vac_c = None
+            # Role flux tonight scores his minutes as volatile (2026.11.15-role-flux).
+            _flux = (role_flux(u, ab) if (ROLE_FLUX_ON and as_of is None
+                                          and _v.applies("role_flux", version)) else None)
+            out["role_flux"] = _flux
             c = _conf.calculate_confidence(
-                usage=u, stat=(prop if parts else SINGLE_PROPS[prop]),
+                usage=(dict(u, role_flux=_flux) if _flux else u),
+                stat=(prop if parts else SINGLE_PROPS[prop]),
                 prop=prop, projection=_ref_c, line=float(line), sigma=sd,
                 opponent_known=bool(opponent), vacuum=_vac_c, rest=rest,
                 early_cap=not _v.applies("uncapped_confidence", version),

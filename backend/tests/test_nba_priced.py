@@ -103,7 +103,8 @@ BEFORE = json.loads(
     '"projection": 26.1, "projection_mean": 26.4, "prop": "pts", "qualified": true, '
     '"rotation": "starter", "team": "NYK", "tipoff": "2026-11-05T00:30Z"}')
 
-NEW = ("confidence_framework", "p_under", "p_push", "conf_k", "p_hit")
+NEW = ("confidence_framework", "p_under", "p_push", "conf_k", "p_hit",
+       "role_flux")   # 2026.11.15-role-flux: "promotion" / "demotion" / ""
 
 
 class Row(unittest.TestCase):

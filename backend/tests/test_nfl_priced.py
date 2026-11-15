@@ -221,10 +221,12 @@ class Versions(unittest.TestCase):
         self.assertEqual(versions.ladder()[-1], CUR)
 
     def test_v3_is_current_and_switchable(self):
-        # Live since 2026-11-03 (FREEZE_LOG 82): the fixed v2, change key v2_fix.
-        self.assertEqual(CUR, "2026.11.03-nfl-v3")
-        self.assertEqual(versions.previous(), "2026.10.26-nfl-v2")
-        self.assertTrue(versions.applies("v2") and versions.applies("v2_fix"))
+        # v3 live 2026-11-03 (FREEZE_LOG 82), the fixed v2 (key v2_fix); v4 live
+        # 2026-11-15 (FREEZE_LOG 93), built on it (key v4_share).
+        self.assertEqual(CUR, "2026.11.15-nfl-v4")
+        self.assertEqual(versions.previous(), "2026.11.03-nfl-v3")
+        self.assertEqual(versions.previous("2026.11.03-nfl-v3"), "2026.10.26-nfl-v2")
+        self.assertTrue(versions.applies("v2") and versions.applies("v2_fix") and versions.applies("v4_share"))
         self.assertFalse(versions.applies("v2_fix", "2026.10.26-nfl-v2"))  # pricing AS v2: no fix
         self.assertFalse(versions.applies("v2", V1))   # a re-price as v1 turns v2 off
 

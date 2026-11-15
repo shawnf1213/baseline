@@ -1,0 +1,23 @@
+# Role flux scored as rotation risk — board re-applied to the stored lines
+lines with role flux: 2149 of 14107 (promotion 1668, demotion 481)
+
+## 2026.10.31-matchup
+  qualified (one per player): live 158-151 (51.1%) → candidate 136-123 (52.5%)
+  top-10 list per book-slate: live 35-23 (60.3%) → candidate 38-19 (66.7%)
+  top-4 (slip pool):          live 13-10 (56.5%) → candidate 14-9 (60.9%)
+  top-10 rows dropped 8 (2-6 (25.0%)), added 8 (5-2 (71.4%))
+  live qualified rows with role flux: 23-28 (45.1%)
+
+## 2026.11.03-calibrated
+  qualified (one per player): live 574-477 (54.6%) → candidate 499-408 (55.0%)
+  top-10 list per book-slate: live 120-94 (56.1%) → candidate 120-92 (56.6%)
+  top-4 (slip pool):          live 50-38 (56.8%) → candidate 51-37 (58.0%)
+  top-10 rows dropped 37 (16-21 (43.2%)), added 37 (16-19 (45.7%))
+  live qualified rows with role flux: 78-70 (52.7%)
+
+## BOTH
+  qualified (one per player): live 732-628 (53.8%) → candidate 635-531 (54.5%)
+  top-10 list per book-slate: live 155-117 (57.0%) → candidate 158-111 (58.7%)
+  top-4 (slip pool):          live 63-48 (56.8%) → candidate 65-46 (58.6%)
+  top-10 rows dropped 45 (18-27 (40.0%)), added 45 (21-21 (50.0%))
+  live qualified rows with role flux: 101-98 (50.8%)

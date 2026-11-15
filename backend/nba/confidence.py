@@ -227,7 +227,16 @@ def calculate_confidence(usage: dict, stat: str, prop: str, projection: float,
         # high-variance-player penalty.
         cv = float(usage.get("minutes_cv") or 0.0)
         rot = usage.get("rotation") or "unknown"
-        if usage.get("preseason") and int(usage.get("pre_games") or 0) < 2:
+        # ROLE FLUX TONIGHT (2026.11.15-role-flux): his minutes history can be
+        # steady while tonight's role is not — a bench player with a usual
+        # starter out, a fill-in starter with the starter back. The market
+        # knows the rotation; the history does not. Scored as the volatile
+        # rotation it is (props.py sets usage["role_flux"]).
+        flux = usage.get("role_flux") if isinstance(usage.get("role_flux"), dict) else None
+        if flux:
+            ms, mlbl = -14, ("ROTATION RISK — role in flux tonight: "
+                             + str(flux.get("basis") or flux.get("kind") or ""))[:160]
+        elif usage.get("preseason") and int(usage.get("pre_games") or 0) < 2:
             # One exhibition appearance: no spread to score, neither way.
             ms, mlbl = 0, "minutes from a single exhibition game — stability unknown"
         elif rot == "stable":

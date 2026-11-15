@@ -157,6 +157,17 @@ CHANGES = [
      "the order, so the same plays are chosen; slips only from confidence "
      "bands with a 60%+ graded record, every other play a single; operator "
      "2026-11-02 'Recalibrate confidence so it matches actual hit rates'"),
+    ("2026.11.15-role-flux", "role_flux",
+     "a player whose role is in flux tonight has his minutes scored as volatile "
+     "in the framework confidence (the bar and the order): a bench player (under "
+     "30% starts, 3+ games) with a usual starter (70%+) OUT tonight, or a fill-in "
+     "starter (2 of his last 3, under 70% of the season) with a usual starter BACK; "
+     "projections, P(side), the calibrated % and the edge are unchanged; the "
+     "market knows the rotation and we did not (players who started off the bench "
+     "played +6.3 minutes against the projection, starters sent to the bench -4.0); "
+     "on the stored lines the top-10 list went 60.3 -> 66.7% (10.31) and "
+     "56.1 -> 56.6% (11.03), the slip pool 56.5 -> 60.9% and 56.8 -> 58.0%; "
+     "operator 2026-11-15 'figure out the information we lack compared to books'"),
 ]
 
 MODEL_VERSION = CHANGES[-1][0]

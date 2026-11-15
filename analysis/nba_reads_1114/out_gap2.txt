@@ -1,0 +1,20 @@
+# Posting-time versions (the LAST pricing as the posting moment; everything below is known then)
+- line moved toward the lean   : last lean hit 48.2% (n 1908)  | qualified 46.8% (n 222)
+- line moved against the lean  : last lean hit 51.5% (n 2837)  | qualified 51.4% (n 617)
+- line unmoved                 : last lean hit 52.2% (n 8339)  | qualified 54.7% (n 1770)
+  - against by >= 0.5: 51.5% (n 2827)  qualified 51.5% (n 612)
+  - against by >= 1.0: 51.5% (n 2423)  qualified 51.0% (n 526)
+  - against by >= 1.5: 51.5% (n 807)  qualified 55.4% (n 224)
+
+- promotion risk (bench player, a usual starter OUT on our report): n 1591
+  OVER 43.9% (n 588)  UNDER 51.9% (n 991)  residual +0.29  minutes residual +1.81  line − ours +0.07
+  actually promoted / demoted on the night: 496 / 0
+  qualified: OVER 35.0% (n 103)  UNDER 52.7% (n 237)
+
+- demotion risk (started his last game, a usual starter BACK): n 618
+  OVER 43.2% (n 148)  UNDER 47.5% (n 463)  residual +0.62  minutes residual +3.16  line − ours +0.44
+  actually promoted / demoted on the night: 128 / 0
+  qualified: OVER 32.1% (n 28)  UNDER 34.5% (n 84)
+
+- NEW absence (played the previous game), not on our report: 1378 lines (64 player-nights): residual +1.21, minutes +2.31, line − ours +0.53; OVER 50.5% (n 368) UNDER 49.8% (n 1001)
+  names: jase richardson (73), jarace walker (70), jarrett allen (70), jakob poeltl (66), tristan da silva (65), terrence shannon (63), lauri markkanen (58), michael porter (56), deandre hunter (54), sam merrill (54), domantas sabonis (53), scottie barnes (50), precious achiuwa (48), keon ellis (48), tyler herro (44)

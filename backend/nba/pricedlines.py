@@ -120,6 +120,8 @@ def _row(r: dict) -> dict:
         # Position defence and the shadow H2H (2026.10.31-matchup): the read
         # divides the factors back out, and tests H2H on live lines.
         "position_defence": _mu(r),
+        # Role flux tonight (2026.11.15-role-flux): "promotion" / "demotion" / "".
+        "role_flux": ((r.get("role_flux") or {}).get("kind") or "") if isinstance(r.get("role_flux"), dict) else "",
         "qualified": bool(r.get("qualified")),
         "early_season": bool(r.get("early_season")),
         "games_current": r.get("games_current"),

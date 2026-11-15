@@ -60,11 +60,12 @@ MODEL_VERSION = CHANGES[-1][0]
 # 2026 and the book lines (FREEZE_LOG 82, analysis/nfl_v2_fix/score_final.md),
 # so the pin moves to it. NFL_LIVE_VERSION=2026.10.25-nfl-v1 is the rollback.
 #
-# v4 (2026-11-15) IS HELD BEHIND THE PIN: tagged and priceable on request
-# (version="2026.11.15-nfl-v4", or NFL_LIVE_VERSION naming it), but the code
-# default stays v3 until the operator ships it.
+# v4 (2026-11-15) SHIPS (operator 2026-11-15, on FREEZE_LOG 92's verdict — a
+# pass on proxy-2026 and the three book sets, proxy-2025 hit short by 3 of
+# 5,601: "carry out step 1"). NFL_LIVE_VERSION=2026.11.03-nfl-v3 is the
+# rollback (scripts/rollback.sh nfl-v4).
 import os as _os
-_LIVE_DEFAULT = "2026.11.03-nfl-v3"
+_LIVE_DEFAULT = "2026.11.15-nfl-v4"
 LIVE_VERSION = (_os.getenv("NFL_LIVE_VERSION", _LIVE_DEFAULT) or _LIVE_DEFAULT).strip()
 if LIVE_VERSION == "latest" or LIVE_VERSION not in [t for t, _, _ in CHANGES]:
     LIVE_VERSION = MODEL_VERSION
