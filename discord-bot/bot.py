@@ -3440,15 +3440,17 @@ def pair_slips(legs: list) -> list:
     return [legs[i:i + 2] for i in range(0, len(legs) // 2 * 2, 2)][:max(0, MAX_SLIPS_A_DAY)]
 
 
-async def _slip_legs_for(sport: str, rows: list, game_of, star) -> list:
+async def _slip_legs_for(sport: str, rows: list, game_of, star, n: int = None) -> list:
     """The slips' legs: the ⭐ then the strongest plays, one per match / game,
-    four in all — every board play eligible, unless SLIP_BAND_RULE puts the
-    band gate back (then the ⭐ leads only from a qualifying band)."""
+    four in all (`n` when given) — every board play eligible, unless
+    SLIP_BAND_RULE puts the band gate back (then the ⭐ leads only from a
+    qualifying band)."""
+    n = SLIP_LEGS if n is None else max(0, int(n))
     if not SLIP_BAND_RULE:
-        return slip_legs(rows, game_of, star, n=SLIP_LEGS)
+        return slip_legs(rows, game_of, star, n=n)
     bands = await slip_bands(sport)
     st = star if (star is not None and leg_ok(star, bands)) else None
-    return slip_legs([r for r in rows or [] if leg_ok(r, bands)], game_of, st, n=SLIP_LEGS)
+    return slip_legs([r for r in rows or [] if leg_ok(r, bands)], game_of, st, n=n)
 
 
 def board_post(star, slips: list, list_rows: list, *, when, sport: str, leg, board,
@@ -5493,6 +5495,15 @@ NBA_WAVES = os.getenv("NBA_WAVES", "1").strip().lower() in ("1", "true", "yes", 
 NBA_WAVES_FROM = (os.getenv("NBA_WAVES_FROM", "2026-11-15") or "").strip()   # operator: "Today, fresh"
 NBA_WAVE_LEAD_MIN = int(os.getenv("NBA_WAVE_LEAD_MIN", "40") or "40")
 NBA_WAVE_SPAN_MIN = int(os.getenv("NBA_WAVE_SPAN_MIN", "60") or "60")
+# SLIPS PER WAVE (operator 2026-11-15, after wave 2: "i want waves going forward
+# to be posted in slips, with a max of 2 slips per wave"). Each wave posts its
+# slips and nothing else — up to NBA_WAVE_MAX_SLIPS, from its own top four legs,
+# one per game — and the day cap (MAX_SLIPS_A_DAY) does not apply to waves. The
+# one ⭐ a day stands: it leads its wave's first slip, or posts alone as its card
+# when no other game of the wave has a play. NBA_WAVE_SLIPS=0 brings back the
+# wave's list with the day's slip cap.
+NBA_WAVE_SLIPS = os.getenv("NBA_WAVE_SLIPS", "1").strip().lower() in ("1", "true", "yes", "on")
+NBA_WAVE_MAX_SLIPS = max(1, int(os.getenv("NBA_WAVE_MAX_SLIPS", "2") or "2"))
 _NBA_WAVE_PLAN = {}        # slate -> nba_waves.plan(...)
 _NBA_WAVES_DONE = {}       # slate -> {wave id} posted by this process
 _NBA_STAR_DONE = {}        # (book, slate) -> True once this process posted the ⭐
@@ -6009,11 +6020,22 @@ async def nba_wave_build(nb, book: str, slate: str, rows: list, wave: dict, plan
         return out
     star_posted = star_done or any(int(p.get("is_star") or 0) for p in record or [])
     star = nb.pick_star(wave_rows) if _nw.star_allowed(plan, wave, star_posted) else None
+    sv = _slipview()
+    legs_logged = sum(1 for p in record or [] if not sv.is_single(p))
+    if NBA_WAVE_SLIPS:
+        # SLIPS ONLY (operator 2026-11-15): up to NBA_WAVE_MAX_SLIPS from the
+        # wave's own top legs, one per game; no list, no day cap. A ⭐ with no
+        # partner leg posts alone as its card (FREEZE_LOG 79).
+        legs = await _slip_legs_for("nba", wave_rows, _nba_game_of, star,
+                                    n=2 * NBA_WAVE_MAX_SLIPS)
+        slips = _nw.wave_slips(legs, NBA_WAVE_MAX_SLIPS)
+        top = ([star] if star is not None and not any(star is p for s in slips for p in s)
+               else [])
+        out.update(star=star, top=top, slips=slips, legs_logged=legs_logged)
+        return out
     top = wave_rows[:NBA_MAX_PLAYS]
     if star is not None:
         top = [star] + [r for r in top if r is not star][:max(0, NBA_MAX_PLAYS - 1)]
-    sv = _slipview()
-    legs_logged = sum(1 for p in record or [] if not sv.is_single(p))
     left = _nw.slips_left(legs_logged, MAX_SLIPS_A_DAY, slips_held)
     legs = await _slip_legs_for("nba", wave_rows, _nba_game_of, star)
     out.update(star=star, top=top, slips=pair_slips(legs)[:left], legs_logged=legs_logged)
@@ -6024,11 +6046,14 @@ async def _nba_post_wave(nb, npost, nstore, npub, nprops, nba_pkg, book: str, sl
                          rows: list, wave: dict, plan: dict, preseason: bool) -> None:
     """One NBA wave for one book (operator 2026-11-15) — see nba_waves.py.
 
-    The wave's own plays (its games, players not already shown today), up to
-    NBA_MAX_PLAYS, under the wave's header; the ⭐ only where nba_waves.
-    star_allowed says (one a day); slips from the wave's top four, one per game,
-    while the day is short of MAX_SLIPS_A_DAY. Logged like the board: slip legs,
-    then the list's other plays as singles. The website gets the whole scan."""
+    Slips (NBA_WAVE_SLIPS): up to NBA_WAVE_MAX_SLIPS from the wave's own top
+    legs (its games, players not already shown today), one per game, under the
+    wave's header — no list; the ⭐ only where nba_waves.star_allowed says (one
+    a day), alone as its card when it has no partner. NBA_WAVE_SLIPS=0: the
+    wave's list, up to NBA_MAX_PLAYS, and slips while the day is short of
+    MAX_SLIPS_A_DAY. Logged like the board: slip legs, then any list play as a
+    single. A wave the record shows already posted is not posted again. The
+    website gets the whole scan."""
     import nba_waves as _nw
     if rows and not preseason:
         await asyncio.to_thread(npub.publish, rows, book, slate)
@@ -6043,13 +6068,21 @@ async def _nba_post_wave(nb, npost, nstore, npub, nprops, nba_pkg, book: str, sl
             log.warning("NBA wave %d (%s): record unreadable — not posting", wave["id"] + 1, book)
             return
         record = []
+    if _nw.already_posted(record, rows, wave):
+        # A restart inside the wave's window: this book's plays on its games are
+        # already in the record, so the wave posted before the restart.
+        log.warning("NBA wave %d (%s): already posted — the record holds this book's plays "
+                    "on its games; not posting it again", wave["id"] + 1, book)
+        return
     b = await nba_wave_build(nb, book, slate, rows, wave, plan, record,
                              star_done=bool(_NBA_STAR_DONE.get((book, slate))),
                              slips_held=_NBA_SLIPS_TODAY.get((book, slate), 0),
                              shown_extra={str(e["key"][0]) for e in _slip_shown("nba", book)})
     tag = b["tag"]
-    if not b["top"]:
-        log.info("%s: nothing qualified for %s", tag, slate)
+    if not b["top"] and not b["slips"]:
+        log.warning("%s: nothing to post for %s — %s", tag, slate,
+                    "no slip (a slip needs plays from two of the wave's games)"
+                    if NBA_WAVE_SLIPS else "nothing qualified")
         return
     star, top, slips, head, legs_logged = b["star"], b["top"], b["slips"], b["head"], b["legs_logged"]
     ch = client.get_channel(npost.channel_for("board", book) or 0)
@@ -6077,8 +6110,13 @@ async def _nba_post_wave(nb, npost, nstore, npub, nprops, nba_pkg, book: str, sl
                                            _NBA_SLIPS_TODAY.get((book, slate), 0)) + len(slips))
     if star is not None:
         _NBA_STAR_DONE[(book, slate)] = True
-    log.warning("%s: posted %d play(s), ⭐ %s, %d slip(s) (day's cap %d)", tag, len(top),
-                (star or {}).get("player") or "none", len(slips), MAX_SLIPS_A_DAY)
+    if NBA_WAVE_SLIPS:
+        log.warning("%s: posted %d slip(s) (at most %d a wave), ⭐ %s%s", tag, len(slips),
+                    NBA_WAVE_MAX_SLIPS, (star or {}).get("player") or "none",
+                    " (alone as its card)" if star is not None and top else "")
+    else:
+        log.warning("%s: posted %d play(s), ⭐ %s, %d slip(s) (day's cap %d)", tag, len(top),
+                    (star or {}).get("player") or "none", len(slips), MAX_SLIPS_A_DAY)
 
 
 async def _nba_wave_plan_for(slate: str) -> dict:
@@ -10907,9 +10945,11 @@ async def on_ready():
             nba_wave_boards.start()
             log.warning("NBA WAVES ON from slate %s: each group of tip-offs (within %d min) posts %d min "
                         "before its first tip; ONE ⭐ per book per day (the most-games wave or later), "
-                        "at most %d slips per book per day; the 11:00 board and the 3 PM rescan stand "
-                        "down on wave days", NBA_WAVES_FROM or "(all)", NBA_WAVE_SPAN_MIN,
-                        NBA_WAVE_LEAD_MIN, MAX_SLIPS_A_DAY)
+                        "%s; the 11:00 board and the 3 PM rescan stand down on wave days",
+                        NBA_WAVES_FROM or "(all)", NBA_WAVE_SPAN_MIN, NBA_WAVE_LEAD_MIN,
+                        (f"each wave posts slips only, at most {NBA_WAVE_MAX_SLIPS} a wave, one leg per game"
+                         if NBA_WAVE_SLIPS else
+                         f"a list per wave and at most {MAX_SLIPS_A_DAY} slips per book per day"))
         elif not NBA_WAVES:
             log.warning("NBA waves OFF (NBA_WAVES=0) — the 11:00 board and the 3 PM rescan post")
     except Exception:  # noqa: BLE001

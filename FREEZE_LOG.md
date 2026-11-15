@@ -7523,3 +7523,50 @@ The bot imports and compiles locally.
 
 **Deploy.** The bot only (no backend/nba or backend/nfl change: the projshare
 fingerprint is unchanged).
+
+## Entry 95 — NBA waves post as SLIPS, at most two a wave (operator 2026-11-15)
+
+**Operator words.** After wave 2 posted: "i want waves going forward to be
+posted in slips, with a max of 2 slips per wave". Then, on the dry run: "dry runs
+need to post to this channel 1564444694778478722".
+
+**The shape** (NBA_WAVE_SLIPS, default on; `nba_waves.wave_slips`):
+- Each wave posts its slips and nothing else — no list — up to NBA_WAVE_MAX_SLIPS
+  (2), from its own top four legs, one per game (Entry 68's four strongest). A
+  2-3 game wave makes one slip, four games or more make two, a one-game wave
+  posts nothing (logged: "no slip (a slip needs plays from two of the wave's
+  games)").
+- The day's slip cap (MAX_SLIPS_A_DAY) no longer applies to waves; every other
+  sport keeps it.
+- One ⭐ per book per day stands (Entry 94): it leads its wave's first slip, or
+  posts alone as its card when no other game of the wave has a play (Entry 79's
+  ⭐-alone rule; logged as a single with the ⭐ flag).
+- NBA_WAVE_SLIPS=0 brings back Entry 94's list per wave with the day's cap.
+
+**Restart guard** (`nba_waves.already_posted`). With two slips a wave and no day
+cap, a restart inside a wave's window could post the wave twice. A wave whose
+games already hold this book's plays in the record (each team plays once a day)
+is not posted again.
+
+**Recap label** (`backend/slipview.groups`). A slip led by the ⭐ reads "⭐ Slip"
+wherever it falls in the day. Waves can put another wave's slips before it;
+before waves the ⭐ only ever led the day's first slip, so nothing else changes.
+
+**Dry run** (`scripts/dryrun_all.py --clean --record --sports nbawaves`, posted
+to the test channel 1564444694778478722; `--record`, new, reads today's record
+read-only so the mock shows the remaining live waves). Waves 3 (6-7 PM, 3 games)
+and 4 (8-9 PM, 2 games): one slip per book each, no list, no ⭐ (posted in wave
+2). PrizePicks: Mitchell Robinson PRA OVER 10.5 + Alperen Sengun PRA OVER 36.5;
+Ryan Rollins assists UNDER 4.5 + Ajay Mitchell assists UNDER 3.5. Underdog:
+Mitchell Robinson PRA OVER 10.5 + Alperen Sengun Fantasy OVER 44.75; the same
+Rollins + Mitchell pair.
+
+**Checked.** `tests/test_nba_waves.py` 13 (new: pairs capped at two; 3, 2, 1
+and no legs; the cap setting; a wave's teams from the scan; the record on its
+games / another wave's / empty / no scan; "⭐ Slip" after another wave's slip).
+Backend suite 245/245.
+
+**Deploy.** The bot only (17:06 ET, deployment 4d604c23), before wave 3's
+17:20 window. No backend/nba or backend/nfl change: the projshare fingerprint is
+unchanged. slipview.py also sits in the backend service; it reaches the website
+with the next backend deploy.

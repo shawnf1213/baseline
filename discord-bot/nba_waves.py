@@ -18,11 +18,23 @@ THE DAY'S SHAPE.
   the ⭐      ONE per book per day: the wave with the most games (ties: the
              earlier) — the biggest pool — may post it; when it has no ⭐-grade
              play, a later wave may; an earlier wave never does.
-  slips      at most MAX_SLIPS_A_DAY per book per day across all waves, each
-             from its wave's own top four, one per game.
-  the list   each wave's own plays, up to NBA_MAX_PLAYS, under a wave header —
-             never the "No Pick of the Day" line, which would be wrong on a
-             day whose ⭐ posts in another wave.
+  slips      OPERATOR, 2026-11-15, after wave 2: "i want waves going forward to
+             be posted in slips, with a max of 2 slips per wave". Each wave
+             posts its slips and nothing else: up to NBA_WAVE_MAX_SLIPS (2),
+             from its own top four legs, one per game (FREEZE_LOG 68's four
+             strongest) — so a 2–3 game wave makes one slip, four games or
+             more make two, and a one-game wave posts nothing. The day's slip
+             cap (MAX_SLIPS_A_DAY) does not apply to waves. The ⭐ leads its
+             wave's first slip, or posts alone as its card when no other game
+             of the wave has a play (FREEZE_LOG 79's ⭐-alone rule).
+  the list   only with NBA_WAVE_SLIPS=0: each wave's own plays, up to
+             NBA_MAX_PLAYS, with at most MAX_SLIPS_A_DAY slips per book per day
+             across all waves.
+  the header a wave header — never the "No Pick of the Day" line, which would
+             be wrong on a day whose ⭐ posts in another wave.
+  restarts   a wave whose games already hold this book's plays in the record
+             is not posted again (already_posted), so a restart inside a
+             wave's window cannot post it twice.
 """
 import datetime as _dt
 
@@ -113,6 +125,30 @@ def star_allowed(p: dict, wave: dict, star_posted: bool) -> bool:
     if star_posted or p.get("potd") is None:
         return False
     return wave["id"] >= p["potd"]
+
+
+def wave_slips(legs: list, max_slips: int) -> list:
+    """The wave's slips from its legs (the ⭐ first, then the strongest, one per
+    game): consecutive pairs, at most `max_slips`. A slip is two legs or
+    nothing — an odd last leg is left out."""
+    legs = [x for x in legs or [] if x is not None]
+    return [legs[i:i + 2] for i in range(0, len(legs) // 2 * 2, 2)][:max(0, int(max_slips))]
+
+
+def wave_teams(rows: list, wave: dict) -> set:
+    """The teams playing in a wave's games, read off the scan rows (the record's
+    own spelling of the teams, which ESPN's schedule does not share)."""
+    ids = {str(i) for i in (wave or {}).get("game_ids") or []}
+    return {str(t) for r in rows or [] if str(r.get("game_id")) in ids
+            for t in (r.get("team"), r.get("opponent")) if t}
+
+
+def already_posted(record: list, rows: list, wave: dict) -> bool:
+    """Does the record already hold this book's plays on this wave's games?
+    Each team plays once a day, so a play on one of them means the wave posted
+    (a restart inside its window must not post it twice)."""
+    teams = wave_teams(rows, wave)
+    return bool(teams) and any(str(p.get("team") or "") in teams for p in record or [])
 
 
 def slips_left(legs_logged: int, max_a_day: int, held: int = 0) -> int:

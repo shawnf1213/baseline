@@ -23,6 +23,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 import discord  # noqa: E402
 import bot  # noqa: E402
+import nba_waves  # noqa: E402
 
 # A LOCAL RUN SHARES THE BOT'S TOKEN WITH THE LIVE BOT, so Discord hands it the
 # members' slash commands too. It must never answer one: on 2026-11-03 six
@@ -42,6 +43,9 @@ SPORTS = (sys.argv[sys.argv.index("--sports") + 1].split(",") if "--sports" in s
 # banner and no notes (operator 2026-11-03: "the extra text needs to be removed
 # by the time boards post to subscribers"). Nobody is pinged either way.
 CLEAN = "--clean" in sys.argv
+# --record (NBA waves): read today's record, read only, so the mock shows what
+# tonight's remaining live waves will post — not a fresh day's.
+RECORD = "--record" in sys.argv
 NONE = discord.AllowedMentions.none()
 log = logging.getLogger("dryrun")
 bot.pick_of_day.PRICED_PLAY_FLAG = False        # no priced-play records from a dry run
@@ -164,17 +168,27 @@ async def _nba_waves():
     _sh = bool(getattr(bot._nba_import("nba"), "SHADOW", False))
     for book in ("prizepicks", "underdog"):
         rows = await asyncio.to_thread(nb.scan_board, book, None, True, slate) or []
+        # --record: start from today's RECORD (read only), as the live waves do —
+        # the day's ⭐ already posted, the players already shown, the waves
+        # already in the record skipped. Without it, a fresh day.
+        record = []
+        if RECORD:
+            record = await bot._nba_record_today(bot._nba_import("nba.store"), book, slate) or []
         star_done, slips_held, shown = False, 0, set()
         for w in plan.get("waves") or []:
             if w["first_tip"] <= now:
                 continue                                  # tipped: its games are off the scan
-            b = await bot.nba_wave_build(nb, book, slate, rows, w, plan, [], star_done=star_done,
+            if record and nba_waves.already_posted(record, rows, w):
+                continue
+            b = await bot.nba_wave_build(nb, book, slate, rows, w, plan, record, star_done=star_done,
                                          slips_held=slips_held, shown_extra=shown)
             post_at = (w["first_tip"] - datetime.timedelta(minutes=bot.NBA_WAVE_LEAD_MIN)
                        ).astimezone(bot.POD_TZINFO).strftime("%H:%M")
-            if not b["top"]:
+            if not b["top"] and not b["slips"]:
                 RESULTS.append(("NBA wave", book, f"**NBA wave {w['id'] + 1} · {book}** — {w['label']} "
-                                f"(posts {post_at} ET): nothing qualified", []))
+                                f"(posts {post_at} ET): nothing to post"
+                                + (" — no slip (a slip needs plays from two of the wave's games)"
+                                   if bot.NBA_WAVE_SLIPS else ""), []))
                 continue
             head, embeds = await _embeds(b["star"], b["slips"], b["top"],
                                          when=datetime.date.fromisoformat(slate), sport="NBA", leg=leg,
@@ -182,7 +196,7 @@ async def _nba_waves():
                                              r_, st, book=bk, slate=s, shadow=sh), head=b["head"])
             star_done = star_done or b["star"] is not None
             slips_held += len(b["slips"])
-            shown |= {str(r.get("player")) for r in b["top"]}
+            shown |= {str(r.get("player")) for r in list(b["top"]) + [p for s in b["slips"] for p in s]}
             RESULTS.append(("NBA wave", book,
                             _summary(f"NBA wave {w['id'] + 1}", book, b["star"], b["slips"], b["top"],
                                      len([r for r in rows if str(r.get("game_id")) in set(w["game_ids"])]),

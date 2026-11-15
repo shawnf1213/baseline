@@ -85,7 +85,10 @@ def groups(rows: list) -> list:
         for j in range(0, len(run), 2):
             legs = run[j:j + 2]
             n = len(out) + 1
-            out.append(("⭐ Slip" if n == 1 and is_star(legs[0]) else f"Slip {n}", legs))
+            # The ⭐ slip wherever it falls: NBA waves (operator 2026-11-15) post
+            # slips in every wave, so the ⭐'s wave can follow another's slips.
+            # Elsewhere the ⭐ only ever leads the day's first slip.
+            out.append(("⭐ Slip" if is_star(legs[0]) else f"Slip {n}", legs))
     return out
 
 

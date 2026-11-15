@@ -1,6 +1,8 @@
 """NBA wave posting (operator 2026-11-15): the day's games in tip-off groups,
-each posted before its first tip; one ⭐ per book per day; the slip cap holds
-across waves. Pure helpers in discord-bot/nba_waves.py."""
+each posted before its first tip; one ⭐ per book per day; each wave posted as
+slips, at most two a wave (or, with NBA_WAVE_SLIPS=0, the day's slip cap across
+waves); a wave already in the record is not posted again. Pure helpers in
+discord-bot/nba_waves.py."""
 import datetime as dt
 import os
 import sys
@@ -76,6 +78,60 @@ class OneStarADay(unittest.TestCase):
         self.assertTrue(nw.star_allowed(self.P, w[2], False))    # when wave 2 had no ⭐-grade play
         self.assertFalse(nw.star_allowed(self.P, w[2], True))    # one has posted: never another
         self.assertFalse(nw.star_allowed({"waves": [], "potd": None}, w[1], False))
+
+
+class SlipsPerWave(unittest.TestCase):
+    """Operator 2026-11-15: "i want waves going forward to be posted in slips,
+    with a max of 2 slips per wave"."""
+
+    def test_pairs_capped_at_two(self):
+        legs = ["star", "b", "c", "d", "e", "f"]
+        self.assertEqual(nw.wave_slips(legs, 2), [["star", "b"], ["c", "d"]])
+        self.assertEqual(nw.wave_slips(legs[:4], 2), [["star", "b"], ["c", "d"]])
+
+    def test_short_waves(self):
+        self.assertEqual(nw.wave_slips(["a", "b", "c"], 2), [["a", "b"]])   # 3 games: one slip
+        self.assertEqual(nw.wave_slips(["a", "b"], 2), [["a", "b"]])        # 2 games: one slip
+        self.assertEqual(nw.wave_slips(["a"], 2), [])                       # 1 game: no slip
+        self.assertEqual(nw.wave_slips([], 2), [])
+        self.assertEqual(nw.wave_slips(None, 2), [])
+
+    def test_cap_is_the_setting(self):
+        self.assertEqual(nw.wave_slips(["a", "b", "c", "d"], 1), [["a", "b"]])
+
+
+class AlreadyPosted(unittest.TestCase):
+    """A restart inside a wave's window must not post the wave twice."""
+    WAVE = {"id": 2, "game_ids": ["5", "6"]}
+    ROWS = [{"game_id": "5", "team": "DAL", "opponent": "BOS"},
+            {"game_id": "6", "team": "TOR", "opponent": "NYK"},
+            {"game_id": "8", "team": "MIL", "opponent": "ATL"}]
+
+    def test_teams_from_the_scan(self):
+        self.assertEqual(nw.wave_teams(self.ROWS, self.WAVE), {"DAL", "BOS", "TOR", "NYK"})
+
+    def test_record_on_its_games(self):
+        self.assertTrue(nw.already_posted([{"team": "NYK"}], self.ROWS, self.WAVE))
+        self.assertFalse(nw.already_posted([{"team": "MIL"}], self.ROWS, self.WAVE))   # another wave
+        self.assertFalse(nw.already_posted([], self.ROWS, self.WAVE))
+        self.assertFalse(nw.already_posted([{"team": "NYK"}], [], self.WAVE))          # no scan rows
+
+
+class StarSlipLabel(unittest.TestCase):
+    """The ⭐ slip reads "⭐ Slip" in the recap even after an earlier wave's slips."""
+
+    def test_star_slip_after_another_wave(self):
+        sys.path.insert(0, os.path.dirname(HERE))
+        import slipview as sv
+        rows = [
+            {"id": 1, "player": "A", "generated_at": "2026-11-16T17:25:00+00:00"},
+            {"id": 2, "player": "B", "generated_at": "2026-11-16T17:25:00+00:00"},
+            {"id": 3, "player": "S", "is_star": 1, "generated_at": "2026-11-16T20:25:00+00:00"},
+            {"id": 4, "player": "C", "generated_at": "2026-11-16T20:25:00+00:00"},
+            {"id": 5, "player": "D", "generated_at": "2026-11-16T20:25:00+00:00"},
+            {"id": 6, "player": "E", "generated_at": "2026-11-16T20:25:00+00:00"},
+        ]
+        self.assertEqual([lbl for lbl, _ in sv.groups(rows)], ["Slip 1", "⭐ Slip", "Slip 3"])
 
 
 class SlipCap(unittest.TestCase):
