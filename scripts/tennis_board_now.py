@@ -82,13 +82,25 @@ async def main() -> int:
                   f"{r.get('line')} | proj {r.get('projection')} conf {r.get('confidence')}"
                   f"{f' | P(side) {ps:.2f}' if ps is not None else ''} | {r.get('tournament')}")
         if B.POTD_PAIR_ONLY:
-            # The slips _tennis_potd_slip would post from this board.
+            # The list and slips _tennis_potd_slip would post from this board:
+            # the list pass (every prop), then legs from the list's own plays
+            # (FREEZE_LOG 98).
             star = ranked[0] if has_star and ranked else None
-            first, second = B.potd_slips(ranked, P._match_key, star=star)
+            list_ranked = None
+            if B._tennis_drop_props():
+                lb = await P.generate_ranked_and_slip(exclude=keys, exclude_matches=matches,
+                                                      drop_props=None)
+                list_ranked = [r for r in (lb.get("ranked") or [])
+                               if not P.is_open_play(r, keys, matches)]
+            lst = B.tennis_board_list(ranked, star, list_ranked)
+            slips = B.pair_slips(await B.tennis_slip_legs(lst, star))
             _leg = lambda r: f"{r.get('player')} {r.get('prop_type')} {r.get('lean')} {r.get('line')}"
-            print("  ⭐ slip:", [_leg(r) for r in first]
-                  or ([_leg(star) + " (alone)"] if star else "none"))
-            print("  slip 2:", [_leg(r) for r in second] or "none")
+            print("  list:", [_leg(r) for r in lst] or "none")
+            for i, s in enumerate(slips):
+                print("  ⭐ slip:" if (i == 0 and star is not None and s[0] is star) else f"  slip {i + 1}:",
+                      [_leg(r) for r in s])
+            if not slips:
+                print("  slips: none" + (" (the ⭐ card heads the list)" if star else ""))
         else:
             print("  3x:", [f"{r.get('player')} {r.get('prop_type')} {r.get('lean')} {r.get('line')}" for r in slip] or "none")
         print("dry run — nothing sent, nothing logged. add --post to send.")

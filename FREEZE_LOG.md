@@ -7656,3 +7656,52 @@ starts 11/15. Four of the five fail on the old code. Backend suite 254/254.
 posted nothing: every 11/15 wave was past its tip, the tennis card was already
 up, and the recaps skipped or held. Sunday night's game had kicked off at 20:20,
 so the first evening to show the fix is Monday's 8:15 PM game, from 7 PM ET.
+
+## Entry 98 — tennis slip legs come from the POSTED LIST (operator 2026-11-16)
+
+**Operator words.** "carlos u 8.5 aces was the #1 play on the board / the slip
+posted alcaraz U fantasy, while the aces line hit, the fantasy was nowhere on
+the board and that slip shouldnt exist at all, if anything his aces shouldve
+been in the slip"
+
+**What happened.** The 11/16 card, posted 11/15 15:00 ET, no ⭐. The list:
+Alcaraz UNDER 8.5 Aces (71%), Herrero Linana OVER 11.5 Games Won (61%), Labrana
+UNDER 11.5 Games Won (60%), Basilashvili OVER 23 Fantasy Score (60%). The
+slips: Herrero Linana + Labrana, then Basilashvili + Alcaraz UNDER 24.5 Fantasy
+Score — a play the list never showed.
+
+**Cause.** Since the list-first board (Entry 82, 11/03) the list is a second
+pass with every prop, while the ⭐ and the legs came from the slips' pass, which
+drops Aces and Double Faults before the per-player and per-match dedupes (Entry
+80). With Alcaraz's Aces gone from that pass, his next play took his match and
+became the fourth leg. The record from 11/03 to 11/16 has it once: of every
+match carrying a logged slip leg or list play, only Alcaraz's carries two.
+
+**Fix.** The legs are the posted list's own plays: the ⭐, then the list in
+order, one per match, Aces and Double Faults skipped, four in all; nothing off
+the list takes a skipped play's place. `bot.tennis_board_list` and
+`bot.tennis_slip_legs` build it for `_tennis_potd_slip`, `scripts/dryrun_all.py`
+and `scripts/tennis_board_now.py` alike. On 11/16 that is one slip, Herrero
+Linana + Labrana; Alcaraz's Aces and Basilashvili post on the list only.
+
+**Not changed** (raised, not ruled on):
+- Aces and Double Faults stay off slips (Entry 80). "if anything his aces
+  shouldve been in the slip" is put to the operator. `TENNIS_SLIP_EXCLUDE_PROPS=-`
+  would allow them: 11/16 would then have been Alcaraz Aces + Herrero Linana,
+  and Labrana + Basilashvili.
+- The ⭐ still comes from the slips' pass, so it is never an Ace or Double
+  Fault, and it heads the list.
+- The hourly poll's gate still counts the slips' pass ("4 plays from different
+  matches"). A board can clear the gate with fewer than four slip-eligible list
+  plays and post one slip; 11/16 would have.
+- The posted 11/16 slips stay in the record as posted.
+
+**Checked.** `tests/test_tennis_slip_legs.py` 6:
+- the 11/16 shape gives one slip and no leg off the list;
+- a skipped Ace or Double Fault is filled by the next list play;
+- the ⭐ leads and its match gives no second leg;
+- the list's cut bounds the legs;
+- with the exclusion cleared, the legs are the list's top four.
+
+The old code on the 11/16 inputs reproduces the posted slips exactly. Backend
+suite 260/260.

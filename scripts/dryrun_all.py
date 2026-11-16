@@ -103,12 +103,10 @@ async def _tennis():
                                                             exclude_matches=_pre_matches,
                                                             drop_props=None)
         list_ranked = [p for p in (lb.get("ranked") or []) if not is_open(p)]
-    legs = await bot._slip_legs_for("tennis", ranked, bot.pick_of_day._match_key, star)
-    slips = bot.pair_slips(legs)
-    lst = list(list_ranked) if list_ranked else list(ranked)
-    if star is not None:
-        lst = [star] + [r for r in lst if bot._tennis_play_key(r) != bot._tennis_play_key(star)]
-    lst = lst[:bot.pick_of_day.MAX_RANKED_PLAYS]
+    # The list, then the slips from the list's own plays (FREEZE_LOG 98) — the
+    # live board's own helpers.
+    lst = bot.tennis_board_list(ranked, star, list_ranked)
+    slips = bot.pair_slips(await bot.tennis_slip_legs(lst, star))
     when = bot._slate_date([star] if star else (lst or ranked))
     head, embeds = await _embeds(star, slips, lst, when=when, sport="Tennis",
                            leg=bot._tennis_pairing_leg, board=bot.tennis_board_embeds)

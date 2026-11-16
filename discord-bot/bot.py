@@ -3142,6 +3142,12 @@ MAX_SLIPS_A_DAY = max(1, int(os.getenv("MAX_SLIPS_A_DAY", "2") or "2"))
 # ⭐. Every line is still priced and graded (the priced-play log). Lists are not
 # touched — with POTD_PAIR_ONLY=0 the boards carry Aces and Double Faults again
 # (10/18). "-" clears it.
+# THE BOARD'S SLIP LEGS ARE ITS OWN LIST PLAYS (operator 2026-11-16, FREEZE_LOG
+# 98): since the list posts first (every prop), the board's legs are taken from
+# that list, these props skipped — never from the slips' pass, where a dropped
+# Ace let the same player's Fantasy Score into a slip although the board showed
+# his Aces (11/16 Alcaraz). The slips' pass still gives the ⭐, the poll's gate
+# and the Late Value.
 TENNIS_SLIP_EXCLUDE_PROPS = {
     x.strip() for x in os.getenv("TENNIS_SLIP_EXCLUDE_PROPS", "Aces,Double Faults").split(",")
     if x.strip() and x.strip() != "-"
@@ -3540,23 +3546,38 @@ def _tennis_play_key(p: dict) -> tuple:
     return (pick_of_day._norm(p.get("player") or ""), p.get("prop_type"))
 
 
+def tennis_board_list(ranked: list, star=None, list_ranked: list = None) -> list:
+    """The tennis board's posted list: the list pass (every prop) when given,
+    else the slips' pass; the ⭐ first; at most MAX_RANKED_PLAYS plays."""
+    lst = list(list_ranked) if list_ranked else list(ranked or [])
+    if star is not None:
+        lst = [star] + [r for r in lst if _tennis_play_key(r) != _tennis_play_key(star)]
+    return lst[:pick_of_day.MAX_RANKED_PLAYS]
+
+
+async def tennis_slip_legs(lst: list, star=None) -> list:
+    """THE LEGS ARE BOARD PLAYS (operator 2026-11-16, FREEZE_LOG 98: "the
+    fantasy was nowhere on the board and that slip shouldnt exist at all"): the
+    ⭐, then the posted list's own plays in list order, one per match, four in
+    all — a play the slips never carry (TENNIS_SLIP_EXCLUDE_PROPS) is skipped,
+    and nothing off the list takes its place."""
+    no_leg = _tennis_drop_props() or set()
+    return await _slip_legs_for("tennis", [r for r in lst or [] if r.get("prop_type") not in no_leg],
+                                pick_of_day._match_key, star)
+
+
 async def _tennis_potd_slip(channel, ranked: list, has_star: bool, track: bool,
                             list_ranked: list = None) -> str:
     """The tennis board: the LIST (the ⭐ card, then the board from #2), then
-    slips from the top four plays (operator 2026-11-03: "top four plays",
-    "list first"). `ranked` is the slips' pass (no Aces / Double Faults); the
-    list comes from `list_ranked` (every prop) when given. Every posted play is
-    logged and graded — slip legs in slip order, the rest of the list as
-    singles so no recap pairs them. Raises like the sends it wraps."""
+    slips from the list's top four plays (operator 2026-11-03: "top four
+    plays", "list first"). `ranked` is the slips' pass (no Aces / Double
+    Faults) and gives the ⭐; the list comes from `list_ranked` (every prop)
+    when given, and the legs are the list's own plays (tennis_slip_legs). Every
+    posted play is logged and graded — slip legs in slip order, the rest of the
+    list as singles so no recap pairs them. Raises like the sends it wraps."""
     star = ranked[0] if (has_star and ranked) else None
-    # `ranked` is the full scan's top MAX_RANKED_PLAYS, already one per match,
-    # so its first four ARE the scan's four strongest — the cut never reaches them.
-    legs = await _slip_legs_for("tennis", ranked, pick_of_day._match_key, star)
-    slips = pair_slips(legs)
-    lst = list(list_ranked) if list_ranked else list(ranked)
-    if star is not None:
-        lst = [star] + [r for r in lst if _tennis_play_key(r) != _tennis_play_key(star)]
-    lst = lst[:pick_of_day.MAX_RANKED_PLAYS]
+    lst = tennis_board_list(ranked, star, list_ranked)
+    slips = pair_slips(await tennis_slip_legs(lst, star))
     when = _slate_date([star] if star else (lst or ranked))
     if not await _post_list_and_slips(channel, star, slips, lst, when=when,
                                       sport="Tennis", leg=_tennis_pairing_leg,
@@ -4143,8 +4164,9 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
         # THE LIST (operator 2026-11-03: "list first"): the board as it posted
         # before the slips, every prop — Aces and Double Faults included (10/18)
         # — from a second pass without the slips' drop_props, on the same open-
-        # play keys. The ⭐ and the slip legs stay with the slips' pass, so
-        # neither is ever an Ace or Double Fault (FREEZE_LOG 80).
+        # play keys. The ⭐ stays with the slips' pass, so it is never an Ace or
+        # Double Fault (FREEZE_LOG 80); the slip legs are the list's own plays,
+        # Aces and Double Faults skipped (FREEZE_LOG 98).
         list_ranked = None
         if _tennis_drop_props():
             try:
