@@ -7570,3 +7570,49 @@ Backend suite 245/245.
 17:20 window. No backend/nba or backend/nfl change: the projshare fingerprint is
 unchanged. slipview.py also sits in the backend service; it reaches the website
 with the next backend deploy.
+
+## Entry 96 — the NBA schedule walk starts on the EASTERN date (defect, 2026-11-15)
+
+**What happened.** Wave 4 (8 PM ATL @ MIL, 9 PM OKC @ SAC) opened at 19:24 ET
+and posted nothing on either book: "no slip (a slip needs plays from two of the
+wave's games)". The scan beneath it read "slate 2026-11-15 (+0d) -> 0 of 29
+upcoming game(s) … no games on 2026-11-15 — nothing to price. The next tip-off
+is 2026-11-16." The 17:02 dry run (Entry 95) had found a slip in the same two
+games (Ryan Rollins assists UNDER 4.5 + Ajay Mitchell assists UNDER 3.5).
+
+**Cause.** `nba.client.upcoming()` walked ESPN's scoreboard one day at a time
+from `date.today()`. Railway runs on UTC, so from 7 PM ET (8 PM in summer)
+`date.today()` is already tomorrow: the walk skipped tonight's scoreboard, which
+ESPN files by ET date, and every game tipping from 8 PM ET on was missing from
+the slate. Wave planning was unaffected (it asks for the slate's own date), so
+the wave opened, then its scan found no games.
+
+**Not new, newly visible.** Every NBA scan after 7 PM ET has had it: the
+45-minute website refresh priced nothing in the evening and the website kept its
+last rows. Before waves no NBA post ran after 7 PM ET, so nothing posted ever
+needed a late game. With waves, every group tipping from 8 PM ET (the West
+Coast games) would have posted nothing, every night.
+
+**Fix.** The walk starts on today's ET date (`et_date(now)`, the helper from
+the 10/16 back-to-back fix). Nothing else changes: the same days are fetched,
+the same pre-game filter applies.
+
+**Checked.** `tests/test_nba_upcoming_et.py` 4, on a UTC server clock: 00:24
+UTC 11/16 reads 11/15 then 11/16; the afternoon is unchanged; the summer offset;
+tonight's 8 and 9 PM games reach the slate and a game in progress does not.
+Three of the four fail on the old code. Backend suite 249/249.
+
+**Deploy.** Bot 19:45 ET (deployment 6ced7a93), inside wave 4's window (it
+closes at the 8 PM tip; a restart clears the in-process "done" mark and
+`already_posted` finds nothing of wave 4 in the record). backend/nba/client.py
+moves the projshare fingerprint, so the backend followed at 20:01 (deployment
+2528f083), after wave 4 had posted, with no Elo job running.
+
+**Wave 4, retried at 19:47.** The scan read "2 of 27 upcoming game(s)" and
+each book posted one slip, no list, no ⭐ (record ids 713-716, all slip legs).
+PrizePicks: Onyeka Okongwu Fantasy OVER 31 + Ajay Mitchell assists UNDER 3.5.
+Underdog: Ajay Mitchell assists UNDER 3.5 + Onyeka Okongwu threes OVER 1.5.
+
+**Same walk, not fixed here.** `nfl.client._upcoming_week` starts from
+`date.today()` too, so the evening NFL board loses that night's game from 7 PM
+ET (Sunday and Monday night). Raised with the operator; NFL untouched.
