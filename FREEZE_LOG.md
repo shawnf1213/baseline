@@ -7704,4 +7704,11 @@ Linana + Labrana; Alcaraz's Aces and Basilashvili post on the list only.
 - with the exclusion cleared, the legs are the list's top four.
 
 The old code on the 11/16 inputs reproduces the posted slips exactly. Backend
-suite 260/260.
+suite 260/260. Dry run to the test channel at 10:03 ET (`dryrun_all.py --sports
+tennis --clean`): the morning board had one list play (Medvedev Aces, list only)
+and no slip. That runs clean on the live board but doesn't tell old from new.
+
+**Deploy.** Bot only, 10:09 ET (deployment ce7ba4e6, SUCCESS 10:11). No
+backend nba/nfl file changed, so the projshare fingerprint holds. The restart
+posted nothing (the tennis poll opens at 15:00; no NBA wave was due). The 11/17
+card at 15:00 today is the first board on the new legs.
