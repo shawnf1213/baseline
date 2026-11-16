@@ -531,9 +531,15 @@ def upcoming(days: int = 2) -> list:
     plays most nights, so a week-wide window would mix tonight's slate with five
     others and a board titled for today would carry games three days out. Each
     day is a separate request, which is why the window stays small.
+
+    THE WALK STARTS ON TODAY'S EASTERN DATE (FREEZE_LOG 96). The scoreboard
+    files games by ET date, and the servers run on UTC: from 7 PM ET (8 PM in
+    summer) date.today() is already tomorrow, so the walk skipped tonight's
+    scoreboard and every game tipping from 8 PM ET on vanished from the slate.
+    The 11/15 wave 4 (8 and 9 PM tips) posted nothing because of it.
     """
     out, seen = [], set()
-    today = _dt.date.today()
+    today = et_date(_dt.datetime.now(_dt.timezone.utc), default=_dt.date.today())
     for i in range(max(1, int(days) + 1)):
         d = today + _dt.timedelta(days=i)
         for g in get_schedule(d.strftime("%Y%m%d")):
