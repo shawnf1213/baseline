@@ -7589,7 +7589,9 @@ the wave opened, then its scan found no games.
 
 **Not new, newly visible.** Every NBA scan after 7 PM ET has had it: the
 45-minute website refresh priced nothing in the evening and the website kept its
-last rows. Before waves no NBA post ran after 7 PM ET, so nothing posted ever
+last rows. The availability tracker (`nba_tracker_loop`) reads the same
+`upcoming()`, so it watched no game from 7 PM ET either: the posted plays of the
+8 PM and later games got no lineup or injury checks before tip. Before waves no NBA post ran after 7 PM ET, so nothing posted ever
 needed a late game. With waves, every group tipping from 8 PM ET (the West
 Coast games) would have posted nothing, every night.
 
@@ -7615,4 +7617,36 @@ Underdog: Ajay Mitchell assists UNDER 3.5 + Onyeka Okongwu threes OVER 1.5.
 
 **Same walk, not fixed here.** `nfl.client._upcoming_week` starts from
 `date.today()` too, so the evening NFL board loses that night's game from 7 PM
-ET (Sunday and Monday night). Raised with the operator; NFL untouched.
+ET (Sunday and Monday night). Raised with the operator; fixed in Entry 97.
+
+## Entry 97 — the NFL schedule walk starts on the EASTERN date (operator 2026-11-15)
+
+**Operator words.** "yes", to: NFL has the same date bug; from 7 PM ET the
+evening NFL board drops that night's game; the fix is the same one line and
+redeploys both services.
+
+**What happened on 11/15.** At 18:50 ET the NFL website board carried Sunday
+night's game (PrizePicks 12 rows, Underdog 11, dated 11/15). At 19:20 ET the
+11/15 rows were gone and the board showed 11/16 and 11/22 instead ("14 of 15
+upcoming game(s)" became "13 of 14"): the 8:20 PM game left the board an hour
+before kickoff. Monday and Thursday night games lose 7 PM to kickoff the same
+way.
+
+**Cause and fix.** `nfl.client._upcoming_week` walked ESPN's scoreboard from
+`date.today()`, the UTC date on Railway (Entry 96's defect). New
+`_et_today()` (America/New_York, EST fallback like `nba.client.et_date`) starts
+the walk, and the nflverse games.csv fallback's window with it.
+
+**Not changed** (raised, not ruled on):
+- `current_season` / `current_week` also read `date.today()`. The week turns
+  over at 7 PM ET Wednesday instead of midnight. No game or post falls in those
+  five hours.
+- The games.csv fallback writes kickoff as the ET clock time with no zone, and
+  `_not_kicked_off` reads it as UTC, so a memoised fallback drops a game about
+  five hours early. Dormant: ESPN answered all day (no "ESPN unavailable" since
+  the 19:45 start).
+
+**Checked.** `tests/test_nfl_upcoming_et.py` 5, on a UTC server clock: Sunday
+19:20 ET reads 11/15 then 11/16; the afternoon is unchanged; the summer offset;
+Sunday night's game stays and a finished one does not; the fallback window
+starts 11/15. Four of the five fail on the old code. Backend suite 254/254.

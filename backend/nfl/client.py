@@ -358,14 +358,33 @@ def upcoming_week(days: int = 8) -> list:
     return out
 
 
+def _et_today() -> _dt.date:
+    """Today's America/New_York date (FREEZE_LOG 97).
+
+    ESPN files the scoreboard by ET date, and the servers run on UTC: from 7 PM
+    ET (8 PM in summer) date.today() is already tomorrow. On 11/15 the walk
+    skipped Sunday's scoreboard from 7 PM and the 8:20 PM game left the website
+    board an hour before kickoff. The NBA walk had the same defect (Entry 96).
+    """
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("America/New_York")
+    except Exception:  # noqa: BLE001 — no tz database: EST, as nba.client.et_date
+        tz = _dt.timezone(_dt.timedelta(hours=-5))
+    return _dt.datetime.now(tz).date()
+
+
 def _upcoming_week(days: int = 8) -> list:
     """Games kicking off in the next `days`, pre-game only.
 
     Pre-game only for the same reason MLB gates on abstract_state: a projection
     built from full-game history against a game already in the third quarter is
     not a prediction.
+
+    The walk (and the games.csv fallback's window) starts on today's ET date —
+    see _et_today.
     """
-    today = _dt.date.today()
+    today = _et_today()
     # WALKS ONE DAY AT A TIME, because ESPN no longer accepts a range — see
     # get_schedule. Deduped on game_id, since adjacent single-day queries can
     # return the same fixture around a timezone boundary.
