@@ -7747,4 +7747,12 @@ Entry 98's legs still taken from the list.
 - a Double Faults play at the top passes the ⭐ to the next eligible play;
 - Double Faults alone gives no ⭐, doesn't lead the list, and is still a leg.
 
-Backend suite 265/265.
+Backend suite 265/265. Dry run to the test channel at 11:00 ET (`dryrun_all.py
+--sports tennis --clean`): one pass, with no list pass and no prop dropped. The
+Medvedev Aces line is now in the scan (1 qualified play, against 0 on the 10:03
+run). No ⭐ (63), a list of 1, no slip.
+
+**Deploy.** Bot only, 13:12 ET (deployment 1b7c3a1b, up at 13:13). Outside the
+tests, no backend file changed. Its log shows no errors, and the restart posted
+nothing. The 11/17 card (today's 15:00 poll) is the first board with Aces and
+Double Faults on slips.
