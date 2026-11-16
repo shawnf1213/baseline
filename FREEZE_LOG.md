@@ -7650,3 +7650,9 @@ the walk, and the nflverse games.csv fallback's window with it.
 19:20 ET reads 11/15 then 11/16; the afternoon is unchanged; the summer offset;
 Sunday night's game stays and a finished one does not; the fallback window
 starts 11/15. Four of the five fail on the old code. Backend suite 254/254.
+
+**Deploy.** Bot 20:18 ET (deployment d704b711), then the backend 20:21
+(2f14493b) for the projshare fingerprint. No Elo job was running. The restart
+posted nothing: every 11/15 wave was past its tip, the tennis card was already
+up, and the recaps skipped or held. Sunday night's game had kicked off at 20:20,
+so the first evening to show the fix is Monday's 8:15 PM game, from 7 PM ET.
