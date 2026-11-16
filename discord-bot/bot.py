@@ -3148,8 +3148,14 @@ MAX_SLIPS_A_DAY = max(1, int(os.getenv("MAX_SLIPS_A_DAY", "2") or "2"))
 # Ace let the same player's Fantasy Score into a slip although the board showed
 # his Aces (11/16 Alcaraz). The slips' pass still gives the ⭐, the poll's gate
 # and the Late Value.
+# LIFTED 2026-11-16 (operator, FREEZE_LOG 99): "if anything his aces shouldve
+# been in the slip", then "yes this switch is fine" to Aces and Double Faults on
+# slips again. The code default is "-", nothing excluded: ONE pass, every prop,
+# the list's top four are the legs, and an Ace or Double Fault at 80+ may hold
+# the ⭐ again (any prop may, 9/13). TENNIS_SLIP_EXCLUDE_PROPS="Aces,Double
+# Faults" brings back Entry 80 (with Entry 98's legs from the list).
 TENNIS_SLIP_EXCLUDE_PROPS = {
-    x.strip() for x in os.getenv("TENNIS_SLIP_EXCLUDE_PROPS", "Aces,Double Faults").split(",")
+    x.strip() for x in os.getenv("TENNIS_SLIP_EXCLUDE_PROPS", "-").split(",")
     if x.strip() and x.strip() != "-"
 }
 MSG_NO_POTD_SLIP = "**No Pick of the Day today — no play qualified for the ⭐ slot.**"
@@ -4107,7 +4113,8 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
     # nothing in public — no "no qualifying plays" notice and no admin alert on
     # an unreadable board; the next hour looks again. The lines are counted on
     # the board this scan parsed (standard lines, one per player); the plays
-    # are what a slip can carry, so no Aces or Double Faults (FREEZE_LOG 80).
+    # are what a slip can carry: every prop since FREEZE_LOG 99, no Aces or
+    # Double Faults while TENNIS_SLIP_EXCLUDE_PROPS names them (FREEZE_LOG 80).
     if gate:
         if bundle.get("ranked") is None:
             log.warning("tennis board poll: the PrizePicks board could not be read — "
@@ -4166,7 +4173,9 @@ async def _post_daily_picks(channel, track: bool = True, gate: bool = False,
         # — from a second pass without the slips' drop_props, on the same open-
         # play keys. The ⭐ stays with the slips' pass, so it is never an Ace or
         # Double Fault (FREEZE_LOG 80); the slip legs are the list's own plays,
-        # Aces and Double Faults skipped (FREEZE_LOG 98).
+        # Aces and Double Faults skipped (FREEZE_LOG 98). Only while
+        # TENNIS_SLIP_EXCLUDE_PROPS names props: with it clear (the default since
+        # FREEZE_LOG 99) there is one pass, every prop, list and slips alike.
         list_ranked = None
         if _tennis_drop_props():
             try:

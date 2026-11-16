@@ -7712,3 +7712,39 @@ and no slip. That runs clean on the live board but doesn't tell old from new.
 backend nba/nfl file changed, so the projshare fingerprint holds. The restart
 posted nothing (the tennis poll opens at 15:00; no NBA wave was due). The 11/17
 card at 15:00 today is the first board on the new legs.
+
+## Entry 99 — Aces and Double Faults back on tennis slips; Double Faults never the ⭐ (operator 2026-11-16)
+
+**Operator words.** Entry 98's question was: keep Aces and Double Faults off
+slips, or allow them now that the legs come from the board? Allowing them also
+lets an Aces play hold the ⭐ again at 80+. Answer: "yes this switch is fine".
+Then he was told that under the 9/13 ruling ("any prop may hold the ⭐") a
+Double Faults play at 80+ could hold the ⭐ too: "double faults should never
+hold a potd".
+
+**What changes.**
+- `TENNIS_SLIP_EXCLUDE_PROPS` code default changes from "Aces,Double Faults" to
+  "-" (nothing excluded; Railway leaves it unset). The tennis board is one pass
+  again, every prop. The list and the slips both come from it, and the legs are
+  the list's top four, one per match (Entry 98's helpers). The caps are
+  unchanged: 2 per prop (Break Points Won exempt), one Double Faults per list.
+- `pick_of_day.POD_STAR_EXCLUDE_PROPS` = {"Double Faults"} (it was emptied on
+  9/13). A Double Faults play can't hold the ⭐ on either book, but it still
+  posts on the list and as a slip leg. On a board with no ⭐, the 7/23 headline
+  guard keeps it off the top of the list. Aces may hold the ⭐ at 80+.
+- On the 11/16 board this gives Alcaraz Aces + Herrero Linana, then Labrana +
+  Basilashvili.
+
+**Rollback.** Set `TENNIS_SLIP_EXCLUDE_PROPS="Aces,Double Faults"` with
+`--skip-deploys`, then run `deploy.sh`. That restores Entry 80's exclusion, with
+Entry 98's legs still taken from the list.
+
+**Checked.** `tests/test_tennis_slip_legs.py` now has 11 tests. New:
+- the code default excludes nothing;
+- Aces and Double Faults are legs by default;
+- Double Faults is never ⭐-eligible, even at 95; Aces is eligible at 80 but
+  not at 79;
+- a Double Faults play at the top passes the ⭐ to the next eligible play;
+- Double Faults alone gives no ⭐, doesn't lead the list, and is still a leg.
+
+Backend suite 265/265.

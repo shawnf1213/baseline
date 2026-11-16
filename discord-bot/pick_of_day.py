@@ -452,7 +452,11 @@ POTD_THRESHOLD = 80   # uniform Pick-of-the-Day bar, every eligible prop
 #
 # The set is kept rather than deleted so a prop can be blocked again by adding
 # one string, and so the mechanism stays visible instead of being rediscovered.
-POD_STAR_EXCLUDE_PROPS = set()
+# DOUBLE FAULTS BLOCKED AGAIN 2026-11-16 (operator, FREEZE_LOG 99): "double
+# faults should never hold a potd" — the day Aces and Double Faults went back on
+# tennis slips. A Double Faults play still posts on the list and as a slip leg;
+# it can never be the ⭐. Aces may hold it (80+), as every other prop may.
+POD_STAR_EXCLUDE_PROPS = {"Double Faults"}
 # PROBATION (Fix C3, 2026-07-23): Fantasy Score is a composite scenario-mixture prop
 # that has NOT been out-of-sample backtested. It stays enabled and board/3x eligible,
 # but cannot hold the ⭐ until a calibration backtest certifies it (projected P(over)
