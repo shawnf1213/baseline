@@ -7,15 +7,17 @@
 //   locked       a session, but /api/auth/me says active: false
 //   active       a session with an active membership (or the reviewer flag)
 // plus `loading` while the first check runs behind the splash, and
-//   preview      the 60-second look at the whole app before buying
-//                (lib/preview.ts, operator 2026-10-27); it ends on its own
-//                clock and the state falls back to signed-out or locked.
+//   preview      the 60-second look at the app before buying (lib/preview.ts,
+//                operator 2026-10-27). Signed in only, once per account and
+//                once per phone, and without the Picks tab (operator
+//                2026-11-17, FREEZE_LOG 100). It ends on its own clock and the
+//                state falls back to locked.
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { fetchMe, Me, signOut as _signOut } from './auth'
 import { registerForPush, unregisterPush } from './push'
 import { setPreviewPass } from './api'
-import { requestPreview } from './preview'
+import { PreviewReason, previewMessage, previewSpent, requestPreview } from './preview'
 
 type Status = 'loading' | 'signed-out' | 'locked' | 'active' | 'preview'
 type Ctx = {
@@ -25,10 +27,12 @@ type Ctx = {
   refresh: () => Promise<void>
   apply: (me: Me) => void
   signOut: () => Promise<void>
-  // The preview: when it ends (ms), whether one just ended, start / end it.
+  // The preview: when it ends (ms), whether one just ended, whether the
+  // backend said this account or phone has had it, start / end it.
   previewUntil: number | null
   previewEnded: boolean
-  startPreview: () => Promise<{ ok: boolean; message?: string }>
+  previewSpentReason: PreviewReason | null
+  startPreview: () => Promise<{ ok: boolean; message?: string; reason?: PreviewReason }>
   endPreview: () => void
 }
 
@@ -45,6 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [previewUntil, setPreviewUntil] = useState<number | null>(null)
   const [previewEnded, setPreviewEnded] = useState(false)
+  const [previewSpentReason, setPreviewSpentReason] = useState<PreviewReason | null>(null)
   const meRef = useRef<Me | null>(null)
   meRef.current = me
   const untilRef = useRef<number | null>(null)
@@ -81,7 +86,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // the unregister call needs it — so a signed-out phone gets nothing.
   const signOut = useCallback(async () => {
     try { await unregisterPush() } catch { /* best effort */ }
-    setPreviewPass(null); setPreviewUntil(null)
+    setPreviewPass(null); setPreviewUntil(null); setPreviewSpentReason(null)
     await _signOut(); setMe(null); setStatus('signed-out')
   }, [])
 
@@ -91,19 +96,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStatus(statusOf(meRef.current))
   }, [])
 
+  // AN ACCOUNT FIRST: a signed-out tap is answered here, without asking the
+  // backend, and the button sends the visitor to sign-in.
   const startPreview = useCallback(async () => {
+    if (!meRef.current?.authenticated) {
+      return { ok: false, reason: 'sign_in_required', message: previewMessage('sign_in_required') }
+    }
     try {
       const r = await requestPreview()
       const left = Math.max(0, Math.floor(r?.remaining_seconds || 0))
       if (!r?.allowed || !r?.pass || left <= 0) {
-        return { ok: false, message: 'This device has used its free preview for now. It opens again within a day.' }
+        const reason = r?.reason || 'unavailable'
+        if (previewSpent(reason)) setPreviewSpentReason(reason)
+        return { ok: false, reason, message: previewMessage(reason) }
       }
       const until = Date.now() + left * 1000
       setPreviewPass({ pass: r.pass, until })
       setPreviewUntil(until); setPreviewEnded(false); setStatus('preview')
       return { ok: true }
     } catch {
-      return { ok: false, message: 'The preview is not available right now. Try again in a moment.' }
+      return { ok: false, reason: 'unavailable', message: previewMessage('unavailable') }
     }
   }, [])
 
@@ -136,10 +148,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const value = useMemo(() => ({ status, me, error, refresh, apply, signOut,
-                                 previewUntil, previewEnded, startPreview,
+                                 previewUntil, previewEnded, previewSpentReason, startPreview,
                                  endPreview: () => endPreview(false) }),
                         [status, me, error, refresh, apply, signOut,
-                         previewUntil, previewEnded, startPreview, endPreview])
+                         previewUntil, previewEnded, previewSpentReason, startPreview, endPreview])
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>
 }
 

@@ -27,7 +27,13 @@ export default function TabsLayout() {
   // 'preview' (the 60-second look, lib/preview.ts) renders the tabs with the
   // preview bar over them, and falls back to one of the two screens above when
   // its clock runs out.
+  // PICKS IS FOR MEMBERS ONLY (operator 2026-11-17, FREEZE_LOG 100: "if the
+  // device/account is accessed without a subscription, the picks tab should
+  // not be visible"): the tab is not in the bar unless the membership is
+  // active, picks.tsx sends anyone else to the Board, and the backend refuses
+  // the posted picks to a preview pass.
   const { status } = useSession()
+  const member = status === 'active'
   if (status === 'loading') return <View style={{ flex: 1, backgroundColor: T.bg }} />
   if (status === 'signed-out') return <Redirect href="/welcome" />
   if (status === 'locked') return <Redirect href="/locked" />
@@ -48,6 +54,7 @@ export default function TabsLayout() {
       {TABS.map(t => (
         <Tabs.Screen key={t.name} name={t.name} options={{
           title: t.label,
+          ...(t.name === 'picks' && !member ? { href: null } : {}),
           tabBarIcon: ({ color, focused }) => (
             <SymbolView name={t.icon} size={focused ? 25 : 23} tintColor={color} type="monochrome"
                         style={{ width: 26, height: 26 }}

@@ -2,8 +2,14 @@
 // rest of the latest board, then the month so far and earlier boards with
 // their results. Every card is the short version; a tap opens the sheet with
 // everything. The sport switch at the top is shared with Board and Project.
+//
+// MEMBERS ONLY (operator 2026-11-17, FREEZE_LOG 100). The tab is hidden from
+// anyone without an active membership ((tabs)/_layout), and a way in that is
+// not the tab — a notification, a link — lands on the Board instead.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
+import { Redirect } from 'expo-router'
+import { useSession } from '@/lib/session'
 import { Screen } from '@/components/Screen'
 import { Button, Card, Disclaimer, Empty, Muted, PageTitle, SectionLabel, Segmented } from '@/components/ui'
 import { SkeletonCard } from '@/components/Skeleton'
@@ -24,6 +30,12 @@ const BOOKS: { key: Book; label: string }[] = [
 ]
 
 export default function Picks() {
+  const { status } = useSession()
+  if (status !== 'active') return <Redirect href="/(tabs)" />
+  return <PicksScreen />
+}
+
+function PicksScreen() {
   const { sport } = useSport()
   const [raw, setRaw] = useState<Record<string, any>>({})
   const [loading, setLoading] = useState(true)

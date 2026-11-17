@@ -235,14 +235,57 @@ def preview_pass(expires_at: int) -> str:
 
 
 def preview_pass_ok(req: Request) -> bool:
-    exp, _, sig = (req.headers.get(PREVIEW_HEADER) or "").partition(".")
-    if not exp.isdigit() or not sig:
-        return False
-    left = int(exp) - time.time()
+    """A live WEBSITE pass (the anonymous free look). See preview_kind."""
+    return preview_kind(req) == "web"
+
+
+# THE APP'S PASS IS THE ACCOUNT'S (operator 2026-11-17, FREEZE_LOG 100;
+# src/app_preview.py): "exp.tag.sig", where tag says whose account it was
+# minted for. It is honoured only beside that account's own session, so it
+# cannot be lent, and never on the routes that carry posted picks.
+def _app_preview_sig(expires_at: int, tag: str) -> str:
+    secret = (os.getenv("APP_SESSION_SECRET", "") or "baseline").encode()
+    return hmac.new(secret, f"preview-app|{expires_at}|{tag}".encode(),
+                    hashlib.sha256).hexdigest()[:40]
+
+
+def preview_pass_app(expires_at: int, tag: str) -> str:
+    return f"{int(expires_at)}.{tag}.{_app_preview_sig(int(expires_at), tag)}"
+
+
+def session_data(req: Request):
+    """The verified session payload behind the Bearer header, or None."""
+    tok = req.headers.get("authorization", "").replace("Bearer ", "").strip()
+    if not tok:
+        return None
+    try:
+        from . import discord_auth
+        return discord_auth.read_session(tok)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def preview_kind(req: Request) -> str:
+    """"web" for a live website pass, "app" for a live app pass that belongs to
+    the session it travels with, "" for anything else."""
+    parts = (req.headers.get(PREVIEW_HEADER) or "").split(".")
+    if len(parts) not in (2, 3) or not parts[0].isdigit() or not parts[-1]:
+        return ""
+    exp = int(parts[0])
+    left = exp - time.time()
     # Never longer than one window from now, so a pass cannot be minted ahead.
     if left <= 0 or left > PREVIEW_MAX_S:
-        return False
-    return hmac.compare_digest(sig, _preview_sig(int(exp)))
+        return ""
+    if len(parts) == 2:
+        return "web" if hmac.compare_digest(parts[1], _preview_sig(exp)) else ""
+    tag, sig = parts[1], parts[2]
+    if not tag or not hmac.compare_digest(sig, _app_preview_sig(exp, tag)):
+        return ""
+    from . import app_preview
+    subj = app_preview.subject(session_data(req))
+    if not subj or not hmac.compare_digest(tag, app_preview.bind_tag(subj)):
+        return ""
+    return "app"
 
 
 # ── the middleware ───────────────────────────────────────────────────────────
@@ -262,7 +305,18 @@ async def middleware(req: Request, call_next):
     if not enforce_on():
         return await call_next(req)
     authed, active = member_active(req)
-    if active or preview_pass_ok(req):
+    if active:
+        return await call_next(req)
+    kind = preview_kind(req)
+    if kind == "web":
+        return await call_next(req)
+    if kind == "app":
+        # The app's preview never shows posted picks (src/app_preview.py): the
+        # empty shape of the route, so an app that still has a Picks tab draws
+        # its empty state rather than an error.
+        from . import app_preview
+        if req.url.path in app_preview.PICKS_PATHS:
+            return JSONResponse(app_preview.members_only_body(req.url.path))
         return await call_next(req)
     if not authed:
         return JSONResponse({"detail": "sign in required"}, status_code=401)

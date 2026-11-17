@@ -7756,3 +7756,93 @@ run). No ⭐ (63), a list of 1, no slip.
 tests, no backend file changed. Its log shows no errors, and the restart posted
 nothing. The 11/17 card (today's 15:00 poll) is the first board with Aces and
 Double Faults on slips.
+
+## Entry 100 — the app's free preview: an account first, one per account and per iPhone, no Picks (operator 2026-11-17)
+
+**Operator words.** "the free preview on the app app doesnt seem to have a
+limit per device, we should implement an account needing to be made for the
+preview and limit it per account and device. also, if the device/account is
+accessed without a subscription, the picks tab should not be visible"
+
+**What it was.** The app's 60-second look (operator 10/27) ran on an anonymous
+clock keyed by the install id the app keeps in the keychain (`x-app-device`).
+`PREVIEW_RESET_HOURS=24` on Railway reopened it a day after it started, so
+every phone got a fresh minute every day, with no account. The pass it carried
+opened every member route, including the posted picks.
+
+**What changes (backend, `src/app_preview.py`).** For a request that carries
+`x-app-device`:
+- **No account, no preview.** `/api/preview/status` answers 401
+  `sign_in_required` without a Bearer session.
+- **One preview per account and one per device.** The account's clock and
+  the phone's clock are claimed together (`database.preview_claim`) and share
+  one window, from the earliest start.
+  - A second account on a phone that has had its preview is refused
+    (`device_used`). So is an account that has had its preview, on another
+    phone (`account_used`).
+  - A refusal starts no clock.
+  - It's once ever by default. `APP_PREVIEW_RESET_HOURS` (default 0) reopens
+    both clocks that many hours after they started, if once ever is too
+    strict.
+  - It fails closed: with no database, nothing is granted.
+- **No picks.** The pass is bound to the account (`gate.preview_pass_app`,
+  `exp.tag.sig`) and honoured only beside that account's own session.
+  - On the posted-picks routes (`/api/results/record`,
+    `/api/nfl/results/record`, `/api/nba/results/record`, `/api/nba/updates`)
+    the gate answers with that route's empty shape plus `members_only: true`.
+    It's a 200, so 1.1's Picks tab draws its empty state rather than an error.
+  - Everything else (boards, projections, research) opens as before.
+- **App Review's accounts are never counted** (`APP_REVIEWER_EMAILS`,
+  `APP_REVIEWER_DISCORD_IDS`, `APP_REVIEWER_PURCHASE_EMAIL`). Every reviewer,
+  on every review device, gets the same 60 seconds a new account gets.
+- **Clock keys** are salted hashes: `app2a:` for the account, `app2d:` for
+  the device. These are new keys, so every account and phone starts fresh
+  under the new rules.
+- **Account deletion** removes the account's clock. The device's clock stays
+  (it carries no identity), so that phone's preview stays spent.
+- **`POST /api/preview/reset`** (BILLING_SYNC_TOKEN) also takes `email`,
+  `discord_id` and/or `device` to clear those app clocks, for support and
+  testing.
+
+**Not changed.**
+- The website's free look: anonymous, keyed by address, `PREVIEW_RESET_HOURS`
+  24, and its pass still opens the picks. Asked; no ruling.
+- The 60-second window (`PREVIEW_WINDOW_SECONDS`).
+- Members.
+
+**The app (1.2.0, `mobile/`).**
+- **Before sign-in.** The preview button sends a signed-out visitor to
+  sign-in first. The preview then starts by itself once the account is there,
+  the way a plan tapped before sign-in opens Apple's sheet.
+- **Messages:**
+  - "This account has already had its free preview."
+  - "This iPhone has already had its free preview."
+  - "Sign in or create a free account to start your preview."
+- **The Picks tab** is not in the bar unless the membership is active.
+  `picks.tsx` sends anyone else (a notification, a link) to the Board.
+- **The NBA "🔔 Updates" chip**, which is written about posted plays, is not
+  offered in the preview.
+
+**Live 1.1, once the backend is deployed and until 1.2 is out:**
+- A signed-out tap on the preview gets 1.1's "not available right now" line.
+- Signed in, the limits apply.
+- The Picks tab still shows, but it's empty, and so is the NBA Updates feed.
+  The NFL/NBA board shows no ⭐.
+
+**Rollback.** Set `APP_PREVIEW_ACCOUNT=0` with `--skip-deploys`, then run
+`deploy.sh backend`. That puts the app back on the anonymous per-install
+clock with a full pass.
+
+**Checked.** `tests/test_app_preview.py`, 30 tests:
+- **The rule:** shared window, which clock closed it, once ever, the reset
+  knob.
+- **The store, on SQLite:** per account and per phone, a refusal starts no
+  clock, forget, deletion takes the account clock only, fails closed.
+- **The passes:** bound to the account; expired, early or altered passes
+  refused; the website's pass unchanged.
+- **The middleware:** the four picks routes give the members-only shape;
+  everything else opens; website passes and members still get the picks.
+- **The endpoint:** 401 without a session, a bound pass with one, reviewers
+  never counted, and the website and the off switch stay on the old clock.
+
+Backend suite 295/295. App `tsc --noEmit` clean.

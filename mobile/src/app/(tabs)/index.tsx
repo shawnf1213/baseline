@@ -181,7 +181,12 @@ export default function Board() {
     return () => clearInterval(t)
   }, [pending, focused, sport, book, load])
 
-  const tabs = useMemo(() => propTabs(sport, baseRows), [sport, baseRows])
+  // The NBA "🔔 Updates" feed is written about the plays Baseline posted, so it
+  // is a members' view like Picks (operator 2026-11-17, FREEZE_LOG 100): not
+  // offered in the preview.
+  const member = status === 'active'
+  const tabs = useMemo(() => propTabs(sport, baseRows).filter(t => member || t.key !== UPDATES_KEY),
+                       [sport, baseRows, member])
   const games = useMemo(() => stripGames(sport, baseRows), [sport, baseRows])
   const sheetGames = useMemo(() => (sport === 'tennis' ? [] : boardGames(sport, baseRows)), [sport, baseRows])
   const counts = useMemo(() => {
@@ -190,7 +195,7 @@ export default function Board() {
     return out
   }, [counted, slots, book])
 
-  const updatesOpen = sport === 'nba' && filters.prop === UPDATES_KEY
+  const updatesOpen = member && sport === 'nba' && filters.prop === UPDATES_KEY
   const rows = useMemo(() => filterBoard(sport, baseRows, filters, query), [sport, baseRows, filters, query])
   // The L10 sort re-reads as each player's log lands; the others do not move.
   const version = useHistoryVersion()

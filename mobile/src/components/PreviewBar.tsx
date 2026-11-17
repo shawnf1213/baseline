@@ -1,10 +1,11 @@
 // The 60-second preview's bar (lib/preview.ts): floats over the tabs, counts
 // down, and offers the way in. When the clock runs out the session falls back
-// to signed-out or locked and the tabs send the visitor to that screen.
+// to locked and the tabs send the visitor to that screen.
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { useSession } from '@/lib/session'
+import { previewMessage, previewSpent } from '@/lib/preview'
 import { tap } from '@/lib/haptics'
 import { F, T } from '@/theme'
 
@@ -38,27 +39,56 @@ export function PreviewBar() {
   )
 }
 
+// THE PREVIEW TAPPED BEFORE SIGNING IN. An account comes first (operator
+// 2026-11-17, FREEZE_LOG 100), so a signed-out tap goes to sign-in and the
+// preview starts by itself once the account is there — the tap the visitor
+// already made, the way a plan chosen before sign-in opens Apple's sheet
+// (AppleSubscribe). Ten minutes, then forgotten; a member never sees it.
+let pendingPreview: number | null = null
+const PENDING_MS = 10 * 60 * 1000
+
 // The way into the preview, on the welcome and locked screens. Once per
-// device (the backend's clock); after it, a plain line saying so.
+// account and once per phone (the backend's clocks); after it, a plain line
+// saying so. The preview shows the Board, Project and Research — never Picks.
 export function PreviewButton() {
-  const { startPreview, previewEnded } = useSession()
+  const { startPreview, previewEnded, previewSpentReason, me, status } = useSession()
+  const signedIn = !!me?.authenticated
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const go = async () => {
-    tap(); setBusy(true); setMsg(null)
+    setMsg(null)
+    if (!signedIn) { pendingPreview = Date.now(); router.push('/sign-in'); return }
+    pendingPreview = null
+    setBusy(true)
     const r = await startPreview()
     setBusy(false)
     if (r.ok) router.replace('/(tabs)')
-    else setMsg(r.message || 'The preview is not available right now.')
+    else if (!previewSpent(r.reason)) setMsg(r.message || 'The preview is not available right now.')
   }
+  // Back from sign-in with the preview already asked for.
+  useEffect(() => {
+    if (pendingPreview == null || !signedIn || status !== 'locked') return
+    const at = pendingPreview
+    pendingPreview = null
+    if (Date.now() - at < PENDING_MS) go()
+  }, [signedIn, status])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (status === 'active') pendingPreview = null }, [status])
+
+  const spent = previewEnded || previewSpent(previewSpentReason)
   return (
     <View style={{ marginTop: 12 }}>
-      {previewEnded ? (
-        <Text style={s.ended}>Your free preview has ended. Subscribe to keep going.</Text>
+      {spent ? (
+        <Text style={s.ended}>
+          {previewEnded ? 'Your free preview has ended. Subscribe to keep going.' : previewMessage(previewSpentReason)}
+        </Text>
       ) : (
-        <Pressable onPress={go} disabled={busy} style={({ pressed }) => [s.pv, (pressed || busy) && { opacity: 0.8 }]}>
+        <Pressable onPress={() => { tap(); go() }} disabled={busy}
+                   style={({ pressed }) => [s.pv, (pressed || busy) && { opacity: 0.8 }]}>
           <Text style={s.pvText}>{busy ? 'Opening…' : 'Preview the app free · 60 seconds'}</Text>
-          <Text style={s.pvSub}>The whole app, today's boards and picks, before you buy.</Text>
+          <Text style={s.pvSub}>
+            {signedIn ? 'Today’s boards, projections and research, before you buy. One preview per account and iPhone.'
+                      : 'Create a free account to start it: today’s boards, projections and research, before you buy.'}
+          </Text>
         </Pressable>
       )}
       {msg ? <Text style={s.msg}>{msg}</Text> : null}

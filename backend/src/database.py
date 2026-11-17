@@ -2800,6 +2800,65 @@ def preview_touch(visitor_key: str, window_seconds: int,
                 "reason": "preview lookup failed — failing open"}
 
 
+def preview_claim(keys: dict, window_seconds: int, reset_hours: float = 0.0) -> dict:
+    """Claim the APP's preview on several clocks at once — the account's and the
+    device's (src/app_preview.py, operator 2026-11-17, FREEZE_LOG 100).
+
+    `keys` maps a clock's name ("account", "device") to its preview_sessions key.
+    The rule is app_preview.decide; this reads the rows, applies it, and on a
+    grant writes every clock with the shared start, so the account and the phone
+    are spent together. A refusal touches nothing but last_seen and hits.
+
+    FAILS CLOSED, unlike preview_touch: the point of this clock is the limit,
+    and an outage that handed out passes unrecorded would undo it. The app says
+    "not available right now" and the next ask, after the outage, is counted.
+    """
+    from datetime import datetime, timezone
+    from . import app_preview
+    if not _READY or PreviewSession is None:
+        return {"ok": False, "allowed": False, "remaining": 0, "reason": "unavailable"}
+    try:
+        with _session() as s:
+            now = datetime.now(timezone.utc)
+            rows = {name: (s.query(PreviewSession)
+                            .filter(PreviewSession.visitor_key == key).one_or_none())
+                    for name, key in keys.items()}
+            out = app_preview.decide(
+                now, {n: (r.first_seen if r is not None else None) for n, r in rows.items()},
+                window_seconds, reset_hours)
+            for name, key in keys.items():
+                r = rows[name]
+                if r is None:
+                    if out["allowed"]:
+                        s.add(PreviewSession(visitor_key=key, first_seen=out["started"],
+                                             last_seen=now, hits=1))
+                    continue
+                if out["allowed"]:
+                    r.first_seen = out["started"]
+                r.last_seen = now
+                r.hits = (r.hits or 0) + 1
+            return {"ok": True, "allowed": out["allowed"], "remaining": out["remaining"],
+                    "reason": out["reason"]}
+    except Exception:  # noqa: BLE001 — two first asks racing on one key land here
+        logger.exception("preview_claim failed")
+        return {"ok": False, "allowed": False, "remaining": 0, "reason": "unavailable"}
+
+
+def preview_forget(keys: list) -> int:
+    """Delete preview clocks by key. Support (POST /api/preview/reset) and
+    account deletion (the account's own clock). Returns rows removed."""
+    keys = [k for k in (keys or []) if k]
+    if not keys or not _READY or PreviewSession is None:
+        return 0
+    try:
+        with _session() as s:
+            return (s.query(PreviewSession).filter(PreviewSession.visitor_key.in_(keys))
+                     .delete(synchronize_session=False))
+    except Exception:  # noqa: BLE001
+        logger.exception("preview_forget failed")
+        return 0
+
+
 def trials_from_ip(ip: str) -> list:
     """Every subscription already started from this address.
 
@@ -3581,12 +3640,16 @@ def nba_board(book: str = None, slate_date: str = None,
 #                      break reconciliation without making the person any more
 #                      forgotten. discord_id, app_email and signup_ip — the
 #                      personal data — are what actually go.
-#   preview_sessions   NOT touched, and that is correct rather than an
-#                      oversight. It is keyed on a HASHED IP with no account
-#                      identity on it at all — no discord id, no email — so
-#                      there is nothing there belonging to this person to
-#                      delete, and hunting for their row by address would mean
-#                      re-identifying someone in the one table built not to.
+#   preview_sessions   The ACCOUNT's app-preview clock goes (2026-11-17,
+#                      FREEZE_LOG 100: the app's preview is per account and
+#                      per device, src/app_preview.py). Its key is a salted
+#                      hash of this identity, recomputed here, never stored
+#                      in the clear. The rest stays, correctly: the website's
+#                      rows are keyed on a HASHED IP and the app's device rows
+#                      on a hashed install id, with no account identity on
+#                      either, and hunting for this person's row by address
+#                      would mean re-identifying someone in the one table built
+#                      not to. The device row keeps that phone's preview spent.
 #
 # DELETION DOES NOT CANCEL BILLING, and the caller is told so rather than left
 # to discover it on the next invoice. Cancelling silently would be worse: it
@@ -3642,6 +3705,15 @@ def delete_account(discord_id: str = "", email: str = "") -> dict:
                     synchronize_session=False) if keys else 0
             except Exception as exc:  # noqa: BLE001 — never block the deletion on this
                 logger.warning("delete_account: P/L entry cleanup failed: %s", exc)
+            # The account's app-preview clock (src/app_preview.py).
+            try:
+                from . import app_preview
+                keys = ([app_preview.account_key(f"discord:{did}")] if did else []) + \
+                       ([app_preview.account_key(f"email:{mail}")] if mail else [])
+                out["preview_clocks"] = s.query(PreviewSession).filter(
+                    PreviewSession.visitor_key.in_(keys)).delete(synchronize_session=False) if keys else 0
+            except Exception as exc:  # noqa: BLE001 — never block the deletion on this
+                logger.warning("delete_account: preview clock cleanup failed: %s", exc)
             s.commit()
         out["ok"] = True
         logger.warning("account deleted: subs=%d active_sub=%s",
