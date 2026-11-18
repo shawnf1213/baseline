@@ -7869,3 +7869,9 @@ all pass:
 The website's free look on the live backend still gives a 2-part pass that
 opens the full record (1,102 picks). This machine's address clock was reset
 afterwards.
+
+**App.** 1.2.0, build 18 (EAS 383b7ed5, branch `ios-1.2` = `1c38c5e`,
+worktree `E:\tmp\ios-1.2`). Finished at 20:10 ET and uploaded to App Store
+Connect at ~20:12 (EAS submission 38a440e6) for TestFlight. App Store review
+waits for the operator's word. Notes and the What's New draft are in
+`mobile/docs/release-1.2.md`.
