@@ -7846,3 +7846,26 @@ clock with a full pass.
   never counted, and the website and the off switch stay on the old clock.
 
 Backend suite 295/295. App `tsc --noEmit` clean.
+
+**Deploy.** Backend only, 17:54 ET (deployment b26cced1, SUCCESS). Since the
+last backend deploy, nothing else in `backend/` had changed apart from a test
+file. No Elo job was running (next daily run 05:30 ET).
+
+**Live check** (scratchpad `preview_live_check.py`, run under `railway run`
+on the backend, as a throwaway example.com identity and a random install id),
+all pass:
+- No session: 401 `sign_in_required`.
+- Signed in: granted, 60 s, 3-part pass, `picks: false`.
+- With the pass:
+  - the four picks routes give 200 `members_only` with 0 rows;
+  - `/api/slate/today` opens;
+  - with another account's session it's refused (403).
+- Not a member and no pass: refused (403).
+- After 65 s:
+  - the same account on the same phone: `account_used`;
+  - a new account on that phone: `device_used`.
+- Cleanup through `/api/preview/reset` cleared both test clocks.
+
+The website's free look on the live backend still gives a 2-part pass that
+opens the full record (1,102 picks). This machine's address clock was reset
+afterwards.
