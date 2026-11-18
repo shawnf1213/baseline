@@ -7890,3 +7890,76 @@ waits for the operator's word. Notes and the What's New draft are in
 Review submission `b26f2f80-4b30-41a7-b709-99b7732fb24a`, WAITING_FOR_REVIEW.
 It goes live by itself on approval. The weekly subscription's own submission
 (11eb26b3) is separate.
+
+## Entry 101 — the website's free look follows the app's rules (operator 2026-11-17)
+
+**Operator words.** Asked whether the website's free look should follow the
+app's rules (Entry 100): "website should follow same format as well yes".
+
+**What it was.** Anonymous, keyed by the request's address, reopened 24 hours
+after it started (`PREVIEW_RESET_HOURS=24`). It started by itself on every
+load for a signed-in visitor without a membership. The pass opened every
+member route, Picks included.
+
+**What changes.**
+- **Backend.** A website request (no `x-app-device`) goes through the same
+  account path as the app (`main._app_preview_status`, `src/app_preview.py`):
+  - an account first (401 `sign_in_required`);
+  - the account's clock and the browser's clock claimed together, once ever;
+  - an account-bound pass that gets the members-only empty shape on the
+    posted-picks routes.
+  - The browser's id is a random UUID the site keeps in localStorage, sent as
+    `x-web-device`.
+  - No device id, no preview (400 `device_required`). That is a website
+    bundle from before this; a reload fetches the new one.
+  - The account clock is one account across the website and the iPhone.
+  - `WEB_PREVIEW_ACCOUNT=0` restores the old anonymous per-address look for
+    the website alone. `APP_PREVIEW_ACCOUNT` still covers only the app.
+- **Website:**
+  - "See today's board" from a signed-out visitor opens a sign-in step:
+    Discord, or a link to any email address (open sign-up). The look starts by
+    itself when they're back signed in (localStorage intent, 10 minutes).
+  - A signed-in visitor without a membership no longer gets the look on
+    arrival. The paywall has the button instead, with the used, ended and
+    reload messages.
+  - Picks is not in the bottom bar or the sidebar for non-members, and Picks
+    falls back to Props.
+  - The NBA "🔔 Updates" chip is not offered in the look.
+  - The landing page says the look takes a free account, once per account and
+    device.
+
+**Not changed.**
+- The 60-second window.
+- Members.
+- The trial flow.
+- The website still has no Sign in with Apple; that is app-only.
+
+**Checked.**
+- `tests/test_app_preview.py` now has 32 tests. New: the website on the same
+  rules (one account across the website and the iPhone, the browser as a
+  device), no device id means 401 or 400 with no clock, and each switch brings
+  back its own old clock.
+- Backend suite 297/297. `vite build` clean.
+
+**Deploy.**
+- **Website first,** so the old site's preview kept working until the new
+  site was up: Vercel `baseline-du56a786q`, aliased to baselineev.com,
+  www.baselineev.com and baselineev.vercel.app, all three serving
+  `index-C4qDFYeM.js`. The new markers are live in the main bundle and in
+  `constants-C7I4tN5o.js` (the browser id). Nothing else in `frontend/` had
+  changed since the 11/07 deploy.
+- **Then the backend,** 01:50 ET (deployment 79bb981b, SUCCESS 01:53). No Elo
+  job was running, and the last NBA wave had posted at 21:55.
+
+**Live check** (scratchpad `preview_web_live_check.py`, throwaway example.com
+identities), all pass:
+- the website signed out: 401;
+- signed in with no browser id: 400 `device_required`;
+- signed in with a browser id: granted, 3-part pass, `picks: false`;
+- the pass on `/api/results/record`: members-only and empty;
+- the pass on `/api/slate/today`: opens;
+- after 65 s, the same account on an iPhone: `account_used`;
+- after 65 s, a new account in the same browser: `device_used`;
+- cleanup cleared both test clocks.
+
+The iPhone check (`preview_live_check.py`) passes again on this deploy.
