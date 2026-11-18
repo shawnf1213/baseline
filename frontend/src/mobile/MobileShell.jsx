@@ -26,6 +26,7 @@ import useLiveRefresh from './useLiveRefresh'
 import { fetchPrizePicksBoard, fetchUnderdogBoard, fetchSlate, fetchRecord,
          fetchNflBoard, fetchNflRecord, fetchNbaBoard, fetchNbaRecord } from '../utils/api'
 import { parsePrizePicksBoard, parseUnderdogBoard, PROP_TYPES } from './data'
+import { useAccess } from '../components/access'
 
 const EMPTY_BOARD = { date: null, isToday: false, rows: [] }
 // rows/posted null = not loaded yet; [] = loaded and empty.
@@ -33,6 +34,12 @@ const EMPTY_TEAM = { rows: null, posted: null, error: null }
 
 export default function MobileShell() {
   const [tab, setTab] = useState('board')
+  // PICKS AND THE NBA UPDATES FEED ARE FOR MEMBERS (operator 2026-11-17,
+  // FREEZE_LOG 100). The free look has no Picks in the menu (BottomNav,
+  // Sidebar), lands anywhere that asks for Picks on the board instead, and is
+  // not offered the updates feed, which is written about the posted plays.
+  const { member } = useAccess()
+  useEffect(() => { if (!member && tab === 'picks') setTab('board') }, [member, tab])
   const [book, setBook] = useState('prizepicks')
   // ONE SPORT FOR EVERY TAB. The switch is drawn on Boards, Project, Picks,
   // Players and Search, and it is one control — switching to NFL on the board
@@ -201,8 +208,9 @@ export default function MobileShell() {
       .map(p => ({ key: p.key, label: p.short }))
     // NBA'S STATUS UPDATES, a sub-tab of NBA (operator, 2026-10-21): next to
     // "All props" so it is in view on a phone without scrolling the row.
-    return sport === 'nba' ? [...hit, { key: NBA_UPDATES_KEY, label: '🔔 Updates' }, ...opts] : [...hit, ...opts]
-  }, [sport, teamData, book])
+    return sport === 'nba' && member
+      ? [...hit, { key: NBA_UPDATES_KEY, label: '🔔 Updates' }, ...opts] : [...hit, ...opts]
+  }, [sport, teamData, book, member])
   const propValue = isTennis ? tennisFilters.prop : teamFilters.prop
   const setProp = useCallback((k) => {
     if (sport === 'tennis') setTennisFilters(f => ({ ...f, prop: k }))
@@ -233,7 +241,7 @@ export default function MobileShell() {
         {tab === 'project' && <ProjectionsTab prefill={projectPrefill} sport={sport} setSport={setSport} />}
         {/* The Picks tab hands a pick to Projections the way the board
             does (operator, 2026-10-08: "it should work for both"). */}
-        {tab === 'picks' && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} teamData={teamData} />}
+        {tab === 'picks' && member && <PicksTab record={record} slate={slate} loading={loading} error={recordError} onOpenPlayer={onOpenPlayer} onProject={onProject} sport={sport} setSport={setSport} teamData={teamData} />}
         {tab === 'players' && <PlayersTab boards={boards} loading={loading} onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} teamData={teamData} />}
         {tab === 'search' && <SearchTab onOpenPlayer={onOpenPlayer} sport={sport} setSport={setSport} initialQuery={searchQ} />}
         {tab === 'research' && <ResearchTab onOpenPlayer={onOpenPlayer} onProject={onProject} />}

@@ -1,5 +1,12 @@
 import { motion } from 'framer-motion'
 import { T, SAFE_BOTTOM, useIsWide } from './theme'
+import { useAccess } from '../components/access'
+
+// PICKS IS FOR MEMBERS (operator 2026-11-17, FREEZE_LOG 100: "if the
+// device/account is accessed without a subscription, the picks tab should not
+// be visible"). The free look shows every tab but this one; the backend gives a
+// preview no posted picks either way.
+export const memberTabs = (tabs, member) => (member ? tabs : tabs.filter(t => t.key !== 'picks'))
 
 export const TABS = [
   // The sidebar's six, in its order (2026-10-21). Search moved to the header.
@@ -28,6 +35,8 @@ export function Icon({ name, active }) {
 
 export default function BottomNav({ active, onChange }) {
   const wide = useIsWide()
+  const { member } = useAccess()
+  const tabs = memberTabs(TABS, member)
 
   // ── A BAR PINNED TO THE BOTTOM IS A PHONE IDIOM ────────────────────────────
   // On a large screen it either stretches absurdly or floats as a narrow strip
@@ -53,7 +62,7 @@ export default function BottomNav({ active, onChange }) {
           <img src="/baseline-logo.png" alt="Baseline"
                style={{ height: 24, display: 'block' }} />
         </div>
-        {TABS.map(t => {
+        {tabs.map(t => {
           const on = active === t.key
           return (
             <button key={t.key} onClick={() => onChange(t.key)} style={{
@@ -86,10 +95,10 @@ export default function BottomNav({ active, onChange }) {
       bottom: 0, zIndex: 1000, width: '100%', maxWidth: 640,
       background: 'rgba(7,7,7,0.94)', borderTop: `1px solid ${T.glassLine}`,
       paddingBottom: SAFE_BOTTOM,
-      display: 'grid', gridTemplateColumns: `repeat(${TABS.length}, 1fr)`,
+      display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
       backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)',
     }}>
-      {TABS.map(t => {
+      {tabs.map(t => {
         const on = active === t.key
         return (
           <motion.button key={t.key} onClick={() => onChange(t.key)} whileTap={{ scale: 0.9 }} style={{

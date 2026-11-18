@@ -205,11 +205,20 @@ export default function Landing({ onConnectDiscord, onSubscribe, onPreview,
               </CTA>
             ) : null}
           </div>
+          {/* AN ACCOUNT FIRST (operator 2026-11-17, FREEZE_LOG 100): the look
+              asks for a free sign-in, once per account and per device, and
+              shows no picks. Said here, before the button is pressed. */}
           {previewSpent ? (
             <p style={{ color: '#FFB300', fontSize: 12.5, marginTop: 14,
                         maxWidth: 470, lineHeight: 1.55 }}>
-              You've used the free look on this connection. The trial below
+              This account or device has already had its free look. The trial
               opens the whole board — every line, not a timed window.
+            </p>
+          ) : onPreview ? (
+            <p style={{ color: '#616161', fontSize: 12.5, marginTop: 14,
+                        maxWidth: 470, lineHeight: 1.55 }}>
+              The free look takes a free account (Discord or email): 60 seconds
+              of today's boards and projections, once per account and device.
             </p>
           ) : null}
           <p style={{ color: '#616161', fontSize: 12.5, marginTop: 14 }}>

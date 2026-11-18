@@ -40,6 +40,52 @@ const SESSION_KEY = 'baseline_session'
 // the landing page, and pressing the button again asks the server's clock.
 let previewPass = ''
 export const setPreviewPass = (p) => { previewPass = p || '' }
+
+// THE BROWSER IS THE DEVICE (operator 2026-11-17, FREEZE_LOG 100: the website's
+// free look follows the app's rules: an account first, one preview per account
+// and per device). A random id kept in localStorage, sent with the preview ask
+// only, as the iPhone app sends its keychain id. Clearing the site's data makes
+// a new one; the account's own clock still holds, and a new account needs a
+// verified email or Discord. If storage is blocked, one id for this page load.
+const DEVICE_KEY = 'baseline_device'
+let deviceFallback = ''
+function uuid4() {
+  try { if (crypto?.randomUUID) return crypto.randomUUID() } catch { /* older browser */ }
+  const h = '0123456789abcdef'
+  let s = ''
+  for (let i = 0; i < 36; i++) {
+    if (i === 8 || i === 13 || i === 18 || i === 23) { s += '-'; continue }
+    if (i === 14) { s += '4'; continue }
+    const r = Math.floor(Math.random() * 16)
+    s += h[i === 19 ? (r & 0x3) | 0x8 : r]
+  }
+  return s
+}
+export function webDeviceId() {
+  try {
+    const v = localStorage.getItem(DEVICE_KEY)
+    if (v) return v
+    const n = uuid4()
+    localStorage.setItem(DEVICE_KEY, n)
+    return n
+  } catch {
+    if (!deviceFallback) deviceFallback = uuid4()
+    return deviceFallback
+  }
+}
+// The preview's clock (backend /api/preview/status, src/app_preview.py). The
+// session rides on it like every call. A refusal that arrives as an error
+// status (401 sign_in_required, 400 device_required, 503 unavailable) is handed
+// back as an answer with its reason; anything else throws.
+export async function fetchPreviewStatus() {
+  try {
+    return (await api.get('/api/preview/status', { headers: { 'X-Web-Device': webDeviceId() } })).data || {}
+  } catch (e) {
+    const reason = e?.response?.data?.reason
+    if (reason) return { allowed: false, remaining_seconds: 0, reason }
+    throw e
+  }
+}
 api.interceptors.request.use((cfg) => {
   try {
     const tok = localStorage.getItem(SESSION_KEY) || ''

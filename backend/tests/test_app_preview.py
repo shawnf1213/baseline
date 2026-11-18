@@ -352,7 +352,28 @@ class Endpoint(SqliteCase):
                 self.assertEqual((out["allowed"], out["remaining_seconds"]), (True, _main.PREVIEW_WINDOW_SECONDS))
         self.assertEqual(self.rows(), set())
 
-    def test_the_website_and_the_off_switch_keep_the_old_clock(self):
+    def test_the_website_follows_the_same_rules(self):
+        # Operator 2026-11-17: "website should follow same format as well yes".
+        sess = email_session()
+        web = self.status({"x-web-device": DEV2, **auth(sess)})
+        self.assertTrue(web["allowed"])
+        self.assertFalse(web["picks"])
+        self.assertEqual(gate.preview_kind(FakeReq({"x-preview-pass": web["pass"], **auth(sess)})), "app")
+        self.age_everything()
+        # The account is one account on both: spent on the website, spent on the phone.
+        self.assertEqual(self.status({"x-app-device": DEV1, **auth(sess)})["reason"], "account_used")
+        # And the browser is a device: a second account on it is refused.
+        other = self.status({"x-web-device": DEV2, **auth(email_session("new@example.com"))})
+        self.assertEqual(other["reason"], "device_used")
+
+    def test_a_website_request_without_a_device_id_gets_nothing(self):
+        out = self.status({})
+        self.assertEqual((out.status_code, json.loads(out.body)["reason"]), (401, "sign_in_required"))
+        out = self.status(auth(email_session()))
+        self.assertEqual((out.status_code, json.loads(out.body)["reason"]), (400, "device_required"))
+        self.assertEqual(self.rows(), set())
+
+    def test_the_switches_bring_back_the_old_clocks(self):
         touched = []
 
         def fake_touch(key, window, reset_hours=0):
@@ -360,11 +381,14 @@ class Endpoint(SqliteCase):
             return {"allowed": True, "remaining": 42}
 
         with mock.patch.object(database, "preview_touch", fake_touch), \
-             mock.patch.object(_main, "_preview_key", lambda req: "web-key"):
-            web = self.status({})
+             mock.patch.object(_main, "_preview_key", lambda req: "old-key"):
+            with mock.patch.object(app_preview, "WEB_ON", False):
+                web = self.status({})
             with mock.patch.object(app_preview, "ON", False):
                 old_app = self.status({"x-app-device": DEV1})
-        self.assertEqual(touched, ["web-key", "web-key"])
+                # The app's switch leaves the website on the new rules.
+                self.assertEqual(self.status({}).status_code, 401)
+        self.assertEqual(touched, ["old-key", "old-key"])
         for out in (web, old_app):
             self.assertEqual(out["remaining_seconds"], 42)
             self.assertEqual(gate.preview_kind(FakeReq({"x-preview-pass": out["pass"]})), "web")

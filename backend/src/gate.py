@@ -235,7 +235,9 @@ def preview_pass(expires_at: int) -> str:
 
 
 def preview_pass_ok(req: Request) -> bool:
-    """A live WEBSITE pass (the anonymous free look). See preview_kind."""
+    """A live WEBSITE pass (the anonymous free look). See preview_kind. Minted
+    only while WEB_PREVIEW_ACCOUNT=0 since 2026-11-17 (FREEZE_LOG 100): the
+    website's preview now gets the account-bound app pass below."""
     return preview_kind(req) == "web"
 
 

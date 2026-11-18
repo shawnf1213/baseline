@@ -12,7 +12,8 @@ anonymous clock keyed by the install id the app keeps in the keychain
 after it started. Every phone had a fresh minute every day, signed in or not,
 and the pass it carried opened every member route, the posted picks included.
 
-WHAT IT IS NOW, for a request that carries x-app-device (the app):
+WHAT IT IS NOW, for the app (a request carrying x-app-device), and since the
+same evening for the website too (below):
   * A SIGNED-IN ACCOUNT IS REQUIRED. No Bearer session, no preview.
   * ONE PREVIEW PER ACCOUNT AND ONE PER DEVICE. The account's clock and the
     device's clock are claimed together and share one window: the preview runs
@@ -26,9 +27,15 @@ WHAT IT IS NOW, for a request that carries x-app-device (the app):
   * APP REVIEW'S ACCOUNTS are not counted, so every reviewer, on every review
     device, gets the same 60 seconds a new member gets.
 
-THE WEBSITE'S FREE LOOK IS UNCHANGED: still anonymous, still keyed by address,
-still the full app (src/gate.py, main.preview_status). APP_PREVIEW_ACCOUNT=0
-puts the app back on the anonymous per-install clock as well.
+THE WEBSITE FOLLOWS THE SAME RULES (operator, 2026-11-17: "website should
+follow same format as well yes"). Its device is the browser: a random id the
+site keeps in localStorage and sends as x-web-device. It's weaker than the
+iPhone's keychain id (clearing the site's data makes a new one), but a new
+browser id still needs a new, verified account. A website request with no
+device id gets no preview: the old anonymous, address-keyed look is gone.
+APP_PREVIEW_ACCOUNT=0 puts the iPhone app back on its anonymous per-install
+clock, and WEB_PREVIEW_ACCOUNT=0 puts the website back on its anonymous
+per-address clock (src/gate.py, main.preview_status).
 
 The clock rows live in preview_sessions beside the website's, under keys that
 are salted hashes ("app2a:" account, "app2d:" device): the table recognises a
@@ -38,7 +45,12 @@ import datetime as dt
 import hashlib
 import os
 
-ON = (os.getenv("APP_PREVIEW_ACCOUNT", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
+def _flag(name: str) -> bool:
+    return (os.getenv(name, "1") or "1").strip().lower() in ("1", "true", "yes", "on")
+
+
+ON = _flag("APP_PREVIEW_ACCOUNT")          # the iPhone app (x-app-device)
+WEB_ON = _flag("WEB_PREVIEW_ACCOUNT")      # the website (x-web-device, or nothing)
 RESET_HOURS = float(os.getenv("APP_PREVIEW_RESET_HOURS", "0") or "0")
 
 # The routes that carry Baseline's posted picks: the three records (tennis,

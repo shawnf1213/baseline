@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import PasswordGate from './PasswordGate.jsx'
 import Landing from './Landing.jsx'
 import { AccessContext } from './access'
-import { api, setPreviewPass } from '../utils/api'
+import { api, setPreviewPass, fetchPreviewStatus } from '../utils/api'
 import { currentSource } from '../utils/attribution'
 
 // ── AUTH GATE ────────────────────────────────────────────────────────────────
@@ -55,14 +55,23 @@ const Btn = ({ onClick, children, primary, disabled }) => (
 // An unentitled visitor gets a short browse before the paywall closes. The
 // countdown is NOT kept here: a timer in localStorage dies with a refresh, one
 // in memory dies with a new tab, and neither exists at all in a private window —
-// those three are exactly the bypasses this is meant to close. The server keys
-// the clock on the request's address and only ever tells us how long is left.
+// those three are exactly the bypasses this is meant to close. The server keeps
+// the clock and only ever tells us how long is left.
+//
+// AN ACCOUNT FIRST, ONE LOOK PER ACCOUNT AND PER DEVICE, NO PICKS (operator
+// 2026-11-17, FREEZE_LOG 100: the app's rules, then "website should follow same
+// format as well yes"). The server answers only a signed-in account, spends the
+// account's look and this browser's together (fetchPreviewStatus sends the
+// browser's id), and hands back a pass tied to the account that never opens the
+// posted picks. Picks is not in the menu while previewing (BottomNav, Sidebar).
 //
 // Fails CLOSED to the normal gate if the check errors: an unreachable preview
 // endpoint should show the paywall, not hand out unlimited access.
+const SPENT = new Set(['account_used', 'device_used'])
+const UNAVAILABLE = 'The free preview is not available right now. Try again in a moment.'
 async function gateOrPreview(fallbackPhase, me) {
   try {
-    const p = (await api.get('/api/preview/status')).data || {}
+    const p = await fetchPreviewStatus()
     if (p.allowed && (p.remaining_seconds || 0) > 0) {
       // The pass the member routes accept until the window closes — without
       // it the free look opens onto an app whose every call is refused.
@@ -75,12 +84,43 @@ async function gateOrPreview(fallbackPhase, me) {
                window: p.window_seconds || 60,
                next: fallbackPhase }
     }
-    // USED UP. Flagged rather than swallowed: the landing page has a button
-    // that asks for this, and silently re-rendering the same page is what a
-    // broken button looks like from the outside.
-    return { phase: fallbackPhase, me, previewSpent: true }
+    // USED UP. Flagged rather than swallowed: the page has a button that asks
+    // for this, and silently re-rendering the same page is what a broken
+    // button looks like from the outside. The reason says whose look it was.
+    if (SPENT.has(p.reason)) return { phase: fallbackPhase, me, previewSpent: p.reason }
+    if (p.reason === 'sign_in_required') return { phase: 'signin', me }
+    return { phase: fallbackPhase, me,
+             previewNote: p.reason === 'device_required'
+               ? 'Reload the page to start your free preview.' : UNAVAILABLE }
   } catch { /* fall through to the gate */ }
-  return { phase: fallbackPhase, me }
+  return { phase: fallbackPhase, me, previewNote: UNAVAILABLE }
+}
+
+const SPENT_TEXT = {
+  account_used: 'This account has already had its free preview. Subscribe to keep going.',
+  device_used: 'This device has already had its free preview. Subscribe to keep going.',
+  ended: 'Your free preview has ended. Subscribe to keep going.',
+}
+
+// THE LOOK ASKED FOR BEFORE SIGNING IN. A signed-out "See today's board" goes
+// to sign-in, and the preview starts by itself when they come back signed in —
+// from Discord's redirect or the emailed link. In localStorage rather than
+// sessionStorage because the emailed link can open in a new tab. Ten minutes,
+// then forgotten.
+const PREVIEW_AFTER_SIGNIN = 'baseline_preview_after_signin'
+const PREVIEW_INTENT_MS = 10 * 60 * 1000
+function setPreviewIntent(on) {
+  try {
+    if (on) localStorage.setItem(PREVIEW_AFTER_SIGNIN, String(Date.now()))
+    else localStorage.removeItem(PREVIEW_AFTER_SIGNIN)
+  } catch { /* storage unavailable — they press the button again */ }
+}
+function takePreviewIntent() {
+  try {
+    const at = Number(localStorage.getItem(PREVIEW_AFTER_SIGNIN) || 0)
+    localStorage.removeItem(PREVIEW_AFTER_SIGNIN)
+    return at > 0 && Date.now() - at < PREVIEW_INTENT_MS
+  } catch { return false }
 }
 
 // ── THE FREE TRIAL, CARD FIRST (operator, 2026-10-25) ────────────────────────
@@ -311,7 +351,7 @@ export default function AuthGate({ children }) {
         setState({ phase: 'trial_result', me, decision })
         return
       }
-      if (me.active) { setState({ phase: 'in', me, welcome: decision ? 'trial' : '' }); return }
+      if (me.active) { setPreviewIntent(false); setState({ phase: 'in', me, welcome: decision ? 'trial' : '' }); return }
       if (me.authenticated) {
         // Back from the Discord sign-in the trial asked for: carry on with it.
         try {
@@ -320,13 +360,18 @@ export default function AuthGate({ children }) {
             autoPlan.current = 'weekly'
           }
         } catch { /* storage unavailable — they can press the button again */ }
-        setState(await gateOrPreview('paywall', me))
+        // NO LOOK ON ARRIVAL (2026-11-17). This used to start the free look for
+        // every signed-in visitor without a membership, on every load. It is
+        // once per account now, so it starts only when asked for: the paywall's
+        // button, or a sign-in made to see it (setPreviewIntent).
+        const wantsLook = takePreviewIntent() && !autoPlan.current
+        setState(wantsLook ? await gateOrPreview('paywall', me) : { phase: 'paywall', me })
         return
       }
       localStorage.removeItem(SESSION_KEY)
-      setState(await gateOrPreview('landing'))
+      setState({ phase: 'landing' })
     } catch {
-      setState(await gateOrPreview('landing'))
+      setState({ phase: 'landing' })
     }
   }, [])
 
@@ -369,10 +414,10 @@ export default function AuthGate({ children }) {
     }, 1000)
     const poll = setInterval(async () => {
       try {
-        const p = (await api.get('/api/preview/status')).data || {}
+        const p = await fetchPreviewStatus()
         if (!alive) return
         if (!p.allowed || (p.remaining_seconds || 0) <= 0) {
-          setState(s => ({ phase: s.next || 'landing', me: s.me }))
+          setState(s => ({ phase: s.next || 'landing', me: s.me, previewSpent: 'ended' }))
         } else {
           if (p.pass) setPreviewPass(p.pass)
           setState(s => (s.phase === 'preview'
@@ -386,7 +431,7 @@ export default function AuthGate({ children }) {
   // Local countdown reaching zero closes the window even if a poll is in flight.
   useEffect(() => {
     if (state.phase === 'preview' && (state.left || 0) <= 0) {
-      setState(s => ({ phase: s.next || 'landing', me: s.me }))
+      setState(s => ({ phase: s.next || 'landing', me: s.me, previewSpent: 'ended' }))
     }
   }, [state.phase, state.left])
 
@@ -397,12 +442,20 @@ export default function AuthGate({ children }) {
 
   // Starts the free look ON REQUEST. gateOrPreview is what touches the server's
   // clock, so nothing calls it until the visitor has actually asked to see the
-  // board. If the window is already used up this lands back on the landing page
-  // rather than an error — the pitch and the pricing are still the right screen
-  // for someone who cannot browse.
+  // board. AN ACCOUNT FIRST: a signed-out visitor is shown the sign-in step,
+  // and the look starts by itself once they are back signed in. If the window
+  // is already used up this lands on the paywall with the reason, rather than
+  // an error — the pricing is still the right screen for someone who cannot
+  // browse.
   const startPreview = async () => {
+    const me = state.me || {}
+    if (!me.authenticated) {
+      setPreviewIntent(true)
+      setState(s => ({ phase: 'signin', me: s.me }))
+      return
+    }
     setBusy(true)
-    try { setState(await gateOrPreview('landing')) } finally { setBusy(false) }
+    try { setState(await gateOrPreview('paywall', me)) } finally { setBusy(false) }
   }
 
   // force = true asks the backend for prompt=consent, which is the ONLY way to
@@ -565,6 +618,63 @@ export default function AuthGate({ children }) {
                        onBack={() => { setOfferErr('')
                          setState(s => ({ phase: s.me?.authenticated ? 'paywall' : 'landing',
                                           me: s.me })) }} />
+      </Shell>
+    )
+  }
+
+  // THE SIGN-IN THE FREE LOOK NEEDS (operator 2026-11-17, FREEZE_LOG 100). Both
+  // ways in the site already has: Discord, or a link to any email address (open
+  // sign-up, backend magic_link). The look starts by itself on the way back.
+  if (state.phase === 'signin') {
+    return (
+      <Shell>
+        <img src={LOGO} alt="Baseline" style={{ width: 112, display: 'block',
+          margin: '0 auto 22px', filter: 'drop-shadow(0 4px 18px rgba(0,230,118,0.25))' }} />
+        <h1 style={{ fontFamily: '"Barlow Condensed", sans-serif', fontSize: 30,
+          fontWeight: 800, color: '#fff', textAlign: 'center', margin: '0 0 12px',
+          letterSpacing: 0.4, lineHeight: 1.1 }}>Create your free account</h1>
+        <p style={{ color: '#a8a8a8', fontSize: 14.5, lineHeight: 1.6,
+          textAlign: 'center', margin: '0 0 22px' }}>
+          Sign in to see today’s board free for 60 seconds. No card needed. It’s
+          one free preview per account and per device, and Picks are for members.
+        </p>
+        <Btn primary onClick={() => connectDiscord(false)} disabled={busy}>Continue with Discord</Btn>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '6px 0 12px' }}>
+          <div style={{ flex: 1, height: 1, background: '#242424' }} />
+          <span style={{ color: '#555', fontSize: 11, letterSpacing: 1 }}>OR</span>
+          <div style={{ flex: 1, height: 1, background: '#242424' }} />
+        </div>
+        {emailSent ? (
+          <div style={{ color: '#00E676', fontSize: 13, textAlign: 'center', lineHeight: 1.55 }}>
+            Check your inbox: a sign-in link is on its way to {email.trim() || 'you'}. It
+            expires in 15 minutes. Open it on this device and your preview starts by itself.
+          </div>
+        ) : (
+          <>
+            <input
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              type="email" inputMode="email" autoComplete="email"
+              placeholder="you@example.com"
+              style={{
+                width: '100%', boxSizing: 'border-box', minHeight: 48,
+                padding: '0 14px', background: '#111',
+                border: '1px solid #2a2a2a', borderRadius: 12, color: '#fff',
+                fontSize: 16, outline: 'none', marginBottom: 8,
+              }}
+            />
+            <Btn onClick={requestMagic} disabled={busy || !email.includes('@')}>
+              Email me a sign-in link
+            </Btn>
+          </>
+        )}
+        <button onClick={() => { setPreviewIntent(false); setEmailSent(false)
+                                 setState(s => ({ phase: 'landing', me: s.me })) }}
+          disabled={busy} style={{
+            width: '100%', background: 'transparent', border: 'none', color: '#6b6b6b',
+            fontSize: 12.5, marginTop: 14, cursor: 'pointer' }}>
+          Back
+        </button>
       </Shell>
     )
   }
@@ -791,6 +901,32 @@ export default function AuthGate({ children }) {
           )}
         </div>
       )}
+
+      {/* THE FREE LOOK, ON REQUEST, for a signed-in account without a
+          membership: once per account and per device (FREEZE_LOG 100). It no
+          longer starts by itself on arrival. */}
+      {state.phase === 'paywall' && (
+        state.previewSpent ? (
+          <p style={{ color: '#FFB300', fontSize: 13, textAlign: 'center',
+                      lineHeight: 1.5, margin: '0 0 16px' }}>
+            {SPENT_TEXT[state.previewSpent] || SPENT_TEXT.ended}
+          </p>
+        ) : (
+          <>
+            <Btn onClick={startPreview} disabled={busy}>
+              See today’s board · free 60-second preview
+            </Btn>
+            <p style={{ color: '#6b6b6b', fontSize: 12, textAlign: 'center',
+                        margin: '0 0 16px', lineHeight: 1.5 }}>
+              One free preview per account and per device. Picks are for members.
+            </p>
+          </>
+        )
+      )}
+      {state.phase === 'paywall' && state.previewNote ? (
+        <p style={{ color: '#8a8a8a', fontSize: 12.5, textAlign: 'center',
+                    margin: '0 0 16px', lineHeight: 1.5 }}>{state.previewNote}</p>
+      ) : null}
 
       {state.phase === 'landing' && (
         <>

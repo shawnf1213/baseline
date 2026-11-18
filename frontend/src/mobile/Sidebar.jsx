@@ -1,5 +1,6 @@
 import { T } from './theme'
-import { Icon } from './BottomNav'
+import { Icon, memberTabs } from './BottomNav'
+import { useAccess } from '../components/access'
 import PlayerPhoto from './PlayerPhoto'
 import { gameTime } from './games'
 import { TeamMark } from './nflviz'
@@ -33,6 +34,9 @@ const sectionLabel = {
 export default function Sidebar({ tab, setTab, sport, setSport, counts = {}, games = [],
                                   activeGame, onGame }) {
   const photoSport = sport === 'tennis' ? 'tennis' : sport
+  // Picks is for members (BottomNav.memberTabs, FREEZE_LOG 100).
+  const { member } = useAccess()
+  const nav = memberTabs(NAV, member)
   return (
     <aside style={{
       position: 'fixed', left: 0, top: 0, bottom: 0, width: SIDEBAR_W, zIndex: 60,
@@ -45,7 +49,7 @@ export default function Sidebar({ tab, setTab, sport, setSport, counts = {}, gam
       </div>
 
       <nav style={{ padding: '6px 8px' }}>
-        {NAV.map(n => {
+        {nav.map(n => {
           const on = tab === n.key
           return (
             <button key={n.key} onClick={() => setTab(n.key)} style={{

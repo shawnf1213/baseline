@@ -4965,15 +4965,21 @@ async def preview_status(req: Request):
     Entitled users never see this: the frontend checks its session first and only
     falls back to the preview when there is no subscription behind it.
 
-    THE APP (a request with x-app-device) IS ANSWERED BY _app_preview_status
+    THE iPHONE APP AND THE WEBSITE ARE BOTH ANSWERED BY _app_preview_status
     since 2026-11-17 (FREEZE_LOG 100): an account first, one preview per account
-    and per device, and a pass that never opens the picks. The website keeps
-    everything below.
+    and per device, and a pass that never opens the picks. The app's device is
+    its keychain install id (x-app-device), the website's its browser id
+    (x-web-device). What follows below is the old anonymous clock, kept only for
+    the switches: APP_PREVIEW_ACCOUNT=0 (the app, keyed by install id) and
+    WEB_PREVIEW_ACCOUNT=0 (the website, keyed by address).
     """
     from src import app_preview, database
-    dev = app_preview.device_id(req.headers.get("x-app-device"))
-    if dev and app_preview.ON:
-        return _app_preview_status(req, dev)
+    app_dev = app_preview.device_id(req.headers.get("x-app-device"))
+    if app_dev:
+        if app_preview.ON:
+            return _app_preview_status(req, app_dev)
+    elif app_preview.WEB_ON:
+        return _app_preview_status(req, app_preview.device_id(req.headers.get("x-web-device")))
     out = database.preview_touch(_preview_key(req), PREVIEW_WINDOW_SECONDS,
                                  reset_hours=PREVIEW_RESET_HOURS)
     allowed = bool(out.get("allowed"))
@@ -4992,15 +4998,19 @@ async def preview_status(req: Request):
 
 
 def _app_preview_status(req: Request, dev: str):
-    """The app's preview (src/app_preview.py): signed in, once per account and
-    once per device, no picks.
+    """The preview, for the iPhone app and the website (src/app_preview.py):
+    signed in, once per account and once per device, no picks. `dev` is the
+    device's id, the app's install id or the website's browser id, or "" for
+    none.
 
     Answers, by `reason`:
-      sign_in_required  401 — no session. The app sends the visitor to sign-in
-                        first; 1.1, which predates this, shows its "not
-                        available right now" line and still has its sign-in
-                        button below.
-      account_used /    200, allowed false — this account, or this phone, has
+      sign_in_required  401 — no session. Both clients send the visitor to
+                        sign-in first; app 1.1, which predates this, shows its
+                        "not available right now" line and still has its
+                        sign-in button below.
+      device_required   400 — signed in, but no device id: a website bundle
+                        from before this change. A reload fetches the new one.
+      account_used /    200, allowed false — this account, or this device, has
       device_used       had its preview.
       unavailable       503 — the clock could not be read; nothing granted.
     A grant carries a pass bound to the account (gate.preview_pass_app) and
@@ -5016,6 +5026,10 @@ def _app_preview_status(req: Request, dev: str):
                              "detail": "Sign in to start your free preview."}, status_code=401)
     if app_preview.is_reviewer(subj):
         out = {"ok": True, "allowed": True, "remaining": PREVIEW_WINDOW_SECONDS, "reason": ""}
+    elif not dev:
+        return JSONResponse({**base, "allowed": False, "expired": False, "remaining_seconds": 0,
+                             "reason": "device_required",
+                             "detail": "Reload the page to start your free preview."}, status_code=400)
     else:
         out = database.preview_claim(
             {"account": app_preview.account_key(subj), "device": app_preview.device_key(dev)},
