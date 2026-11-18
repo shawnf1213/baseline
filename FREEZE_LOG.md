@@ -7875,3 +7875,18 @@ worktree `E:\tmp\ios-1.2`). Finished at 20:10 ET and uploaded to App Store
 Connect at ~20:12 (EAS submission 38a440e6) for TestFlight. App Store review
 waits for the operator's word. Notes and the What's New draft are in
 `mobile/docs/release-1.2.md`.
+
+**Submitted for App Review.** Operator 2026-11-17, after testing build 18:
+"everything on the app is good and can be submitted". Through the API
+(scratchpad `launch/asc_release_12.py`):
+- version 1.2 created (release AFTER_APPROVAL, like 1.0 and 1.1), with build
+  18 attached and What's New set;
+- the description, keywords, support URL, 6 + 6 screenshots and the App
+  Review information carried over from 1.1;
+- one line added to the review notes (3,672 → 3,861 characters): the preview
+  starts after sign-in, the demo accounts can always open it, and Picks
+  appears only with an active membership.
+
+Review submission `b26f2f80-4b30-41a7-b709-99b7732fb24a`, WAITING_FOR_REVIEW.
+It goes live by itself on approval. The weekly subscription's own submission
+(11eb26b3) is separate.

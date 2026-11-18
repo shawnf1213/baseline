@@ -27,8 +27,23 @@ go.
 - Uploaded to App Store Connect 2026-11-17 ~20:12 ET (EAS submission
   `38a440e6`). It goes to TestFlight's internal group "Baseline".
 
-## For App Review (when the operator says submit)
-Add to the review notes:
+## Submitted (2026-11-17)
+Operator, after testing build 18: "everything on the app is good and can be
+submitted".
+- Version 1.2 created through the API (scratchpad `launch/asc_release_12.py`,
+  release AFTER_APPROVAL), with build 18 attached and What's New set.
+- The description, keywords, support URL, 6 + 6 screenshots and the App Review
+  information carried over from 1.1.
+- Review submission `b26f2f80-4b30-41a7-b709-99b7732fb24a`, WAITING_FOR_REVIEW.
+  It goes live by itself on approval.
+- The longer note below didn't fit the 4,000-character limit, so the short
+  form went into the notes (3,672 → 3,861 characters): "NEW IN 1.2: the free
+  preview starts after sign-in (the demo accounts can always open it). The
+  Picks tab appears only with an active membership: use the full-access demo
+  account to see it."
+
+## For App Review
+The longer form of the note:
 - The free preview needs a sign-in. Use the purchase review account. App
   Review's accounts are never counted, so the preview opens every time.
 - The Picks tab appears only with an active membership. Use the member review
