@@ -8009,3 +8009,19 @@ preview (Entries 100/101) is in the store app.
 **TestFlight.** Build 19 finished at 09:57 ET and was uploaded to App Store
 Connect (EAS submission 015f38b4). It goes to the internal group "Baseline"
 once Apple's processing finishes.
+
+**Submitted for App Review.** Operator 2026-11-22, after testing build 19:
+"app can be submitted".
+- Version 1.3 created through the API (scratchpad `launch/asc_release_13.py`,
+  release AFTER_APPROVAL), with build 19 attached and What's New set.
+- The review notes are unchanged: the preview and Picks line from 1.2 still
+  holds.
+- New store screenshots in the 1.3 look:
+  - raw captures of the 1.3 web export (scratchpad
+    `launch/capture_store13.js`);
+  - `store_frames.mjs` now draws the blue-black ground with
+    green/cyan/violet light and green → cyan headlines;
+  - the projection frame reads "Whole read / one screen".
+  - 6 + 6 uploaded with `asc_screenshots.py --replace`.
+- Review submission `c1b458c2-134e-493e-b06e-bfd05ab1e613`,
+  WAITING_FOR_REVIEW. It goes live by itself on approval.
