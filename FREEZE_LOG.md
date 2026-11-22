@@ -8025,3 +8025,47 @@ once Apple's processing finishes.
   - 6 + 6 uploaded with `asc_screenshots.py --replace`.
 - Review submission `c1b458c2-134e-493e-b06e-bfd05ab1e613`,
   WAITING_FOR_REVIEW. It goes live by itself on approval.
+
+## Entry 103 — the website takes the app's 1.3 look (operator 2026-11-22)
+
+**Operator words.** After testing iOS 1.3: "app can be submitted the website
+still looks the same".
+
+**What changes (website only, `frontend/`).**
+- **The projection card** (`mobile/ProjectionCard.jsx`) is the app's card on
+  the website. It shows:
+  - who and when, and the lean badge;
+  - our number against the line, the edge, and a confidence ring in the
+    lean's gradient (with P(over));
+  - the hit rates and the last ten as bars against the line;
+  - tennis key serve & return numbers and the facts;
+  - "Full projection →" and the BASELINE mark.
+
+  It heads the NBA/NFL prop page, the tennis prop page and the Projections
+  tab's tennis result, replacing the six-tile header. The NBA recent-trend
+  panel moved into the card's facts.
+- **Projections tab:**
+  - the matchup form folds into one bar (QueryBar) once an answer is shown;
+  - serve & return one-sided stats as lists, and tags on one line;
+  - schedule shows three rows, then "Show all";
+  - sections have their own colours (violet market/ratings, gold schedule,
+    sky conditions), with gradient duel bars;
+  - the read is its own section.
+- **Colourway:**
+  - `theme.js` tokens and the `G` gradients now match `mobile/src/theme.ts`;
+  - the `index.css` ground is the aurora (blue-black, green/cyan/violet/rose);
+  - Board rows carry a lean stripe and ring, and panels are on the new card
+    colour;
+  - the landing page uses the same ground, glow and green → cyan → violet
+    headline.
+- **Not touched:** projection, confidence or selection logic; the backend; the
+  bot; the app.
+
+**Checked.** `vite build` clean. Lint shows no undefined names (the only
+findings are the pre-existing hook-rule errors and an old regex escape).
+
+**Deploy.** Vercel `baseline-pr6bbr2m1`, aliased to baselineev.com,
+www.baselineev.com and baselineev.vercel.app. All three serve
+`index-BZA4Q7Wv.js` with the new card, fold and section text, and
+`index-zOpfKpnT.css` with the new ground. Since the 11/18 deploy, nothing else
+in `frontend/` had changed.
