@@ -2,12 +2,43 @@
 // field, player tiles with faces, the confidence ring, the big-number
 // verdict line, initials.
 import { ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-import { F, T, tier } from '@/theme'
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { F, G, T, tier } from '@/theme'
 import { tap } from '@/lib/haptics'
 import { PlayerAvatar, TeamLogo } from './Avatar'
 import { Ring } from './Ring'
 import type { SportKey } from '@/lib/sports'
+
+// THE QUESTION, FOLDED (1.3). Once a projection has run, the form it came from
+// folds into this one bar: who, what and where, and Edit. The answer then
+// starts near the top of the screen instead of under a full form, so the
+// projection card fits on the screen with it.
+export function QueryBar({ sport, names, title, sub, busy, onEdit }:
+  { sport: SportKey; names: (string | null | undefined)[]; title: string; sub: string; busy?: boolean; onEdit: () => void }) {
+  const faces = names.filter((n): n is string => !!n).slice(0, 2)
+  return (
+    <View style={s.qbar}>
+      <LinearGradient colors={[...G.over]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={s.qmark} />
+      <View style={s.qfaces}>
+        {faces.map((n, i) => (
+          <View key={n} style={i ? { marginLeft: -12 } : null}>
+            <PlayerAvatar sport={sport} name={n} size={34} ring={i ? T.violet : T.green} />
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={s.qtitle} numberOfLines={1}>{title}</Text>
+        <Text style={s.qsub} numberOfLines={1}>{sub}</Text>
+      </View>
+      {busy ? <ActivityIndicator color={T.cyan} /> : (
+        <Pressable onPress={() => { tap(); onEdit() }} hitSlop={8} accessibilityRole="button" style={s.qedit}>
+          <Text style={s.qeditText}>Edit</Text>
+        </Pressable>
+      )}
+    </View>
+  )
+}
 
 export const initials = (name: string) => {
   const t = (name || '').trim().split(/\s+/)
@@ -128,6 +159,16 @@ export const pb = StyleSheet.create({
 })
 
 const s = StyleSheet.create({
+  qbar: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, paddingVertical: 10, paddingLeft: 14,
+          paddingRight: 12, borderRadius: T.r2, borderWidth: StyleSheet.hairlineWidth, borderColor: T.glassLine,
+          backgroundColor: T.glass, overflow: 'hidden' },
+  qmark: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+  qfaces: { flexDirection: 'row' },
+  qtitle: { fontFamily: F.condBlack, fontSize: 16, color: T.white, letterSpacing: 0.2 },
+  qsub: { fontFamily: F.body, fontSize: 12, color: T.muted, marginTop: 1 },
+  qedit: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center',
+           borderWidth: 1, borderColor: `${T.cyan}77`, backgroundColor: `${T.cyan}14` },
+  qeditText: { fontFamily: F.condBlack, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: T.cyan },
   select: { minHeight: 56, borderRadius: T.r1, borderWidth: 1, borderColor: T.glassLine,
             backgroundColor: 'rgba(255,255,255,0.03)', paddingHorizontal: 12, paddingVertical: 8,
             justifyContent: 'center' },

@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { Ring } from './Ring'
 import { Card } from './ui'
 import { BigLine, pb } from './projectBits'
-import { F, T } from '@/theme'
+import { F, G, Grad, T } from '@/theme'
 import { Hist, fmt, fmtLine } from '@/lib/picks'
 
 // ── BOOK LINE vs BASELINE ───────────────────────────────────────────────────
@@ -168,18 +168,21 @@ export function GameChart({ hist, line, lean, gamesWord = 'matches' }:
 // "better" is unambiguous — everything else is drawn, never judged. A stat
 // only one side carries is a tile under that side. A win probability is one
 // split bar. WHAT is shown is the caller's; these only decide how it reads.
-const LIT = T.green, DIM = 'rgba(255,255,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
+const DIM = 'rgba(150,170,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
 
-// The card these sit in: the glass card with a green hairline across the top
-// and a lit dot before its title. `footer` is a credit or a legend.
-export function Evidence({ title, footer, children, style }:
-  { title: string; footer?: string | null; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+// The card these sit in: the glass card with a lit hairline across the top
+// and a lit mark before its title (1.3: in the section's own gradient — the
+// model's green-cyan, or `accent`, e.g. violet for the market). `footer` is a
+// credit or a legend.
+export function Evidence({ title, footer, children, style, accent }:
+  { title: string; footer?: string | null; children: ReactNode; style?: StyleProp<ViewStyle>; accent?: Grad }) {
+  const a = accent || G.over
   return (
-    <Card style={[{ marginTop: 10, overflow: 'hidden' }, style]}>
-      <LinearGradient pointerEvents="none" colors={[`${T.green}00`, `${T.green}80`, `${T.green}00`]}
+    <Card style={[{ marginTop: 12, overflow: 'hidden' }, style]}>
+      <LinearGradient pointerEvents="none" colors={[`${a[0]}00`, `${a[0]}AA`, `${a[a.length - 1]}AA`, `${a[a.length - 1]}00`]}
                       start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={c.evTop} />
       <View style={c.evHead}>
-        <View style={c.evDot} />
+        <LinearGradient colors={[...a]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={c.evMark} />
         <Text style={c.evTitle}>{title}</Text>
       </View>
       {children}
@@ -214,7 +217,15 @@ export function DuelRow({ label, a, b, dir = 0 }:
     Math.max(0, Math.min(100, v == null ? 0 : kind === 'pct' ? v : max > 0 ? (v / max) * 100 : 0))
   const win: 'a' | 'b' | null = dir !== 0 && av != null && bv != null && av !== bv
     ? ((av - bv) * dir > 0 ? 'a' : 'b') : null
-  const tone = (sd: 'a' | 'b') => (win === sd ? LIT : win ? DIM : EVEN)
+  // The better side's bar in the OVER sweep; the other grey; neutral rows even.
+  const fill = (sd: 'a' | 'b', v: number | null) => {
+    const width = `${size(v)}%` as const
+    if (win === sd) {
+      return <LinearGradient colors={sd === 'a' ? [G.over[1], G.over[0]] : [...G.over]} start={{ x: 0, y: 0.5 }}
+                             end={{ x: 1, y: 0.5 }} style={[c.duelFill, { width }]} />
+    }
+    return <View style={[c.duelFill, { width, backgroundColor: win ? DIM : EVEN }]} />
+  }
   const val = (r: Duel | null | undefined, sd: 'a' | 'b') => (
     <View style={{ flex: 1, minWidth: 0, alignItems: sd === 'b' ? 'flex-end' : 'flex-start' }}>
       <Text style={[c.duelV, { color: win === sd ? T.green : win ? T.muted : T.white }]} numberOfLines={1}>
@@ -232,14 +243,10 @@ export function DuelRow({ label, a, b, dir = 0 }:
         {val(b, 'b')}
       </View>
       {av != null || bv != null ? (
-        <View style={{ flexDirection: 'row', gap: 4, marginTop: 8 }}>
+        <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>
           {/* the left bar grows out from the middle toward its own side */}
-          <View style={[c.duelTrack, { alignItems: 'flex-end' }]}>
-            <View style={[c.duelFill, { width: `${size(av)}%`, backgroundColor: tone('a') }]} />
-          </View>
-          <View style={c.duelTrack}>
-            <View style={[c.duelFill, { width: `${size(bv)}%`, backgroundColor: tone('b') }]} />
-          </View>
+          <View style={[c.duelTrack, { alignItems: 'flex-end' }]}>{fill('a', av)}</View>
+          <View style={c.duelTrack}>{fill('b', bv)}</View>
         </View>
       ) : null}
     </View>
@@ -265,16 +272,18 @@ export function SplitBar({ label, p }: { label: string; p: number | null | undef
   const pv = has ? Math.max(0, Math.min(100, p as number)) : 0
   const favP = has && pv >= 100 - pv
   const text = (v: number) => (has ? `${v.toFixed(0)}%` : '—')
+  // The favourite in violet → blue: these are the market's and the ratings'
+  // numbers, kept apart from the model's green (1.3).
   const lit = (flex: number) => (
-    <LinearGradient colors={[T.greenDim, T.green]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex }} />
+    <LinearGradient colors={[...G.violet]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex }} />
   )
-  const grey = (flex: number) => <View style={{ flex, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+  const grey = (flex: number) => <View style={{ flex, backgroundColor: 'rgba(150,170,255,0.14)' }} />
   return (
     <View style={c.duel}>
       <View style={[c.duelHead, { alignItems: 'baseline' }]}>
-        <Text style={[c.splitV, { flex: 1, color: !has ? T.white : favP ? T.green : T.muted }]}>{text(pv)}</Text>
+        <Text style={[c.splitV, { flex: 1, color: !has ? T.white : favP ? T.violetHi : T.muted }]}>{text(pv)}</Text>
         <Text style={c.duelK} numberOfLines={2}>{label}</Text>
-        <Text style={[c.splitV, { flex: 1, textAlign: 'right', color: !has ? T.white : favP ? T.muted : T.green }]}>
+        <Text style={[c.splitV, { flex: 1, textAlign: 'right', color: !has ? T.white : favP ? T.muted : T.violetHi }]}>
           {text(100 - pv)}
         </Text>
       </View>
@@ -291,6 +300,8 @@ export function SplitBar({ label, p }: { label: string; p: number | null | undef
 
 // The two sides across the top of a card: face (or abbreviation), name, chips;
 // the right side mirrored so its numbers sit under it.
+// THE TAGS ARE ONE LINE OF TEXT (1.3): three chips stacked three rows deep
+// under each name was most of the height of the card they headed.
 export type VsSide = { name: string; avatar: ReactNode; sub?: string | null; tags?: string[] }
 export function VsHead({ left, right }: { left: VsSide; right: VsSide }) {
   const side = (x: VsSide, mirror: boolean) => (
@@ -303,9 +314,7 @@ export function VsHead({ left, right }: { left: VsSide; right: VsSide }) {
         </View>
       </View>
       {x.tags?.length ? (
-        <View style={[c.tagRow, mirror && { justifyContent: 'flex-end' }]}>
-          {x.tags.map(t => <Tag key={t}>{t}</Tag>)}
-        </View>
+        <Text style={[c.tagLine, mirror && { textAlign: 'right' }]} numberOfLines={2}>{x.tags.join(' · ')}</Text>
       ) : null}
     </View>
   )
@@ -394,38 +403,38 @@ const c = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: T.glassLine, marginVertical: T.s3 },
   // ── the comparison pieces
   evTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 2 },
-  evHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
-  evDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T.green, shadowColor: T.green,
-           shadowOpacity: 0.9, shadowRadius: 5, shadowOffset: { width: 0, height: 0 } },
-  evTitle: { fontFamily: F.condBlack, fontSize: 11, letterSpacing: 1.4, textTransform: 'uppercase', color: T.muted },
+  evHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  evMark: { width: 3, height: 13, borderRadius: 2 },
+  evTitle: { fontFamily: F.condBlack, fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', color: T.white },
   evFoot: { fontFamily: F.body, fontSize: 10.5, color: T.muted2, marginTop: 12, lineHeight: 15 },
   tag: { flexShrink: 1, maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
          borderWidth: 1, borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.04)' },
   tagOn: { borderColor: `${T.green}59`, backgroundColor: `${T.green}14` },
   tagText: { fontFamily: F.bodySemi, fontSize: 10.5, lineHeight: 14, color: T.muted },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
-  duel: { paddingTop: 10, paddingBottom: 11, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine },
+  tagLine: { fontFamily: F.bodyMed, fontSize: 10.5, lineHeight: 14, color: T.muted, marginTop: 5 },
+  duel: { paddingTop: 7, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine },
   duelHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  duelK: { maxWidth: '46%', fontFamily: F.condBold, fontSize: 10.5, letterSpacing: 1.1, lineHeight: 13,
+  duelK: { maxWidth: '46%', fontFamily: F.condBold, fontSize: 10, letterSpacing: 1, lineHeight: 12,
            textTransform: 'uppercase', color: T.muted2, textAlign: 'center' },
-  duelV: { fontFamily: F.condHeavy, fontSize: 20, lineHeight: 23, fontVariant: ['tabular-nums'] },
+  duelV: { fontFamily: F.condHeavy, fontSize: 17, lineHeight: 20, fontVariant: ['tabular-nums'] },
   duelSub: { fontFamily: F.condBold, fontSize: 9.5, letterSpacing: 1, textTransform: 'uppercase',
              color: T.muted2, marginTop: 2 },
   special: { fontFamily: F.condBold, fontSize: 9, letterSpacing: 1, textTransform: 'uppercase',
              color: T.amber, marginTop: 2 },
-  duelTrack: { flex: 1, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
-  duelFill: { height: 5, borderRadius: 3 },
-  mini: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 11, borderRadius: 12, borderWidth: 1,
-          borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.03)' },
-  miniOn: { borderColor: `${T.green}52`, backgroundColor: `${T.green}12` },
+  duelTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(150,170,255,0.08)', overflow: 'hidden' },
+  duelFill: { height: 4, borderRadius: 2 },
+  mini: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 9, borderRadius: 12, borderWidth: 1,
+          borderColor: T.glassLine, backgroundColor: T.glass },
+  miniOn: { borderColor: `${T.cyan}66`, backgroundColor: `${T.cyan}12` },
   miniK: { fontFamily: F.condBold, fontSize: 9.5, letterSpacing: 1.1, lineHeight: 12, textTransform: 'uppercase',
            color: T.muted2 },
-  miniV: { fontFamily: F.condHeavy, fontSize: 22, lineHeight: 25, color: T.white, marginTop: 5,
+  miniV: { fontFamily: F.condHeavy, fontSize: 19, lineHeight: 22, color: T.white, marginTop: 3,
            fontVariant: ['tabular-nums'] },
-  splitV: { fontFamily: F.condHeavy, fontSize: 28, lineHeight: 30, fontVariant: ['tabular-nums'] },
-  splitTrack: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 9 },
+  splitV: { fontFamily: F.condHeavy, fontSize: 24, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  splitTrack: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', marginTop: 7 },
   splitGap: { width: 3, backgroundColor: T.ground },
-  vsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 14 },
+  vsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 },
   vsName: { fontFamily: F.condBlack, fontSize: 15, lineHeight: 17, color: T.white },
   vsSub: { fontFamily: F.body, fontSize: 10.5, color: T.muted2, marginTop: 1 },
   vsDot: { width: 30, height: 30, borderRadius: 15, marginTop: 3, alignItems: 'center', justifyContent: 'center',

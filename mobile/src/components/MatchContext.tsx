@@ -10,10 +10,16 @@
 //
 // THE FORECAST IS MET NORWAY'S (CC BY 4.0): its credit line prints under the
 // card whenever a forecast does — the licence's condition, not decoration.
-import { StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { PlayerAvatar } from './Avatar'
 import { Duel, DuelRow, Evidence, MiniTile, SplitBar, Tag, VsHead } from './charts'
-import { F, T } from '@/theme'
+import { F, G, T } from '@/theme'
+import { select } from '@/lib/haptics'
+
+// Each section in its own colour (1.3): the market and ratings violet, the
+// schedule gold, the conditions sky.
+const SKY = ['#22D3EE', '#4F8CFF'] as const
 
 const MET_CREDIT = 'Weather data from MET Norway (CC BY 4.0)'
 
@@ -43,8 +49,8 @@ const etTime = (iso: unknown, weekday = false) => {
 
 function Players({ playerName, opponentName }: { playerName: string; opponentName: string }) {
   return (
-    <VsHead left={{ name: playerName, avatar: <PlayerAvatar sport="tennis" name={playerName} size={34} /> }}
-            right={{ name: opponentName, avatar: <PlayerAvatar sport="tennis" name={opponentName} size={34} /> }} />
+    <VsHead left={{ name: playerName, avatar: <PlayerAvatar sport="tennis" name={playerName} size={30} ring={T.green} /> }}
+            right={{ name: opponentName, avatar: <PlayerAvatar sport="tennis" name={opponentName} size={30} ring={T.violet} /> }} />
   )
 }
 
@@ -70,7 +76,7 @@ function Ratings({ ratings, market, playerName, opponentName }:
     )
   }
   return (
-    <Evidence title="Ratings & market">
+    <Evidence title="Ratings & market" accent={G.violet}>
       <Players playerName={playerName} opponentName={opponentName} />
       {ratings ? (
         <View style={s.eloRow}>
@@ -90,6 +96,7 @@ function Ratings({ ratings, market, playerName, opponentName }:
 // scored.
 function Schedule({ schedule, playerName, opponentName }:
   { schedule: any; playerName: string; opponentName: string }) {
+  const [all, setAll] = useState(false)
   if (!schedule) return null
   const a = schedule.player || {}, b = schedule.opponent || {}
   const row = (label: string, get: (x: any) => unknown, f: (v: unknown) => string) => {
@@ -112,11 +119,17 @@ function Schedule({ schedule, playerName, opponentName }:
     rows.push(row('Time zones crossed', x => (x.tz_hours_crossed >= 1 ? Math.round(x.tz_hours_crossed) : null),
                   v => (typeof v === 'number' ? `${v}h` : '—')))
   }
+  // THE FIRST THREE, THEN THE REST ON A TAP (1.3): eight rows of workload was
+  // a screen of its own under every projection.
+  const shown = all ? rows : rows.slice(0, 3)
   return (
-    <Evidence title="Schedule & workload">
+    <Evidence title="Schedule & workload" accent={G.gold}>
       <Players playerName={playerName} opponentName={opponentName} />
-      {rows.map(r => <DuelRow key={r.label} label={r.label} a={r.a} b={r.b} />)}
-      <DuelRow label="Last match" a={{ text: lastMatch(a.last_match) }} b={{ text: lastMatch(b.last_match) }} />
+      {shown.map(r => <DuelRow key={r.label} label={r.label} a={r.a} b={r.b} />)}
+      {all ? <DuelRow label="Last match" a={{ text: lastMatch(a.last_match) }} b={{ text: lastMatch(b.last_match) }} /> : null}
+      <Pressable onPress={() => { select(); setAll(v => !v) }} accessibilityRole="button" style={s.more}>
+        <Text style={s.moreText}>{all ? 'Show less' : `Show all ${rows.length + 1} rows`}</Text>
+      </Pressable>
     </Evidence>
   )
 }
@@ -146,7 +159,7 @@ function Conditions({ conditions }: { conditions: any }) {
     )
   }
   return (
-    <Evidence title="Conditions" footer={f ? (conditions.credit || MET_CREDIT) : null}>
+    <Evidence title="Conditions" footer={f ? (conditions.credit || MET_CREDIT) : null} accent={SKY}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={s.icon}><Text style={{ fontSize: 22 }}>{indoor ? '\u{1F3DF}️' : conditions.roof ? '⛅' : '☀️'}</Text></View>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -177,15 +190,18 @@ export function MatchContext({ ctx, playerName, opponentName }:
 }
 
 const s = StyleSheet.create({
-  eloRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12,
+  eloRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9,
             borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine },
-  elo: { fontFamily: F.condHeavy, fontSize: 30, lineHeight: 32, fontVariant: ['tabular-nums'] },
-  eloMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 7 },
+  elo: { fontFamily: F.condHeavy, fontSize: 24, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  eloMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 },
+  more: { minHeight: 40, marginTop: 4, alignItems: 'center', justifyContent: 'center', borderRadius: T.r1,
+          borderWidth: 1, borderColor: T.glassLine, backgroundColor: T.glass },
+  moreText: { fontFamily: F.bodySemi, fontSize: 12.5, color: T.amber },
   rated: { fontFamily: F.body, fontSize: 10.5, color: T.muted2 },
   mid: { fontFamily: F.condBold, fontSize: 10.5, letterSpacing: 1.1, textTransform: 'uppercase', color: T.muted2,
          textAlign: 'center', maxWidth: '40%' },
-  icon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: `${T.green}14`, borderWidth: 1, borderColor: `${T.green}4D` },
+  icon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: `${T.cyan}14`, borderWidth: 1, borderColor: `${T.cyan}4D` },
   venue: { fontFamily: F.condBlack, fontSize: 16, color: T.white },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 },
   tile: { flexGrow: 1, flexBasis: '45%' },

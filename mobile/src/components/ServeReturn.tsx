@@ -11,7 +11,7 @@
 // evidence for a question that verdict did not answer.
 import { StyleSheet, Text, View } from 'react-native'
 import { PlayerAvatar } from './Avatar'
-import { Duel, DuelRow, Evidence, MiniTile, VsHead } from './charts'
+import { Duel, DuelRow, Evidence, VsHead } from './charts'
 import { F, T } from '@/theme'
 
 type StatRow = Duel & { label: string; text: string }
@@ -115,24 +115,32 @@ const hand = (h: unknown) => {
   const u = String(h || '').toUpperCase()
   return u.startsWith('L') ? 'Left-handed' : u.startsWith('R') ? 'Right-handed' : null
 }
-const chips = (serve: unknown, arch: unknown, hd: string | null) =>
-  [serve ? `\u{1F3BE} ${serve}` : '', arch ? String(arch) : '', hd ? `✋ ${hd}` : ''].filter(Boolean)
+// One line under the name (1.3): the serve profile, unless the archetype
+// already starts with it ("All-Court" beside "All-Court Player"), the
+// archetype, and the hand.
+const chips = (serve: unknown, arch: unknown, hd: string | null) => {
+  const a = arch ? String(arch) : ''
+  const sv = serve ? String(serve) : ''
+  return [sv && !a.toLowerCase().startsWith(sv.toLowerCase()) ? sv : '', a, hd || ''].filter(Boolean)
+}
 
 // One player's one-sided stats, in that player's own column under the
 // matchup above. SIDE BY SIDE (website 2026-10-29, operator: "the formatting
 // for players should be side by side and currently they're stacked"): two
-// columns, each one tile wide on a phone, the tiles filling it.
+// columns. 1.3: each a compact list — label, value — under the player's name
+// in that player's colour, instead of a stack of tiles a screen tall.
 function SideTiles({ name, rows, right }: { name: string; rows: StatRow[]; right?: boolean }) {
   return (
     <View style={s.col}>
       {rows.length ? (
         <>
-          <Text style={[s.who, right && { textAlign: 'right' }]} numberOfLines={1}>{name}</Text>
-          <View style={s.stack}>
-            {rows.map(r => (
-              <MiniTile key={r.label} label={r.label} text={r.text} accent={/^Projected/.test(r.label)} style={s.tile} />
-            ))}
-          </View>
+          <Text style={[s.who, { color: right ? T.violetHi : T.green }]} numberOfLines={1}>{name}</Text>
+          {rows.map(r => (
+            <View key={r.label} style={s.line}>
+              <Text style={s.lineK} numberOfLines={2}>{r.label}</Text>
+              <Text style={[s.lineV, /^Projected/.test(r.label) && { color: T.cyan }]}>{r.text}</Text>
+            </View>
+          ))}
         </>
       ) : null}
     </View>
@@ -150,9 +158,9 @@ export function ServeReturn({ prop, res, surface, playerName, opponentName }:
   return (
     <Evidence title="Serve & return">
       <VsHead
-        left={{ name: playerName, avatar: <PlayerAvatar sport="tennis" name={playerName} size={34} />,
+        left={{ name: playerName, avatar: <PlayerAvatar sport="tennis" name={playerName} size={32} ring={T.green} />,
                 tags: chips(res?.player_serve_profile, res?.player_archetype, hand(res?.player_handedness)) }}
-        right={{ name: opponentName, avatar: <PlayerAvatar sport="tennis" name={opponentName} size={34} />,
+        right={{ name: opponentName, avatar: <PlayerAvatar sport="tennis" name={opponentName} size={32} ring={T.violet} />,
                  tags: chips(res?.opponent_serve_profile, res?.opponent_archetype, hand(res?.opponent_handedness)) }} />
       {pOnly.length || oOnly.length ? (
         <View style={[s.cols, { marginBottom: duels.length ? 14 : 0 }]}>
@@ -181,10 +189,12 @@ export function ServeReturn({ prop, res, surface, playerName, opponentName }:
 
 const s = StyleSheet.create({
   who: { fontFamily: F.condBold, fontSize: 10.5, letterSpacing: 1.1, textTransform: 'uppercase', color: T.muted,
-         marginBottom: 7 },
-  cols: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+         marginBottom: 6 },
+  cols: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
   col: { flex: 1, minWidth: 0 },
-  stack: { gap: 6, alignSelf: 'stretch' },
-  tile: { alignSelf: 'stretch' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5,
+          borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: T.glassLine },
+  lineK: { flex: 1, fontFamily: F.body, fontSize: 11.5, lineHeight: 14, color: T.muted },
+  lineV: { fontFamily: F.condHeavy, fontSize: 16, color: T.white, fontVariant: ['tabular-nums'] },
   names: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 2 },
 })

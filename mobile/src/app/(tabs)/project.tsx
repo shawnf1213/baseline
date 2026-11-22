@@ -19,18 +19,17 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { Screen } from '@/components/Screen'
-import { Button, Card, Chip, Empty, Muted, PageTitle, Segmented } from '@/components/ui'
+import { Button, Card, Chip, EdgeCard, Empty, Muted, PageTitle, Segmented } from '@/components/ui'
 import { Skeleton } from '@/components/Skeleton'
 import { PlayerPicker, PickedPlayer } from '@/components/PlayerPicker'
 import { OptionSheet } from '@/components/OptionSheet'
 import { TeamProject } from '@/components/TeamProject'
 import { ServeReturn } from '@/components/ServeReturn'
 import { MatchContext } from '@/components/MatchContext'
-import { BigLine, ConfRing, NumField, SelectField, Tile, pb } from '@/components/projectBits'
-import { CardGlow } from '@/components/Glow'
+import { BigLine, ConfRing, NumField, QueryBar, SelectField, Tile, pb } from '@/components/projectBits'
 import { HeaderAccount } from '@/components/HeaderAccount'
 import { PropBody } from '@/components/PropBody'
-import { BigVerdict, Divider, EdgeScale, Figures, GameChart, HitWindows } from '@/components/charts'
+import { BigVerdict, Divider, EdgeScale, Evidence, Figures, GameChart, HitWindows } from '@/components/charts'
 import { calcProp, fetchHistory, fetchNextMatch } from '@/lib/api'
 import { resolveCourtName, useCourts, venueFor } from '@/lib/courts'
 import { Hist, PROP_TYPES, SURFACES, fmt, fmtLine, fmtSigned, propHasHistory, shapeHistory,
@@ -38,8 +37,10 @@ import { Hist, PROP_TYPES, SURFACES, fmt, fmtLine, fmtSigned, propHasHistory, sh
 import { errorText, lineText, pricingStart, usePricingBusy } from '@/lib/projectdata'
 import { blankRow, Book } from '@/lib/picks'
 import { SportSwitch, useSport } from '@/lib/sports'
-import { F, T, sideTone } from '@/theme'
+import { F, G, T, sideTone } from '@/theme'
 import { success, tap, warn } from '@/lib/haptics'
+
+const lastName = (n?: string | null) => (n || '').trim().split(/\s+/).slice(-1)[0] || ''
 
 type Mode = 'prop' | 'spread' | 'match'
 type Tour = 'ATP' | 'WTA'
@@ -101,6 +102,9 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
   const [scheduled, setScheduled] = useState<Sched | null>(null)
   // The last check (pair + hand-off) that FINISHED, found or not.
   const [checkedFor, setCheckedFor] = useState<string | null>(null)
+  // The form is folded into a bar while an answer (or a run) is on screen,
+  // until Edit opens it again (1.3, QueryBar).
+  const [editing, setEditing] = useState(false)
   const anyBusy = usePricingBusy()
   const ctl = useRef<AbortController | null>(null)
 
@@ -137,6 +141,7 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
     // players: nothing fires a projection against someone we guessed at.
     setAutoRun(Boolean(params.playerId && params.opponentId && params.line))
     setHandoff(params.t)
+    setEditing(false)
   }, [params?.t])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── THE SURFACE AND VENUE COME FROM THE SCHEDULED MATCH ───────────────────
@@ -221,6 +226,7 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
   const run = async () => {
     if (!ready || busy || anyBusy || !player || !opponent) return
     setAutoRun(false)
+    setEditing(false)
     const asked = askKey
     const done = pricingStart()
     setBusy(true)
@@ -278,12 +284,21 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
   const waiting = autoRun && checking
   const runLabel = busy ? 'Projecting…' : !ready ? missing : waiting ? 'Checking the schedule…'
     : anyBusy ? 'Another projection is running' : 'Run projection'
+  const folded = !editing && !!player && !!opponent && (busy || !!res)
+  const askedText = mode === 'prop' ? `${prop} ${isNum(line) ? fmtLine(Number(line)) : line}`
+    : mode === 'spread' ? `Spread ${isNum(spread) ? lineText(Number(spread)) : spread}` : 'Match'
 
   return (
     <>
       <Segmented options={MODES} value={mode} onChange={setMode} compact />
 
-      {/* ── THE MATCHUP ── */}
+      {/* ── THE MATCHUP ── folded into one bar while an answer is shown */}
+      {folded ? (
+        <QueryBar sport="tennis" names={[player?.name, opponent?.name]}
+                  title={`${lastName(player?.name)} vs ${lastName(opponent?.name)}`}
+                  sub={[askedText, surface, court].filter(Boolean).join(' · ')}
+                  busy={busy} onEdit={() => setEditing(true)} />
+      ) : (
       <Card>
         <Segmented options={TOURS} value={tour} onChange={switchTour} compact />
         <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
@@ -331,6 +346,7 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
         <Button label={runLabel} onPress={go} disabled={!ready || anyBusy || waiting} busy={busy}
                 style={{ marginTop: T.s4 }} />
       </Card>
+      )}
 
       {busy ? (
         <Card style={{ marginTop: T.s3 }}>
@@ -365,10 +381,9 @@ function TennisProject({ params }: { params: Record<string, string | undefined> 
           <MatchContext ctx={res.match_context} playerName={player.name} opponentName={opponent.name} />
 
           {res.explanation ? (
-            <Card style={{ marginTop: 10 }}>
-              <Text style={[pb.k, { marginBottom: 6 }]}>The read</Text>
+            <Evidence title="The read" accent={G.brand}>
               <Text style={pb.read}>{res.explanation}</Text>
-            </Card>
+            </Evidence>
           ) : null}
           <Muted size={10.5} style={{ textAlign: 'center', marginTop: 16 }}>Projections are for informational purposes only.</Muted>
         </>
@@ -452,8 +467,7 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }:
     : typeof res.p1_win_prob === 'number' ? res.p1_win_prob : null
   const comp = res.competitiveness
   return (
-    <Card style={[pb.verdict, { borderColor: `${tone}55` }]}>
-      <CardGlow color={tone} strength={0.24} />
+    <EdgeCard colors={cover == null ? G.neutral : covers ? G.over : G.under} style={{ marginTop: T.s3 }}>
       <Head player={player} opponent={opponent} surface={surface} court={court} />
       <BigVerdict label={`Games spread ${lineText(Number(spread))}`} value={cover} badge={badge} tone={tone} ring="cover"
                   sub={<>Projected margin <Text style={{ color: T.white, fontFamily: F.bodySemi }}>
@@ -465,7 +479,7 @@ function SpreadVerdict({ res, spread, player, opponent, surface, court }:
         ['Format', res.match_format_label || '—', T.muted, null],
         ['How close', compText(comp), T.white, typeof comp === 'number' ? comp : null],
       ]} />
-    </Card>
+    </EdgeCard>
   )
 }
 
@@ -476,8 +490,7 @@ function MatchVerdict({ res, player, opponent, surface, court }:
   const tone = wp == null ? T.muted2 : fav ? T.green : T.red
   const comp = res.competitiveness
   return (
-    <Card style={[pb.verdict, { borderColor: `${tone}55` }]}>
-      <CardGlow color={tone} strength={0.24} />
+    <EdgeCard colors={wp == null ? G.neutral : fav ? G.over : G.under} style={{ marginTop: T.s3 }}>
       <Head player={player} opponent={opponent} surface={surface} court={court} />
       <BigVerdict label="To win the match" value={wp} badge={wp == null ? 'No answer' : fav ? 'Favoured' : 'Underdog'}
                   tone={tone} ring="win"
@@ -490,6 +503,6 @@ function MatchVerdict({ res, player, opponent, surface, court }:
         ['Gap', typeof res.win_prob_gap === 'number' ? `${Math.round(res.win_prob_gap)}%` : '—', T.muted, null],
         ['Conditions', res.environment_label || '—', T.muted, null],
       ]} />
-    </Card>
+    </EdgeCard>
   )
 }

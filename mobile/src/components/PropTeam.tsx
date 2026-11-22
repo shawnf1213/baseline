@@ -12,16 +12,22 @@
 // matchup by his position, and the meetings.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { BookLine, ChartPanel, LinesPanel, Panel, PanelLoading, PRow, PropChips, PropHeader, Rk, Win,
+import { BookLine, ChartPanel, LinesPanel, Panel, PanelLoading, PRow, PropChips, Rk, Win,
          one, ordinal, ps } from './PropParts'
+import { Fact, ProjectionCard } from './ProjectionCard'
 import { NbaDrivers, NflDrivers } from './Drivers'
 import { Skeleton } from './Skeleton'
 import { F, T, sideTone } from '@/theme'
-import { parseStart, type PickRow } from '@/lib/picks'
+import { parseStart, propLabel, type PickRow } from '@/lib/picks'
 import { gameTime, shortPropLabel } from '@/lib/board'
-import { ProjectHandoff, PropGame, PropRow, clubMeetings, isLive, logPickView, mean, nbaGames, nbaLog, nbaMatchup,
-         nbaVs, nflGames, nflLog, nflVs, overRate, seasonLabel, shortDate, teamProjection,
+import { ProjectHandoff, PropGame, PropRow, bookName, clubMeetings, isLive, logPickView, mean, nbaGames, nbaLog,
+         nbaMatchup, nbaVs, nflGames, nflLog, nflVs, overRate, seasonLabel, shortDate, teamProjection,
          venueMark } from '@/lib/propdata'
+
+// The NBA defence's rank against this prop's own stat, where the matchup
+// table carries one (combined props have none).
+const MU_KEY: Record<string, string> = { pts: 'pts', reb: 'reb', ast: 'ast', fg3m: 'fg3m' }
+const rankTone = (r: number, of: number) => (r <= of / 3 ? T.red : r > of - of / 3 ? T.green : T.white)
 
 // L5 / L10 / L20, this season and last, and against this opponent. Default L10.
 const RANGES = ['L5', 'L10', 'L20', 'CUR', 'PREV', 'H2H'] as const
@@ -149,17 +155,43 @@ export function TeamProp({ row, result, siblings, lines, onPick, onProject }: Pr
   const goProject = onProject ? () => onProject({ sport, player, team: team || '', prop,
                                                   line: line != null ? String(line) : '' }) : null
 
+  // THE CARD'S FACTS: minutes and the recent trend (NBA), and the opponent's
+  // defence against this stat — the detail sections below carry the rest.
+  const facts: Fact[] = []
+  if (sport === 'nba') {
+    const m5 = mean(games.slice(0, 5).map(g => g.min).filter((v): v is number => typeof v === 'number'))
+    if (m5 != null) facts.push({ k: 'Min L5', v: m5.toFixed(1) })
+    const a5 = games.length >= 8 ? mean(games.slice(0, 5).map(g => g.value)) : null
+    const b15 = games.length >= 8 ? mean(games.slice(5, 20).map(g => g.value)) : null
+    if (a5 != null && b15 != null) {
+      const up = a5 > b15 + 0.05, down = a5 < b15 - 0.05
+      facts.push({ k: 'L5 avg', v: `${a5.toFixed(1)} ${up ? '↑' : down ? '↓' : '→'}`, tone: up ? T.green : down ? T.red : undefined })
+    }
+    const st2 = MU_KEY[prop] && mu?.ready ? mu?.stats?.[MU_KEY[prop]] : null
+    const r = typeof st2?.vs_pos_rank === 'number' && st2.vs_pos_rank ? st2.vs_pos_rank
+      : typeof st2?.rank === 'number' && st2.rank ? st2.rank : null
+    if (r && opponent) facts.push({ k: `${opponent} D`, v: `${ordinal(r)} of 30`, tone: rankTone(r, 30) })
+  } else {
+    const orank = res?.opponent_rank || null
+    const of = typeof orank?.of === 'number' && orank.of ? orank.of : 32
+    if (orank?.rank && opponent) facts.push({ k: `${opponent} D`, v: `${ordinal(orank.rank)} of ${of}`, tone: rankTone(orank.rank, of) })
+    const f = typeof res?.opponent_factor === 'number' ? res.opponent_factor : null
+    if (f != null && Math.abs(f - 1) >= 0.005) facts.push({ k: 'Matchup', v: `×${f.toFixed(2)}`, tone: f > 1 ? T.green : T.red })
+  }
+
   return (
     <View>
-      <PropHeader row={row} sub={sub} onProject={goProject}
-                  t={{ proj, lean, line, book: row.book, conf, pOver: num(res?.p_over),
-                       avg10: mean(l10), avgLabel: 'L10 avg', over10: overRate(l10, line) }} />
+      <ProjectionCard sport={sport} row={row} sub={sub} propLabel={propLabel(sport, prop)} proj={proj} line={line}
+                      lineLabel={bookName(row.book)} lean={lean} conf={conf} pOver={num(res?.p_over)}
+                      wins={wins.filter(w => ['L5', 'L10', 'L20', 'H2H'].includes(w.key)).map(w => ({ label: w.label, rate: w.rate }))}
+                      avg={{ label: 'L10 avg', value: mean(l10) }}
+                      games={games.slice(0, 10).reverse()} gamesWord="games"
+                      facts={facts} onProject={goProject} />
       <PropChips rows={siblings} current={row} onPick={onPick} />
       <ChartPanel title={`${propName} · last games`} wins={wins} value={range} onChange={setRange}
                   state={log === undefined ? 'loading' : 'ready'} games={shown}
                   line={line} proj={proj} projTone={st.tone} book={row.book}
                   against={range === 'H2H' ? opponent : null} />
-      {sport === 'nba' ? <Trend games={games} loading={log === undefined} /> : null}
       <LinesPanel lines={lines} />
       {res === undefined ? <PanelLoading title="What the number is built from" rows={4} />
         : res?.drivers ? (sport === 'nfl' ? <NflDrivers res={res} /> : <NbaDrivers res={res} opponent={opponent} />)
@@ -173,40 +205,8 @@ export function TeamProp({ row, result, siblings, lines, onPick, onProject }: Pr
   )
 }
 
-// ── RECENT TREND (P4, NBA) ──────────────────────────────────────────────────
-// His last five against the fifteen before them, and his minutes over the
-// last five — the website's sentence, as the numbers in it.
-function Trend({ games, loading }: { games: PropGame[]; loading: boolean }) {
-  if (loading) return <PanelLoading title="Recent trend" rows={1} />
-  const last5 = games.slice(0, 5).map(g => g.value)
-  const prior = games.slice(5, 20).map(g => g.value)
-  const enough = last5.length >= 3 && prior.length >= 5
-  const a = enough ? mean(last5) : null
-  const b = enough ? mean(prior) : null
-  const dir = a == null || b == null ? 0 : a > b + 0.05 ? 1 : a < b - 0.05 ? -1 : 0
-  const mins = mean(games.slice(0, 5).map(g => g.min).filter((v): v is number => typeof v === 'number'))
-  return (
-    <Panel title="Recent trend">
-      <View style={s.trend}>
-        <View style={s.trendCell}>
-          <Text style={ps.k}>L5 avg</Text>
-          <Text style={s.trendV}>
-            {one(a)}{a != null ? <Text style={{ color: dir > 0 ? T.green : dir < 0 ? T.red : T.muted2 }}>
-              {' '}{dir > 0 ? '↑' : dir < 0 ? '↓' : '→'}</Text> : null}
-          </Text>
-        </View>
-        <View style={s.trendCell}>
-          <Text style={ps.k}>{prior.length ? `Prior ${prior.length}` : 'Prior 15'}</Text>
-          <Text style={s.trendV}>{one(b)}</Text>
-        </View>
-        <View style={s.trendCell}>
-          <Text style={ps.k}>Min L5</Text>
-          <Text style={s.trendV}>{one(mins)}</Text>
-        </View>
-      </View>
-    </Panel>
-  )
-}
+// The NBA recent trend (L5 against the fifteen before, minutes over the last
+// five) is in the projection card's facts since 1.3.
 
 // ── THE NBA MATCHUP COLUMN (P7) ─────────────────────────────────────────────
 // The opponent's defence by rank (overall and against his position), the
@@ -360,10 +360,6 @@ function Skel({ rows }: { rows: number }) {
 }
 
 const s = StyleSheet.create({
-  trend: { flexDirection: 'row' },
-  trendCell: { flex: 1, minWidth: 0 },
-  trendV: { fontFamily: F.condHeavy, fontSize: 20, lineHeight: 24, color: T.white, marginTop: 1,
-            fontVariant: ['tabular-nums'] },
   tHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 6 },
   tCol: { width: 56, textAlign: 'right' },
 })

@@ -18,12 +18,16 @@
 // to scrub — and shows that game; a touch beside the bars clears it.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GestureResponderEvent, LayoutChangeEvent, StyleSheet, Text, View } from 'react-native'
-import Svg, { G, Line, Path, Rect, Text as SvgText } from 'react-native-svg'
-import { F, T } from '@/theme'
+import Svg, { Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg'
+import { F, G as GR, T } from '@/theme'
 import { fmtLine } from '@/lib/picks'
 import type { PropGame } from '@/lib/propdata'
 
-const H = 250
+// 1.3: the bars carry the lean gradients (over: green → cyan, under: rose →
+// orange) and the plot is a little shorter, so the detail chart and the
+// projection card above it read as one family.
+let chartSeq = 0
+const H = 224
 const PAD = { l: 28, r: 62, t: 14, b: 38 }
 const PILL_W = 56
 const PILL_H = 20
@@ -62,6 +66,7 @@ type Props = {
 export function HitChart({ games, line, proj, projTone, bookName }: Props) {
   const [w, setW] = useState(0)
   const [hover, setHover] = useState<number | null>(null)
+  const [ids] = useState(() => { const n = ++chartSeq; return { o: `hco${n}`, u: `hcu${n}` } })
   const sig = games.map(x => `${x.label}:${x.value}`).join(',')
   useEffect(() => { setHover(null) }, [sig, line])
   // Where the plot sits on the page, so a finger's x maps to a bar whichever
@@ -130,7 +135,7 @@ export function HitChart({ games, line, proj, projTone, bookName }: Props) {
         {line != null ? (
           <View style={s.legItem}>
             <Svg width={18} height={4}><Line x1={0} x2={18} y1={2} y2={2} stroke="#ffffff" strokeWidth={2} /></Svg>
-            <Text style={s.legText}>{bookName} line <Text style={s.legNum}>{fmtLine(line)}</Text></Text>
+            <Text style={s.legText}>{/line$/i.test(bookName) ? bookName : `${bookName} line`} <Text style={s.legNum}>{fmtLine(line)}</Text></Text>
           </View>
         ) : null}
         {proj != null ? (
@@ -154,9 +159,19 @@ export function HitChart({ games, line, proj, projTone, bookName }: Props) {
             onResponderTerminationRequest={() => true}>
         {w > 0 ? (
           <Svg width={w} height={H}>
+            <Defs>
+              <LinearGradient id={ids.o} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={GR.over[1]} />
+                <Stop offset="1" stopColor={GR.over[0]} stopOpacity={0.8} />
+              </LinearGradient>
+              <LinearGradient id={ids.u} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={GR.under[1]} />
+                <Stop offset="1" stopColor={GR.under[0]} stopOpacity={0.8} />
+              </LinearGradient>
+            </Defs>
             {g.ticks.map(t => (
               <G key={t}>
-                <Line x1={PAD.l} x2={right} y1={g.y(t)} y2={g.y(t)} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+                <Line x1={PAD.l} x2={right} y1={g.y(t)} y2={g.y(t)} stroke="rgba(150,170,255,0.08)" strokeWidth={1} />
                 <SvgText x={PAD.l - 5} y={g.y(t) + 3.5} textAnchor="end" fontSize={9.5} fontFamily={F.cond}
                          fill={T.muted2}>{Number.isInteger(t) ? String(t) : t.toFixed(1)}</SvgText>
               </G>
@@ -167,7 +182,7 @@ export function HitChart({ games, line, proj, projTone, bookName }: Props) {
               const cx = PAD.l + g.slot * i + g.slot / 2
               const top = g.y(Math.max(0, v))
               const h = Math.max(0, base - top)
-              const c = line == null ? T.muted : v > line ? T.green : v < line ? T.red : T.muted2
+              const c = line == null ? T.muted : v > line ? `url(#${ids.o})` : v < line ? `url(#${ids.u})` : T.muted2
               const r = Math.min(4, g.bw / 2, h)
               const xl = cx - g.bw / 2
               const d = h > 0
@@ -177,7 +192,7 @@ export function HitChart({ games, line, proj, projTone, bookName }: Props) {
               const labelled = (g.n - 1 - i) % g.every === 0
               return (
                 <G key={i}>
-                  {d ? <Path d={d} fill={c} opacity={hover == null || hover === i ? 0.78 : 0.4} /> : null}
+                  {d ? <Path d={d} fill={c} opacity={hover == null || hover === i ? 0.92 : 0.4} /> : null}
                   {g.slot >= VALUE_SLOT ? (
                     <SvgText x={cx} y={inside ? top + 13 : top - 4} textAnchor="middle" fontSize={11}
                              fontFamily={F.condHeavy} fill={inside ? '#04120a' : T.white}>{valueText(v)}</SvgText>
@@ -218,7 +233,7 @@ export function HitChart({ games, line, proj, projTone, bookName }: Props) {
                 <G key={p.k}>
                   <Line x1={right} x2={x} y1={p.y} y2={p.py} stroke={tone} strokeWidth={1.5} />
                   <Rect x={x} y={p.py - PILL_H / 2} width={PILL_W} height={PILL_H} rx={6}
-                        fill="#0b0b0b" stroke={tone} strokeWidth={1.5} />
+                        fill={T.card} stroke={tone} strokeWidth={1.5} />
                   <SvgText x={x + PILL_W / 2} y={p.py + 3.8} textAnchor="middle" fontSize={11}
                            fontFamily={F.condHeavy} fill={tone}>
                     {p.k === 'line' ? `Line ${fmtLine(p.v)}` : `Proj ${p.v.toFixed(1)}`}
@@ -249,7 +264,7 @@ const s = StyleSheet.create({
   legText: { fontFamily: F.body, fontSize: 12, color: T.white },
   legNum: { fontFamily: F.bodySemi, color: T.white },
   tip: { position: 'absolute', top: 2, width: TIP_W, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 9,
-         backgroundColor: 'rgba(13,13,13,0.96)', borderWidth: 1, borderColor: T.glassLineHi },
+         backgroundColor: 'rgba(11,16,25,0.97)', borderWidth: 1, borderColor: T.glassLineHi },
   tipV: { fontFamily: F.condHeavy, fontSize: 16, color: T.white },
   tipT: { fontFamily: F.body, fontSize: 11.5, color: T.muted, marginTop: 1 },
   tipS: { fontFamily: F.body, fontSize: 11.5, color: T.muted2, marginTop: 1 },

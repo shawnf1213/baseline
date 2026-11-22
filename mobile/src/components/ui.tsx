@@ -5,7 +5,7 @@ import { ComponentProps, ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import { SymbolView } from 'expo-symbols'
-import { F, GLASS_DIR, T } from '@/theme'
+import { F, G, GLASS_DIR, Grad, T } from '@/theme'
 import { select } from '@/lib/haptics'
 
 export type Symbol = ComponentProps<typeof SymbolView>['name']
@@ -44,6 +44,26 @@ export function Card({ children, style, onPress, hi }: CardProps) {
   )
 }
 
+// A CARD WITH A LIT EDGE (1.3): a gradient border around the dark card fill,
+// for the cards that carry an answer (the projection, a verdict). `colors` is
+// usually a lean's gradient (theme G). `tint` washes the fill from the top-left
+// corner in the first colour.
+export function EdgeCard({ colors, children, style, padding = T.s3, tint = true }:
+  { colors: Grad; children: ReactNode; style?: StyleProp<ViewStyle>; padding?: number; tint?: boolean }) {
+  return (
+    <LinearGradient colors={[...colors]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.edge, style]}>
+      <View style={[s.edgeInner, { padding }]}>
+        {tint ? (
+          <LinearGradient pointerEvents="none" colors={[`${colors[0]}26`, `${colors[colors.length - 1]}08`, 'transparent']}
+                          locations={[0, 0.45, 1]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }}
+                          style={StyleSheet.absoluteFill} />
+        ) : null}
+        {children}
+      </View>
+    </LinearGradient>
+  )
+}
+
 export function Pill({ children, tone = T.green, live }:
                      { children: ReactNode; tone?: string; live?: boolean }) {
   return (
@@ -58,7 +78,10 @@ export function SectionLabel({ children, right, first }:
                              { children: ReactNode; right?: ReactNode; first?: boolean }) {
   return (
     <View style={[s.sectionRow, first && { marginTop: T.s2 }]}>
-      <Text style={s.sectionLabel}>{children}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <LinearGradient colors={[...G.over]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={s.sectionMark} />
+        <Text style={s.sectionLabel}>{children}</Text>
+      </View>
       {right ? <View>{typeof right === 'string'
         ? <Text style={s.sectionRight}>{right}</Text> : right}</View> : null}
     </View>
@@ -92,7 +115,7 @@ export function Segmented<K extends string>({ options, value, onChange, compact 
         return (
           <Pressable key={o.key} onPress={() => { if (!on) { select(); onChange(o.key) } }}
                      style={[s.segItem, on && s.segOn]}>
-            {on ? <LinearGradient colors={[`${T.green}30`, `${T.green}0E`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            {on ? <LinearGradient colors={[`${T.green}38`, `${T.cyan}14`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                                   style={[StyleSheet.absoluteFill, { borderRadius: T.r1 }]} /> : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {o.icon ? <Icon name={o.icon} size={compact ? 13 : 15} color={on ? T.green : T.muted2} /> : null}
@@ -126,6 +149,11 @@ export function Button({ label, onPress, kind = 'primary', disabled, busy, style
                style={({ pressed }) => [s.btn, kind === 'primary' && s.btnPrimary,
                  kind === 'ghost' && s.btnGhost, kind === 'quiet' && s.btnQuiet,
                  off && kind === 'primary' && s.btnOff, pressed && { opacity: 0.85 }, style]}>
+      {/* The primary button is the brand's green-to-teal sweep (1.3). */}
+      {kind === 'primary' && !off ? (
+        <LinearGradient colors={[...G.cta]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                        style={[StyleSheet.absoluteFill, { borderRadius: T.r2 }]} />
+      ) : null}
       {busy ? <ActivityIndicator color={kind === 'primary' ? '#052e16' : T.green} />
             : <Text style={[s.btnText, kind === 'primary' ? (off ? { color: T.muted2 } : { color: '#052e16' })
                                                          : { color: kind === 'quiet' ? T.muted : T.white }]}>
@@ -188,6 +216,10 @@ const s = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.45, shadowRadius: 15,
     shadowOffset: { width: 0, height: 10 },
   },
+  edge: { borderRadius: T.r4, padding: 1.5,
+          shadowColor: '#000', shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 12 } },
+  edgeInner: { borderRadius: T.r4 - 1.5, backgroundColor: T.card, overflow: 'hidden' },
+  sectionMark: { width: 3, height: 12, borderRadius: 2 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1,
@@ -208,17 +240,17 @@ const s = StyleSheet.create({
          marginBottom: T.s3 },
   segItem: { flex: 1, borderRadius: T.r1, alignItems: 'center', justifyContent: 'center',
              borderWidth: 1, borderColor: 'transparent' },
-  segOn: { borderColor: `${T.green}55`, backgroundColor: `${T.green}1C` },
+  segOn: { borderColor: `${T.green}66`, backgroundColor: `${T.green}14` },
   segText: { fontFamily: F.condBlack, fontSize: 14, letterSpacing: 1, textTransform: 'uppercase',
              color: T.muted2 },
   chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center',
           borderWidth: 1, borderColor: T.glassLine, backgroundColor: 'rgba(255,255,255,0.035)' },
-  chipOn: { borderColor: `${T.green}77`, backgroundColor: `${T.green}1C` },
+  chipOn: { borderColor: `${T.cyan}88`, backgroundColor: `${T.green}1C` },
   chipText: { fontFamily: F.condBlack, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
               color: T.muted },
   btn: { minHeight: 52, borderRadius: T.r2, alignItems: 'center', justifyContent: 'center',
          paddingHorizontal: 18 },
-  btnPrimary: { backgroundColor: T.green },
+  btnPrimary: { backgroundColor: T.green, overflow: 'hidden' },
   btnOff: { backgroundColor: 'transparent', borderWidth: 1, borderColor: T.glassLine,
             borderStyle: 'dashed' },
   btnGhost: { borderWidth: 1, borderColor: T.glassLineHi, backgroundColor: T.glass },

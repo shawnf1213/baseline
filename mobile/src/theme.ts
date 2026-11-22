@@ -1,9 +1,14 @@
-// Baseline design tokens — a 1:1 port of frontend/src/mobile/theme.js.
+// Baseline design tokens.
 //
-// THE PWA IS THE BLUEPRINT (operator ruling 4). Every value here is copied from
-// the website's token file rather than re-chosen, so the app and the site read
-// as one product. If a colour needs to change it changes there first, then
-// here; this file does not get its own opinions.
+// THE APP'S OWN COLOURWAY SINCE 1.3 (operator, 2026-11-21: "colorway could
+// also be much more interesting and eyecatching"). It began as a 1:1 port of
+// the website's theme.js (operator ruling 4); the app now has its own, still
+// dark (memory: the app stays dark) and still on the brand green. The ground
+// is a deep blue-black rather than neutral black, so coloured light reads
+// against it. The green is paired with cyan and violet, OVER runs green →
+// cyan, and UNDER runs rose → orange. Every key the screens already read is
+// kept; the gradients are new (G below). The website keeps its palette until
+// the operator says otherwise.
 //
 // Two things that cannot port literally, and what they became:
 //
@@ -22,32 +27,35 @@
 //            not actually register.
 
 export const T = {
-  bg:        '#0a0a0a',
-  bgElev:    '#0d0d0d',
-  ground:    '#070707',
-  card:      '#111111',
-  cardHi:    '#161616',
-  border:    '#1e1e1e',
+  bg:        '#05070D',
+  bgElev:    '#090D16',
+  ground:    '#04060B',
+  card:      '#0B1019',
+  cardHi:    '#101726',
+  border:    '#1A2233',
   green:     '#00E676',
-  greenDim:  '#00A854',
-  red:       '#FF4444',
-  amber:     '#FFB300',
-  blue:      '#42A5F5',
+  greenDim:  '#00B862',
+  cyan:      '#22D3EE',
+  violet:    '#8B5CF6',
+  violetHi:  '#A78BFA',
+  orange:    '#FF8A4C',
+  red:       '#FF4D6D',
+  amber:     '#FFB627',
+  blue:      '#4F8CFF',
   white:     '#FFFFFF',
-  muted:     '#AAAAAA',
-  muted2:    '#6b6b6b',
+  muted:     '#A3ADC2',
+  muted2:    '#646E84',
 
-  // Glass — the website's exact gradients, drawn with expo-linear-gradient
-  // (operator ruling, Phase 2). The web's `linear-gradient(160deg, a, b)`
-  // becomes the stop pair below plus GLASS_DIR; blur stays off, as on the
-  // web, for scroll performance. The flat values are kept for surfaces that
-  // cannot host a gradient view (inputs, tab chips).
-  glassStops:   ['rgba(255,255,255,0.052)', 'rgba(255,255,255,0.014)'] as const,
-  glassHiStops: ['rgba(255,255,255,0.085)', 'rgba(255,255,255,0.028)'] as const,
-  glass:       'rgba(255,255,255,0.033)',
-  glassHi:     'rgba(255,255,255,0.056)',
-  glassLine:   'rgba(255,255,255,0.09)',
-  glassLineHi: 'rgba(255,255,255,0.16)',
+  // Glass, drawn with expo-linear-gradient: a cool-tinted wash over the
+  // blue-black ground, with a hairline. Blur stays off for scroll performance.
+  // The flat values are for surfaces that cannot host a gradient view
+  // (inputs, tab chips).
+  glassStops:   ['rgba(150,170,255,0.075)', 'rgba(255,255,255,0.012)'] as const,
+  glassHiStops: ['rgba(150,170,255,0.11)', 'rgba(255,255,255,0.03)'] as const,
+  glass:       'rgba(140,160,255,0.045)',
+  glassHi:     'rgba(140,160,255,0.075)',
+  glassLine:   'rgba(150,170,255,0.13)',
+  glassLineHi: 'rgba(170,190,255,0.24)',
 
   // Spacing and radius scales — identical to the web so the two line up.
   s1: 6, s2: 10, s3: 14, s4: 20, s5: 28, s6: 40,
@@ -58,6 +66,23 @@ export const T = {
 // the top-right-ish edge toward the bottom-left: start/end points below are the
 // unit-square equivalent of that angle.
 export const GLASS_DIR = { start: { x: 0.68, y: 0 }, end: { x: 0.32, y: 1 } } as const
+
+// THE GRADIENTS (1.3). Each pair runs left → right (or top → bottom on a bar).
+// `over` and `under` are a lean's colours; `brand` is the mark's own sweep;
+// `cta` is the primary button; `violet` is the market and ratings, kept apart
+// from the model's green.
+// A gradient: at least two colours (what expo-linear-gradient asks for).
+export type Grad = readonly [string, string, ...string[]]
+
+export const G = {
+  over:    ['#00E676', '#22D3EE'],
+  under:   ['#FF4D6D', '#FF8A4C'],
+  neutral: ['#7C869C', '#4B5468'],
+  brand:   ['#00E676', '#22D3EE', '#8B5CF6'],
+  cta:     ['#00E676', '#2DE2C4'],
+  violet:  ['#8B5CF6', '#4F8CFF'],
+  gold:    ['#FFB627', '#FF8A4C'],
+} as const
 
 // Registered font family names. The web stacks `"Barlow", -apple-system`; on
 // iOS the fallback is the system font, which is what RN uses when a family is
@@ -83,15 +108,15 @@ export function tier(conf: number | null | undefined): Tier {
   const c = typeof conf === 'number' ? conf : -1
   if (c >= 80) return { label: 'ELITE',  weight: 3, rgb: '0,230,118',  tone: T.green }
   if (c >= 72) return { label: 'STRONG', weight: 2, rgb: '0,230,118',  tone: T.green }
-  if (c >= 65) return { label: 'LEAN',   weight: 1, rgb: '255,179,0',  tone: T.amber }
-  return               { label: '',       weight: 0, rgb: '107,107,107', tone: T.muted2 }
+  if (c >= 65) return { label: 'LEAN',   weight: 1, rgb: '255,182,39', tone: T.amber }
+  return               { label: '',       weight: 0, rgb: '100,110,132', tone: T.muted2 }
 }
 
 // OVER / UNDER colouring, shared by every card. Green over, red under — the
-// same dots the Discord board prints.
+// same dots the Discord board prints — plus each side's gradient (G).
 export function sideTone(lean: string | null | undefined) {
   const s = (lean || '').toUpperCase()
-  if (s === 'OVER')  return { side: 'OVER',  tone: T.green, rgb: '0,230,118' }
-  if (s === 'UNDER') return { side: 'UNDER', tone: T.red,   rgb: '255,68,68' }
-  return               { side: '',      tone: T.muted2, rgb: '107,107,107' }
+  if (s === 'OVER')  return { side: 'OVER',  tone: T.green, rgb: '0,230,118', grad: G.over }
+  if (s === 'UNDER') return { side: 'UNDER', tone: T.red,   rgb: '255,77,109', grad: G.under }
+  return               { side: '',      tone: T.muted2, rgb: '100,110,132', grad: G.neutral }
 }

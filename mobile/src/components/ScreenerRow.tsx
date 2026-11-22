@@ -10,6 +10,7 @@
 // opens the prop page on this exact prop and line.
 import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
 import { PlayerAvatar } from './Avatar'
 import { L10Bars } from './L10Bars'
 import { F, T, sideTone } from '@/theme'
@@ -27,7 +28,8 @@ const pctTone = (p: number | null | undefined) => (p == null ? T.muted2 : p >= 6
 export const ScreenerRow = memo(function ScreenerRow({ r, values, first, last, onOpen }: Props) {
   const priced = r.projection != null && (r.state === 'done' || r.state === 'started')
   const lean = priced ? r.lean : ''
-  const lt = sideTone(lean).tone
+  const side = sideTone(lean)
+  const lt = side.tone
   const l10 = hitRate(values, r.line, 10)
   const l5 = hitRate(values, r.line, 5)
   // The ⭐ is the record's flag (NBA is_star, NFL is_potd), never tennis.
@@ -54,8 +56,13 @@ export const ScreenerRow = memo(function ScreenerRow({ r, values, first, last, o
     <Pressable onPress={() => { tap(); onOpen(r) }} accessibilityRole="button" accessibilityLabel={a11y}
                style={({ pressed }) => [s.row, first && s.first, last ? s.last : s.rule,
                                         pressed && { backgroundColor: T.cardHi }]}>
+      {/* THE LEAN AT A GLANCE (1.3): a stripe down the row's edge and a ring
+          round the face, in the lean's gradient and colour. */}
+      {lean && !dim ? (
+        <LinearGradient colors={[...side.grad]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={s.stripe} />
+      ) : null}
       <View style={[s.inner, dim && { opacity: 0.55 }]}>
-        <PlayerAvatar sport={r.sport} name={r.player} size={40} team={r.team} />
+        <PlayerAvatar sport={r.sport} name={r.player} size={40} team={r.team} ring={lean && !dim ? lt : null} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={s.nameRow}>
             <Text style={s.name} numberOfLines={1}>{r.player}</Text>
@@ -99,7 +106,8 @@ const s = StyleSheet.create({
          borderColor: T.glassLine },
   first: { borderTopWidth: 1, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   last: { borderBottomWidth: 1, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
-  rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.07)' },
+  rule: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(150,170,255,0.09)' },
+  stripe: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 2, borderBottomRightRadius: 2 },
   inner: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingLeft: 12, paddingRight: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5, minWidth: 0 },
   name: { fontFamily: F.condBlack, fontSize: 16, color: T.white, letterSpacing: 0.2, flexShrink: 1 },

@@ -19,7 +19,7 @@ import { Sheet } from './Sheet'
 import { OptionSheet } from './OptionSheet'
 import { Divider, EdgeScale, Figures, GameChart, HitWindows } from './charts'
 import { H2HCard, VsOpponentCard } from './Matchup'
-import { BigLine, ConfRing, FactTile, NumField, SelectField, Tile, pb } from './projectBits'
+import { BigLine, ConfRing, FactTile, NumField, QueryBar, SelectField, Tile, pb } from './projectBits'
 import { PlayerAvatar } from './Avatar'
 import { CardGlow } from './Glow'
 import { GameMarkets } from './GameMarkets'
@@ -78,6 +78,9 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
   const [hist, setHist] = useState<Hist | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [autoRun, setAutoRun] = useState(false)
+  // The form folds into a bar while an answer (or a run) is on screen, until
+  // Edit opens it again (1.3, QueryBar).
+  const [editing, setEditing] = useState(false)
   // One pricing request in flight per session — across this builder and the
   // Spread/Moneyline one mounted beside it (lib/projectdata).
   const anyBusy = usePricingBusy()
@@ -105,6 +108,7 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
     setPlayer(params.player ? { name: params.player, team: params.team || '' } : null)
     clearResult()
     setAutoRun(Boolean(params.player && params.line))
+    setEditing(false)
   }, [params?.t])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const isNum = (v: string) => v !== '' && !isNaN(Number(v))
@@ -114,7 +118,7 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
 
   const run = async () => {
     if (!ready || busy || anyBusy || !player) return
-    tap(); setAutoRun(false); setBusy(true); clearResult()
+    tap(); setAutoRun(false); setEditing(false); setBusy(true); clearResult()
     const done = pricingStart()
     const c = new AbortController(); ctl.current = c
     const ln = Number(line)
@@ -157,8 +161,16 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
     return <Empty title={`${sport.toUpperCase()} pricing unavailable`} />
   }
 
+  const folded = !editing && !!player && (busy || !!res)
+
   return (
     <>
+      {folded && player ? (
+        <QueryBar sport={sport} names={[player.name]}
+                  title={`${player.name}${opponentName ? ` vs ${opponentName}` : ''}`}
+                  sub={[`${label} ${line}`, player.team].filter(Boolean).join(' · ')}
+                  busy={busy} onEdit={() => setEditing(true)} />
+      ) : (
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
           <Tile label="Player" name={player?.name} sport={sport} team={player?.team}
@@ -175,6 +187,7 @@ function PropProject({ sport, params }: { sport: SportKey; params: Record<string
         <Button label={busy ? 'Projecting…' : missing} onPress={run} disabled={!ready || anyBusy} busy={busy}
                 style={{ marginTop: T.s4 }} />
       </Card>
+      )}
 
       {busy ? (
         <Card style={{ marginTop: T.s3 }}>

@@ -13,14 +13,25 @@
 // their meetings, the last six, and the surface and event the row is priced on.
 import { ReactNode, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { BookLine, ChartPanel, LinesPanel, Panel, PRow, PropChips, PropHeader, Win, one, ps } from './PropParts'
+import { BookLine, ChartPanel, LinesPanel, Panel, PRow, PropChips, Win, one, ps } from './PropParts'
+import { Fact, KeyStat, ProjectionCard } from './ProjectionCard'
+import { statRows } from './ServeReturn'
 import { PlayerAvatar } from './Avatar'
 import { Skeleton } from './Skeleton'
 import { T, sideTone } from '@/theme'
 import { Found, PickRow, shortProp } from '@/lib/picks'
 import { gameTime } from '@/lib/board'
-import { ProjectHandoff, PropGame, PropRow, h2hOnSurface, logPickView, mean, overRate, tennisGames, tennisH2h,
-         tennisLog, tennisWho } from '@/lib/propdata'
+import { ProjectHandoff, PropGame, PropRow, bookName, h2hOnSurface, logPickView, mean, overRate, tennisGames,
+         tennisH2h, tennisLog, tennisWho } from '@/lib/propdata'
+
+// The serve & return labels, cut to fit half the projection card's width.
+const SHORT: [RegExp, string][] = [
+  [/Break points? /g, 'BP '], [/ per match/g, ' / match'], [/points won/g, 'pts won'], [/^Return /, 'Ret. '],
+  [/^Projected /, 'Proj. '], [/Double faults/g, 'DFs'], [/double faults/g, 'DFs'], [/opponent/g, 'opp.'],
+  [/Service games held/, 'Service holds'], [/, quality-adjusted/, ' (quality adj.)'],
+]
+const shortLabel = (l: string) => SHORT.reduce((x, [re, to]) => x.replace(re, to), l)
+const lastName = (n: string) => (n || '').trim().split(/\s+/).slice(-1)[0] || n
 
 type Props = {
   row: PropRow
@@ -130,11 +141,38 @@ export function TennisProp({ row, result, siblings, lines, onPick, onProject, be
   const n20 = num(hs?.player_matches)
   const foot = n20 ? `Last ${n20} on ${hs?.surface || 'all surfaces'} · ${Number(hs?.over || 0)}/${n20} over · avg ${one(hs?.average)}` : null
 
+  // THE CARD'S KEY NUMBERS: each player's first three serve & return rows for
+  // this prop (the same rows the Discord card prints), when a projection has
+  // been run. The full comparison is the Serve & return section below.
+  const keyStats = useMemo(() => {
+    if (!result || !opponent) return null
+    const [pr, or] = statRows(prop, result, surface)
+    const k = (r: { label: string; text: string }): KeyStat => ({ label: shortLabel(r.label), text: r.text,
+                                                                accent: /^Projected/.test(r.label) })
+    return { left: { name: lastName(player), rows: pr.slice(0, 3).map(k) },
+             right: { name: lastName(opponent), rows: or.slice(0, 3).map(k) } }
+  }, [result, prop, surface, player, opponent])
+  // At most three, so they hold one line: the win probability the props are
+  // priced on, the head-to-head (with this surface's), and the expected sets.
+  // The market's own price is in Ratings & market below.
+  const facts: Fact[] = []
+  const wp = num(result?.p1_win_prob)
+  if (wp != null) facts.push({ k: 'Win prob', v: `${Math.round(wp)}%`, tone: wp >= 50 ? T.green : T.red })
+  if (h2h && Number(h2h.total || 0) > 0) {
+    const os = h2hOnSurface(h2h, surface)
+    facts.push({ k: 'H2H', v: `${h2h.p1_wins}–${h2h.p2_wins}${os ? ` · ${surface} ${os.w}–${os.l}` : ''}` })
+  }
+  const sets = num(result?.expected_sets)
+  if (sets != null) facts.push({ k: 'Exp. sets', v: sets.toFixed(2) })
+
   return (
     <View>
-      <PropHeader row={row} sub={sub} onProject={goProject}
-                  t={{ proj, lean, line, book: row.book, conf, pOver: null,
-                       avg10: mean(l10), avgLabel: surface ? `L10 ${surface}` : 'L10 avg', over10: overRate(l10, line) }} />
+      <ProjectionCard sport="tennis" row={row} sub={sub} propLabel={prop} proj={proj} line={line}
+                      lineLabel={bookName(row.book)} lean={lean} conf={conf}
+                      wins={wins.map(w => ({ label: w.label, rate: w.rate }))}
+                      avg={{ label: surface ? `Avg ${surface}` : 'L10 avg', value: mean(l10) }}
+                      games={surf.slice(0, 10).reverse()} gamesWord={surface ? `on ${surface}` : 'matches'}
+                      keyStats={keyStats} facts={facts} onProject={goProject} />
       <PropChips rows={siblings} current={row} onPick={onPick} />
       {between}
       <ChartPanel title={`${shortProp(prop)} · last matches`} wins={wins} value={range} onChange={setRange}
