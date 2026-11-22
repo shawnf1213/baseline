@@ -8005,3 +8005,7 @@ draft are in `mobile/docs/release-1.3.md`.
 
 **1.2 is live** (App Store 1.2 READY_FOR_SALE, build 18): the account-first
 preview (Entries 100/101) is in the store app.
+
+**TestFlight.** Build 19 finished at 09:57 ET and was uploaded to App Store
+Connect (EAS submission 015f38b4). It goes to the internal group "Baseline"
+once Apple's processing finishes.
