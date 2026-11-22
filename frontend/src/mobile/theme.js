@@ -1,40 +1,49 @@
 import { useState, useEffect } from 'react'
 // Mobile design tokens — the exact Baseline system the app surface uses.
-// (Matches the PasswordGate + PWA theme color; greens/reds/amber are shared
-// with the desktop CSS variables.)
+//
+// THE iOS APP'S 1.3 COLOURWAY, ON THE WEBSITE (operator, 2026-11-22: "the
+// website still looks the same", after the app's redesign: "colorway could
+// also be much more interesting and eyecatching"). Still dark (memory: the app
+// stays dark) and still the brand green, now on a deep blue-black ground. The
+// green is paired with cyan and violet; OVER runs green → cyan and UNDER runs
+// rose → orange (G below). Values match mobile/src/theme.ts.
 export const T = {
-  bg:       '#0a0a0a',
-  bgElev:   '#0d0d0d',
-  card:     '#111111',
-  cardHi:   '#161616',
-  border:   '#1e1e1e',
+  bg:       '#05070D',
+  bgElev:   '#090D16',
+  card:     '#0B1019',
+  cardHi:   '#101726',
+  border:   '#1A2233',
   green:    '#00E676',
-  greenDim: '#00A854',
-  red:      '#FF4444',
-  amber:    '#FFB300',
+  greenDim: '#00B862',
+  cyan:     '#22D3EE',
+  violet:   '#8B5CF6',
+  violetHi: '#A78BFA',
+  orange:   '#FF8A4C',
+  red:      '#FF4D6D',
+  amber:    '#FFB627',
   white:    '#FFFFFF',
-  muted:    '#AAAAAA',
-  muted2:   '#6b6b6b',
+  muted:    '#A3ADC2',
+  muted2:   '#646E84',
   font:     '"Barlow", -apple-system, BlinkMacSystemFont, sans-serif',
   cond:     '"Barlow Condensed", sans-serif',
 
   // ── THE LANDING PAGE'S LANGUAGE, BROUGHT INSIDE ────────────────────────────
   // The app and its own front door looked like two products. These are the
-  // pieces that make them one: the same near-black ground, the same translucent
+  // pieces that make them one: the same dark ground, the same translucent
   // surfaces, the same accents. Landing.jsx still carries its own copies
   // because it must render before any of this loads.
-  ground:   '#070707',
-  blue:     '#42A5F5',
+  ground:   '#04060B',
+  blue:     '#4F8CFF',
 
   // GLASS WITHOUT backdrop-filter. index.css records why: blurring every card
   // forced a full-screen composite per card per frame and tanked scrolling. A
   // translucent gradient over the mesh ground gives the same read for free —
   // the background shows through because the fill is semi-transparent, not
-  // because the GPU resampled it.
-  glass:     'linear-gradient(160deg, rgba(255,255,255,0.052), rgba(255,255,255,0.014))',
-  glassHi:   'linear-gradient(160deg, rgba(255,255,255,0.085), rgba(255,255,255,0.028))',
-  glassLine: 'rgba(255,255,255,0.09)',
-  glassLineHi: 'rgba(255,255,255,0.16)',
+  // because the GPU resampled it. Cool-tinted since the 1.3 colourway.
+  glass:     'linear-gradient(160deg, rgba(150,170,255,0.075), rgba(255,255,255,0.012))',
+  glassHi:   'linear-gradient(160deg, rgba(150,170,255,0.11), rgba(255,255,255,0.03))',
+  glassLine: 'rgba(150,170,255,0.13)',
+  glassLineHi: 'rgba(170,190,255,0.24)',
 
   // Spacing scale. The app grew on ad-hoc 8/10/11/12/14px values, which is why
   // nothing lined up between screens.
@@ -52,8 +61,24 @@ export const HEADLINE_FILL = {
 
 // The revamp's flat panel (2026-10-21): the screener's surface, shared by the
 // prop page and every screen drawn in its format.
-export const FLAT_PANEL = { padding: 14, marginBottom: T.s2, background: '#0f0f0f',
+export const FLAT_PANEL = { padding: 14, marginBottom: T.s2, background: T.card,
                             border: `1px solid ${T.glassLine}`, borderRadius: 14, boxShadow: 'none' }
+
+// THE GRADIENTS (the app's 1.3 set). `over` and `under` are a lean's colours,
+// `brand` the mark's sweep, `cta` the primary button, `violet` the market and
+// ratings (kept apart from the model's green), `gold` the schedule.
+export const G = {
+  over:    ['#00E676', '#22D3EE'],
+  under:   ['#FF4D6D', '#FF8A4C'],
+  neutral: ['#7C869C', '#4B5468'],
+  brand:   ['#00E676', '#22D3EE', '#8B5CF6'],
+  cta:     ['#00E676', '#2DE2C4'],
+  violet:  ['#8B5CF6', '#4F8CFF'],
+  gold:    ['#FFB627', '#FF8A4C'],
+  sky:     ['#22D3EE', '#4F8CFF'],
+}
+// A CSS linear-gradient from one of the sets above.
+export const grad = (colors, deg = 135) => `linear-gradient(${deg}deg, ${colors.join(', ')})`
 
 // Surface accent colors (shared with desktop constants).
 export const SURFACE_TINT = { Hard: '#42A5F5', Clay: '#EF6C00', Grass: '#2E7D32' }

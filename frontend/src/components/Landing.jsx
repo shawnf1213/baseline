@@ -18,7 +18,9 @@ import { fetchPublicRecord } from '../utils/api'
 // subscriber to compare it against the in-app record would catch it.
 
 const GREEN = '#00E676'
-const BG = '#070707'
+// The blue-black ground of the app's 1.3 colourway (2026-11-22), so the front
+// door and the app behind it stay one product.
+const BG = '#05070D'
 const FONT = '"Barlow", -apple-system, BlinkMacSystemFont, sans-serif'
 const COND = '"Barlow Condensed", sans-serif'
 
@@ -133,7 +135,8 @@ export default function Landing({ onConnectDiscord, onSubscribe, onPreview,
           position: 'absolute', inset: 0, pointerEvents: 'none',
           background:
             `radial-gradient(58% 46% at 22% 0%, ${GREEN}1F, transparent 70%),`
-          + 'radial-gradient(46% 40% at 92% 18%, rgba(66,165,245,0.13), transparent 72%)',
+          + 'radial-gradient(46% 40% at 92% 18%, rgba(34,211,238,0.15), transparent 72%),'
+          + 'radial-gradient(40% 44% at 100% 70%, rgba(139,92,246,0.14), transparent 70%)',
         }} />
         <div aria-hidden style={{
           position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0.5,
@@ -174,7 +177,7 @@ export default function Landing({ onConnectDiscord, onSubscribe, onPreview,
           }}>
             EVERY PROP ON THE BOARD,<br />
             <span style={{
-              background: `linear-gradient(100deg, ${GREEN}, #7BE3A8 55%, #42A5F5)`,
+              background: `linear-gradient(100deg, ${GREEN}, #22D3EE 55%, #8B5CF6)`,
               WebkitBackgroundClip: 'text', backgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
             }}>PRICED BY A MODEL.</span>

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { T, useIsWide, FLAT_PANEL as flatPanel } from './theme'
+import { T, G, grad, useIsWide, FLAT_PANEL as flatPanel } from './theme'
+import ProjectionCard from './ProjectionCard'
 import { Card, Chip, Spinner, Empty, SectionLabel,
          GlassTabs } from './bits'
 import PlayerPhoto from './PlayerPhoto'
@@ -13,7 +14,7 @@ import { calcProp, fetchHistory, searchNflPlayers,
          searchNbaPlayers, fetchNbaPropTypes, projectNba,
          fetchNbaSlate, projectNbaGame, fetchNflSlate, projectNflGame } from '../utils/api'
 import { useTournamentConfig } from '../utils/tournaments'
-import PropPage, { Tile } from './PropPage'
+import PropPage from './PropPage'
 import HitChart from './HitChart'
 import { SPORT_TABS, NBA_PROP_LABEL, startLabel } from './teamdata'
 import { useSlowMode, slowRemaining, slowStart, slowClear, slowFromError,
@@ -213,18 +214,21 @@ const BETTER = { '1st Srv Won': 1, '2nd Srv Won': 1, 'Win Rate': 1, 'Service Gam
 const capLabel = { fontFamily: T.cond, fontWeight: 700, fontSize: 10.5, letterSpacing: 1.1,
                    textTransform: 'uppercase', color: T.muted2 }
 const bigNum = { fontFamily: T.cond, fontWeight: 800, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }
-const LIT = T.green, DIM = 'rgba(255,255,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
+// The better side's bar in the OVER sweep (the app's 1.3 colourway).
+const LIT = grad(G.over, 90), DIM = 'rgba(150,170,255,0.16)', EVEN = 'rgba(255,255,255,0.42)'
 
-function EvidenceCard({ title, children, footer }) {
+// Each section in its own colour (1.3): the model's green-cyan by default,
+// violet for the market and ratings, gold for the schedule, sky for the
+// conditions — a lit hairline across the top and a lit mark before the title.
+function EvidenceCard({ title, children, footer, accent = G.over }) {
   return (
-    <Card style={{ padding: 16, marginBottom: 10, background: '#0f0f0f', boxShadow: 'none',
+    <Card style={{ padding: 16, marginBottom: 10, background: T.card, boxShadow: 'none',
                    position: 'relative', overflow: 'hidden' }}>
       <div aria-hidden style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 2,
-                                background: `linear-gradient(90deg, transparent, ${T.green}80, transparent)` }} />
-      <div style={{ ...capLabel, fontWeight: 800, letterSpacing: 1.4, color: T.muted,
-                    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-        <span style={{ width: 6, height: 6, borderRadius: 3, background: T.green,
-                       boxShadow: `0 0 10px ${T.green}` }} />
+                                background: `linear-gradient(90deg, transparent, ${accent[0]}AA, ${accent[accent.length - 1]}AA, transparent)` }} />
+      <div style={{ ...capLabel, fontWeight: 800, fontSize: 12, letterSpacing: 1.4, color: T.white,
+                    display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <span style={{ width: 3, height: 13, borderRadius: 2, background: grad(accent, 180) }} />
         {title}
       </div>
       {children}
@@ -253,10 +257,11 @@ function Matchup({ playerName, opponentName, pTags = [], oTags = [] }) {
       <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
         <div style={{ fontWeight: 800, fontSize: wide ? 15 : 13.5, color: T.white, lineHeight: 1.15,
                       overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+        {/* ONE LINE OF TEXT (1.3): three chips stacked three rows deep under
+            each name were most of the card's height on a phone. */}
         {tags.length ? (
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5,
-                        justifyContent: right ? 'flex-end' : 'flex-start' }}>
-            {tags.map(t => <Tag key={t}>{t}</Tag>)}
+          <div style={{ color: T.muted, fontSize: 11, fontWeight: 500, lineHeight: 1.35, marginTop: 4 }}>
+            {tags.join(' · ')}
           </div>
         ) : null}
       </div>
@@ -332,21 +337,22 @@ function MiniTile({ r, accent }) {
 // under her name"). Flex, not an auto-fill grid, so a short row can hug the edge.
 // STACKED on a phone: each player's column is one tile wide there, so the tiles
 // fill it rather than leaving a gap beside a 132px tile.
-function SideTiles({ name, rows, right, stack }) {
+// 1.3: each column a compact list — label, value — under the player's name in
+// that player's colour (green, violet), instead of a stack of tiles a screen
+// tall on a phone.
+function SideTiles({ name, rows, right }) {
   if (!rows.length) return <div />
   return (
-    <div style={{ minWidth: 0, textAlign: right ? 'right' : 'left' }}>
-      <div style={{ ...capLabel, color: T.muted, marginBottom: 7, overflow: 'hidden',
-                    textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6,
-                    justifyContent: right ? 'flex-end' : 'flex-start' }}>
-        {rows.map(r => (
-          <div key={r.label} style={{ flex: stack ? '1 1 100%' : '0 1 132px',
-                                      minWidth: stack ? 0 : 104, textAlign: 'left' }}>
-            <MiniTile r={r} accent={/^Proj\./.test(r.label)} />
-          </div>
-        ))}
-      </div>
+    <div style={{ minWidth: 0 }}>
+      <div style={{ ...capLabel, fontWeight: 800, color: right ? T.violetHi : T.green, marginBottom: 5,
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+      {rows.map(r => (
+        <div key={r.label} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0',
+                                    borderTop: `1px solid ${T.glassLine}` }}>
+          <span style={{ flex: 1, minWidth: 0, color: T.muted, fontSize: 12, lineHeight: 1.3 }}>{r.label}</span>
+          <b style={{ ...bigNum, fontSize: 17, color: /^Proj\./.test(r.label) ? T.cyan : T.white }}>{r.text}</b>
+        </div>
+      ))}
     </div>
   )
 }
@@ -359,7 +365,11 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
   const duels = pRows.filter(r => oBy.has(r.label))
   const pOnly = pRows.filter(r => !oBy.has(r.label))
   const oOnly = oRows.filter(r => !pBy.has(r.label))
-  const tags = (serve, arch, hd) => [serve && `\u{1F3BE} ${serve}`, arch, hd && `✋ ${hd}`].filter(Boolean)
+  // The serve profile unless the archetype already starts with it ("All-Court"
+  // beside "All-Court Player"), the archetype, and the hand.
+  const tags = (serve, arch, hd) => [
+    serve && !String(arch || '').toLowerCase().startsWith(String(serve).toLowerCase()) ? serve : '', arch, hd,
+  ].filter(Boolean)
   return (
     <EvidenceCard title="Serve & return">
       <Matchup playerName={playerName} opponentName={opponentName}
@@ -371,9 +381,9 @@ function StatBlock({ prop, res, surface, playerName, opponentName }) {
           columns now, each under its own player in the matchup above. */}
       {pOnly.length || oOnly.length ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
-                      gap: wide ? 18 : 10, marginBottom: duels.length ? 14 : 0 }}>
-          <SideTiles name={playerName} rows={pOnly} stack={!wide} />
-          <SideTiles name={opponentName} rows={oOnly} right stack={!wide} />
+                      gap: wide ? 24 : 16, marginBottom: duels.length ? 14 : 0 }}>
+          <SideTiles name={playerName} rows={pOnly} />
+          <SideTiles name={opponentName} rows={oOnly} right />
         </div>
       ) : null}
       {/* ONE COLUMN AT EVERY WIDTH. Split into two columns on a wide screen,
@@ -429,23 +439,25 @@ function SplitBar({ label, p, delay = 0 }) {
   const has = typeof p === 'number'
   const o = has ? 100 - p : null
   const favP = has && p >= o
-  const lit = `linear-gradient(90deg, ${T.greenDim}, ${T.green})`
+  // The favourite in violet → blue: the market's and the ratings' numbers,
+  // kept apart from the model's green (1.3).
+  const lit = grad(G.violet, 90)
   return (
-    <div style={{ padding: '12px 0 4px', borderTop: `1px solid ${T.glassLine}` }}>
+    <div style={{ padding: '10px 0 4px', borderTop: `1px solid ${T.glassLine}` }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'baseline', gap: 10 }}>
-        <span style={{ ...bigNum, fontSize: 28, color: !has ? T.white : favP ? T.green : T.muted }}>{pct(p)}</span>
+        <span style={{ ...bigNum, fontSize: 25, color: !has ? T.white : favP ? T.violetHi : T.muted }}>{pct(p)}</span>
         <span style={{ ...capLabel, textAlign: 'center', whiteSpace: 'nowrap' }}>{label}</span>
-        <span style={{ ...bigNum, fontSize: 28, textAlign: 'right',
-                       color: !has ? T.white : favP ? T.muted : T.green }}>{pct(o)}</span>
+        <span style={{ ...bigNum, fontSize: 25, textAlign: 'right',
+                       color: !has ? T.white : favP ? T.muted : T.violetHi }}>{pct(o)}</span>
       </div>
       {has && (
-        <div style={{ position: 'relative', height: 10, borderRadius: 999, marginTop: 9, overflow: 'hidden',
-                      background: favP ? 'rgba(255,255,255,0.12)' : lit }}>
+        <div style={{ position: 'relative', height: 8, borderRadius: 999, marginTop: 8, overflow: 'hidden',
+                      background: favP ? 'rgba(150,170,255,0.14)' : lit }}>
           <motion.div initial={{ width: '50%' }} animate={{ width: `${p}%` }}
                       transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay }}
                       style={{ position: 'absolute', left: 0, top: 0, bottom: 0,
-                               borderRight: '3px solid #0f0f0f',
-                               background: favP ? lit : 'rgba(255,255,255,0.12)' }} />
+                               borderRight: `3px solid ${T.card}`,
+                               background: favP ? lit : 'rgba(150,170,255,0.14)' }} />
         </div>
       )}
     </div>
@@ -470,7 +482,7 @@ function RatingsCard({ ratings, market, playerName, opponentName }) {
     </div>
   )
   return (
-    <EvidenceCard title="Ratings & market">
+    <EvidenceCard title="Ratings & market" accent={G.violet}>
       <Matchup playerName={playerName} opponentName={opponentName} />
       {ratings && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: 10,
@@ -489,6 +501,7 @@ function RatingsCard({ ratings, market, playerName, opponentName }) {
 // Readings, not verdicts: every bar here is neutral — more rest or more court
 // time is drawn, never scored.
 function ScheduleCard({ schedule, playerName, opponentName }) {
+  const [all, setAll] = useState(false)
   if (!schedule) return null
   const a = schedule.player || {}, b = schedule.opponent || {}
   const row = (label, get, fmt) => {
@@ -511,11 +524,19 @@ function ScheduleCard({ schedule, playerName, opponentName }) {
     rows.push(row('Time zones crossed', s => (s.tz_hours_crossed >= 1 ? Math.round(s.tz_hours_crossed) : null),
                   v => (typeof v === 'number' ? `${v}h` : '—')))
   }
+  // THE FIRST THREE, THEN THE REST ON A TAP (1.3): eight rows of workload was
+  // a screen of its own under every projection.
+  const shown = all ? rows : rows.slice(0, 3)
   return (
-    <EvidenceCard title="Schedule & workload">
+    <EvidenceCard title="Schedule & workload" accent={G.gold}>
       <Matchup playerName={playerName} opponentName={opponentName} />
-      {rows.map((r, i) => <DuelRow key={r.label} label={r.label} a={r.a} b={r.b} delay={0.04 * i} />)}
-      <DuelRow label="Last match" a={{ text: lastMatch(a.last_match) }} b={{ text: lastMatch(b.last_match) }} />
+      {shown.map((r, i) => <DuelRow key={r.label} label={r.label} a={r.a} b={r.b} delay={0.04 * i} />)}
+      {all ? <DuelRow label="Last match" a={{ text: lastMatch(a.last_match) }} b={{ text: lastMatch(b.last_match) }} /> : null}
+      <button onClick={() => setAll(v => !v)} style={{
+        width: '100%', minHeight: 38, marginTop: 6, borderRadius: 10, cursor: 'pointer', fontFamily: T.font,
+        fontWeight: 600, fontSize: 12.5, color: T.amber, background: 'rgba(150,170,255,0.045)',
+        border: `1px solid ${T.glassLine}`,
+      }}>{all ? 'Show less' : `Show all ${rows.length + 1} rows`}</button>
     </EvidenceCard>
   )
 }
@@ -553,7 +574,7 @@ function ConditionsCard({ conditions }) {
     )
   }
   return (
-    <EvidenceCard title="Conditions" footer={f ? conditions.credit : null}>
+    <EvidenceCard title="Conditions" footer={f ? conditions.credit : null} accent={G.sky}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ width: 46, height: 46, borderRadius: 14, flexShrink: 0, display: 'flex',
                       alignItems: 'center', justifyContent: 'center', fontSize: 22,
@@ -1176,7 +1197,7 @@ function NflPropProjections({ prefill }) {
 
   return (
     <>
-      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: T.card, boxShadow: 'none', marginBottom: T.s3 }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
           {player ? (
             <div style={{
@@ -1273,7 +1294,7 @@ function NflPropProjections({ prefill }) {
           width: '100%', minHeight: 54, borderRadius: T.r2,
           border: on ? 'none' : `1px dashed ${T.glassLine}`,
           background: on
-            ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+            ? grad(G.cta) : 'transparent',
           color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
@@ -1389,7 +1410,7 @@ function NbaPropProjections({ prefill }) {
 
   return (
     <>
-      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: T.card, boxShadow: 'none', marginBottom: T.s3 }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
           {player ? (
             <div style={{
@@ -1484,7 +1505,7 @@ function NbaPropProjections({ prefill }) {
           width: '100%', minHeight: 54, borderRadius: T.r2,
           border: on ? 'none' : `1px dashed ${T.glassLine}`,
           background: on
-            ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+            ? grad(G.cta) : 'transparent',
           color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
@@ -1778,7 +1799,7 @@ function RunButton({ on, onClick, children }) {
       width: '100%', minHeight: 54, borderRadius: T.r2,
       border: on ? 'none' : `1px dashed ${T.glassLine}`,
       background: on
-        ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+        ? grad(G.cta) : 'transparent',
       color: on ? '#04240f' : T.muted2,
       fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
       textTransform: 'uppercase',
@@ -2139,7 +2160,7 @@ function NbaGameProjections({ mode }) {
   const side = team || 'the team'
   return (
     <>
-      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: T.card, boxShadow: 'none', marginBottom: T.s3 }}>
         {games.length ? (
           <div style={{ marginBottom: T.s3 }}>
             <Select value={picked ? gameKey(picked) : ''} onChange={pickGame} inline bare
@@ -2360,7 +2381,7 @@ function NflGameProjections({ mode }) {
 
   return (
     <>
-      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+      <Card style={{ padding: 16, background: T.card, boxShadow: 'none', marginBottom: T.s3 }}>
         <div style={{ display: 'flex', alignItems: 'stretch', gap: T.s2 }}>
           <TeamTile label="Team" sport="nfl" abbr={team} sub={names[team]}
                     options={options} onChange={setTeam} />
@@ -2486,8 +2507,42 @@ function NbaProjections({ prefill }) {
 // two lines named on the chart. `children` (the Serve & return card) sits
 // between the two (operator, 2026-10-29: "serve and return should be shown
 // before last 5 bar graphs").
-function TennisPropResult({ res, player, opponent, surface, court, prop, ln, proj, edge, lean, hist, children }) {
-  const wide = useIsWide()
+// THE QUESTION, FOLDED (the app's 1.3 QueryBar). Once a projection has run,
+// the matchup form folds into this one bar — who, what and where, and Edit —
+// so the answer starts near the top of the screen instead of under a full
+// form, and the projection card fits on the screen with it.
+function QueryBar({ names, title, sub, busy, onEdit }) {
+  return (
+    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10, minHeight: 58,
+                  padding: '10px 12px 10px 16px', borderRadius: 14, border: `1px solid ${T.glassLine}`,
+                  background: 'rgba(140,160,255,0.045)', overflow: 'hidden', marginBottom: T.s3 }}>
+      <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: grad(G.over, 180) }} />
+      <span style={{ display: 'flex', flexShrink: 0 }}>
+        {names.filter(Boolean).slice(0, 2).map((n, i) => (
+          <span key={n} style={{ marginLeft: i ? -12 : 0, borderRadius: '50%', padding: 2,
+                                 background: i ? T.violet : T.green, display: 'flex' }}>
+            <PlayerPhoto name={n} size={32} ring={false} sport="tennis" />
+          </span>
+        ))}
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontFamily: T.cond, fontWeight: 800, fontSize: 16, color: T.white, whiteSpace: 'nowrap',
+                      overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
+        <div style={{ color: T.muted, fontSize: 12, marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden',
+                      textOverflow: 'ellipsis' }}>{sub}</div>
+      </span>
+      {busy ? <Spinner size={18} /> : (
+        <button onClick={onEdit} style={{
+          flexShrink: 0, minHeight: 34, padding: '0 14px', borderRadius: 999, cursor: 'pointer',
+          border: `1px solid ${T.cyan}77`, background: `${T.cyan}14`, color: T.cyan, fontFamily: T.cond,
+          fontWeight: 800, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase',
+        }}>Edit</button>
+      )}
+    </div>
+  )
+}
+
+function TennisPropResult({ res, player, opponent, surface, court, prop, ln, proj, lean, hist, children }) {
   const [range, setRange] = useState('L10')
   const tone = lean === 'OVER' ? T.green : lean === 'UNDER' ? T.red : T.muted2
   const games = (hist?.games || []).filter(g => typeof g.value === 'number')
@@ -2503,33 +2558,32 @@ function TennisPropResult({ res, player, opponent, surface, court, prop, ln, pro
   })
   const pct = (r) => (r ? Math.round((r.o / r.n) * 100) : null)
   const pTone = (p) => (p == null ? T.muted2 : p >= 60 ? T.green : p <= 40 ? T.red : T.white)
-  const tiles = (
-    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
-                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
-                  marginTop: wide ? 0 : 14 }}>
-      <Tile k="Proj" v={proj != null ? proj.toFixed(1) : '—'} tone={tone} sub={lean || ' '} />
-      <Tile k="Line" v={isNaN(ln) ? '—' : ln} />
-      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={tone} />
-      <Tile k="Conf" v={typeof res?.confidence === 'number' ? Math.round(res.confidence) : '—'} />
-      <Tile k={`L10 ${surface}`} v={avg10 != null ? avg10.toFixed(1) : '—'} />
-      <Tile k="Over L10" v={r10 ? `${r10.o}/${r10.n}` : '—'} tone={pTone(pct(r10))} sub={r10 ? `${pct(r10)}%` : ' '} />
-    </div>
-  )
+  // THE PROJECTION CARD (the app's 1.3 card): the whole read on one screen —
+  // the number against the line, the edge and confidence, the hit rates, the
+  // last ten on this surface, each player's first three serve & return rows
+  // for the prop (the rows Discord prints), the win probability and the
+  // expected sets. The full comparison is the Serve & return card below.
+  const withPct = (r) => (r ? { ...r, pct: pct(r) } : null)
+  const lastName = (n) => String(n || '').trim().split(/\s+/).slice(-1)[0] || n
+  const [pr, or0] = res ? statRows(prop, res, surface) : [[], []]
+  const keyRow = (r) => ({ label: r.label, text: r.text, accent: /^Proj\./.test(r.label) })
+  const facts = []
+  if (typeof res?.p1_win_prob === 'number') {
+    facts.push({ k: 'Win prob', v: `${Math.round(res.p1_win_prob)}%`, tone: res.p1_win_prob >= 50 ? T.green : T.red })
+  }
+  if (typeof res?.expected_sets === 'number') facts.push({ k: 'Exp. sets', v: res.expected_sets.toFixed(2) })
   return (
     <>
-      <div style={{ ...flatPanel, padding: '14px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
-          <PlayerPhoto id={player.id} name={player.name} size={wide ? 60 : 52} />
-          <div style={{ minWidth: 0, flex: wide ? '0 0 240px' : '1 1 auto' }}>
-            <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player.name}</div>
-            <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
-              {[player.tour, `vs ${opponent.name}`, surface, court].filter(Boolean).join(' · ')}
-            </div>
-          </div>
-          {wide ? tiles : null}
-        </div>
-        {wide ? null : tiles}
-      </div>
+      <ProjectionCard sport="tennis" player={player.name}
+                      sub={[player.tour, `vs ${opponent.name}`, surface, court].filter(Boolean).join(' · ')}
+                      propLabel={prop} proj={proj} line={isNaN(ln) ? null : ln} lineLabel="Your line" lean={lean}
+                      conf={typeof res?.confidence === 'number' ? res.confidence : null}
+                      wins={[{ label: `L5 ${surface}`, rate: withPct(r5) }, { label: `L10 ${surface}`, rate: withPct(r10) }]}
+                      avg={{ label: `Avg ${surface}`, value: avg10 }}
+                      games={games.slice(0, 10).reverse()} gamesWord={`on ${surface}`}
+                      keyStats={res ? { left: { name: lastName(player.name), rows: pr.slice(0, 3).map(keyRow) },
+                                        right: { name: lastName(opponent.name), rows: or0.slice(0, 3).map(keyRow) } } : null}
+                      facts={facts} />
       {children}
       <div style={flatPanel}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
@@ -2630,6 +2684,9 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
   const [histRaw, setHist] = useState(null)
   const [errRaw, setErr] = useState(null)
   const [answeredFor, setAnsweredFor] = useState(null)
+  // The form folds into a bar while an answer (or a run) is on screen, until
+  // Edit opens it again (1.3, QueryBar).
+  const [editing, setEditing] = useState(false)
 
   // Clearing a selection must clear the ANSWER TOO. A verdict card is built
   // entirely from the two players it was run for — it prints their names and
@@ -2698,6 +2755,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     // projection against someone we guessed at.
     setAutoRun(Boolean(prefill.playerId && prefill.opponentId))
     setHandoff(prefill._at)
+    setEditing(false)
   }, [prefill?._at])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── THE SURFACE COMES FROM THE MATCH, NOT FROM THE PICKER ────────────────
@@ -2803,6 +2861,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
     // A tap answers a pending board hand-off too; left set, the auto-run would
     // fire again once the scheduled-match check finished (FREEZE_LOG 28).
     setAutoRun(false)
+    setEditing(false)
     const asked = askKey
     setBusy(true); setErr(null); setRes(null); setHist(null)
     const ln = Number(line)
@@ -2908,8 +2967,16 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
           with its own section label, so setting up one projection meant
           scrolling a form. It is ONE question ("price this matchup"), so it is
           now one card: the two players side by side across a VS, and the
-          settings on a single row beneath them. */}
-      <Card style={{ padding: 16, background: '#0f0f0f', boxShadow: 'none', marginBottom: T.s3 }}>
+          settings on a single row beneath them.
+          1.3: FOLDED INTO ONE BAR while an answer is on screen (QueryBar). */}
+      {!editing && player && opponent && (busy || res) ? (
+        <QueryBar names={[player.name, opponent.name]}
+                  title={`${String(player.name).split(' ').slice(-1)[0]} vs ${String(opponent.name).split(' ').slice(-1)[0]}`}
+                  sub={[mode === 'prop' ? `${prop} ${line}` : mode === 'spread' ? `Spread ${spread}` : 'Match',
+                        surface, court].filter(Boolean).join(' · ')}
+                  busy={busy} onEdit={() => setEditing(true)} />
+      ) : (
+      <Card style={{ padding: 16, background: T.card, boxShadow: 'none', marginBottom: T.s3 }}>
         <GlassTabs value={tour} style={{ marginBottom: T.s3 }}
                    onChange={switchTour}
                    options={[{ key: 'ATP', label: 'ATP' },
@@ -3015,7 +3082,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
           width: '100%', minHeight: 54, borderRadius: T.r2,
           border: on ? 'none' : `1px dashed ${T.glassLine}`,
           background: on
-            ? `linear-gradient(135deg, ${T.green}, #00B85C)` : 'transparent',
+            ? grad(G.cta) : 'transparent',
           color: on ? '#04240f' : T.muted2,
           fontFamily: T.cond, fontWeight: 800, fontSize: 17, letterSpacing: 1.2,
           textTransform: 'uppercase',
@@ -3029,6 +3096,7 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
         </button>
         {!busy && <SlowNote left={slowLeft} />}
       </Card>
+      )}
 
       {busy && (
         <Card style={{ padding: 24, textAlign: 'center' }}>
@@ -3071,11 +3139,9 @@ export default function ProjectionsTab({ prefill, sport: sportProp, setSport: se
                         opponentName={opponent?.name || 'Opponent'} />
 
           {res.explanation && (
-            <Card style={{ padding: 14, background: '#0f0f0f', boxShadow: 'none' }}>
-              <div style={{ fontSize: 9.5, fontFamily: T.cond, fontWeight: 800, letterSpacing: 1,
-                            textTransform: 'uppercase', color: T.muted2, marginBottom: 6 }}>Read</div>
+            <EvidenceCard title="The read" accent={G.brand}>
               <div style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>{res.explanation}</div>
-            </Card>
+            </EvidenceCard>
           )}
 
           <div style={{ fontSize: 10.5, color: T.muted2, textAlign: 'center', marginTop: 14 }}>

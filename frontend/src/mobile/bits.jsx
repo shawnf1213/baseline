@@ -430,9 +430,10 @@ export function sideTone(leanOrEdge) {
   const s = typeof leanOrEdge === 'number'
     ? (leanOrEdge > 0 ? 'OVER' : leanOrEdge < 0 ? 'UNDER' : null)
     : (leanOrEdge || '').toUpperCase()
-  if (s === 'OVER') return { side: 'OVER', tone: T.green, rgb: '0,230,118' }
-  if (s === 'UNDER') return { side: 'UNDER', tone: T.red, rgb: '255,68,68' }
-  return { side: null, tone: T.muted2, rgb: '107,107,107' }
+  // `grad`: the side's gradient (theme G) — OVER green → cyan, UNDER rose → orange.
+  if (s === 'OVER') return { side: 'OVER', tone: T.green, rgb: '0,230,118', grad: ['#00E676', '#22D3EE'] }
+  if (s === 'UNDER') return { side: 'UNDER', tone: T.red, rgb: '255,77,109', grad: ['#FF4D6D', '#FF8A4C'] }
+  return { side: null, tone: T.muted2, rgb: '100,110,132', grad: ['#7C869C', '#4B5468'] }
 }
 
 // The coloured edge of a card: which way, and how strongly. Absolutely

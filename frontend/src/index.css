@@ -283,7 +283,7 @@ input, select, button { font-family: inherit; }
    A fixed pseudo-element gets its own compositor layer that simply stays put
    while content scrolls over it. Identical result, painted once. */
 body {
-  background-color: #070707;
+  background-color: #04060B;
 }
 
 body::before {
@@ -292,18 +292,20 @@ body::before {
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-color: #070707;
-  /* THE SAME GROUND AS THE LANDING PAGE. It was two green pools; the hero pairs
-     a green field with a blue one, which is what stops a dark page reading as
-     flat. Same colours, same direction, so crossing the paywall no longer looks
-     like crossing into a different product. */
+  background-color: #05070D;
+  /* THE AURORA (the iOS app's 1.3 colourway, 2026-11-22: the operator asked
+     for a "much more interesting and eyecatching" colourway, then said the
+     website "still looks the same"). A blue-black ground with green
+     top-left, cyan top-right, violet down the right and a faint rose low on
+     the left, over the faint data grid. */
   background-image:
-    radial-gradient(1100px 560px at 12% -10%, rgba(0, 230, 118, 0.10), transparent 64%),
-    radial-gradient(900px 540px at 96% 8%, rgba(66, 165, 245, 0.07), transparent 66%),
-    radial-gradient(900px 520px at 102% 104%, rgba(0, 230, 118, 0.055), transparent 60%),
-    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
-  background-size: auto, auto, auto, 56px 56px, 56px 56px;
+    radial-gradient(1100px 600px at 6% -8%, rgba(0, 230, 118, 0.17), transparent 64%),
+    radial-gradient(900px 560px at 98% 2%, rgba(34, 211, 238, 0.12), transparent 66%),
+    radial-gradient(900px 640px at 104% 52%, rgba(139, 92, 246, 0.12), transparent 64%),
+    radial-gradient(800px 520px at -4% 92%, rgba(255, 77, 109, 0.06), transparent 62%),
+    linear-gradient(rgba(150, 170, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 170, 255, 0.022) 1px, transparent 1px);
+  background-size: auto, auto, auto, auto, 56px 56px, 56px 56px;
 
   /* PROMOTE IT AND LEAVE IT ALONE. Five stacked gradient layers across a 2560px
      desktop viewport is a large raster; on its own compositor layer the browser

@@ -170,7 +170,7 @@ export default function HitRatesBoard({ sport = 'nba', book = 'prizepicks', game
 
   const GRID = `minmax(190px, 1.6fr) 150px 48px 92px${showFd ? ' minmax(120px, 0.8fr)' : ''}`
   const list = (
-    <div style={{ background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
+    <div style={{ background: T.card, border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
       {wide ? (
         <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 12, padding: '10px 14px',
                       borderBottom: `1px solid ${T.glassLine}` }}>

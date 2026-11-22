@@ -111,7 +111,7 @@ export function GameStrip({ sport, games = [], activeGame, onGame }) {
         return (
           <button key={g.key} onClick={() => onGame?.(on ? null : g)} aria-pressed={on} style={{
             flexShrink: 0, width: teams ? 128 : 170, textAlign: 'left', cursor: 'pointer', padding: '8px 10px',
-            borderRadius: 12, background: on ? 'rgba(0,230,118,0.08)' : '#0f0f0f',
+            borderRadius: 12, background: on ? 'rgba(0,230,118,0.08)' : T.card,
             border: `1px solid ${on ? `${T.green}66` : T.glassLine}`,
           }}>
             <div style={{ color: T.muted2, fontSize: 10.5, fontWeight: 600, whiteSpace: 'nowrap' }}>
@@ -129,7 +129,7 @@ export function GameStrip({ sport, games = [], activeGame, onGame }) {
             )}
             <div style={{ display: 'flex', alignItems: 'center', marginTop: 6 }}>
               {g.players.slice(0, 3).map((p, i) => (
-                <span key={p.name} style={{ marginLeft: i ? -6 : 0, borderRadius: 999, boxShadow: '0 0 0 2px #0f0f0f',
+                <span key={p.name} style={{ marginLeft: i ? -6 : 0, borderRadius: 999, boxShadow: `0 0 0 2px ${T.card}`,
                                             display: 'inline-flex' }}>
                   <PlayerPhoto name={p.name} size={18} ring={false} sport={photoSport} />
                 </span>

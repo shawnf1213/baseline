@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { T, useIsWide } from './theme'
+import { T, G, grad, useIsWide } from './theme'
 import { Pager, Spinner } from './bits'
 import PlayerPhoto from './PlayerPhoto'
 import { TeamMark } from './nflviz'
@@ -155,7 +155,7 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
           </div>
           {right}
         </div>
-        <div style={{ background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
+        <div style={{ background: T.card, border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
           {head}
           {loading ? <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><Spinner /></div>
             : !pageRows.length ? <div style={{ color: T.muted, padding: 28, textAlign: 'center' }}>{empty || 'No props match.'}</div>
@@ -227,7 +227,7 @@ export default function Screener({ rows = [], loading, title, sub, right, onOpen
 // ── THE RIGHT RAIL ───────────────────────────────────────────────────────────
 function RailCard({ title, children }) {
   return (
-    <div style={{ background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, padding: 12, marginBottom: 14 }}>
+    <div style={{ background: T.card, border: `1px solid ${T.glassLine}`, borderRadius: 14, padding: 12, marginBottom: 14 }}>
       <div style={{ color: T.white, fontWeight: 800, fontSize: 14, marginBottom: 8 }}>{title}</div>
       {children}
     </div>
@@ -318,7 +318,7 @@ function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist
             return (
               <button key={r.key} onClick={() => onOpen?.(r)} style={{
                 flexShrink: 0, width: 190, display: 'flex', alignItems: 'center', gap: 9, textAlign: 'left',
-                padding: '9px 10px', borderRadius: 12, cursor: 'pointer', background: '#0f0f0f',
+                padding: '9px 10px', borderRadius: 12, cursor: 'pointer', background: T.card,
                 border: `1px solid ${T.glassLine}`,
               }}>
                 <PlayerPhoto name={r.player} size={34} ring={false} sport={r.sport} />
@@ -353,7 +353,7 @@ function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist
         })}
       </div>
 
-      <div style={{ background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
+      <div style={{ background: T.card, border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }}>
         {loading ? <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}><Spinner /></div>
           : !pageRows.length ? <div style={{ color: T.muted, padding: 24, textAlign: 'center' }}>{empty || 'No props match.'}</div>
             : pageRows.map(r => {
@@ -361,12 +361,21 @@ function PhoneScreener({ title, sub, right, loading, empty, rows, pageRows, hist
               const l10 = hitRate(values, r.line, 10)
               const l5 = hitRate(values, r.line, 5)
               const lt = r.lean === 'OVER' ? T.green : r.lean === 'UNDER' ? T.red : T.muted2
+              // THE LEAN AT A GLANCE (the app's 1.3 board rows): a stripe down
+              // the row's edge and a ring round the face, in the lean's colours.
+              const leanGrad = r.lean === 'OVER' ? G.over : r.lean === 'UNDER' ? G.under : null
               return (
                 <div key={r.key} onClick={() => onOpen?.(r)} className="tap-press" style={{
+                  position: 'relative',
                   display: 'grid', gridTemplateColumns: '40px minmax(0, 1fr) 58px 34px', alignItems: 'center', gap: 9,
-                  padding: '10px 10px 10px 12px', borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer',
+                  padding: '10px 10px 10px 12px', borderBottom: '1px solid rgba(150,170,255,0.08)', cursor: 'pointer',
                 }}>
-                  <PlayerPhoto name={r.player} size={40} ring={false} sport={r.sport} />
+                  {leanGrad ? <span aria-hidden style={{ position: 'absolute', left: 0, top: 10, bottom: 10, width: 3,
+                                                         borderRadius: '0 2px 2px 0', background: grad(leanGrad, 180) }} /> : null}
+                  <span style={{ borderRadius: '50%', padding: leanGrad ? 2 : 0, background: leanGrad ? lt : 'transparent',
+                                 display: 'flex', width: 'fit-content' }}>
+                    <PlayerPhoto name={r.player} size={leanGrad ? 36 : 40} ring={false} sport={r.sport} />
+                  </span>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: 'flex', alignItems: 'baseline', gap: 5, minWidth: 0 }}>
                       <span style={{ color: T.white, fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden',

@@ -14,6 +14,12 @@ import { SlipAdd } from './SlipSheet'
 import { teamLeg, tennisLeg } from './useSlip'
 import { gameTime } from './games'
 import { usePickView } from './pickviews'
+import ProjectionCard from './ProjectionCard'
+
+// The NBA defence's rank against this prop's own stat, where the matchup table
+// carries one (combined props have none). For the projection card's facts.
+const MU_KEY = { pts: 'pts', reb: 'reb', ast: 'ast', fg3m: 'fg3m' }
+const rankTone = (r, of) => (r <= of / 3 ? T.red : r > of - of / 3 ? T.green : T.white)
 
 // ── THE PROP PAGE (website revamp, 2026-10-21) ───────────────────────────────
 // Operator: "this whole websites setup compared to ours looks like real
@@ -46,18 +52,8 @@ export function Tile({ k, v, tone, sub }) {
 
 
 // The jump to the full projection (operator, 2026-10-21: "do not have a
-// shortcut to the projection when clicking on a prop anymore").
-function ProjectBtn({ onClick, block }) {
-  if (!onClick) return null
-  return (
-    <button onClick={onClick} style={{
-      minHeight: 38, padding: '0 14px', borderRadius: 10, cursor: 'pointer', whiteSpace: 'nowrap',
-      width: block ? '100%' : 'auto', marginTop: block ? 12 : 0,
-      background: 'rgba(0,230,118,0.08)', border: `1px solid ${T.green}55`, color: T.green,
-      fontFamily: T.font, fontWeight: 700, fontSize: 13,
-    }}>Full projection →</button>
-  )
-}
+// shortcut to the projection when clicking on a prop anymore") is the
+// projection card's "Full projection →" (ProjectionCard.jsx).
 
 function Rk({ r, of = 30 }) {
   if (!r) return <span style={{ color: T.muted2 }}>—</span>
@@ -190,39 +186,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
                               edge, _pick: row }, sport, book) : null
 
   const goProject = onProject ? () => onProject({ sport, player, team, prop, line }) : null
-  const tiles = (
-    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
-                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
-                  marginTop: wide ? 0 : 14 }}>
-      <Tile k="Proj" v={one(proj)} tone={st.tone} sub={lean || ' '} />
-      <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
-      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
-      <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} sub={pOver != null ? `P(over) ${Math.round(pOver * 100)}%` : ' '} />
-      <Tile k="L10 avg" v={one(avg10)} />
-      <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
-            tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
-            sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
-    </div>
-  )
-  const header = (
-    <div style={{ ...panel, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
-        <PlayerPhoto name={player} size={wide ? 60 : 52} sport={A.photo} />
-        <div style={{ minWidth: 0, flex: wide ? '0 0 220px' : '1 1 auto' }}>
-          <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
-          <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
-            {[team, position, opponent ? `${res?.home === false ? '@' : 'vs'} ${opponent}` : '',
-              gameTime(row?.[A.startKey] || ctx.tipoff)].filter(Boolean).join(' · ')}
-          </div>
-        </div>
-        {wide ? tiles : null}
-        {wide ? <ProjectBtn onClick={goProject} /> : null}
-        {leg ? <SlipAdd leg={leg} size={34} /> : null}
-      </div>
-      {wide ? null : tiles}
-      {wide ? null : <ProjectBtn onClick={goProject} block />}
-    </div>
-  )
+  // The six-tile header became the projection card (below, 1.3).
 
   const propTabs = mine.length > 1 ? (
     <div className="no-scrollbar" style={{ display: 'flex', gap: 4, overflowX: 'auto', marginBottom: T.s2 }}>
@@ -281,22 +245,48 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
     </div>
   )
 
-  const trendTxt = last5.length >= 3 && prior.length >= 5 ? (() => {
-    const a = mean(last5), b = mean(prior)
-    const dir = a > b + 0.05 ? 'up' : a < b - 0.05 ? 'down' : 'level'
-    return `${one(a)} a game over his last ${last5.length}, ${dir === 'level' ? 'level with' : `${dir} from`} ${one(b)} in the ${prior.length} before.`
-  })() : null
   const minutes5 = mean(games.slice(0, 5).map(g => g.min).filter(v => typeof v === 'number'))
+
+  // THE PROJECTION CARD (the app's 1.3 card): the whole read on one screen.
+  // Its facts carry the recent trend (L5 against the fifteen before, minutes
+  // over the last five) that had its own panel, and the opponent's defence
+  // against this stat.
+  const facts = []
+  if (sport === 'nba') {
+    if (minutes5 != null) facts.push({ k: 'Min L5', v: minutes5.toFixed(1) })
+    if (last5.length >= 3 && prior.length >= 5) {
+      const a = mean(last5), b = mean(prior)
+      const up = a > b + 0.05, down = a < b - 0.05
+      facts.push({ k: 'L5 avg', v: `${a.toFixed(1)} ${up ? '↑' : down ? '↓' : '→'}`, tone: up ? T.green : down ? T.red : undefined })
+    }
+    const ms = MU_KEY[prop] && mu?.ready ? mu?.stats?.[MU_KEY[prop]] : null
+    const r = ms?.vs_pos_rank || ms?.rank || null
+    if (r && opponent) facts.push({ k: `${opponent} D`, v: `${ordinal(r)} of 30`, tone: rankTone(r, 30) })
+  } else {
+    const or0 = res?.opponent_rank || null
+    const of = or0?.of || 32
+    if (or0?.rank && opponent) facts.push({ k: `${opponent} D`, v: `${ordinal(or0.rank)} of ${of}`, tone: rankTone(or0.rank, of) })
+    const f = typeof res?.opponent_factor === 'number' ? res.opponent_factor : null
+    if (f != null && Math.abs(f - 1) >= 0.005) facts.push({ k: 'Matchup', v: `×${f.toFixed(2)}`, tone: f > 1 ? T.green : T.red })
+  }
+  const card = (
+    <ProjectionCard sport={A.photo} player={player}
+                    sub={[team, position, opponent ? `${res?.home === false ? '@' : 'vs'} ${opponent}` : '',
+                          gameTime(row?.[A.startKey] || ctx.tipoff)].filter(Boolean).join(' · ')}
+                    propLabel={propName} proj={proj} line={line}
+                    lineLabel={book === 'underdog' ? 'Underdog' : 'PrizePicks'} lean={lean} conf={conf} pOver={pOver}
+                    wins={RANGES.filter(r => ['L5', 'L10', 'L20', 'H2H'].includes(r.key))
+                      .map(r => ({ label: r.label, rate: rates[r.key] }))}
+                    avg={{ label: 'L10 avg', value: avg10 }}
+                    games={games.slice(0, 10).reverse()} gamesWord="games"
+                    facts={facts} onProject={goProject}
+                    slip={leg ? <SlipAdd leg={leg} size={34} /> : null} />
+  )
 
   const detail = (
     <div style={{ display: 'grid', gap: T.s2, gridTemplateColumns: wide ? 'repeat(2, minmax(0, 1fr))' : '1fr',
                   alignItems: 'start' }}>
       <div>
-        <div style={panel}>
-          <div style={{ ...label, marginBottom: 6 }}>Recent trend</div>
-          <div style={{ color: T.white, fontSize: 13.5 }}>{trendTxt || 'Not enough games yet.'}</div>
-          {minutes5 != null ? <div style={{ color: T.muted, fontSize: 12, marginTop: 4 }}>{one(minutes5)} minutes a game over his last 5.</div> : null}
-        </div>
         {row || other ? <div style={panel}>
           <div style={{ ...label, marginBottom: 6 }}>Lines</div>
           {[[book, row], [other?.book, other]].filter(([, r]) => r).map(([b, r]) => {
@@ -461,7 +451,7 @@ export default function PropPage({ ctx, rows = [], book = 'prizepicks', onBack, 
       <div style={{ display: 'grid', gap: T.s3, alignItems: 'start',
                     gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : '1fr' }}>
         <div style={{ minWidth: 0 }}>
-          {header}
+          {card}
           {propTabs}
           {chart}
           {detail}
@@ -562,38 +552,25 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
     surface: surface || row?.surface, court: proj?.court || row?.tournament || '',
     prop: row?.propType, line: row?.line,
   }) : null
-  const tiles = (
-    <div style={{ flex: 1, display: 'grid', gap: wide ? 14 : 12, minWidth: 0,
-                  gridTemplateColumns: wide ? 'repeat(6, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
-                  marginTop: wide ? 0 : 14 }}>
-      <Tile k="Proj" v={one(proj?.projection)} tone={st.tone} sub={lean || ' '} />
-      <Tile k="Line" v={line ?? '—'} sub={book === 'underdog' ? 'Underdog' : 'PrizePicks'} />
-      <Tile k="Edge" v={edge != null ? `${edge > 0 ? '+' : ''}${edge.toFixed(1)}` : '—'} tone={st.tone} />
-      <Tile k="Conf" v={conf != null ? Math.round(conf) : '—'} />
-      <Tile k={`L10 ${surface || ''}`} v={one(avg10)} />
-      <Tile k="Over L10" v={rates.L10 ? `${rates.L10.o}/${rates.L10.n}` : '—'}
-            tone={rates.L10 ? (rates.L10.pct >= 60 ? T.green : rates.L10.pct <= 40 ? T.red : T.white) : T.white}
-            sub={rates.L10 ? `${rates.L10.pct}%` : ' '} />
-    </div>
-  )
-  const header = (
-    <div style={{ ...panel, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: wide ? 14 : 12 }}>
-        <PlayerPhoto name={player} size={wide ? 60 : 52} sport="tennis" />
-        <div style={{ minWidth: 0, flex: wide ? '0 0 240px' : '1 1 auto' }}>
-          <div style={{ fontSize: wide ? 22 : 20, fontWeight: 800, color: T.white, lineHeight: 1.1 }}>{player}</div>
-          <div style={{ color: T.muted, fontSize: 12.5, marginTop: 3 }}>
-            {[tour || row?.tour, opponent ? `vs ${opponent}` : '', surface || row?.surface,
-              gameTime(row?.startTs || proj?.start)].filter(Boolean).join(' · ')}
-          </div>
-        </div>
-        {wide ? tiles : null}
-        {wide ? <ProjectBtn onClick={pid ? goProject : null} /> : null}
-        {leg ? <SlipAdd leg={leg} size={34} /> : null}
-      </div>
-      {wide ? null : tiles}
-      {wide ? null : <ProjectBtn onClick={pid ? goProject : null} block />}
-    </div>
+  // THE PROJECTION CARD (the app's 1.3 card): the whole read on one screen,
+  // with the head-to-head (and this surface's) as its fact.
+  const tFacts = []
+  if (h2h && Number(h2h.p1_wins || 0) + Number(h2h.p2_wins || 0) > 0) {
+    tFacts.push({ k: 'H2H', v: `${h2h.p1_wins}–${h2h.p2_wins}`
+      + (h2h.surface_matches ? ` · ${surface || 'Surface'} ${h2h.surface_p1_wins}–${h2h.surface_p2_wins}` : '') })
+  }
+  const card = (
+    <ProjectionCard sport="tennis" player={player}
+                    sub={[tour || row?.tour, opponent ? `vs ${opponent}` : '', surface || row?.surface,
+                          gameTime(row?.startTs || proj?.start)].filter(Boolean).join(' · ')}
+                    propLabel={prop} proj={proj?.projection} line={line}
+                    lineLabel={book === 'underdog' ? 'Underdog' : 'PrizePicks'} lean={lean} conf={conf}
+                    wins={T_RANGES.map(r => ({ label: r.key === 'ALL' ? r.label : `${r.label} ${surface || ''}`.trim(),
+                                               rate: rates[r.key] }))}
+                    avg={{ label: surface ? `Avg ${surface}` : 'L10 avg', value: avg10 }}
+                    games={surf.slice(0, 10).reverse()} gamesWord={surface ? `on ${surface}` : 'matches'}
+                    facts={tFacts} onProject={pid ? goProject : null}
+                    slip={leg ? <SlipAdd leg={leg} size={34} /> : null} />
   )
 
   const tabs = mine.length > 1 ? (
@@ -707,7 +684,7 @@ export function TennisPropPage({ ctx, rows = [], book = 'prizepicks', onBack, on
       ) : null}
       <div style={{ display: 'grid', gap: T.s3, alignItems: 'start',
                     gridTemplateColumns: wide ? 'minmax(0, 1fr) 340px' : '1fr' }}>
-        <div style={{ minWidth: 0 }}>{header}{tabs}{chart}</div>
+        <div style={{ minWidth: 0 }}>{card}{tabs}{chart}</div>
         <div style={{ minWidth: 0, position: wide ? 'sticky' : 'static', top: 120 }}>{side}</div>
       </div>
     </div>

@@ -15,7 +15,7 @@ import { gameTime } from './games'
 // confidence. A name filter on top. Tennis opens the player dashboard; NBA and
 // NFL open the prop page on that best line.
 const HEAD = { fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: T.muted2 }
-const panelStyle = { background: '#0f0f0f', border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }
+const panelStyle = { background: T.card, border: `1px solid ${T.glassLine}`, borderRadius: 14, overflow: 'hidden' }
 
 // A tennis row's price lives in project.js, which caches on player, prop and
 // line and joins anything already in flight — so when the board has queued
@@ -147,7 +147,7 @@ export default function PlayersTab({ boards, loading, onOpenPlayer, sport = 'ten
             {recent.map(p => (
               <button key={p.id || p.name} onClick={() => openRecent(p)} style={{
                 flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px 6px 6px', borderRadius: 999,
-                background: '#0f0f0f', border: `1px solid ${T.glassLine}`, cursor: 'pointer',
+                background: T.card, border: `1px solid ${T.glassLine}`, cursor: 'pointer',
               }}>
                 <PlayerPhoto id={p.id} name={p.name} size={26} ring={false} sport={sport} />
                 <span style={{ color: T.white, fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap' }}>{p.name}</span>
