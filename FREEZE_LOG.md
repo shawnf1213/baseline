@@ -7963,3 +7963,45 @@ identities), all pass:
 - cleanup cleared both test clocks.
 
 The iPhone check (`preview_live_check.py`) passes again on this deploy.
+
+## Entry 102 — iOS 1.3: the projection on one screen, a new colourway (operator 2026-11-21)
+
+**Operator words.** "i would like a new build for the app, projection pages,
+etc still look very plain and clumped together, if someone wanted to take a
+screenshot of the full projection it would take about 2-3 screenshots /
+colorway could also be much more interesting and eyecatching"
+
+**What changes (app only, `mobile/`, 1.3.0).**
+- **The projection card** (`components/ProjectionCard.tsx`) heads every prop
+  page and projection and fits on one phone screen. It holds:
+  - our number against the line, the edge and a confidence ring;
+  - the hit rates per window and the last ten as bars against the line;
+  - tennis: each player's key serve & return numbers;
+  - framing facts;
+  - the BASELINE mark.
+
+  It replaces the six-tile header.
+- **The Project form folds** into one bar once an answer is shown.
+- **New colourway**, the app's own (`theme.ts`; the website keeps its
+  palette):
+  - blue-black ground with an aurora glow;
+  - OVER green → cyan and UNDER rose → orange gradients;
+  - violet for the market and ratings;
+  - Board rows carry a lean stripe and ring.
+
+  Still dark, still the brand green (memory: the app stays dark).
+- **Tighter detail sections** (serve & return lists, one-line tags, smaller
+  duel rows, schedule "Show all"). The legend fix ("Your line line").
+- **Not touched:** any projection, confidence, qualification or ranking
+  logic; the backend; the bot; the website.
+
+**Checked.** `tsc --noEmit` clean. Design checked on the web export with live
+data (scratchpad `launch/capture_13.js`). The full tennis projection, under
+the folded bar, fits one 6.9" screen.
+
+**Build.** 1.3.0 build 19, EAS 203b6e4b, branch `ios-1.3` = `479fe5f`, for
+TestFlight. App Store review waits for his word. Notes and the What's New
+draft are in `mobile/docs/release-1.3.md`.
+
+**1.2 is live** (App Store 1.2 READY_FOR_SALE, build 18): the account-first
+preview (Entries 100/101) is in the store app.
