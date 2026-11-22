@@ -43,6 +43,8 @@ colorway could also be much more interesting and eyecatching". Same flow as
 ## Build
 - Version 1.3.0, build 19, EAS `203b6e4b-014d-4270-a260-c74932fba2c1`.
 - Cut from branch `ios-1.3` (worktree `E:\tmp\ios-1.3`, `479fe5f`).
+- Uploaded to App Store Connect 2026-11-22 ~10:00 ET (EAS submission
+  `015f38b4`). It goes to TestFlight's internal group "Baseline".
 - Design checked on the web export before building (scratchpad
   `launch/capture_13.js`, live data): the Board, a tennis prop page and its
   full projection, and an NBA prop page.
