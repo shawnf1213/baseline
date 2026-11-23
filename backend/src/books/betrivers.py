@@ -21,23 +21,34 @@ READING A BET OFFER. Player props are betOfferType "Player Occurrence Line".
   two-way rung (NHL "at least 1 assists").
 Only full-game criteria are read ("- Including Overtime"); halves, quarters
 (except NBA 1Q points, a market of its own) and "next/first scorer" are not.
+
+GAME LINES (fetch_games). The listView asked with `useCombined=true` carries
+every event's three MAIN offers — "Moneyline" (betOfferType Match, tag MAIN),
+"Point Spread" / "Puck Line" (Handicap, MAIN_LINE), "Total Points" / "Total
+Goals" (Over/Under, MAIN_LINE) — so games are one call per sport. Outcome
+`participant` names the team (OT_ONE is the home side); the home outcome's
+line/1000 is the home spread. The props fetch reads the same listing, kept
+SHARED_TTL seconds, so collect() then collect_games() cost one listing.
 """
 from __future__ import annotations
 
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
 from .http import get_json
-from .schema import Offer, american_from_decimal, parse_american
+from .schema import GameLine, Offer, american_from_decimal, parse_american
 
 NAME = "betrivers"
 LABEL = "BetRivers"
 KIND = "sportsbook"
 SPORTS = ("nba", "nfl", "nhl")
+SHARED_TTL = 60.0
 
 _BASE = "https://eu-offering-api.kambicdn.com/offering/v2018/rsiusnj"
 _Q = {"lang": "en_US", "market": "US"}
+_LIST_Q = dict(_Q, useCombined="true")
 _PATHS = {"nba": "basketball/nba/all/all", "nfl": "american_football/nfl/all/all",
           "nhl": "ice_hockey/nhl/all/all"}
 _HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168}
@@ -236,11 +247,101 @@ def _one_main(offers: list) -> None:
                 o.kind = "alt"
 
 
+_lock = threading.Lock()
+_shared = {}            # path -> (fetched at, listing): props and games share it
+
+
+def _listing(path: str) -> dict:
+    with _lock:
+        hit = _shared.get(path)
+        if hit and time.time() - hit[0] < SHARED_TTL:
+            return hit[1]
+    js = get_json(f"{_BASE}/listView/{path}/matches.json", params=_LIST_Q)
+    with _lock:
+        _shared[path] = (time.time(), js)
+    return js
+
+
+def _game_market(bo: dict):
+    """A listing bet offer -> 'moneyline' / 'spread' / 'total', or None."""
+    typ = (bo.get("betOfferType") or {}).get("name")
+    tags = set(bo.get("tags") or [])
+    if typ == "Match" and "MAIN" in tags:
+        return "moneyline"
+    if typ == "Handicap" and "MAIN_LINE" in tags:
+        return "spread"
+    if typ == "Over/Under" and "MAIN_LINE" in tags:
+        return "total"
+    return None
+
+
+def parse_games(sport: str, listing: dict, now: float = None) -> list:
+    """The combined listing's main offers -> GameLines. Pure."""
+    now = time.time() if now is None else now
+    horizon = now + _HORIZON_H.get(sport, 36) * 3600
+    out = []
+    for item in listing.get("events") or []:
+        ev = item.get("event") or {}
+        if ev.get("state") != "NOT_STARTED":
+            continue
+        start = _iso(ev.get("start"))
+        home, away = ev.get("homeName"), ev.get("awayName")
+        if not start or not home or not away or not (now < _epoch(start) <= horizon):
+            continue
+        common = dict(book=NAME, sport=sport, home=home, away=away, start=start,
+                      event_id=str(ev.get("id")), fetched_at=now)
+        seen = set()
+        for bo in item.get("betOffers") or []:
+            market = _game_market(bo)
+            if not market or market in seen:
+                continue
+            side = {}
+            line = None
+            for o in bo.get("outcomes") or []:
+                if (o.get("status") or "OPEN") != "OPEN":
+                    continue
+                t = (o.get("type") or "").upper()
+                who = o.get("participant")
+                if t == "OT_OVER":
+                    key = "over"
+                elif t == "OT_UNDER":
+                    key = "under"
+                elif who == home or (who is None and t == "OT_ONE"):
+                    key = "home"
+                elif who == away or (who is None and t == "OT_TWO"):
+                    key = "away"
+                else:
+                    continue
+                side[key] = _price(o)
+                if o.get("line") is not None:
+                    ln = float(o["line"]) / 1000.0
+                    if key in ("home", "over", "under"):
+                        line = ln
+                    elif key == "away" and line is None:
+                        line = -ln
+            if market == "total":
+                g = GameLine(market="total", line=line, over=side.get("over"), under=side.get("under"), **common)
+            else:
+                g = GameLine(market=market, line=line if market == "spread" else None,
+                             home_price=side.get("home"), away_price=side.get("away"), **common)
+            if g.ok():
+                seen.add(market)
+                out.append(g)
+    return out
+
+
+def fetch_games(sport: str) -> list:
+    path = _PATHS.get(sport)
+    if not path:
+        return []
+    return parse_games(sport, _listing(path))
+
+
 def fetch(sport: str) -> list:
     path = _PATHS.get(sport)
     if not path:
         return []
-    listing = get_json(f"{_BASE}/listView/{path}/matches.json", params=_Q)
+    listing = _listing(path)
     now = time.time()
     horizon = now + _HORIZON_H.get(sport, 36) * 3600
     ids = []

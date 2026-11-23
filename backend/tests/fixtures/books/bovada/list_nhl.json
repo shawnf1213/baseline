@@ -1,0 +1,238 @@
+[
+ {
+  "events": [
+   {
+    "id": "34085195",
+    "description": "Away Goals @ Home Goals",
+    "link": "/hockey/nhl/away-goals-home-goals-202611231907",
+    "startTime": 1795478820000,
+    "live": false,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "Home Goals",
+      "home": true
+     },
+     {
+      "name": "Away Goals",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "547598297",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "44.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-105",
+           "decimal": "1.952381",
+           "handicap": "44.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547598295",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Away Goals",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+155",
+           "decimal": "2.550"
+          }
+         },
+         {
+          "description": "Home Goals",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-180",
+           "decimal": "1.555556"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547598296",
+        "description": "Puck Line",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Away Goals",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "2.5"
+          }
+         },
+         {
+          "description": "Home Goals",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "EVEN",
+           "decimal": "2.00",
+           "handicap": "-2.5"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "33987823",
+    "description": "Columbus Blue Jackets @ New Jersey Devils",
+    "link": "/hockey/nhl/columbus-blue-jackets-new-jersey-devils-202611231908",
+    "startTime": 1795478880000,
+    "live": false,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "New Jersey Devils",
+      "home": true
+     },
+     {
+      "name": "Columbus Blue Jackets",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "546927904",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Columbus Blue Jackets",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+168",
+           "decimal": "2.68"
+          }
+         },
+         {
+          "description": "New Jersey Devils",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-198",
+           "decimal": "1.505051"
+          }
+         }
+        ]
+       },
+       {
+        "id": "546927908",
+        "description": "Puck Line",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Columbus Blue Jackets",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-147",
+           "decimal": "1.680272",
+           "handicap": "1.5"
+          }
+         },
+         {
+          "description": "New Jersey Devils",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "+127",
+           "decimal": "2.27",
+           "handicap": "-1.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "546927601",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "6.0"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-105",
+           "decimal": "1.952381",
+           "handicap": "6.0"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

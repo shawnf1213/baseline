@@ -22,21 +22,29 @@ The O/U subcategories carry two selections per market (Over/Under, `points`
 the line, `displayOdds.american` with a unicode minus, `main` true on the
 book's main line). "TD Scorer" / "Anytime Goalscorer" carry one selection per
 player: a one-sided 1+ rung -> line 0.5, kind "ladder".
+
+GAME LINES (fetch_games). The league payload already carries each game's
+main "Game Lines" markets — Moneyline, Spread (NHL "Puck Line"), Total —
+with outcomeType Home/Away/Over/Under, `points`, `main` true. So games cost
+no request beyond that one call, and the payload is kept SHARED_TTL seconds
+for whichever of fetch / fetch_games runs second.
 """
 from __future__ import annotations
 
+import threading
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
 
 from .http import get_json
-from .schema import Offer, parse_american
+from .schema import GameLine, Offer, parse_american
 
 NAME = "draftkings"
 LABEL = "DraftKings"
 KIND = "sportsbook"
 SPORTS = ("nba", "nfl", "nhl")
 IMPERSONATE = True
+SHARED_TTL = 60.0
 
 _BASE = "https://sportsbook-nash.draftkings.com/api/sportscontent/dkusnj/v1"
 _HEADERS = {"Referer": "https://sportsbook.draftkings.com/",
@@ -175,11 +183,83 @@ def parse_sub(sport: str, market: str, payload: dict, now: float = None) -> list
     return [o for o in out if o.ok()]
 
 
+_lock = threading.Lock()
+_shared = {}            # league id -> (fetched at, league payload)
+
+
+def _catalogue(lg: int) -> dict:
+    """The league payload (catalogue + game lines), shared for SHARED_TTL."""
+    with _lock:
+        hit = _shared.get(lg)
+        if hit and time.time() - hit[0] < SHARED_TTL:
+            return hit[1]
+    js = get_json(f"{_BASE}/leagues/{lg}", headers=_HEADERS, impersonate=IMPERSONATE)
+    with _lock:
+        _shared[lg] = (time.time(), js)
+    return js
+
+
+_GAME_MARKETS = {"Moneyline": "moneyline", "Spread": "spread", "Puck Line": "spread",
+                 "Run Line": "spread", "Total": "total"}
+
+
+def parse_games(sport: str, payload: dict, now: float = None) -> list:
+    """The league payload's main Moneyline / Spread / Total -> GameLines. Pure."""
+    now = time.time() if now is None else now
+    horizon = now + _HORIZON_H.get(sport, 36) * 3600
+    events = _events(payload)
+    sels = defaultdict(list)
+    for s in payload.get("selections") or []:
+        sels[str(s.get("marketId"))].append(s)
+    out, seen = [], set()
+    for m in payload.get("markets") or []:
+        market = _GAME_MARKETS.get(((m.get("marketType") or {}).get("name") or "").strip())
+        eid = str(m.get("eventId"))
+        info = events.get(eid) or {}
+        start = info.get("start")
+        if not market or (eid, market) in seen or not info.get("home") or not info.get("away"):
+            continue
+        if not start or not (now < _epoch(start) <= horizon):
+            continue
+        side = {}
+        line = None
+        for s in sels.get(str(m.get("id"))) or []:
+            if s.get("main") is False:
+                continue
+            price = parse_american((s.get("displayOdds") or {}).get("american"))
+            ot = (s.get("outcomeType") or s.get("label") or "").strip().lower()
+            if price is None or ot not in ("home", "away", "over", "under"):
+                continue
+            side[ot] = price
+            if s.get("points") is not None and (ot in ("home", "over", "under")
+                                                or (ot == "away" and line is None)):
+                pts = float(s["points"])
+                line = -pts if (ot == "away" and market == "spread") else pts
+        common = dict(book=NAME, sport=sport, home=info["home"], away=info["away"], start=start,
+                      event_id=eid, fetched_at=now)
+        if market == "total":
+            g = GameLine(market="total", line=line, over=side.get("over"), under=side.get("under"), **common)
+        else:
+            g = GameLine(market=market, line=line if market == "spread" else None,
+                         home_price=side.get("home"), away_price=side.get("away"), **common)
+        if g.ok():
+            seen.add((eid, market))
+            out.append(g)
+    return out
+
+
+def fetch_games(sport: str) -> list:
+    lg = _LEAGUES.get(sport)
+    if lg is None:
+        return []
+    return parse_games(sport, _catalogue(lg))
+
+
 def fetch(sport: str) -> list:
     lg = _LEAGUES.get(sport)
     if lg is None:
         return []
-    catalogue = get_json(f"{_BASE}/leagues/{lg}", headers=_HEADERS, impersonate=IMPERSONATE)
+    catalogue = _catalogue(lg)
     wanted = _SUBS.get(sport, {})
     now = time.time()
     out = []

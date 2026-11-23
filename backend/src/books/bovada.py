@@ -26,19 +26,30 @@ READING A MARKET (period "Game" only, except CS2 "Map 1"):
   (DFS books list handles). Period "Game" is the whole match, so it is Map 1
   kills only when the event is a best-of-one (no Map 2 / Map 3 markets); a
   best-of-three's match total has no canonical key and is skipped.
+
+GAME LINES (fetch_games). The sport listing itself carries each event's
+"Game Lines" group — Moneyline, Point Spread (NHL "Puck Line"), Total — per
+period; the main lines are period "Game" (period.main true). So games are the
+one listing call per sport, no event pages, at the same 1.5 s pacing; the
+props fetch reads the same listing, kept SHARED_TTL seconds. The home
+outcome's handicap is the home spread. Skipped: the "Away Goals @ Home Goals"
+novelty event, and CS2 best-of-one spreads/totals, which are period "Map 1"
+ROUND lines (only a best-of-three's period "Game" map lines are match lines).
 """
 from __future__ import annotations
 
 import re
+import threading
 import time
 
 from .http import Unavailable, get_json
-from .schema import Offer, american_from_decimal, parse_american
+from .schema import GameLine, Offer, american_from_decimal, parse_american
 
 NAME = "bovada"
 LABEL = "Bovada"
 KIND = "sportsbook"
 SPORTS = ("nba", "nfl", "nhl", "cs2")
+SHARED_TTL = 60.0
 
 _BASE = "https://www.bovada.lv/services/sports/event/coupon/events/A/description"
 _PATHS = {"nba": "basketball/nba", "nfl": "football/nfl", "nhl": "hockey/nhl",
@@ -255,12 +266,124 @@ def _ou_rungs(m: dict) -> list:
              "kind": "main" if ln == main else "alt"} for ln, s in sorted(by_line.items())]
 
 
+_lock = threading.Lock()
+_shared = {}            # path -> (fetched at, listing): props and games share it
+
+
+def _listing(path: str):
+    with _lock:
+        hit = _shared.get(path)
+        if hit and time.time() - hit[0] < SHARED_TTL:
+            return hit[1]
+    js = get_json(f"{_BASE}/{path}", params={"preMatchOnly": "true", "lang": "en"},
+                  min_interval=_MIN_INTERVAL)
+    with _lock:
+        _shared[path] = (time.time(), js)
+    return js
+
+
+_GAME_MARKETS = {"Moneyline": "moneyline", "Point Spread": "spread", "Puck Line": "spread",
+                 "Run Line": "spread", "Total": "total"}
+_NOVELTY = re.compile(r"^(home|away)\b", re.I)          # "Home Goals" / "Away Goals"
+
+
+def _spread_rung(m: dict):
+    """A spread market -> (home line, home price, away price), the most balanced
+    pair when the market carries more than one."""
+    by = {}
+    for oc in m.get("outcomes") or []:
+        if not _open(oc):
+            continue
+        t = (oc.get("type") or "").upper()
+        try:
+            hc = float((oc.get("price") or {}).get("handicap"))
+        except (TypeError, ValueError):
+            continue
+        price = _price(oc)
+        if price is None or t not in ("H", "A"):
+            continue
+        home_line = hc if t == "H" else -hc
+        by.setdefault(home_line, {})["home" if t == "H" else "away"] = price
+    full = [ln for ln, s in by.items() if "home" in s and "away" in s]
+    if not full:
+        return None
+    ln = min(full, key=lambda x: (abs(_implied(by[x]["home"]) - _implied(by[x]["away"])), x))
+    return ln, by[ln]["home"], by[ln]["away"]
+
+
+def parse_games(sport: str, listing, now: float = None) -> list:
+    """The sport listing's "Game Lines" (period Game) -> GameLines. Pure."""
+    now = time.time() if now is None else now
+    horizon = now + _HORIZON_H.get(sport, 36) * 3600
+    out = []
+    for grp in listing if isinstance(listing, list) else []:
+        for ev in grp.get("events") or []:
+            try:
+                t = float(ev.get("startTime")) / 1000.0
+            except (TypeError, ValueError):
+                continue
+            if ev.get("live") or not (now < t <= horizon):
+                continue
+            home = away = None
+            for c in ev.get("competitors") or []:
+                if c.get("home"):
+                    home = c.get("name")
+                else:
+                    away = c.get("name")
+            if not home or not away or _NOVELTY.match(home) or _NOVELTY.match(away):
+                continue
+            link = ev.get("link")
+            common = dict(book=NAME, sport=sport, home=home, away=away, start=_iso_ms(ev.get("startTime")),
+                          event_id=str(ev.get("id") or ""),
+                          url=f"https://www.bovada.lv/sports{link}" if link else None, fetched_at=now)
+            seen = set()
+            for dg in ev.get("displayGroups") or []:
+                if dg.get("description") != "Game Lines":
+                    continue
+                for m in dg.get("markets") or []:
+                    market = _GAME_MARKETS.get((m.get("description") or "").strip())
+                    period = m.get("period") or {}
+                    if not market or market in seen or period.get("description") != "Game":
+                        continue                 # halves, quarters, CS2 "Map 1" round lines
+                    if period.get("main") is False or m.get("status", "O") != "O":
+                        continue
+                    g = None
+                    if market == "moneyline":
+                        side = {}
+                        for oc in m.get("outcomes") or []:
+                            t = (oc.get("type") or "").upper()
+                            if _open(oc) and t in ("H", "A"):
+                                side["home" if t == "H" else "away"] = _price(oc)
+                        g = GameLine(market="moneyline", home_price=side.get("home"),
+                                     away_price=side.get("away"), **common)
+                    elif market == "spread":
+                        r = _spread_rung(m)
+                        if r:
+                            g = GameLine(market="spread", line=r[0], home_price=r[1], away_price=r[2], **common)
+                    else:
+                        rungs = [r for r in _ou_rungs(m) if r["kind"] == "main"]
+                        if rungs:
+                            r = rungs[0]
+                            g = GameLine(market="total", line=r["line"], over=r["over"], under=r["under"],
+                                         **common)
+                    if g is not None and g.ok():
+                        seen.add(market)
+                        out.append(g)
+    return out
+
+
+def fetch_games(sport: str) -> list:
+    path = _PATHS.get(sport)
+    if not path:
+        return []
+    return parse_games(sport, _listing(path))
+
+
 def fetch(sport: str) -> list:
     path = _PATHS.get(sport)
     if not path:
         return []
-    listing = get_json(f"{_BASE}/{path}", params={"preMatchOnly": "true", "lang": "en"},
-                       min_interval=_MIN_INTERVAL)
+    listing = _listing(path)
     now = time.time()
     horizon = now + _HORIZON_H.get(sport, 36) * 3600
     links = []

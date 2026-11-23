@@ -58,23 +58,26 @@ function Movement({ history, now }) {
   )
 }
 
-export default function PropDetail({ row, siblings = [], onBack, onSwitch, onPick, picked, prefBooks }) {
+export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks }) {
   // Per-prop state is keyed on the prop, so switching props resets it without
   // an effect: a stale key reads as "not chosen / not loaded yet".
-  const propKey = `${row.sport}|${row.player_key}|${row.market}`
+  const propKey = `${feedRow.sport}|${feedRow.player_key}|${feedRow.market}`
+  // The feed row draws the page at once; the prop's own read (/api/books/prop)
+  // then adds the alternates, the last 20 games and the line's movement.
+  const [histState, setHistState] = useState({ key: null, data: null, row: null, at: 0 })
+  const hist = histState.key === propKey ? histState.data : null
+  const row = (histState.key === propKey && histState.row) ? { ...feedRow, ...histState.row } : feedRow
   const [sidePick, setSidePick] = useState({ key: propKey, side: null })
   const side = (sidePick.key === propKey && sidePick.side) || leadSide(row)
   const setSide = (s) => setSidePick({ key: propKey, side: s })
   const [win, setWin] = useState('l20')
-  const [histState, setHistState] = useState({ key: null, data: null, at: 0 })
-  const hist = histState.key === propKey ? histState.data : null
   useEffect(() => {
     const ac = new AbortController()
-    fetchBooksProp(row.sport, row.player, row.market, ac.signal)
-      .then(d => setHistState({ key: propKey, data: d?.history || {}, at: Date.now() / 1000 }))
-      .catch(() => { if (!ac.signal.aborted) setHistState({ key: propKey, data: {}, at: Date.now() / 1000 }) })
+    fetchBooksProp(feedRow.sport, feedRow.player, feedRow.market, ac.signal)
+      .then(d => setHistState({ key: propKey, data: d?.history || {}, row: d?.row || null, at: Date.now() / 1000 }))
+      .catch(() => { if (!ac.signal.aborted) setHistState({ key: propKey, data: {}, row: null, at: Date.now() / 1000 }) })
     return () => ac.abort()
-  }, [row.sport, row.player, row.market, propKey])
+  }, [feedRow.sport, feedRow.player, feedRow.market, propKey])
 
   const o = row.ours
   const books = orderedBooks(row, prefBooks)
@@ -191,7 +194,7 @@ export default function PropDetail({ row, siblings = [], onBack, onSwitch, onPic
                   <div style={{ fontWeight: 800, fontSize: 14 }}>{bookMeta(b).label}</div>
                   <div style={{ fontSize: 11.5, color: T.muted }}>
                     {e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}` : e.kind === 'main' ? 'main line' : e.kind || 'ladder'}
-                    {(e.alts || []).length ? ` · ${(e.alts || []).length} alt` : ''}
+                    {(e.n_alts ?? (e.alts || []).length) ? ` · ${e.n_alts ?? (e.alts || []).length} alt` : ''}
                   </div>
                 </div>
                 <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 18, width: 52, textAlign: 'right' }}>{fmtLine(e.line)}</div>

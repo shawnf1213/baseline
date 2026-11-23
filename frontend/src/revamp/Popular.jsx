@@ -10,10 +10,10 @@ function CrowdBar({ pop }) {
   const c = pop?.crowd
   const pp = pop?.prizepicks
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5, color: T.muted, margin: '0 4px 8px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px', fontSize: 12.5, color: T.muted, margin: '0 4px 8px', minWidth: 0 }}>
       {pp ? <span><b style={{ color: T.white }}>{pp.count.toLocaleString()}</b> PrizePicks entries</span> : null}
       {c ? (
-        <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ whiteSpace: 'nowrap' }}>Sleeper crowd</span>
           <span style={{ flex: 1, height: 6, borderRadius: 4, overflow: 'hidden', display: 'flex', background: 'rgba(255,255,255,0.06)' }}>
             <span style={{ width: `${c.over * 100}%`, background: T.green }} />
@@ -42,9 +42,9 @@ export default function Popular({ sport, slip, onPick, onOpen, prefBooks, wide }
   if (!rows.length) return <EmptyState title="Nothing trending" hint="PrizePicks and Sleeper show what's being played as their boards fill." />
   const picked = new Set((slip || []).map(pickId))
   return (
-    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : '1fr' }}>
+    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : 'minmax(0, 1fr)' }}>
       {rows.map(r => (
-        <Glass key={`${r.player_key}|${r.market}`} style={{ padding: '10px 6px 6px', background: 'transparent', border: 'none', boxShadow: 'none' }}>
+        <Glass key={`${r.player_key}|${r.market}`} style={{ padding: '10px 0 6px', minWidth: 0, background: 'transparent', border: 'none', boxShadow: 'none' }}>
           <CrowdBar pop={r.popular} />
           <PropCard row={r} prefBooks={prefBooks} onPick={onPick} onOpen={onOpen}
                     picked={picked.has(pickId({ ...r, side: leadSide(r) }))} />

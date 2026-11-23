@@ -1,0 +1,62 @@
+[
+ {
+  "id": 1640570246,
+  "type": "matchup",
+  "units": "Regular",
+  "parentId": null,
+  "startTime": "2026-11-24T01:10:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "New Orleans Pelicans"
+   },
+   {
+    "alignment": "away",
+    "name": "Phoenix Suns"
+   }
+  ]
+ },
+ {
+  "id": 1640570243,
+  "type": "matchup",
+  "units": "Regular",
+  "parentId": null,
+  "startTime": "2026-11-24T01:10:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "Chicago Bulls"
+   },
+   {
+    "alignment": "away",
+    "name": "Cleveland Cavaliers"
+   }
+  ]
+ },
+ {
+  "id": 1641011435,
+  "type": "special",
+  "units": "Points",
+  "parentId": 1640570250,
+  "startTime": "2026-11-24T00:40:00Z",
+  "isLive": false,
+  "special": {
+   "category": "Player Props",
+   "description": "Isaiah Hartenstein Total Points"
+  },
+  "participants": [
+   {
+    "alignment": "neutral",
+    "name": "Over",
+    "id": 1641011436
+   },
+   {
+    "alignment": "neutral",
+    "name": "Under",
+    "id": 1641011437
+   }
+  ]
+ }
+]

@@ -20,5 +20,235 @@
    "categoryId": 583,
    "name": "Pts + Reb + Ast O/U"
   }
+ ],
+ "events": [
+  {
+   "id": "35062790",
+   "name": "MEM Grizzlies @ CHA Hornets",
+   "startEventDate": "2026-11-24T00:10:00.0000000Z",
+   "participants": [
+    {
+     "name": "CHA Hornets",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "CHA"
+     }
+    },
+    {
+     "name": "MEM Grizzlies",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "MEM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "35062791",
+   "name": "POR Trail Blazers @ PHI 76ers",
+   "startEventDate": "2026-11-24T00:10:00.0000000Z",
+   "participants": [
+    {
+     "name": "PHI 76ers",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "PHI"
+     }
+    },
+    {
+     "name": "POR Trail Blazers",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "POR"
+     }
+    }
+   ]
+  }
+ ],
+ "markets": [
+  {
+   "id": "1_87354218",
+   "eventId": "35062790",
+   "name": "Moneyline",
+   "marketType": {
+    "id": "1_0",
+    "betOfferTypeId": 2,
+    "name": "Moneyline"
+   },
+   "subcategoryId": 4511
+  },
+  {
+   "id": "2_87354218",
+   "eventId": "35062790",
+   "name": "Spread",
+   "marketType": {
+    "id": "2_0",
+    "betOfferTypeId": 1,
+    "name": "Spread"
+   },
+   "subcategoryId": 4511
+  },
+  {
+   "id": "3_87354218",
+   "eventId": "35062790",
+   "name": "Total",
+   "marketType": {
+    "id": "3_0",
+    "betOfferTypeId": 6,
+    "name": "Total"
+   },
+   "subcategoryId": 4511
+  },
+  {
+   "id": "1_87354219",
+   "eventId": "35062791",
+   "name": "Moneyline",
+   "marketType": {
+    "id": "1_0",
+    "betOfferTypeId": 2,
+    "name": "Moneyline"
+   },
+   "subcategoryId": 4511
+  },
+  {
+   "id": "2_87354219",
+   "eventId": "35062791",
+   "name": "Spread",
+   "marketType": {
+    "id": "2_0",
+    "betOfferTypeId": 1,
+    "name": "Spread"
+   },
+   "subcategoryId": 4511
+  },
+  {
+   "id": "3_87354219",
+   "eventId": "35062791",
+   "name": "Total",
+   "marketType": {
+    "id": "3_0",
+    "betOfferTypeId": 6,
+    "name": "Total"
+   },
+   "subcategoryId": 4511
+  }
+ ],
+ "selections": [
+  {
+   "marketId": "2_87354218",
+   "label": "MEM Grizzlies",
+   "points": -2.5,
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "−116"
+   }
+  },
+  {
+   "marketId": "2_87354218",
+   "label": "CHA Hornets",
+   "points": 2.5,
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "−104"
+   }
+  },
+  {
+   "marketId": "2_87354219",
+   "label": "POR Trail Blazers",
+   "points": 2.5,
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "−110"
+   }
+  },
+  {
+   "marketId": "2_87354219",
+   "label": "PHI 76ers",
+   "points": -2.5,
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "−110"
+   }
+  },
+  {
+   "marketId": "3_87354218",
+   "label": "Over",
+   "points": 212.5,
+   "outcomeType": "Over",
+   "main": true,
+   "displayOdds": {
+    "american": "−106"
+   }
+  },
+  {
+   "marketId": "3_87354218",
+   "label": "Under",
+   "points": 212.5,
+   "outcomeType": "Under",
+   "main": true,
+   "displayOdds": {
+    "american": "−115"
+   }
+  },
+  {
+   "marketId": "3_87354219",
+   "label": "Over",
+   "points": 231.5,
+   "outcomeType": "Over",
+   "main": true,
+   "displayOdds": {
+    "american": "−110"
+   }
+  },
+  {
+   "marketId": "3_87354219",
+   "label": "Under",
+   "points": 231.5,
+   "outcomeType": "Under",
+   "main": true,
+   "displayOdds": {
+    "american": "−110"
+   }
+  },
+  {
+   "marketId": "1_87354218",
+   "label": "MEM Grizzlies",
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "−148"
+   }
+  },
+  {
+   "marketId": "1_87354219",
+   "label": "POR Trail Blazers",
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "+120"
+   }
+  },
+  {
+   "marketId": "1_87354218",
+   "label": "CHA Hornets",
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "+125"
+   }
+  },
+  {
+   "marketId": "1_87354219",
+   "label": "PHI 76ers",
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "−142"
+   }
+  }
  ]
 }

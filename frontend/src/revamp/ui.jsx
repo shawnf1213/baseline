@@ -27,8 +27,14 @@ export function BookDot({ book, size = 22 }) {
 }
 
 // One book's price for the side shown: its line, the price, the implied %.
-export function BookChip({ book, entry, side, best, better, onClick }) {
-  if (!entry) return null
+export function BookChip({ book, entry: raw, side, best, better, onClick }) {
+  if (!raw) return null
+  // A ladder-only book (Kalshi "N+") has no main line; its rung at the
+  // consensus line prices the OVER. With neither, there is nothing to show.
+  const entry = raw.line == null && raw.rung
+    ? { ...raw, line: raw.rung.line, over: raw.rung.over, under: null, kind: 'ladder' } : raw
+  if (entry.line == null) return null
+  if (side === 'under' && entry.kind === 'ladder') return null
   const m = bookMeta(book)
   const price = entry[side]
   const dfsOnly = entry.kind === 'standard' || entry.kind === 'goblin' || entry.kind === 'demon'

@@ -89,7 +89,7 @@ export default function PropsFeed({ sport, rows, loading, error, prefBooks, slip
       <div style={{ fontSize: 12, color: T.muted2, margin: '10px 2px' }}>
         {list.length} prop{list.length === 1 ? '' : 's'}{sport ? '' : ''}
       </div>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : '1fr' }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : 'minmax(0, 1fr)' }}>
         {list.slice(0, shown).map((r) => (
           <PropCard key={`${r.player_key}|${r.market}`} row={r} prefBooks={prefBooks}
                     picked={picked.has(pickId({ ...r, side: leadSide(r) }))}

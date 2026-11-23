@@ -306,10 +306,14 @@ def cards(sport: str, groups: list, budget_s: float = 40.0) -> list:
     out = []
     for g in groups or []:
         c = dict(g)
-        o = mine.get((g["player_key"], g["market"])) or mine.get((player_key(g["player"]), g["market"]))
+        base, _, only = g["market"].partition(":")
+        o = mine.get((g["player_key"], base)) or mine.get((player_key(g["player"]), base))
+        if only and o and o.get("book") != only:
+            o = None                         # our fantasy number is on another app's formula
         c["ours"] = o
         opp = (o or {}).get("opponent") or g.get("opponent")
-        c["hits"] = (windows(sport, g["player"], g["market"], g.get("line"), opp, g.get("team"))
-                     if time.time() < t_end else None)
+        hit_market = base if (not only or only == "prizepicks") else None
+        c["hits"] = (windows(sport, g["player"], hit_market, g.get("line"), opp, g.get("team"))
+                     if hit_market and time.time() < t_end else None)
         out.append(c)
     return out

@@ -14,26 +14,41 @@ guest key it ships (probed 11/23: plain requests, no challenge):
 
 Two calls per sport. Leagues: NBA 487, NFL 889, NHL 1456. The 11/23 probe's
 NFL 403 came from a `?brandId=0` query; the bare path answers. Esports (sport
-12) carries team markets only (First Blood, Rounds) — no player props, so no
-esports here.
+12) carries team markets only (First Blood, Rounds) — no player props, so
+fetch("cs2") is empty; fetch_games("cs2") reads its CS2 leagues' match lines.
 
 Pinnacle does not say which team a player is on; team/opponent stay None and
 home/away come from the parent matchup.
+
+GAME LINES (fetch_games, the Games tab). The SAME two payloads: a game is a
+matchup of type "matchup", units "Regular", no parent (units "Daily Total" is
+the "Home Goals (7 Games)" novelty); its main lines are the straight markets
+with isAlternate false in period 0 — "s;0;m" moneyline (designation
+home/away), "s;0;s;3.5" spread (the home price carries the home points),
+"s;0;ou;233.0" total. Team totals and alternates are not game lines. CS2
+leagues are found by name under sport 12 ("CS2 - PGL Major Singapore"); their
+period-0 lines are the whole match (best-of-ones carry only the moneyline
+there; the map-1 rounds lines are period 1 and are not read).
+
+Both fetches keep the league payloads for SHARED_TTL seconds, so collect()
+then collect_games() for one sport cost the two calls once.
 """
 from __future__ import annotations
 
 import re
+import threading
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
 
 from .http import get_json
-from .schema import Offer
+from .schema import GameLine, Offer
 
 NAME = "pinnacle"
 LABEL = "Pinnacle"
 KIND = "sportsbook"
-SPORTS = ("nba", "nfl", "nhl")
+SPORTS = ("nba", "nfl", "nhl", "cs2")
+SHARED_TTL = 60.0
 
 _BASE = "https://guest.api.arcadia.pinnacle.com/0.1"
 _HEADERS = {"x-api-key": "CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R",
@@ -157,10 +172,115 @@ def parse(sport: str, matchups: list, prices: list, now: float = None) -> list:
     return [o for o in out if o.ok()]
 
 
+_lock = threading.Lock()
+_shared = {}            # url -> (fetched at, payload): props and games share a download
+
+
+def _get(url: str, ttl: float = None):
+    ttl = SHARED_TTL if ttl is None else ttl
+    with _lock:
+        hit = _shared.get(url)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+    js = get_json(url, headers=_HEADERS)
+    with _lock:
+        _shared[url] = (time.time(), js)
+    return js
+
+
+def _league(lg: int):
+    """(matchups, straight prices) for one league, shared for SHARED_TTL."""
+    return (_get(f"{_BASE}/leagues/{lg}/matchups"),
+            _get(f"{_BASE}/leagues/{lg}/markets/straight"))
+
+
 def fetch(sport: str) -> list:
     lg = _LEAGUES.get(sport)
     if lg is None:
         return []
-    matchups = get_json(f"{_BASE}/leagues/{lg}/matchups", headers=_HEADERS)
-    prices = get_json(f"{_BASE}/leagues/{lg}/markets/straight", headers=_HEADERS)
+    matchups, prices = _league(lg)
     return parse(sport, matchups, prices)
+
+
+# ── game lines ───────────────────────────────────────────────────────────────
+_GAME_HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168, "cs2": 36}
+
+
+def parse_games(sport: str, matchups: list, prices: list, now: float = None) -> list:
+    """Main moneyline / spread / total for every game -> GameLines. Pure."""
+    now = time.time() if now is None else now
+    horizon = now + _GAME_HORIZON_H.get(sport, 36) * 3600
+    by_mid = defaultdict(list)
+    for mk in prices or []:
+        if isinstance(mk, dict) and mk.get("matchupId") is not None:
+            by_mid[mk["matchupId"]].append(mk)
+    out = []
+    for m in matchups or []:
+        if not isinstance(m, dict) or m.get("type") != "matchup" or m.get("parentId"):
+            continue
+        if (m.get("units") or "Regular") != "Regular" or m.get("isLive"):
+            continue                          # "Daily Total" novelties, live games
+        home = away = None
+        for p in m.get("participants") or []:
+            if p.get("alignment") == "home":
+                home = p.get("name")
+            elif p.get("alignment") == "away":
+                away = p.get("name")
+        start = _iso(m.get("startTime"))
+        if not home or not away or not start or not (now < _epoch(start) <= horizon):
+            continue
+        common = dict(book=NAME, sport=sport, home=home, away=away, start=start,
+                      event_id=str(m.get("id")), fetched_at=now)
+        seen = set()
+        for mk in by_mid.get(m.get("id"), []):
+            if mk.get("period") != 0 or mk.get("isAlternate") or mk.get("status", "open") != "open":
+                continue
+            typ = mk.get("type")
+            if typ not in ("moneyline", "spread", "total") or typ in seen:
+                continue
+            side = {}
+            for pr in mk.get("prices") or []:
+                try:
+                    side[pr.get("designation")] = (int(pr.get("price")), pr.get("points"))
+                except (TypeError, ValueError):
+                    continue
+            if typ == "total":
+                o, u = side.get("over"), side.get("under")
+                line = (o or u or (None, None))[1]
+                g = GameLine(market="total", line=line, over=o[0] if o else None,
+                             under=u[0] if u else None, **common)
+            else:
+                h, a = side.get("home"), side.get("away")
+                line = None
+                if typ == "spread":
+                    if h is not None and h[1] is not None:
+                        line = float(h[1])
+                    elif a is not None and a[1] is not None:
+                        line = -float(a[1])
+                g = GameLine(market=typ, line=line, home_price=h[0] if h else None,
+                             away_price=a[0] if a else None, **common)
+            if g.ok():
+                seen.add(typ)
+                out.append(g)
+    return out
+
+
+def _cs2_leagues() -> list:
+    """Pinnacle's CS2 league ids, found by name under E Sports (sport 12)."""
+    js = _get(f"{_BASE}/sports/12/leagues?all=false", ttl=600.0)
+    return [lg.get("id") for lg in js or []
+            if isinstance(lg, dict) and re.match(r"^(CS2|Counter-Strike)\b", lg.get("name") or "", re.I)]
+
+
+def fetch_games(sport: str) -> list:
+    if sport == "cs2":
+        out = []
+        for lg in _cs2_leagues():
+            matchups, prices = _league(lg)
+            out.extend(parse_games(sport, matchups, prices))
+        return out
+    lg = _LEAGUES.get(sport)
+    if lg is None:
+        return []
+    matchups, prices = _league(lg)
+    return parse_games(sport, matchups, prices)

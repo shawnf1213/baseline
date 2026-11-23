@@ -361,5 +361,28 @@ class EsportsNames(unittest.TestCase):
         self.assertEqual(schema.group_key("cs2", "s1mple"), "simple")
 
 
+class FantasyPerBook(unittest.TestCase):
+    def test_each_apps_fantasy_is_its_own_row(self):
+        offers = [O("prizepicks", 39.5, kind="standard", market="fantasy"),
+                  O("underdog", 35.0, -112, -112, market="fantasy"),
+                  O("sleeper", 35.5, -128, -105, market="fantasy"),
+                  O("pinnacle", 30.5, -110, -110)]
+        g = {r["market"]: r for r in aggregate.group(offers)}
+        self.assertEqual(set(g), {"fantasy:prizepicks", "fantasy:underdog", "fantasy:sleeper", "points"})
+        self.assertEqual(g["fantasy:underdog"]["line"], 35.0)
+        self.assertIn("(Underdog)", g["fantasy:underdog"]["market_label"])
+
+    def test_ours_joins_only_its_own_app(self):
+        from src.books import feed
+        g = aggregate.group([O("prizepicks", 39.5, kind="standard", market="fantasy"),
+                             O("underdog", 35.0, -112, -112, market="fantasy")])
+        mine = {(schema.player_key("Luka Doncic"), "fantasy"): {"projection": 41.0, "line": 39.5, "lean": "OVER",
+                                                                  "edge": 1.5, "confidence": 60, "book": "prizepicks"}}
+        with mock.patch.object(feed, "ours", return_value=mine),              mock.patch.object(feed, "windows", return_value=None):
+            cards = {c["market"]: c for c in feed.cards("nba", g)}
+        self.assertIsNotNone(cards["fantasy:prizepicks"]["ours"])
+        self.assertIsNone(cards["fantasy:underdog"]["ours"])
+
+
 if __name__ == "__main__":
     unittest.main()

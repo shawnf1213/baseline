@@ -1,0 +1,298 @@
+[
+ {
+  "events": [
+   {
+    "id": "33526214",
+    "description": "9Z Globant vs Lynn Vision",
+    "link": "/esports/counter-strike-2/pgl-singapore-26/9z-globant-lynn-vision-202611232300",
+    "startTime": 1795492800000,
+    "live": false,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "9Z Globant",
+      "home": true
+     },
+     {
+      "name": "Lynn Vision",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "544120064",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "9Z Globant",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-175",
+           "decimal": "1.571429"
+          }
+         },
+         {
+          "description": "Lynn Vision",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+135",
+           "decimal": "2.350"
+          }
+         }
+        ]
+       },
+       {
+        "id": "544121506",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Map 1",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "9Z Globant - Map 1",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "-2.5"
+          }
+         },
+         {
+          "description": "Lynn Vision - Map 1",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "2.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "544455260",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Map 1",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Over - Map 1",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+105",
+           "decimal": "2.050",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Under - Map 1",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-135",
+           "decimal": "1.741",
+           "handicap": "21.5"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "34060407",
+    "description": "MASONIC vs Sashi Academy",
+    "link": "/esports/counter-strike-2/european-pro-league/masonic-sashi-academy-202611240400",
+    "startTime": 1795510800000,
+    "live": false,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "MASONIC",
+      "home": true
+     },
+     {
+      "name": "Sashi Academy",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "547461208",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "MASONIC",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-260",
+           "decimal": "1.384615"
+          }
+         },
+         {
+          "description": "Sashi Academy",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+190",
+           "decimal": "2.900"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547462373",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Map 1",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "MASONIC - Map 1",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-190",
+           "decimal": "1.526316"
+          }
+         },
+         {
+          "description": "Sashi Academy - Map 1",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+145",
+           "decimal": "2.450"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547462532",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Map 1",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "MASONIC - Map 1",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "-2.5"
+          }
+         },
+         {
+          "description": "Sashi Academy - Map 1",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "2.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547462530",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Map 1",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Over - Map 1",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+105",
+           "decimal": "2.050",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Under - Map 1",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-135",
+           "decimal": "1.741",
+           "handicap": "21.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547461209",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "MASONIC",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "+150",
+           "decimal": "2.500",
+           "handicap": "-1.5"
+          }
+         },
+         {
+          "description": "Sashi Academy",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-200",
+           "decimal": "1.500",
+           "handicap": "1.5"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

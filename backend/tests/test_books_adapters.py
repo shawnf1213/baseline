@@ -64,6 +64,12 @@ def two_way(offers):
 
 
 class AdapterCase(unittest.TestCase):
+    def setUp(self):
+        # the four books that share a payload between fetch() and fetch_games()
+        # keep it in a module cache; every test starts with it empty
+        for mod in (pinnacle, draftkings, betrivers, bovada):
+            self.patch(mod, "_shared", {})
+
     def patch(self, target, name, value):
         p = mock.patch.object(target, name, value)
         p.start()
@@ -420,6 +426,152 @@ class Sleeper(AdapterCase):
         self.assertEqual(sleeper.recent("cs2", "kills_m1"),
                          {"device": [12.0, 14.0, 16.0, 13.0, 15.0, 10.0, 9.0, 12.0, 18.0, 20.0]})
         self.assertEqual(set(sleeper.recent("cs2")["device"]), {"kills_m1", "hs_m1"})
+
+
+# ── game lines (fetch_games) ─────────────────────────────────────────────────
+from src.books.schema import GameLine  # noqa: E402
+
+
+class GameLines(AdapterCase):
+    def check_games(self, lines, sport, n):
+        self.assertEqual(len(lines), n)
+        for g in lines:
+            self.assertIsInstance(g, GameLine)
+            self.assertTrue(g.ok(), g)
+            self.assertEqual(g.sport, sport)
+            self.assertTrue(g.home and g.away and g.event_id)
+            self.assertTrue(g.start and len(g.start) == 20 and g.start.endswith("Z"), g.start)
+            for p in (g.home_price, g.away_price, g.over, g.under):
+                self.assertTrue(p is None or (isinstance(p, int) and not isinstance(p, bool)), p)
+            if g.market == "moneyline":
+                self.assertIsNone(g.line)
+        # one moneyline / spread / total at most per game and book
+        keys = [(g.event_id, g.market) for g in lines]
+        self.assertEqual(len(keys), len(set(keys)))
+        return lines
+
+    @staticmethod
+    def by(lines, home, market):
+        return next(g for g in lines if g.home == home and g.market == market)
+
+    # Pinnacle
+    def test_pinnacle_nba_main_lines_only_and_shared_payload(self):
+        self.freeze(pinnacle)
+        calls = []
+        self.patch(pinnacle, "get_json", _router([
+            (_contains("/leagues/487/matchups"), fx("pinnacle", "games_matchups_nba.json")),
+            (_contains("/leagues/487/markets/straight"), fx("pinnacle", "games_straight_nba.json")),
+        ], calls))
+        lines = self.check_games(pinnacle.fetch_games("nba"), "nba", 6)   # 2 games x 3; alts/team totals/1H out
+        sp = self.by(lines, "New Orleans Pelicans", "spread")
+        self.assertEqual((sp.away, sp.line, sp.home_price, sp.away_price), ("Phoenix Suns", 3.5, -111, 100))
+        ml = self.by(lines, "New Orleans Pelicans", "moneyline")
+        self.assertEqual((ml.home_price, ml.away_price), (130, -144))
+        tot = self.by(lines, "New Orleans Pelicans", "total")
+        self.assertEqual((tot.line, tot.over, tot.under), (233.0, 100, -113))
+        self.assertEqual(sp.start, "2026-11-24T01:10:00Z")
+        pinnacle.fetch("nba")                                               # props read the same payloads
+        self.assertEqual(len(calls), 2)
+
+    def test_pinnacle_nhl_skips_the_daily_total_novelty(self):
+        lines = self.check_games(pinnacle.parse_games("nhl", fx("pinnacle", "games_matchups_nhl.json"),
+                                                      fx("pinnacle", "games_straight_nhl.json"), now=NOW), "nhl", 3)
+        self.assertFalse(any("Goals" in g.home for g in lines))
+        self.assertEqual(self.by(lines, "Edmonton Oilers", "spread").line, 1.5)
+
+    def test_pinnacle_cs2_leagues_by_name(self):
+        self.freeze(pinnacle)
+        calls = []
+        self.patch(pinnacle, "get_json", _router([
+            (_contains("/sports/12/leagues"), fx("pinnacle", "leagues_esports.json")),
+            (_contains("/leagues/301696/matchups"), fx("pinnacle", "games_matchups_cs2.json")),
+            (_contains("/leagues/301696/markets/straight"), fx("pinnacle", "games_straight_cs2.json")),
+        ], calls))
+        lines = self.check_games(pinnacle.fetch_games("cs2"), "cs2", 2)
+        self.assertTrue(all(g.market == "moneyline" for g in lines))       # best-of-ones: match winner only
+        self.assertFalse(any("238902" in c["url"] for c in calls))         # the Dota 2 league is not read
+        self.assertEqual(pinnacle.fetch("cs2"), [])                        # no CS2 player props
+
+    # DraftKings
+    def test_draftkings_games_from_the_league_payload(self):
+        self.freeze(draftkings)
+        calls = []
+        self.patch(draftkings, "get_json", _router([
+            (_contains("/categories/1215/subcategories/12488"), fx("draftkings", "sub_nba_points.json")),
+            (_contains("/categories/583/subcategories/5001"), fx("draftkings", "sub_nba_pra.json")),
+            (_ends("/leagues/42648"), fx("draftkings", "league_nba.json")),
+        ], calls))
+        lines = self.check_games(draftkings.fetch_games("nba"), "nba", 6)
+        self.assertTrue(all(c["impersonate"] is True for c in calls))
+        sp = self.by(lines, "CHA Hornets", "spread")
+        self.assertEqual((sp.away, sp.line, sp.home_price, sp.away_price), ("MEM Grizzlies", 2.5, -104, -116))
+        self.assertEqual(self.by(lines, "PHI 76ers", "spread").line, -2.5)
+        tot = self.by(lines, "CHA Hornets", "total")
+        self.assertEqual((tot.line, tot.over, tot.under), (212.5, -106, -115))
+        draftkings.fetch("nba")
+        self.assertEqual(sum(c["url"].endswith("/leagues/42648") for c in calls), 1)   # shared
+
+    def test_draftkings_puck_line_is_the_spread(self):
+        lines = self.check_games(draftkings.parse_games("nhl", fx("draftkings", "league_nhl.json"), now=NOW),
+                                 "nhl", 6)
+        pl = self.by(lines, "NJ Devils", "spread")
+        self.assertEqual((pl.line, pl.home_price, pl.away_price), (-1.5, 124, -148))
+
+    # BetRivers (Kambi)
+    def test_betrivers_games_from_the_combined_listing(self):
+        self.freeze(betrivers)
+        calls = []
+        self.patch(betrivers, "get_json", _router([
+            (_contains("/listView/basketball/nba/"), fx("betrivers", "list_nba.json")),
+            (_contains("/betoffer/event/"), fx("betrivers", "event_nba.json")),
+        ], calls))
+        lines = self.check_games(betrivers.fetch_games("nba"), "nba", 3)   # the STARTED event is skipped
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0]["params"].get("useCombined"), "true")
+        sp = self.by(lines, "PHI 76ers", "spread")
+        self.assertEqual((sp.away, sp.line, sp.home_price, sp.away_price), ("POR Trail Blazers", -1.5, -105, -118))
+        tot = self.by(lines, "PHI 76ers", "total")
+        self.assertEqual((tot.line, tot.over, tot.under), (230.5, -110, -112))
+        betrivers.fetch("nba")                                              # props reuse the listing
+        self.assertEqual(sum("/listView/" in c["url"] for c in calls), 1)
+
+    def test_betrivers_nfl_moneyline_labels_1_2_map_by_participant(self):
+        lines = self.check_games(betrivers.parse_games("nfl", fx("betrivers", "list_nfl.json"), now=NOW), "nfl", 3)
+        ml = self.by(lines, "WAS Commanders", "moneyline")
+        self.assertEqual((ml.home_price, ml.away_price), (245, -315))
+        self.assertEqual(self.by(lines, "WAS Commanders", "spread").line, 6.5)
+
+    # Bovada
+    def test_bovada_games_from_the_listing(self):
+        self.freeze(bovada)
+        calls = []
+        self.patch(bovada, "get_json", _router([
+            (_ends("/description/basketball/nba"), fx("bovada", "list_nba.json")),
+            (_contains("/description/basketball/nba/"), fx("bovada", "event_nba.json")),
+        ], calls))
+        lines = self.check_games(bovada.fetch_games("nba"), "nba", 3)      # the live event is skipped
+        self.assertEqual(len(calls), 1)                                     # no event pages
+        self.assertEqual(calls[0]["min_interval"], 1.5)
+        sp = self.by(lines, "Charlotte Hornets", "spread")
+        self.assertEqual((sp.away, sp.line, sp.home_price, sp.away_price), ("Memphis Grizzlies", 3.0, -115, -105))
+        self.assertTrue(sp.url.startswith("https://www.bovada.lv/sports/basketball/nba/"))
+        tot = self.by(lines, "Charlotte Hornets", "total")
+        self.assertEqual((tot.line, tot.over, tot.under), (213.0, -110, -110))   # period Game, not 1H
+        bovada.fetch("nba")                                                 # props reuse the listing
+        self.assertEqual(sum(c["url"].endswith("/description/basketball/nba") for c in calls), 1)
+
+    def test_bovada_nhl_skips_the_goals_novelty(self):
+        lines = self.check_games(bovada.parse_games("nhl", fx("bovada", "list_nhl.json"), now=NOW), "nhl", 3)
+        self.assertFalse(any("Goals" in g.home or "Goals" in g.away for g in lines))
+        pl = self.by(lines, "New Jersey Devils", "spread")
+        self.assertEqual((pl.away, pl.line, pl.home_price, pl.away_price), ("Columbus Blue Jackets", -1.5, 127, -147))
+
+    def test_bovada_cs2_match_lines_not_map_one_rounds(self):
+        lines = self.check_games(bovada.parse_games("cs2", fx("bovada", "list_cs2.json"), now=NOW), "cs2", 3)
+        bo1 = [g for g in lines if g.home == "9Z Globant"]
+        self.assertEqual([g.market for g in bo1], ["moneyline"])           # Map 1 round spread/total out
+        sp = self.by(lines, "MASONIC", "spread")                            # a best-of-three: maps
+        self.assertEqual((sp.line, sp.home_price, sp.away_price), (-1.5, 150, -200))
 
 
 if __name__ == "__main__":

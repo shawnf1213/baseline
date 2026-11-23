@@ -1,0 +1,62 @@
+[
+ {
+  "id": 1640570281,
+  "type": "matchup",
+  "units": "Regular",
+  "parentId": null,
+  "startTime": "2026-11-24T05:00:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "100 Thieves"
+   },
+   {
+    "alignment": "away",
+    "name": "Chinggis Warriors"
+   }
+  ]
+ },
+ {
+  "id": 1640570310,
+  "type": "matchup",
+  "units": "Regular",
+  "parentId": null,
+  "startTime": "2026-11-24T04:00:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "HEROIC"
+   },
+   {
+    "alignment": "away",
+    "name": "Imperial"
+   }
+  ]
+ },
+ {
+  "id": 1640938275,
+  "type": "special",
+  "units": "Regular",
+  "parentId": 1640928461,
+  "startTime": "2026-11-24T06:00:00Z",
+  "isLive": false,
+  "special": {
+   "category": "Teams",
+   "description": "GOSH To Win and Over 21.5 Rounds Map 1"
+  },
+  "participants": [
+   {
+    "alignment": "neutral",
+    "name": "Yes",
+    "id": 1640938276
+   },
+   {
+    "alignment": "neutral",
+    "name": "No",
+    "id": 1640938277
+   }
+  ]
+ }
+]

@@ -651,10 +651,18 @@ def _books_sport(sport: str) -> str:
     return s
 
 
-def _books_row(g: dict) -> dict:
-    """A grouped prop as the API shows it (the alt ladders trimmed to 12)."""
+def _books_row(g: dict, alts: int = 12) -> dict:
+    """A grouped prop as the API shows it. The feed sends no alternates
+    (alts=0, with each book's count in n_alts) and no per-game list in the hit
+    windows — a phone reads 400 cards at a time; the prop page asks
+    /api/books/prop for the full row."""
     out = dict(g)
-    out["books"] = {b: {**e, "alts": (e.get("alts") or [])[:12]} for b, e in (g.get("books") or {}).items()}
+    if not alts and isinstance(out.get("hits"), dict):
+        out["hits"] = {k: v for k, v in out["hits"].items() if k != "games"}
+    out["books"] = {b: {**{k: v for k, v in e.items() if k != "alts"},
+                        "n_alts": len(e.get("alts") or []),
+                        **({"alts": (e.get("alts") or [])[:alts]} if alts else {})}
+                    for b, e in (g.get("books") or {}).items()}
     return out
 
 
@@ -695,7 +703,7 @@ async def books_props_get(sport: str = "nba", market: str = None, book: str = No
 async def books_prop_get(sport: str, player: str, market: str, hours: float = 72.0):
     """One prop across books, with each book's line movement (main line and
     prices, every change kept 14 days)."""
-    from src.books import store as _bstore
+    from src.books import feed as _bfeed, store as _bstore
     from src.books.schema import group_key as _gk, player_key as _pk
     s = _books_sport(sport)
     k = _gk(s, _pk(player))
@@ -703,7 +711,15 @@ async def books_prop_get(sport: str, player: str, market: str, hours: float = 72
     g = next((x for x in b.get("groups") or [] if x["player_key"] == k and x["market"] == market), None)
     loop = asyncio.get_event_loop()
     hist = await loop.run_in_executor(None, _bstore.history, s, k, market, max(1.0, min(float(hours), 336.0)))
-    return {"sport": s, "player_key": k, "market": market, "row": g, "history": hist, "at": b.get("at")}
+    if g:
+        # the prop page's full row: our projection and the hit windows with the
+        # last 20 games (the feed sends neither the games nor the alternates)
+        try:
+            g = (await asyncio.wait_for(loop.run_in_executor(None, _bfeed.cards, s, [g], 20.0), timeout=30.0))[0]
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("books prop: card failed (%s %s): %s", s, player, exc)
+    return {"sport": s, "player_key": k, "market": market, "row": _books_row(g, 40) if g else None,
+            "history": hist, "at": b.get("at")}
 
 
 @app.get("/api/books/feed")
@@ -756,7 +772,7 @@ async def feed_props_get(sport: str = "nba", market: str = None, limit: int = 40
     except Exception as exc:  # noqa: BLE001 — never raise at the edge
         logger.warning("feed props failed (%s): %s", s, exc)
         cards = [dict(g, ours=None, hits=None) for g in rows]
-    return {"sport": s, "at": b.get("at"), "n": len(cards), "rows": [_books_row(c) for c in cards],
+    return {"sport": s, "at": b.get("at"), "n": len(cards), "rows": [_books_row(c, 0) for c in cards],
             "status": b.get("status") or {}}
 
 
@@ -792,7 +808,7 @@ async def feed_popular_get(sport: str = "nba", limit: int = 60):
     except Exception as exc:  # noqa: BLE001 — never raise at the edge
         logger.warning("feed popular failed (%s): %s", s, exc)
         rows = []
-    return {"sport": s, "at": b.get("at"), "n": len(rows), "rows": [_books_row(r) for r in rows]}
+    return {"sport": s, "at": b.get("at"), "n": len(rows), "rows": [_books_row(r, 0) for r in rows]}
 
 
 @app.get("/api/esports/status")

@@ -214,7 +214,10 @@ class GameLine:
 
 
 _NICK_SPORTS = ("nba", "nfl", "nhl", "mlb", "wnba")
-_TEAM_NOISE = {"team", "esports", "esport", "gaming", "club", "gg"}
+_TEAM_NOISE = {"team", "esports", "esport", "gaming", "club", "gg", "clan", "cs", "go", "csgo", "cs2", "the"}
+# names books spell differently that the filler fold cannot meet (11/23 CS2 splits);
+# add a pair only after seeing a real split in group_games
+TEAM_ALIASES = {"9z globant": "9z", "parivision": "pvision"}
 
 
 def team_key(name: str, sport: str = "nba") -> str:
@@ -226,4 +229,5 @@ def team_key(name: str, sport: str = "nba") -> str:
     if sport in _NICK_SPORTS:
         return k.split(" ")[-1] if " " in k else k
     words = [w for w in k.split(" ") if w not in _TEAM_NOISE]
-    return " ".join(words) or k
+    out = " ".join(words) or k
+    return TEAM_ALIASES.get(out, out)

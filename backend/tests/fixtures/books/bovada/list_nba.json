@@ -17,6 +17,195 @@
       "name": "Memphis Grizzlies",
       "home": false
      }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "545469739",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Memphis Grizzlies",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-150",
+           "decimal": "1.666667"
+          }
+         },
+         {
+          "description": "Charlotte Hornets",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "+130",
+           "decimal": "2.300"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545469740",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Memphis Grizzlies",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-105",
+           "decimal": "1.952381",
+           "handicap": "-3.0"
+          }
+         },
+         {
+          "description": "Charlotte Hornets",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "3.0"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545469933",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "213.0"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "213.0"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545469946",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Memphis Grizzlies - 1H",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-140",
+           "decimal": "1.714286"
+          }
+         },
+         {
+          "description": "Charlotte Hornets - 1H",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "+120",
+           "decimal": "2.200"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545469724",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Memphis Grizzlies - 1H",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "-1.5"
+          }
+         },
+         {
+          "description": "Charlotte Hornets - 1H",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "1.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545469076",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Over - 1H",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "108.0"
+          }
+         },
+         {
+          "description": "Under - 1H",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "108.0"
+          }
+         }
+        ]
+       }
+      ]
+     }
     ]
    },
    {
@@ -34,6 +223,195 @@
      {
       "name": "Portland Trail Blazers",
       "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "545470014",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Portland Trail Blazers",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+135",
+           "decimal": "2.350"
+          }
+         },
+         {
+          "description": "Philadelphia 76ers",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-160",
+           "decimal": "1.625"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545470125",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Portland Trail Blazers",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-105",
+           "decimal": "1.952381",
+           "handicap": "2.5"
+          }
+         },
+         {
+          "description": "Philadelphia 76ers",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "-2.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545470003",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Game",
+         "main": true
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "231.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "231.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545470004",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Portland Trail Blazers - 1H",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+120",
+           "decimal": "2.200"
+          }
+         },
+         {
+          "description": "Philadelphia 76ers - 1H",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-140",
+           "decimal": "1.714286"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545470120",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Portland Trail Blazers - 1H",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "1.5"
+          }
+         },
+         {
+          "description": "Philadelphia 76ers - 1H",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "-1.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "545470005",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "First Half",
+         "main": false
+        },
+        "outcomes": [
+         {
+          "description": "Over - 1H",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "119.0"
+          }
+         },
+         {
+          "description": "Under - 1H",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "119.0"
+          }
+         }
+        ]
+       }
+      ]
      }
     ]
    }

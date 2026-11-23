@@ -1,0 +1,332 @@
+[
+ {
+  "key": "s;1;m",
+  "matchupId": 1640570243,
+  "period": 1,
+  "prices": [
+   {
+    "designation": "home",
+    "price": 216
+   },
+   {
+    "designation": "away",
+    "price": -253
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;m",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "price": 288
+   },
+   {
+    "designation": "away",
+    "price": -339
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;tt;116.5;home",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 116.5,
+    "price": -105
+   },
+   {
+    "designation": "under",
+    "points": 116.5,
+    "price": -111
+   }
+  ],
+  "type": "team_total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;tt;124.5;away",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 124.5,
+    "price": -115
+   },
+   {
+    "designation": "under",
+    "points": 124.5,
+    "price": -102
+   }
+  ],
+  "type": "team_total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;s;8.5",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "points": 8.5,
+    "price": -101
+   },
+   {
+    "designation": "away",
+    "points": -8.5,
+    "price": -110
+   }
+  ],
+  "type": "spread",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;s;11.0",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "points": 11.0,
+    "price": -148
+   },
+   {
+    "designation": "away",
+    "points": -11.0,
+    "price": 131
+   }
+  ],
+  "type": "spread",
+  "isAlternate": true,
+  "status": "open"
+ },
+ {
+  "key": "s;0;ou;241.5",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 241.5,
+    "price": -106
+   },
+   {
+    "designation": "under",
+    "points": 241.5,
+    "price": -106
+   }
+  ],
+  "type": "total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;ou;239.0",
+  "matchupId": 1640570243,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 239.0,
+    "price": -137
+   },
+   {
+    "designation": "under",
+    "points": 239.0,
+    "price": 119
+   }
+  ],
+  "type": "total",
+  "isAlternate": true,
+  "status": "open"
+ },
+ {
+  "key": "s;0;ou",
+  "matchupId": 1641011435,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1641011436,
+    "points": 8.5,
+    "price": -128
+   },
+   {
+    "participantId": 1641011437,
+    "points": 8.5,
+    "price": -103
+   }
+  ],
+  "type": "total"
+ },
+ {
+  "key": "s;0;m",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "price": 130
+   },
+   {
+    "designation": "away",
+    "price": -144
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;tt;114.5;home",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 114.5,
+    "price": -112
+   },
+   {
+    "designation": "under",
+    "points": 114.5,
+    "price": -104
+   }
+  ],
+  "type": "team_total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;tt;117.5;away",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 117.5,
+    "price": -108
+   },
+   {
+    "designation": "under",
+    "points": 117.5,
+    "price": -108
+   }
+  ],
+  "type": "team_total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;s;3.5",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "points": 3.5,
+    "price": -111
+   },
+   {
+    "designation": "away",
+    "points": -3.5,
+    "price": 100
+   }
+  ],
+  "type": "spread",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;s;6.0",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "points": 6.0,
+    "price": -164
+   },
+   {
+    "designation": "away",
+    "points": -6.0,
+    "price": 144
+   }
+  ],
+  "type": "spread",
+  "isAlternate": true,
+  "status": "open"
+ },
+ {
+  "key": "s;0;ou;233.0",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 233.0,
+    "price": 100
+   },
+   {
+    "designation": "under",
+    "points": 233.0,
+    "price": -113
+   }
+  ],
+  "type": "total",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;ou;230.5",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "over",
+    "points": 230.5,
+    "price": -128
+   },
+   {
+    "designation": "under",
+    "points": 230.5,
+    "price": 112
+   }
+  ],
+  "type": "total",
+  "isAlternate": true,
+  "status": "open"
+ },
+ {
+  "key": "s;1;m",
+  "matchupId": 1640570246,
+  "period": 1,
+  "prices": [
+   {
+    "designation": "home",
+    "price": 114
+   },
+   {
+    "designation": "away",
+    "price": -128
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ }
+]

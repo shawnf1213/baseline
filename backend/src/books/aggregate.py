@@ -34,6 +34,11 @@ from .schema import MARKETS, Offer, group_key
 log = logging.getLogger("baseline.books.aggregate")
 
 BOOK_TIMEOUT = 75.0          # one book's whole fetch; slower books are cut, not waited on
+
+# Each pick'em app scores "Fantasy Score" with its own formula (11/23: one
+# player at PrizePicks 39.5, Underdog 35.0, Sleeper 35.5), so a fantasy line is
+# never merged across books: its group's market is "fantasy:<book>".
+PER_BOOK_MARKETS = ("fantasy", "tennis_fantasy", "fantasy_m12")
 SHARP_WEIGHT = {"pinnacle": 2.0}
 
 
@@ -141,6 +146,16 @@ def _fair(books: dict, line):
     return {"over": round(p, 4), "under": round(1 - p, 4), "from": used}
 
 
+def _market_label(market: str) -> str:
+    base, _, book = market.partition(":")
+    label = MARKETS.get(base, base)
+    if book:
+        from . import adapter as _adapter
+        mod = _adapter(book)
+        label = f"{label} ({getattr(mod, 'LABEL', book.title())})"
+    return label
+
+
 def group(offers: list) -> list:
     """One dict per (sport, player, market, ET day). Pure; never raises."""
     buckets = {}
@@ -148,7 +163,8 @@ def group(offers: list) -> list:
         if not isinstance(o, Offer) or not o.ok():
             continue
         day = _et_date(o.start)
-        buckets.setdefault((o.sport, group_key(o.sport, o.player_key), o.market, day), []).append(o)
+        mk = f"{o.market}:{o.book}" if o.market in PER_BOOK_MARKETS else o.market
+        buckets.setdefault((o.sport, group_key(o.sport, o.player_key), mk, day), []).append(o)
     # an undated book row joins the prop's single dated group when there is one
     for key in [k for k in buckets if k[3] == ""]:
         dated = [k for k in buckets if k[:3] == key[:3] and k[3]]
@@ -195,9 +211,11 @@ def group(offers: list) -> list:
         for b, e in books.items():
             if e["line"] is None:
                 # a ladder-only book (Kalshi "15+", a FanDuel rung) prices the OVER
-                # at the consensus line when it has a rung exactly there
+                # at the consensus line when it has a rung exactly there; the card
+                # shows that rung (`rung`) since the feed sends no alternates
                 rung = next((a for a in e["alts"] if a["kind"] == "ladder" and a["line"] == line), None)
                 if rung is not None:
+                    e["rung"] = {"line": rung["line"], "over": rung["over"]}
                     consider(b, "over", rung["over"])
                 continue
             if line is not None and e["line"] < line and e["over"] is not None:
@@ -212,7 +230,7 @@ def group(offers: list) -> list:
                         for o in rows if o.book == b), rows[0])
         out.append({
             "sport": sport, "player": display.player, "player_key": pkey,
-            "market": market, "market_label": MARKETS.get(market, market),
+            "market": market, "market_label": _market_label(market),
             "team": next((o.team for o in rows if o.team), None),
             "opponent": next((o.opponent for o in rows if o.opponent), None),
             "home": next((o.home for o in rows if o.home), None),

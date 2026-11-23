@@ -123,7 +123,7 @@ export default function RevampApp({ onClassic }) {
     <div style={{ position: 'sticky', top: 0, zIndex: 20, background: 'rgba(5,7,13,0.86)', backdropFilter: 'blur(14px)',
                   WebkitBackdropFilter: 'blur(14px)', borderBottom: `1px solid ${T.glassLine}`, paddingTop: SAFE_TOP }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
-        <Logo />
+        {wide ? <div /> : <Logo />}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => setPrefs(null)} title="Your sports and books" style={{
             background: 'rgba(255,255,255,0.04)', border: `1px solid ${T.glassLine}`, color: T.muted, borderRadius: 10,

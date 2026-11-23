@@ -8130,7 +8130,35 @@ in `frontend/` had changed.
   - the bot;
   - the iOS app (it still carries no book prices: the operator decides when).
 
+**Rulings made while building (11/23):**
+- **Arbitrage and middles use sportsbooks only:** Pinnacle, DraftKings, FanDuel, BetRivers, Bovada.
+  - The first live NBA pass found 24 "arbs". Nearly all paired an Underdog leg (a pick'em leg can't be bet alone) or a thin Kalshi ask (it pays a fee) with a sportsbook price.
+  - Sportsbooks only: 1.
+  - +EV rows carry the book's kind. The Pro screen opens on sportsbooks; pick'em legs and exchanges sit behind their own chips.
+- **Fantasy scores never merge across apps.** Each app scores them its own way: one player was 39.5 on PrizePicks, 35.0 on Underdog and 35.5 on Sleeper. A fantasy line is its own row (`fantasy:<book>`). Our fantasy projection joins only its own app's row, and hit windows are drawn only for the PrizePicks formula.
+- **Esports handles fold for merging** ("dev1ce" = "device"), the same leet fold the CS2 name join uses.
+- **DraftKings** answers only the house client. A plain request gets Akamai's "Access Denied". No challenge is solved; if one appears, the book drops out by itself (`IMPERSONATE` in `draftkings.py`).
+- **Ladder books.** A ladder-only book (Kalshi) shows its "N+" rung at the consensus line on the card.
+- **Lighter payloads.** Feed rows carry no alternates and no per-game list; the prop page reads its full row from `/api/books/prop`.
+
+**Live pass 11/23 ~18:15 ET (laptop):**
+
+| Sport | Lines | Time | Props | Books |
+|---|---|---|---|---|
+| NBA | 27,557 | 16.5 s | 1,855 | all nine |
+| NHL | 6,802 | 14.5 s | 1,219 | eight (FanDuel's adapter is NBA/NFL/tennis) |
+| CS2 | 634 | 17.7 s | 207 | PrizePicks, Underdog, Sleeper, Bovada |
+
+- NBA detail: 1,087 props priced by 4+ books, 1,014 with a sharp fair price.
+- NHL detail: hit windows from the NHL API (McDavid's 26 games read).
+
 **Checked.**
-- Backend: `tests/test_books_aggregate` 24 and `tests/test_esports_cs2` 38 pass; the existing preview, hit-rate, FanDuel, trial and access suites pass (149).
-- Frontend: `vite build` clean; revamp files lint clean.
-- Live: NHL windows read McDavid's 26 games.
+- Backend:
+  - `tests/test_books_aggregate` 29, `tests/test_books_adapters` and `tests/test_esports_cs2` 38 pass;
+  - the existing preview, hit-rate, FanDuel, trial and access suites pass (149).
+- Frontend:
+  - `vite build` clean; revamp files lint clean;
+  - the revamp chunk is left out of the PWA precache.
+- A headless render of the built site (mocked API from the live pass; phone 390×844 and desktop 1440×900) drew onboarding, the feed, the prop page, Sheets, Insights, Pro, Games, Popular, My Picks, CS2 and NHL.
+  - No page errors.
+  - It caught a Popular overflow, empty chips for ladder books, and an empty ring with no fair price. All three are fixed.

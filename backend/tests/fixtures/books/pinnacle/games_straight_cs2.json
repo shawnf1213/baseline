@@ -1,0 +1,90 @@
+[
+ {
+  "key": "s;1;m",
+  "matchupId": 1640938275,
+  "period": 1,
+  "prices": [
+   {
+    "participantId": 1640938276,
+    "price": 303
+   },
+   {
+    "participantId": 1640938277,
+    "price": -400
+   }
+  ],
+  "type": "moneyline"
+ },
+ {
+  "key": "s;1;m",
+  "matchupId": 1640570310,
+  "period": 1,
+  "prices": [
+   {
+    "designation": "home",
+    "price": -199
+   },
+   {
+    "designation": "away",
+    "price": 168
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;m",
+  "matchupId": 1640570310,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "price": -199
+   },
+   {
+    "designation": "away",
+    "price": 168
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;1;m",
+  "matchupId": 1640570281,
+  "period": 1,
+  "prices": [
+   {
+    "designation": "home",
+    "price": -797
+   },
+   {
+    "designation": "away",
+    "price": 366
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ },
+ {
+  "key": "s;0;m",
+  "matchupId": 1640570281,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "price": -798
+   },
+   {
+    "designation": "away",
+    "price": 366
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false,
+  "status": "open"
+ }
+]

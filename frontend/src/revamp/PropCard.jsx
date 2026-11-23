@@ -21,7 +21,10 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
   const evBest = best && row.ev?.[best.book]?.[side]?.ev
   const matchup = row.away && row.home ? `${row.away} @ ${row.home}`
     : row.team && row.opponent ? `${row.team} vs ${row.opponent}` : (row.opponent ? `vs ${row.opponent}` : '')
-  const conf = o?.confidence != null ? o.confidence / 100 : fairP
+  const l10 = row.hits?.l10?.pct
+  const l10Side = l10 == null ? null : (side === 'under' ? 100 - l10 : l10) / 100
+  const conf = o?.confidence != null ? o.confidence / 100 : (fairP ?? l10Side)
+  const ringLabel = o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
   const ringColors = SIDE_G[side] || G.over
 
   return (
@@ -47,12 +50,12 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
             {row.start ? <> · {startLabel(row.start)}</> : null}
           </div>
         </div>
-        <Ring value={conf} colors={ringColors} size={52}>
-          <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 15, lineHeight: 1 }}>
-            {conf == null ? '—' : Math.round(conf * 100)}
-          </span>
-          <span style={{ fontSize: 8.5, color: T.muted, letterSpacing: 0.6 }}>{o?.confidence != null ? 'CONF' : 'FAIR'}</span>
-        </Ring>
+        {conf != null ? (
+          <Ring value={conf} colors={ringColors} size={52}>
+            <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 15, lineHeight: 1 }}>{Math.round(conf * 100)}</span>
+            <span style={{ fontSize: 8.5, color: T.muted, letterSpacing: 0.6 }}>{ringLabel}</span>
+          </Ring>
+        ) : null}
       </div>
 
       {/* the line, our number, the side */}
@@ -102,12 +105,15 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
 
       {/* best price + actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-        <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: T.muted }}>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: T.muted, lineHeight: 1.5 }}>
           {best ? (
-            <>Best <b style={{ color: T.white }}>{side === 'under' ? 'U' : 'O'} {fmtAm(best.price)}</b> at{' '}
-              <b style={{ color: bookMeta(best.book).color }}>{bookMeta(best.book).label}</b>
+            <>
+              <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Best <b style={{ color: T.white }}>{side === 'under' ? 'U' : 'O'} {fmtAm(best.price)}</b>{' '}
+                <b style={{ color: bookMeta(best.book).color }}>{bookMeta(best.book).label}</b>
+              </div>
               {evBest != null ? (
-                <span style={{ marginLeft: 8, padding: '2px 7px', borderRadius: 999, fontWeight: 800, fontSize: 11,
+                <span style={{ padding: '1px 7px', borderRadius: 999, fontWeight: 800, fontSize: 11,
                                color: evBest >= 0 ? '#04110A' : T.muted,
                                background: evBest >= 0 ? grad(G.cta, 100) : 'rgba(255,255,255,0.05)' }}>
                   EV {evBest >= 0 ? '+' : ''}{(evBest * 100).toFixed(1)}%

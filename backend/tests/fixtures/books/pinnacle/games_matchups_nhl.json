@@ -1,0 +1,62 @@
+[
+ {
+  "id": 1640630188,
+  "type": "matchup",
+  "units": "Regular",
+  "parentId": null,
+  "startTime": "2026-11-25T01:07:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "Edmonton Oilers"
+   },
+   {
+    "alignment": "away",
+    "name": "Vegas Golden Knights"
+   }
+  ]
+ },
+ {
+  "id": 1641000807,
+  "type": "matchup",
+  "units": "Daily Total",
+  "parentId": null,
+  "startTime": "2026-11-24T00:06:00Z",
+  "isLive": false,
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "Home Goals (7 Games)"
+   },
+   {
+    "alignment": "away",
+    "name": "Away Goals (7 Games)"
+   }
+  ]
+ },
+ {
+  "id": 1641012230,
+  "type": "special",
+  "units": "Goals",
+  "parentId": 1640571835,
+  "startTime": "2026-11-24T00:37:00Z",
+  "isLive": false,
+  "special": {
+   "category": "Player Props",
+   "description": "Artemi Panarin Total Goals"
+  },
+  "participants": [
+   {
+    "alignment": "neutral",
+    "name": "Over",
+    "id": 1641012231
+   },
+   {
+    "alignment": "neutral",
+    "name": "Under",
+    "id": 1641012232
+   }
+  ]
+ }
+]

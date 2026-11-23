@@ -36,14 +36,22 @@ export function ProScreen({ sport, rows, onOpen }) {
       .catch(e => { if (!ac.signal.aborted) setRes({ key, data: null, err: e?.message || 'failed' }) })
     return () => ac.abort()
   }, [sport, kind, key])
+  const [who, setWho] = useState('sportsbook')
   const byKey = useMemo(() => new Map((rows || []).map(r => [`${r.player_key}|${r.market}`, r])), [rows])
   const open = (p) => { const r = byKey.get(`${p.player_key}|${p.market}`); if (r) onOpen(r) }
-  const list = data?.rows || []
+  const list = (data?.rows || []).filter(r => kind !== 'ev' || who === 'all' || (r.kind || 'sportsbook') === who)
   return (
     <div>
       <Pills value={kind} onChange={setKind} options={[
         { key: 'ev', label: '+EV', grad: G.cta }, { key: 'arb', label: 'Arbitrage', grad: G.violet },
         { key: 'middle', label: 'Middles', grad: G.gold }]} />
+      {kind === 'ev' ? (
+        <div style={{ marginTop: 10 }}>
+          <Pills size="sm" value={who} onChange={setWho} options={[
+            { key: 'sportsbook', label: 'Sportsbooks' }, { key: 'dfs', label: 'Pick\u2019em legs' },
+            { key: 'exchange', label: 'Exchanges' }, { key: 'all', label: 'All' }]} />
+        </div>
+      ) : null}
       <div style={{ color: T.muted, fontSize: 12.5, margin: '10px 2px 12px', lineHeight: 1.5 }}>
         {kind === 'ev' ? 'Prices better than the sharp books’ no-vig line at the same number. Pick’em legs are marked: they can’t be bet alone.'
           : kind === 'arb' ? 'The best OVER and the best UNDER at one line on two sportsbooks, together under 100% implied.'

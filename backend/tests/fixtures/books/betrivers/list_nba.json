@@ -4,17 +4,221 @@
    "event": {
     "id": 1028754390,
     "name": "POR Trail Blazers @ PHI 76ers",
+    "homeName": "PHI 76ers",
+    "awayName": "POR Trail Blazers",
     "start": "2026-11-24T00:00:00Z",
     "state": "NOT_STARTED"
-   }
+   },
+   "betOffers": [
+    {
+     "criterion": {
+      "label": "Point Spread"
+     },
+     "betOfferType": {
+      "name": "Handicap"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "PHI 76ers",
+       "type": "OT_ONE",
+       "line": -1500,
+       "oddsAmerican": "-105",
+       "odds": 1960,
+       "participant": "PHI 76ers",
+       "status": "OPEN"
+      },
+      {
+       "label": "POR Trail Blazers",
+       "type": "OT_TWO",
+       "line": 1500,
+       "oddsAmerican": "-118",
+       "odds": 1850,
+       "participant": "POR Trail Blazers",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Moneyline"
+     },
+     "betOfferType": {
+      "name": "Match"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "BET_BUILDER",
+      "MAIN"
+     ],
+     "outcomes": [
+      {
+       "label": "PHI 76ers",
+       "type": "OT_ONE",
+       "oddsAmerican": "-121",
+       "odds": 1830,
+       "participant": "PHI 76ers",
+       "status": "OPEN"
+      },
+      {
+       "label": "POR Trail Blazers",
+       "type": "OT_TWO",
+       "oddsAmerican": "-104",
+       "odds": 1970,
+       "participant": "POR Trail Blazers",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Total Points - Including Overtime"
+     },
+     "betOfferType": {
+      "name": "Over/Under"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "Over",
+       "type": "OT_OVER",
+       "line": 230500,
+       "oddsAmerican": "-110",
+       "odds": 1910,
+       "status": "OPEN"
+      },
+      {
+       "label": "Under",
+       "type": "OT_UNDER",
+       "line": 230500,
+       "oddsAmerican": "-112",
+       "odds": 1900,
+       "status": "OPEN"
+      }
+     ]
+    }
+   ]
   },
   {
    "event": {
     "id": 1028754375,
     "name": "MEM Grizzlies @ CHA Hornets",
+    "homeName": "CHA Hornets",
+    "awayName": "MEM Grizzlies",
     "start": "2026-11-24T00:00:00Z",
     "state": "STARTED"
-   }
+   },
+   "betOffers": [
+    {
+     "criterion": {
+      "label": "Point Spread"
+     },
+     "betOfferType": {
+      "name": "Handicap"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "CHA Hornets",
+       "type": "OT_ONE",
+       "line": 2500,
+       "oddsAmerican": "-107",
+       "odds": 1940,
+       "participant": "CHA Hornets",
+       "status": "OPEN"
+      },
+      {
+       "label": "MEM Grizzlies",
+       "type": "OT_TWO",
+       "line": -2500,
+       "oddsAmerican": "-117",
+       "odds": 1860,
+       "participant": "MEM Grizzlies",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Moneyline"
+     },
+     "betOfferType": {
+      "name": "Match"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "BET_BUILDER",
+      "MAIN"
+     ],
+     "outcomes": [
+      {
+       "label": "CHA Hornets",
+       "type": "OT_ONE",
+       "oddsAmerican": "123",
+       "odds": 2230,
+       "participant": "CHA Hornets",
+       "status": "OPEN"
+      },
+      {
+       "label": "MEM Grizzlies",
+       "type": "OT_TWO",
+       "oddsAmerican": "-152",
+       "odds": 1660,
+       "participant": "MEM Grizzlies",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Total Points - Including Overtime"
+     },
+     "betOfferType": {
+      "name": "Over/Under"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "OFFERED_LIVE",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "Over",
+       "type": "OT_OVER",
+       "line": 215500,
+       "oddsAmerican": "-108",
+       "odds": 1930,
+       "status": "OPEN"
+      },
+      {
+       "label": "Under",
+       "type": "OT_UNDER",
+       "line": 215500,
+       "oddsAmerican": "-114",
+       "odds": 1880,
+       "status": "OPEN"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

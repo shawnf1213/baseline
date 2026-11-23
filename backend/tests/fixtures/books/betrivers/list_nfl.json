@@ -1,0 +1,218 @@
+{
+ "events": [
+  {
+   "event": {
+    "id": 1028824838,
+    "name": "CIN Bengals @ WAS Commanders",
+    "homeName": "WAS Commanders",
+    "awayName": "CIN Bengals",
+    "start": "2026-11-24T01:15:00Z",
+    "state": "NOT_STARTED"
+   },
+   "betOffers": [
+    {
+     "criterion": {
+      "label": "Point Spread"
+     },
+     "betOfferType": {
+      "name": "Handicap"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "WAS Commanders",
+       "type": "OT_ONE",
+       "line": 6500,
+       "oddsAmerican": "-110",
+       "odds": 1910,
+       "participant": "WAS Commanders",
+       "status": "OPEN"
+      },
+      {
+       "label": "CIN Bengals",
+       "type": "OT_TWO",
+       "line": -6500,
+       "oddsAmerican": "-110",
+       "odds": 1910,
+       "participant": "CIN Bengals",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Moneyline"
+     },
+     "betOfferType": {
+      "name": "Match"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "BET_BUILDER",
+      "MAIN"
+     ],
+     "outcomes": [
+      {
+       "label": "1",
+       "type": "OT_ONE",
+       "oddsAmerican": "245",
+       "odds": 3450,
+       "participant": "WAS Commanders",
+       "status": "OPEN"
+      },
+      {
+       "label": "2",
+       "type": "OT_TWO",
+       "oddsAmerican": "-315",
+       "odds": 1320,
+       "participant": "CIN Bengals",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Total Points"
+     },
+     "betOfferType": {
+      "name": "Over/Under"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "Under",
+       "type": "OT_UNDER",
+       "line": 54000,
+       "oddsAmerican": "-109",
+       "odds": 1920,
+       "status": "OPEN"
+      },
+      {
+       "label": "Over",
+       "type": "OT_OVER",
+       "line": 54000,
+       "oddsAmerican": "-112",
+       "odds": 1900,
+       "status": "OPEN"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "event": {
+    "id": 1028824841,
+    "name": "GB Packers @ LA Rams",
+    "homeName": "LA Rams",
+    "awayName": "GB Packers",
+    "start": "2026-11-26T01:00:00Z",
+    "state": "STARTED"
+   },
+   "betOffers": [
+    {
+     "criterion": {
+      "label": "Point Spread"
+     },
+     "betOfferType": {
+      "name": "Handicap"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "LA Rams",
+       "type": "OT_ONE",
+       "line": -2500,
+       "oddsAmerican": "-118",
+       "odds": 1850,
+       "participant": "LA Rams",
+       "status": "OPEN"
+      },
+      {
+       "label": "GB Packers",
+       "type": "OT_TWO",
+       "line": 2500,
+       "oddsAmerican": "-104",
+       "odds": 1970,
+       "participant": "GB Packers",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Moneyline"
+     },
+     "betOfferType": {
+      "name": "Match"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "BET_BUILDER",
+      "MAIN"
+     ],
+     "outcomes": [
+      {
+       "label": "1",
+       "type": "OT_ONE",
+       "oddsAmerican": "-148",
+       "odds": 1680,
+       "participant": "LA Rams",
+       "status": "OPEN"
+      },
+      {
+       "label": "2",
+       "type": "OT_TWO",
+       "oddsAmerican": "120",
+       "odds": 2200,
+       "participant": "GB Packers",
+       "status": "OPEN"
+      }
+     ]
+    },
+    {
+     "criterion": {
+      "label": "Total Points"
+     },
+     "betOfferType": {
+      "name": "Over/Under"
+     },
+     "tags": [
+      "OFFERED_PREMATCH",
+      "MAIN_LINE",
+      "BET_BUILDER"
+     ],
+     "outcomes": [
+      {
+       "label": "Over",
+       "type": "OT_OVER",
+       "line": 44500,
+       "oddsAmerican": "-113",
+       "odds": 1890,
+       "status": "OPEN"
+      },
+      {
+       "label": "Under",
+       "type": "OT_UNDER",
+       "line": 44500,
+       "oddsAmerican": "-108",
+       "odds": 1930,
+       "status": "OPEN"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

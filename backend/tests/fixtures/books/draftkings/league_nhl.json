@@ -1,0 +1,233 @@
+{
+ "events": [
+  {
+   "id": "35053487",
+   "name": "CBJ Blue Jackets @ NJ Devils",
+   "startEventDate": "2026-11-24T00:10:00.0000000Z",
+   "participants": [
+    {
+     "name": "NJ Devils",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "NJ"
+     }
+    },
+    {
+     "name": "CBJ Blue Jackets",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "CBJ"
+     }
+    }
+   ]
+  },
+  {
+   "id": "35053488",
+   "name": "LA Kings @ MTL Canadiens",
+   "startEventDate": "2026-11-24T00:40:00.0000000Z",
+   "participants": [
+    {
+     "name": "MTL Canadiens",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "MTL"
+     }
+    },
+    {
+     "name": "LA Kings",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "LA"
+     }
+    }
+   ]
+  }
+ ],
+ "markets": [
+  {
+   "id": "1_87329223",
+   "eventId": "35053487",
+   "name": "Moneyline",
+   "marketType": {
+    "id": "1_1254",
+    "betOfferTypeId": 2,
+    "name": "Moneyline"
+   },
+   "subcategoryId": 4525
+  },
+  {
+   "id": "2_87329223",
+   "eventId": "35053487",
+   "name": "Puck Line",
+   "marketType": {
+    "id": "2_1254",
+    "betOfferTypeId": 1,
+    "name": "Puck Line"
+   },
+   "subcategoryId": 4525
+  },
+  {
+   "id": "3_87329223",
+   "eventId": "35053487",
+   "name": "Total",
+   "marketType": {
+    "id": "3_1254",
+    "betOfferTypeId": 6,
+    "name": "Total"
+   },
+   "subcategoryId": 4525
+  },
+  {
+   "id": "1_87329231",
+   "eventId": "35053488",
+   "name": "Moneyline",
+   "marketType": {
+    "id": "1_1254",
+    "betOfferTypeId": 2,
+    "name": "Moneyline"
+   },
+   "subcategoryId": 4525
+  },
+  {
+   "id": "2_87329231",
+   "eventId": "35053488",
+   "name": "Puck Line",
+   "marketType": {
+    "id": "2_1254",
+    "betOfferTypeId": 1,
+    "name": "Puck Line"
+   },
+   "subcategoryId": 4525
+  },
+  {
+   "id": "3_87329231",
+   "eventId": "35053488",
+   "name": "Total",
+   "marketType": {
+    "id": "3_1254",
+    "betOfferTypeId": 6,
+    "name": "Total"
+   },
+   "subcategoryId": 4525
+  }
+ ],
+ "selections": [
+  {
+   "marketId": "2_87329223",
+   "label": "CBJ Blue Jackets",
+   "points": 1.5,
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "−148"
+   }
+  },
+  {
+   "marketId": "2_87329231",
+   "label": "LA Kings",
+   "points": 1.5,
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "−192"
+   }
+  },
+  {
+   "marketId": "2_87329223",
+   "label": "NJ Devils",
+   "points": -1.5,
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "+124"
+   }
+  },
+  {
+   "marketId": "2_87329231",
+   "label": "MTL Canadiens",
+   "points": -1.5,
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "+160"
+   }
+  },
+  {
+   "marketId": "3_87329223",
+   "label": "Over",
+   "points": 6.5,
+   "outcomeType": "Over",
+   "main": true,
+   "displayOdds": {
+    "american": "+114"
+   }
+  },
+  {
+   "marketId": "3_87329231",
+   "label": "Over",
+   "points": 6.5,
+   "outcomeType": "Over",
+   "main": true,
+   "displayOdds": {
+    "american": "+105"
+   }
+  },
+  {
+   "marketId": "3_87329223",
+   "label": "Under",
+   "points": 6.5,
+   "outcomeType": "Under",
+   "main": true,
+   "displayOdds": {
+    "american": "−135"
+   }
+  },
+  {
+   "marketId": "3_87329231",
+   "label": "Under",
+   "points": 6.5,
+   "outcomeType": "Under",
+   "main": true,
+   "displayOdds": {
+    "american": "−125"
+   }
+  },
+  {
+   "marketId": "1_87329223",
+   "label": "CBJ Blue Jackets",
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "+170"
+   }
+  },
+  {
+   "marketId": "1_87329231",
+   "label": "LA Kings",
+   "outcomeType": "Away",
+   "main": true,
+   "displayOdds": {
+    "american": "+130"
+   }
+  },
+  {
+   "marketId": "1_87329223",
+   "label": "NJ Devils",
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "−205"
+   }
+  },
+  {
+   "marketId": "1_87329231",
+   "label": "MTL Canadiens",
+   "outcomeType": "Home",
+   "main": true,
+   "displayOdds": {
+    "american": "−155"
+   }
+  }
+ ],
+ "subcategories": []
+}
