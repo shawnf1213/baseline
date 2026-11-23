@@ -1,0 +1,285 @@
+{
+ "events": [
+  {
+   "id": "34118063",
+   "name": "CIN Bengals @ WAS Commanders",
+   "startEventDate": "2026-11-24T01:15:00.0000000Z",
+   "participants": [
+    {
+     "name": "WAS Commanders",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "WAS"
+     }
+    },
+    {
+     "name": "CIN Bengals",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "CIN"
+     }
+    }
+   ]
+  },
+  {
+   "id": "34118092",
+   "name": "GB Packers @ LA Rams",
+   "startEventDate": "2026-11-26T01:00:00.0000000Z",
+   "participants": [
+    {
+     "name": "LA Rams",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "LAR"
+     }
+    },
+    {
+     "name": "GB Packers",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "GB"
+     }
+    }
+   ]
+  }
+ ],
+ "markets": [
+  {
+   "id": "389828085",
+   "eventId": "34118063",
+   "name": "Anytime TD Scorer",
+   "marketType": {
+    "id": "11019",
+    "betOfferTypeId": 0,
+    "name": "Anytime Touchdown Scorer"
+   },
+   "subcategoryId": 12438
+  },
+  {
+   "id": "357410612",
+   "eventId": "34118063",
+   "name": "First TD Scorer",
+   "marketType": {
+    "id": "11018",
+    "betOfferTypeId": 0,
+    "name": "1st Touchdown Scorer"
+   },
+   "subcategoryId": 12438
+  },
+  {
+   "id": "389828891",
+   "eventId": "34118063",
+   "name": "2+ TDs",
+   "marketType": {
+    "id": "11020",
+    "betOfferTypeId": 0,
+    "name": "Score 2 or More"
+   },
+   "subcategoryId": 12438
+  }
+ ],
+ "selections": [
+  {
+   "marketId": "389828891",
+   "label": "Ja'Marr Chase",
+   "displayOdds": {
+    "american": "+350",
+    "decimal": "4.50"
+   },
+   "outcomeType": "To Score 2 Or More",
+   "participants": [
+    {
+     "name": "Ja'Marr Chase",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828891",
+   "label": "Chase Brown",
+   "displayOdds": {
+    "american": "+475",
+    "decimal": "5.75"
+   },
+   "outcomeType": "To Score 2 Or More",
+   "participants": [
+    {
+     "name": "Chase Brown",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828891",
+   "label": "Tee Higgins",
+   "displayOdds": {
+    "american": "+600",
+    "decimal": "7.00"
+   },
+   "outcomeType": "To Score 2 Or More",
+   "participants": [
+    {
+     "name": "Tee Higgins",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828891",
+   "label": "Mike Gesicki",
+   "displayOdds": {
+    "american": "+1400",
+    "decimal": "15.00"
+   },
+   "outcomeType": "To Score 2 Or More",
+   "participants": [
+    {
+     "name": "Mike Gesicki",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "357410612",
+   "label": "Ja'Marr Chase",
+   "displayOdds": {
+    "american": "+550",
+    "decimal": "6.50"
+   },
+   "outcomeType": "First Scorer",
+   "participants": [
+    {
+     "name": "Ja'Marr Chase",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "357410612",
+   "label": "Chase Brown",
+   "displayOdds": {
+    "american": "+600",
+    "decimal": "7.00"
+   },
+   "outcomeType": "First Scorer",
+   "participants": [
+    {
+     "name": "Chase Brown",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "357410612",
+   "label": "Tee Higgins",
+   "displayOdds": {
+    "american": "+700",
+    "decimal": "8.00"
+   },
+   "outcomeType": "First Scorer",
+   "participants": [
+    {
+     "name": "Tee Higgins",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "357410612",
+   "label": "Mike Gesicki",
+   "displayOdds": {
+    "american": "+1200",
+    "decimal": "13.00"
+   },
+   "outcomeType": "First Scorer",
+   "participants": [
+    {
+     "name": "Mike Gesicki",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828085",
+   "label": "Ja'Marr Chase",
+   "displayOdds": {
+    "american": "−160",
+    "decimal": "1.62"
+   },
+   "outcomeType": "Anytime Scorer",
+   "participants": [
+    {
+     "name": "Ja'Marr Chase",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828085",
+   "label": "Chase Brown",
+   "displayOdds": {
+    "american": "−125",
+    "decimal": "1.80"
+   },
+   "outcomeType": "Anytime Scorer",
+   "participants": [
+    {
+     "name": "Chase Brown",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828085",
+   "label": "Tee Higgins",
+   "displayOdds": {
+    "american": "−105",
+    "decimal": "1.95"
+   },
+   "outcomeType": "Anytime Scorer",
+   "participants": [
+    {
+     "name": "Tee Higgins",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "389828085",
+   "label": "Mike Gesicki",
+   "displayOdds": {
+    "american": "+175",
+    "decimal": "2.75"
+   },
+   "outcomeType": "Anytime Scorer",
+   "participants": [
+    {
+     "name": "Mike Gesicki",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "357410612",
+   "label": "No Touchdown Scorer",
+   "displayOdds": {
+    "american": "+20000",
+    "decimal": "201.00"
+   },
+   "outcomeType": "First Scorer",
+   "participants": []
+  }
+ ]
+}

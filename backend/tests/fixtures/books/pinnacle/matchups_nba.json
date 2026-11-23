@@ -1,0 +1,215 @@
+[
+ {
+  "id": 1641011435,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Isaiah Hartenstein Total Points"
+  },
+  "units": "Points",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641011436,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641011437,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640570250,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Indiana Pacers"
+    },
+    {
+     "alignment": "away",
+     "name": "Oklahoma City Thunder"
+    }
+   ],
+   "startTime": "2026-11-24T00:40:00Z"
+  },
+  "parentId": 1640570250,
+  "startTime": "2026-11-24T00:40:00Z"
+ },
+ {
+  "id": 1641011858,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Michael Porter Jr. Total Threes Made"
+  },
+  "units": "Threes Made",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641011859,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641011860,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640571827,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Minnesota Timberwolves"
+    },
+    {
+     "alignment": "away",
+     "name": "Brooklyn Nets"
+    }
+   ],
+   "startTime": "2026-11-24T00:40:00Z"
+  },
+  "parentId": 1640571827,
+  "startTime": "2026-11-24T00:40:00Z"
+ },
+ {
+  "id": 1641010039,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "LeBron James Total Pts & Rebs & Asts"
+  },
+  "units": "Pts & Rebs & Asts",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641010040,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641010041,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640546308,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Philadelphia 76ers"
+    },
+    {
+     "alignment": "away",
+     "name": "Portland Trail Blazers"
+    }
+   ],
+   "startTime": "2026-11-24T00:10:00Z"
+  },
+  "parentId": 1640546308,
+  "startTime": "2026-11-24T00:10:00Z"
+ },
+ {
+  "id": 1641009949,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Damian Lillard Total Assists"
+  },
+  "units": "Assists",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641009950,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641009951,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640546308,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Philadelphia 76ers"
+    },
+    {
+     "alignment": "away",
+     "name": "Portland Trail Blazers"
+    }
+   ],
+   "startTime": "2026-11-24T00:10:00Z"
+  },
+  "parentId": 1640546308,
+  "startTime": "2026-11-24T00:10:00Z"
+ },
+ {
+  "id": 1640988644,
+  "type": "special",
+  "special": {
+   "category": "General",
+   "description": "Moneyline and Total Points"
+  },
+  "units": "Regular",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1640988645,
+    "name": "Milwaukee Bucks & Over 224.5"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640988646,
+    "name": "Milwaukee Bucks & Under 224.5"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640988647,
+    "name": "Toronto Raptors & Over 224.5"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640988648,
+    "name": "Toronto Raptors & Under 224.5"
+   }
+  ],
+  "parent": {
+   "id": 1640570248,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Toronto Raptors"
+    },
+    {
+     "alignment": "away",
+     "name": "Milwaukee Bucks"
+    }
+   ],
+   "startTime": "2026-11-24T00:40:00Z"
+  },
+  "parentId": 1640570248,
+  "startTime": "2026-11-24T00:40:00Z"
+ },
+ {
+  "id": 1640570246,
+  "type": "matchup",
+  "units": "Regular",
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "New Orleans Pelicans"
+   },
+   {
+    "alignment": "away",
+    "name": "Phoenix Suns"
+   }
+  ],
+  "parent": null,
+  "parentId": null,
+  "startTime": "2026-11-24T01:10:00Z"
+ }
+]

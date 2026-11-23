@@ -1,0 +1,412 @@
+[
+ {
+  "status": "active",
+  "subject_id": "1841",
+  "sport": "nba",
+  "market_type": "assists_over_under_player_1841",
+  "game_id": "1393723919537537024",
+  "subject_type": "player",
+  "wager_type": "assists",
+  "outcome_type": "over_under",
+  "line_type": "normal",
+  "game_status": "pre_game",
+  "recent_performance": {
+   "values": [
+    {
+     "date": "2026-10-30",
+     "opponent": "WAS",
+     "value": 1.0
+    },
+    {
+     "date": "2026-10-31",
+     "opponent": "PHI",
+     "value": 1.0
+    },
+    {
+     "date": "2026-11-02",
+     "opponent": "DET",
+     "value": 0.0
+    },
+    {
+     "date": "2026-11-04",
+     "opponent": "BKN",
+     "value": 2.0
+    },
+    {
+     "date": "2026-11-06",
+     "opponent": "BOS",
+     "value": 2.0
+    },
+    {
+     "date": "2026-11-09",
+     "opponent": "CLE",
+     "value": 1.0
+    },
+    {
+     "date": "2026-11-12",
+     "opponent": "PHX",
+     "value": 0.0
+    },
+    {
+     "date": "2026-11-15",
+     "opponent": "LAC",
+     "value": 1.0
+    },
+    {
+     "date": "2026-11-17",
+     "opponent": "LAL",
+     "value": 1.0
+    },
+    {
+     "date": "2026-11-20",
+     "opponent": "ATL",
+     "value": 0.0
+    }
+   ]
+  },
+  "options": [
+   {
+    "status": "active",
+    "outcome": "over",
+    "outcome_value": 1.5,
+    "payout_multiplier": "1.91",
+    "subject_team": "CHA"
+   },
+   {
+    "status": "active",
+    "outcome": "under",
+    "outcome_value": 1.5,
+    "payout_multiplier": "1.67",
+    "subject_team": "CHA"
+   }
+  ]
+ },
+ {
+  "status": "active",
+  "subject_id": "1841",
+  "sport": "nba",
+  "market_type": "points_over_under_player_1841",
+  "game_id": "1393723919537537024",
+  "subject_type": "player",
+  "wager_type": "points",
+  "outcome_type": "over_under",
+  "line_type": "normal",
+  "game_status": "pre_game",
+  "recent_performance": {
+   "values": [
+    {
+     "date": "2026-10-30",
+     "opponent": "WAS",
+     "value": 7.0
+    },
+    {
+     "date": "2026-10-31",
+     "opponent": "PHI",
+     "value": 8.0
+    },
+    {
+     "date": "2026-11-02",
+     "opponent": "DET",
+     "value": 2.0
+    },
+    {
+     "date": "2026-11-04",
+     "opponent": "BKN",
+     "value": 0.0
+    },
+    {
+     "date": "2026-11-06",
+     "opponent": "BOS",
+     "value": 7.0
+    },
+    {
+     "date": "2026-11-09",
+     "opponent": "CLE",
+     "value": 10.0
+    },
+    {
+     "date": "2026-11-12",
+     "opponent": "PHX",
+     "value": 7.0
+    },
+    {
+     "date": "2026-11-15",
+     "opponent": "LAC",
+     "value": 3.0
+    },
+    {
+     "date": "2026-11-17",
+     "opponent": "LAL",
+     "value": 13.0
+    },
+    {
+     "date": "2026-11-20",
+     "opponent": "ATL",
+     "value": 9.0
+    }
+   ]
+  },
+  "options": [
+   {
+    "status": "active",
+    "outcome": "over",
+    "outcome_value": 7.5,
+    "payout_multiplier": "1.84",
+    "subject_team": "CHA"
+   },
+   {
+    "status": "active",
+    "outcome": "under",
+    "outcome_value": 7.5,
+    "payout_multiplier": "1.73",
+    "subject_team": "CHA"
+   }
+  ]
+ },
+ {
+  "status": "active",
+  "subject_id": "1153",
+  "sport": "cs",
+  "market_type": "headshots_map_1_over_under_player_1153",
+  "game_id": "match-2884883",
+  "subject_type": "player",
+  "wager_type": "headshots_map_1",
+  "outcome_type": "over_under",
+  "line_type": "normal",
+  "game_status": "pre_game",
+  "recent_performance": {
+   "values": [
+    {
+     "date": "2026-03-08",
+     "opponent": "Evo Novo",
+     "value": 6.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Masonic",
+     "value": 7.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Sashi",
+     "value": 7.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "AaB esport",
+     "value": 10.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Johnny Speeds",
+     "value": 6.0
+    },
+    {
+     "date": "2026-08-12",
+     "opponent": "Team Vitality",
+     "value": 3.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Sinners Esports",
+     "value": 4.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Nordic Partners",
+     "value": 6.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Eternal Fire",
+     "value": 4.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Lilmix",
+     "value": 5.0
+    }
+   ]
+  },
+  "options": [
+   {
+    "status": "active",
+    "outcome": "over",
+    "outcome_value": 5.5,
+    "payout_multiplier": "1.91",
+    "subject_team": "100 Thieves"
+   },
+   {
+    "status": "active",
+    "outcome": "under",
+    "outcome_value": 5.5,
+    "payout_multiplier": "1.67",
+    "subject_team": "100 Thieves"
+   }
+  ]
+ },
+ {
+  "status": "active",
+  "subject_id": "1153",
+  "sport": "cs",
+  "market_type": "kills_map_1_over_under_player_1153",
+  "game_id": "match-2884883",
+  "subject_type": "player",
+  "wager_type": "kills_map_1",
+  "outcome_type": "over_under",
+  "line_type": "normal",
+  "game_status": "pre_game",
+  "recent_performance": {
+   "values": [
+    {
+     "date": "2026-03-08",
+     "opponent": "Evo Novo",
+     "value": 12.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Masonic",
+     "value": 14.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Sashi",
+     "value": 16.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "AaB esport",
+     "value": 13.0
+    },
+    {
+     "date": "2026-03-08",
+     "opponent": "Johnny Speeds",
+     "value": 15.0
+    },
+    {
+     "date": "2026-08-12",
+     "opponent": "Team Vitality",
+     "value": 10.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Sinners Esports",
+     "value": 9.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Nordic Partners",
+     "value": 12.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Eternal Fire",
+     "value": 18.0
+    },
+    {
+     "date": "2026-10-02",
+     "opponent": "Lilmix",
+     "value": 20.0
+    }
+   ]
+  },
+  "options": [
+   {
+    "status": "active",
+    "outcome": "over",
+    "outcome_value": 15.5,
+    "payout_multiplier": "1.78",
+    "subject_team": "100 Thieves"
+   },
+   {
+    "status": "active",
+    "outcome": "under",
+    "outcome_value": 15.5,
+    "payout_multiplier": "1.78",
+    "subject_team": "100 Thieves"
+   }
+  ]
+ },
+ {
+  "status": "active",
+  "subject_id": "10927",
+  "sport": "nfl",
+  "market_type": "assists_over_under_player_10927",
+  "game_id": "202611135",
+  "subject_type": "player",
+  "wager_type": "assists",
+  "outcome_type": "over_under",
+  "line_type": "normal",
+  "game_status": "pre_game",
+  "recent_performance": {
+   "values": [
+    {
+     "date": "2026-01-04",
+     "opponent": "CLE",
+     "value": 0.0
+    },
+    {
+     "date": "2026-09-13",
+     "opponent": "TB",
+     "value": 1.0
+    },
+    {
+     "date": "2026-09-20",
+     "opponent": "HOU",
+     "value": 4.0
+    },
+    {
+     "date": "2026-09-27",
+     "opponent": "PIT",
+     "value": 1.0
+    },
+    {
+     "date": "2026-10-04",
+     "opponent": "JAX",
+     "value": 1.0
+    },
+    {
+     "date": "2026-10-11",
+     "opponent": "MIA",
+     "value": 2.0
+    },
+    {
+     "date": "2026-10-25",
+     "opponent": "BAL",
+     "value": 1.0
+    },
+    {
+     "date": "2026-11-01",
+     "opponent": "TEN",
+     "value": 3.0
+    },
+    {
+     "date": "2026-11-08",
+     "opponent": "ATL",
+     "value": 0.0
+    },
+    {
+     "date": "2026-11-15",
+     "opponent": "PIT",
+     "value": 2.0
+    }
+   ]
+  },
+  "options": [
+   {
+    "status": "active",
+    "outcome": "over",
+    "outcome_value": 2.5,
+    "payout_multiplier": "2.04",
+    "subject_team": "CIN"
+   },
+   {
+    "status": "active",
+    "outcome": "under",
+    "outcome_value": 2.5,
+    "payout_multiplier": "1.57",
+    "subject_team": "CIN"
+   }
+  ]
+ }
+]

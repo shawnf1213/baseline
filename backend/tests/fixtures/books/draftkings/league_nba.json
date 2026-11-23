@@ -1,0 +1,24 @@
+{
+ "subcategories": [
+  {
+   "id": 12488,
+   "categoryId": 1215,
+   "name": "Points O/U"
+  },
+  {
+   "id": 16312,
+   "categoryId": 1206,
+   "name": "Points"
+  },
+  {
+   "id": 16477,
+   "categoryId": 1215,
+   "name": "Points"
+  },
+  {
+   "id": 5001,
+   "categoryId": 583,
+   "name": "Pts + Reb + Ast O/U"
+  }
+ ]
+}

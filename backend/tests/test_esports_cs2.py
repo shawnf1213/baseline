@@ -1,0 +1,429 @@
+"""CS2 esports data layer (docs/revamp/PLAN.md track B, FREEZE_LOG 104) — SHADOW.
+
+Pins:
+  * the bo3.gg parsers on saved, trimmed real payloads (tests/fixtures/esports):
+    a match, a match detail (maps with scorelines and winning team ids), one
+    map's ten player rows with the bo3 player and team embedded, a roster;
+    and the guard that treats bo3's silently-ignored filters as "no match";
+  * the store against in-memory SQLite: one match written, re-written without
+    duplicates (idempotent merge), team-perspective map reads, the shadow log
+    unique on (slate, book, player, market, line, version) and its grading;
+  * the stats math: per-round rates, n-maps shrinkage, form, vs-team, map
+    pool / veto tendency / likely maps, the opponent factor's direction and
+    clamp, the role proxy (AWP marked TODO), maps-1-2 hit rates;
+  * the model: scorelines sum to one, the MR12 race inverts, more rounds
+    mean more kills, a stronger opponent means fewer, probabilities sum to
+    one with pushes kept apart, headshots thin the kills;
+  * the name join: exact, leetspeak, slug suffixes, ambiguity resolved by
+    team or left unpriced, combos never joined; lazy adapters that fail
+    cost only their own book.
+
+    cd backend && py -3 -m unittest tests.test_esports_cs2 -v
+
+No network and no Postgres.
+"""
+import json
+import os
+import sys
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from esports.cs2 import client, lines, model, stats, store  # noqa: E402
+
+FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "esports")
+
+
+def fx(name):
+    with open(os.path.join(FIX, name), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def detail_and_stats():
+    det = client.parse_match_detail(fx("bo3_match_detail.json"))
+    rows = [client.parse_player_stat(r) for r in fx("bo3_players_stats.json")]
+    return det, {rows[0]["game_id"]: rows}
+
+
+# ── synthetic per-map rows for the stats and model tests ────────────────────
+def prow(pid, game, match, number, mp, kills, rounds=22, won=1, hs=None, fk=2, fd=2, ast=4,
+         team=1, opp=2, date="2026-11-10T12:00:00Z", kast=0.7):
+    return {"player_id": pid, "game_id": game, "match_id": match, "number": number, "map": mp,
+            "kills": kills, "rounds": rounds, "won": won, "headshots": hs if hs is not None else kills // 2,
+            "first_kills": fk, "first_deaths": fd, "assists": ast, "team_id": team, "opponent_id": opp,
+            "date": date, "kast": kast}
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class ClientParsers(unittest.TestCase):
+    def test_map_key(self):
+        self.assertEqual(client.map_key("de_dust2"), "dust2")
+        self.assertEqual(client.map_key("Mirage"), "mirage")
+        self.assertEqual(client.map_key(None), "")
+
+    def test_query_string_keeps_brackets(self):
+        qs = client._qs({"filter[matches.tier][in]": ["s", "a"], "page[limit]": 50,
+                         "filter[matches.start_date][gt]": "2026-11-21T00:00:00Z", "skip": None})
+        self.assertIn("filter[matches.tier][in]=s,a", qs)
+        self.assertIn("page[limit]=50", qs)
+        self.assertIn("filter[matches.start_date][gt]=2026-11-21T00:00:00Z", qs)
+        self.assertNotIn("skip", qs)
+
+    def test_parse_match(self):
+        m = client.parse_match(fx("bo3_matches_finished.json")["results"][0])
+        self.assertEqual((m["id"], m["tier"], m["bo_type"], m["team1_id"], m["team2_id"]), (133492, "a", 5, 36, 776))
+        self.assertEqual(m["winner_team_id"], 776)
+        self.assertEqual(m["status"], "finished")
+
+    def test_parse_match_detail_maps_on_team_sides(self):
+        det = client.parse_match_detail(fx("bo3_match_detail.json"))
+        self.assertEqual(det["match"]["tournament"], "Stake Ranked Episode 6")
+        self.assertEqual({t["id"]: t["rank"] for t in det["teams"]}, {36: 44, 776: 40})
+        self.assertEqual([g["number"] for g in det["maps"]], [1, 2, 3, 4])
+        m1 = det["maps"][0]
+        self.assertEqual((m1["map"], m1["winner_team_id"], m1["rounds"]), ("nuke", 776, 22))
+        # Luminosity (776) is team2 and won map 1 13-9
+        self.assertEqual((m1["team1_rounds"], m1["team2_rounds"]), (9, 13))
+        m3 = det["maps"][2]                       # cache: Sangal (team1) won 13-11
+        self.assertEqual((m3["map"], m3["team1_rounds"], m3["team2_rounds"]), ("cache", 13, 11))
+
+    def test_parse_player_stat_embeds_player_and_team(self):
+        rows = [client.parse_player_stat(r) for r in fx("bo3_players_stats.json")]
+        self.assertEqual(len(rows), 10)
+        afro = next(r for r in rows if r["nickname"] == "afro")
+        self.assertEqual((afro["player_id"], afro["slug"], afro["team_id"], afro["team_rank"]), (26097, "afro", 776, 40))
+        self.assertEqual((afro["kills"], afro["headshots"], afro["first_kills"]), (22, 7, 4))
+        self.assertTrue(afro["won"])
+        self.assertEqual({r["team_id"] for r in rows}, {36, 776})
+        self.assertEqual(sum(1 for r in rows if r["won"]), 5)
+
+    def test_parse_team_flags_coach(self):
+        t = client.parse_team(fx("bo3_team.json"))
+        self.assertEqual((t["name"], t["rank"]), ("Vitality", 2))
+        self.assertEqual(sum(1 for p in t["players"] if p["is_coach"]), 1)
+        self.assertEqual(len([p for p in t["players"] if not p["is_coach"]]), 5)
+
+    def test_matches_page_parses_and_counts(self):
+        with mock.patch.object(client, "_get", return_value=fx("bo3_matches_upcoming.json")) as g:
+            rows, total = client.matches_page("upcoming", ("s", "a"), after="2026-11-20T00:00:00Z")
+        self.assertEqual(total, 319)
+        self.assertEqual(len(rows), 3)
+        params = g.call_args[0][1]
+        self.assertEqual(params["filter[matches.status][in]"], "upcoming")
+        self.assertEqual(params["filter[matches.start_date][gt]"], "2026-11-20T00:00:00Z")
+
+    def test_find_player_rejects_an_ignored_filter(self):
+        corpus = {"total": {"count": 20775}, "results": [{"id": 3, "nickname": "flamie"}]}
+        with mock.patch.object(client, "_get", return_value=corpus):
+            self.assertIsNone(client.find_player("nobody"))
+        one = {"total": {"count": 1}, "results": [{"id": 18452, "slug": "zywoo", "nickname": "ZywOo", "team_id": 667}]}
+        with mock.patch.object(client, "_get", return_value=one):
+            self.assertEqual(client.find_player("ZywOo")["id"], 18452)
+
+    def test_get_never_raises(self):
+        from src.books import http
+        with mock.patch.object(http, "get_json", side_effect=http.Blocked("challenge")):
+            self.assertIsNone(client._get("/matches"))
+        with mock.patch.object(http, "get_json", side_effect=RuntimeError("boom")):
+            self.assertIsNone(client._get("/matches"))
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class Store(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(store.init("sqlite://"))
+
+    def test_save_match_counts_and_idempotent(self):
+        det, st = detail_and_stats()
+        w = store.save_match(det, st)
+        self.assertEqual(w["player_maps"], 10)
+        c = store.counts()
+        self.assertEqual((c["matches"], c["maps"], c["player_maps"], c["players"], c["teams"]), (1, 4, 10, 10, 2))
+        ms = store.match_state(133492)
+        self.assertEqual((ms["maps_total"], ms["maps_loaded"], ms["done"], ms["attempts"]), (4, 1, 0, 1))
+        store.save_match(det, st)                  # the same match again
+        c2 = store.counts()
+        self.assertEqual(c, c2)
+        self.assertEqual(store.match_state(133492)["attempts"], 2)
+
+    def test_player_rows_carry_opponent_and_rounds(self):
+        det, st = detail_and_stats()
+        store.save_match(det, st)
+        afro = store.player_maps(player_id=26097)
+        self.assertEqual(len(afro), 1)
+        r = afro[0]
+        self.assertEqual((r["map"], r["number"], r["team_id"], r["opponent_id"]), ("nuke", 1, 776, 36))
+        self.assertEqual((r["team_rounds"], r["opp_rounds"], r["rounds"], r["won"]), (13, 9, 22, 1))
+
+    def test_upsert_updates_in_place(self):
+        store.upsert("teams", [{"id": 776, "name": "Luminosity", "rank": 40}])
+        store.upsert("teams", [{"id": 776, "name": "Luminosity", "rank": 33}])
+        t = store.teams()
+        self.assertEqual(len(t), 1)
+        self.assertEqual(t[776]["rank"], 33)
+
+    def test_team_maps_from_the_teams_side(self):
+        det, st = detail_and_stats()
+        store.save_match(det, st)
+        lum = {g["map"]: g for g in store.team_maps(776)}
+        self.assertEqual(set(lum), {"nuke", "mirage", "cache", "dust2"})
+        self.assertTrue(lum["nuke"]["won"])
+        self.assertFalse(lum["cache"]["won"])
+        self.assertEqual((lum["cache"]["team_rounds"], lum["cache"]["opp_rounds"]), (11, 13))
+
+    def test_shadow_log_unique_and_graded(self):
+        row = {"slate_date": "2026-11-24", "book": "prizepicks", "player": "afro", "player_key": "afro",
+               "market": "kills_m12", "line": 32.5, "mean": 34.1, "p_over": 0.56, "p_under": 0.44,
+               "p_push": 0.0, "lean": "OVER", "model_version": model.MODEL_VERSION, "inputs": {"a": 1}}
+        self.assertEqual(store.log_shadow([row]), 1)
+        self.assertEqual(store.log_shadow([row]), 0)          # first price of the day stands
+        rows = store.shadow_rows("2026-11-24")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["sport"], "cs2")
+        self.assertEqual(rows[0]["result"], "PENDING")
+        self.assertTrue(store.grade_shadow(rows[0]["id"], 35))
+        self.assertEqual(store.shadow_rows("2026-11-24")[0]["result"], "W")
+        self.assertTrue(store.grade_shadow(rows[0]["id"], 30))
+        self.assertEqual(store.shadow_rows("2026-11-24")[0]["result"], "L")
+
+    def test_no_engine_degrades(self):
+        with mock.patch.object(store, "_Session", None):
+            self.assertEqual(store.upsert("teams", [{"id": 1}]), 0)
+            self.assertEqual(store.player_maps(1), [])
+            self.assertEqual(store.log_shadow([{"x": 1}]), 0)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class Stats(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            prow(1, 10, 100, 1, "mirage", 20, 20, date="2026-11-01T00:00:00Z"),
+            prow(1, 11, 100, 2, "nuke", 10, 25, won=0, date="2026-11-01T01:00:00Z"),
+            prow(1, 12, 101, 1, "mirage", 18, 20, date="2026-11-05T00:00:00Z", opp=3),
+            prow(1, 13, 101, 2, "mirage", 22, 24, date="2026-11-05T01:00:00Z", opp=3),
+        ]
+
+    def test_kpr_and_hs(self):
+        self.assertAlmostEqual(stats.kpr(self.rows), 70 / 89)
+        self.assertAlmostEqual(stats.hs_pct([prow(1, 1, 1, 1, "m", 20, hs=12)]), 0.6)
+        self.assertIsNone(stats.kpr([]))
+
+    def test_shrink(self):
+        self.assertAlmostEqual(stats.shrink(1.0, 6, 0.5, k=6), 0.75)
+        self.assertEqual(stats.shrink(None, 3, 0.5), 0.5)
+
+    def test_kpr_by_map_shrinks_toward_overall(self):
+        by = stats.kpr_by_map(self.rows)
+        overall = stats.kpr(self.rows)
+        raw = by["nuke"]["kpr_raw"]
+        self.assertAlmostEqual(raw, 10 / 25)
+        self.assertTrue(raw < by["nuke"]["kpr"] < overall)
+        self.assertEqual(by["mirage"]["n"], 3)
+
+    def test_form_and_vs_team(self):
+        f = stats.recent_form(self.rows, n=2)
+        self.assertEqual(f["n"], 2)
+        self.assertAlmostEqual(f["kpr"], 40 / 44)
+        v = stats.vs_team(self.rows, 3)
+        self.assertEqual((v["maps"], v["kills_per_map"]), (2, 20.0))
+
+    def test_rank_strength_and_opponent_factor(self):
+        self.assertAlmostEqual(stats.p_map_win(10, 10), 0.5)
+        self.assertGreater(stats.p_map_win(2, 40), 0.8)
+        self.assertLess(stats.p_map_win(40, 2), 0.2)
+        self.assertLess(stats.opponent_factor(5, 30), 1.0)
+        self.assertGreater(stats.opponent_factor(90, 30), 1.0)
+        self.assertEqual(stats.opponent_factor(1, 10000), stats.OPP_CLAMP[0])
+        self.assertAlmostEqual(stats.opponent_factor(None, None), 1.0)   # both default rank
+
+    def test_hits_maps_1_2(self):
+        vals = stats.match_values(self.rows, "kills_m12")
+        self.assertEqual([v["value"] for v in vals], [40, 30])           # newest first
+        h = stats.hits(self.rows, "kills_m12", 30)
+        self.assertEqual((h["n"], h["over"], h["push"], h["under"]), (2, 1, 1, 0))
+        self.assertEqual(h["rate"], 1.0)
+        h1 = stats.hits(self.rows, "kills_m1", 19.5)
+        self.assertEqual((h1["n"], h1["over"]), (2, 0 + (1 if 20 > 19.5 else 0)))
+        h2h = stats.hits(self.rows, "kills_m12", 35.5, opponent_id=3)
+        self.assertEqual((h2h["n"], h2h["over"]), (1, 1))
+        # a match missing map 2 is left out of maps 1-2
+        lone = [prow(1, 20, 200, 1, "mirage", 25)]
+        self.assertEqual(stats.hits(lone, "kills_m12", 10)["n"], 0)
+        self.assertEqual(set(stats.hit_windows(self.rows, "kills_m12", 30, opponent_id=3)), {"L5", "L10", "L20", "ALL", "H2H"})
+
+    def test_pool_veto_likely(self):
+        maps_rows = [{"map": m} for m in ["mirage"] * 5 + ["nuke"] * 3 + ["dust2"] * 2]
+        pool = stats.active_pool(maps_rows)
+        self.assertEqual(pool, ["mirage", "nuke", "dust2"])
+        team = [{"map": "mirage", "won": True}, {"map": "mirage", "won": False}, {"map": "nuke", "won": True}]
+        tp = stats.team_map_pool(team, pool)
+        self.assertEqual(tp["maps"]["mirage"]["played"], 2)
+        self.assertEqual(tp["never_played"], ["dust2"])
+        vt = stats.veto_tendency(tp, pool)
+        self.assertGreater(vt["mirage"], 1.0)
+        self.assertEqual(vt["dust2"], 0.0)
+        lm = stats.likely_maps(tp, tp, pool)
+        self.assertAlmostEqual(sum(lm.values()), 1.0)
+        self.assertEqual(next(iter(lm)), "mirage")
+
+    def test_role_proxy(self):
+        allr = []
+        for g in range(6):
+            allr.append(prow(1, g, g, 1, "mirage", 20, fk=6, fd=3, team=1))          # the entry
+            for p in (2, 3, 4, 5):
+                allr.append(prow(p, g, g, 1, "mirage", 15, fk=1, fd=2, team=1))
+        totals = stats.team_game_totals(allr)
+        lg = stats.league_refs(allr)
+        entry = stats.role_proxy([r for r in allr if r["player_id"] == 1], totals, lg)
+        self.assertAlmostEqual(entry["fk_share"], 0.6)
+        self.assertEqual(entry["label"], "entry")
+        self.assertIsNone(entry["awp"])
+        self.assertIn("TODO", entry["awp_note"])
+
+    def test_league_refs_split_by_result(self):
+        allr = [prow(p, g, g, 1, "mirage", 18 if w else 12, 22, won=w)
+                for g in range(10) for p, w in ((1, 1), (2, 0), (3, 1), (4, 0), (5, 1), (6, 0))]
+        lg = stats.league_refs(allr)
+        self.assertGreater(lg["win_ratio"], 1.0)
+        self.assertLess(lg["loss_ratio"], 1.0)
+        self.assertAlmostEqual(lg["rounds_per_map"], 22.0)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class Model(unittest.TestCase):
+    REFS = {"kpr": 0.67, "win_ratio": 1.09, "loss_ratio": 0.91, "hs_pct": 0.5, "dispersion": 1.4}
+
+    def profile(self, kpr=0.75):
+        return {"maps": 30, "kpr": kpr, "kpr_raw": kpr, "kpr_by_map": {}, "hs_pct": 0.45,
+                "form": {"n": 10, "kpr": kpr}, "role": {"label": "rifler"}, "ref_rank": 30, "win_share": 0.5}
+
+    def test_scorelines_sum_to_one(self):
+        for q in (0.3, 0.5, 0.62, 0.8):
+            self.assertAlmostEqual(sum(p for _, _, p in model.map_scorelines(q)), 1.0, places=9)
+        self.assertAlmostEqual(model.p_map_from_q(0.5), 0.5, places=9)
+        self.assertGreater(model.p_map_from_q(0.55), 0.6)
+
+    def test_q_inverts_the_race(self):
+        for p in (0.3, 0.5, 0.75, 0.9):
+            self.assertAlmostEqual(model.p_map_from_q(model.q_for_pmap(p)), p, places=4)
+
+    def test_more_rounds_more_kills(self):
+        even = model.map_scorelines(0.5)
+        lop = model.map_scorelines(0.7)
+        self.assertGreater(model.expected_rounds(even), model.expected_rounds(lop))
+        m_even = sum(k * p for k, p in enumerate(model.kills_pmf_map(0.7, 0.7, even, 1.3)))
+        m_lop = sum(k * p for k, p in enumerate(model.kills_pmf_map(0.7, 0.7, lop, 1.3)))
+        self.assertGreater(m_even, m_lop)
+
+    def test_stronger_opponent_fewer_kills(self):
+        prof = self.profile()
+        strong = model.project(prof, "kills_m12", 30.5, team_rank=30, opp_rank=3, refs=self.REFS)
+        weak = model.project(prof, "kills_m12", 30.5, team_rank=30, opp_rank=90, refs=self.REFS)
+        self.assertLess(strong["mean"], weak["mean"])
+        self.assertLess(strong["p_over"], weak["p_over"])
+
+    def test_probabilities_and_pushes(self):
+        prof = self.profile()
+        p = model.project(prof, "kills_m12", 33.0, team_rank=20, opp_rank=20, refs=self.REFS)
+        self.assertAlmostEqual(p["p_over"] + p["p_under"] + p["p_push"], 1.0, places=3)
+        self.assertGreater(p["p_push"], 0.0)                  # whole line can push
+        half = model.project(prof, "kills_m12", 33.5, team_rank=20, opp_rank=20, refs=self.REFS)
+        self.assertEqual(half["p_push"], 0.0)
+        self.assertIn(p["lean"], ("OVER", "UNDER"))
+
+    def test_m12_twice_m1_and_headshots_thin(self):
+        prof = self.profile()
+        m1 = model.project(prof, "kills_m1", 15.5, team_rank=20, opp_rank=20, refs=self.REFS)
+        m12 = model.project(prof, "kills_m12", 30.5, team_rank=20, opp_rank=20, refs=self.REFS)
+        self.assertAlmostEqual(m12["mean"], 2 * m1["mean"], delta=0.05)
+        hs = model.project(prof, "hs_m12", 14.5, team_rank=20, opp_rank=20, refs=self.REFS)
+        self.assertAlmostEqual(hs["mean"], m12["mean"] * prof["hs_pct"], delta=0.1)
+
+    def test_unknown_market(self):
+        with self.assertRaises(ValueError):
+            model.project(self.profile(), "assists_m12", 5.5, team_rank=1, opp_rank=2, refs=self.REFS)
+
+    def test_shadow_row_and_log(self):
+        store.init("sqlite://")
+        prof = self.profile()
+        p = model.project(prof, "kills_m12", 30.5, team_rank=20, opp_rank=25, refs=self.REFS)
+        off = {"book": "underdog", "player": "ZywOo", "team": "Vitality", "opponent": "MOUZ",
+               "start": "2026-11-24T18:00:00Z", "market": "kills_m12", "line": 30.5}
+        row = model.shadow_row(off, p, {"id": 18452})
+        self.assertEqual((row["slate_date"], row["player_key"], row["player_id"]), ("2026-11-24", "zywoo", 18452))
+        self.assertEqual(model.log_shadow([row]), 1)
+        self.assertEqual(store.shadow_rows()[0]["sport"], "cs2")
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class NameJoin(unittest.TestCase):
+    PLAYERS = [
+        {"id": 18452, "nickname": "ZywOo", "slug": "zywoo", "team_id": 667},
+        {"id": 25998, "nickname": "m0NESY", "slug": "m0nesy", "team_id": 900},
+        {"id": 2698, "nickname": "fer", "slug": "fer-2", "team_id": 10},
+        {"id": 77, "nickname": "Twin", "slug": "twin", "team_id": 1},
+        {"id": 78, "nickname": "Twin", "slug": "twin-2", "team_id": 2},
+        {"id": 99, "nickname": "XTQZZZ", "slug": "xtqzzz", "team_id": 667, "is_coach": True},
+    ]
+    TEAMS = {667: {"id": 667, "name": "Vitality", "acronym": "VIT", "slug": "vitality"},
+             900: {"id": 900, "name": "Falcons", "slug": "falcons"},
+             1: {"id": 1, "name": "Alpha", "slug": "alpha"}, 2: {"id": 2, "name": "Bravo", "slug": "bravo"}}
+
+    def setUp(self):
+        self.idx = lines.build_index(self.PLAYERS)
+
+    def test_exact_and_case(self):
+        self.assertEqual(lines.resolve("zywoo", None, self.idx)["id"], 18452)
+        self.assertEqual(lines.resolve("ZywOo", None, self.idx)["id"], 18452)
+
+    def test_leet_and_slug_suffix(self):
+        self.assertEqual(lines.resolve("MONESY", None, self.idx)["id"], 25998)
+        self.assertEqual(lines.resolve("fer", None, self.idx)["id"], 2698)
+
+    def test_ambiguity_needs_the_team(self):
+        self.assertIsNone(lines.resolve("Twin", None, self.idx, self.TEAMS))
+        self.assertEqual(lines.resolve("Twin", "Bravo", self.idx, self.TEAMS)["id"], 78)
+
+    def test_combos_and_coaches_never_join(self):
+        self.assertTrue(lines.is_combo("stavn + adamb"))
+        self.assertIsNone(lines.resolve("stavn + adamb", None, self.idx))
+        self.assertIsNone(lines.resolve("XTQZZZ", None, self.idx))
+
+    def test_team_id_for(self):
+        self.assertEqual(lines.team_id_for("VIT", self.TEAMS), 667)
+        self.assertEqual(lines.team_id_for("Team Vitality", self.TEAMS), 667)   # filler words dropped
+        self.assertEqual(lines.team_id_for("vitality", self.TEAMS), 667)
+        self.assertIsNone(lines.team_id_for("Team", self.TEAMS))                # nothing left to match
+        self.assertIsNone(lines.team_id_for("Nobody FC", self.TEAMS))
+
+    def test_fetch_lines_keeps_cs2_and_isolates_failures(self):
+        from src.books.schema import Offer
+        good = types.ModuleType("src.books.fakegood")
+        good.SPORTS = ("cs2",)
+        good.fetch = lambda sport: [
+            Offer(book="fakegood", sport="cs2", market="kills_m12", player="ZywOo", line=33.5, kind="standard"),
+            Offer(book="fakegood", sport="cs2", market="assists_m12", player="ZywOo", line=8.5, kind="standard"),
+            Offer(book="fakegood", sport="cs2", market="hs_m1", player="m0NESY", line=7.5, over=-115, under=-105),
+        ]
+        bad = types.ModuleType("src.books.fakebad")
+        bad.SPORTS = ("cs2",)
+
+        def boom(sport):
+            raise RuntimeError("book down")
+        bad.fetch = boom
+        with mock.patch.dict(sys.modules, {"src.books.fakegood": good, "src.books.fakebad": bad}):
+            offers, rep = lines.fetch_lines(("fakegood", "fakebad", "nosuchbook"))
+        self.assertEqual(len(offers), 2)
+        self.assertEqual({o["market"] for o in offers}, {"kills_m12", "hs_m1"})
+        self.assertEqual(rep["fakegood"], {"offers": 3, "cs2_kept": 2})
+        self.assertIn("book down", rep["fakebad"]["error"])
+        self.assertIn("no adapter", rep["nosuchbook"]["error"])
+        j = lines.join(offers + [{"player": "a + b", "market": "kills_m12", "line": 50.5}], self.idx, self.TEAMS)
+        self.assertEqual(len(j["matched"]), 2)
+        self.assertEqual(j["combos"], ["a + b"])
+
+
+if __name__ == "__main__":
+    unittest.main()

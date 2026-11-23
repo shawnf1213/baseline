@@ -1,0 +1,188 @@
+[
+ {
+  "id": 1641025510,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Antonio Williams Total Touchdowns"
+  },
+  "units": "Touchdowns",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641025511,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641025512,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640253467,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Washington Commanders"
+    },
+    {
+     "alignment": "away",
+     "name": "Cincinnati Bengals"
+    }
+   ],
+   "startTime": "2026-11-24T01:15:00Z"
+  },
+  "parentId": 1640253467,
+  "startTime": "2026-11-24T01:15:00Z"
+ },
+ {
+  "id": 1640743560,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Drew Stevens Total Field Goals"
+  },
+  "units": "Field Goals",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1640743561,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640743562,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640253467,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Washington Commanders"
+    },
+    {
+     "alignment": "away",
+     "name": "Cincinnati Bengals"
+    }
+   ],
+   "startTime": "2026-11-24T01:15:00Z"
+  },
+  "parentId": 1640253467,
+  "startTime": "2026-11-24T01:15:00Z"
+ },
+ {
+  "id": 1641021289,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Travis Kelce Total Receiving Yards"
+  },
+  "units": "Receiving Yards",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641021290,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641021291,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640325602,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Buffalo Bills"
+    },
+    {
+     "alignment": "away",
+     "name": "Kansas City Chiefs"
+    }
+   ],
+   "startTime": "2026-11-27T01:15:00Z"
+  },
+  "parentId": 1640325602,
+  "startTime": "2026-11-27T01:15:00Z"
+ },
+ {
+  "id": 1640966484,
+  "type": "special",
+  "special": {
+   "category": "Game Props",
+   "description": "Pittsburgh Steelers Points Range"
+  },
+  "units": "Points",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1640966488,
+    "name": "0 - 6"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640966489,
+    "name": "7 - 13"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640966490,
+    "name": "14 - 20"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640966491,
+    "name": "21 - 27"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640966492,
+    "name": "28 - 35"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640966493,
+    "name": "36+"
+   }
+  ],
+  "parent": {
+   "id": 1640367745,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Pittsburgh Steelers"
+    },
+    {
+     "alignment": "away",
+     "name": "Denver Broncos"
+    }
+   ],
+   "startTime": "2026-11-27T20:00:00Z"
+  },
+  "parentId": 1640367745,
+  "startTime": "2026-11-27T20:00:00Z"
+ },
+ {
+  "id": 1640432747,
+  "type": "matchup",
+  "units": "Regular",
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "Minnesota Vikings"
+   },
+   {
+    "alignment": "away",
+    "name": "Atlanta Falcons"
+   }
+  ],
+  "parent": null,
+  "parentId": null,
+  "startTime": "2026-11-29T18:00:00Z"
+ }
+]

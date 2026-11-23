@@ -344,6 +344,23 @@ async def startup():
     except Exception:  # noqa: BLE001
         logger.exception("board pricer failed to start — board rows stay pending")
 
+    # The books poller (FREEZE_LOG 104): every book's lines refreshed per sport
+    # and line moves recorded. BOOKS_POLL=1 only — off by default (dark); the
+    # /api/books routes still fetch on demand behind a 4-minute cache.
+    try:
+        from src.books import jobs as _books_jobs
+        _books_jobs.start_poller()
+    except Exception:  # noqa: BLE001
+        logger.exception("books poller failed to start (ignored)")
+    # Esports in SHADOW (FREEZE_LOG 104, NORTH_STAR rule 4): CS2 matches from
+    # bo3.gg into the cs2_* tables, today's CS2 lines projected and logged to
+    # cs2_shadow, graded from results. Never posts. ESPORTS_JOBS=0 turns it off.
+    try:
+        from esports import jobs as _esports_jobs
+        _esports_jobs.start()
+    except Exception:  # noqa: BLE001
+        logger.exception("esports shadow job failed to start (ignored)")
+
     logger.info("Backend ready.")
 
 
@@ -619,6 +636,179 @@ async def fanduel_props_get(sport: str = "nba", date: str = None, alt: int = 0):
             "available": bool(st.get("available")), "refused": bool(st.get("refused")),
             "reason": st.get("reason"),
             "events": st.get("events"), "missing_reads": st.get("missing")}
+
+
+# ── the books layer (FREEZE_LOG 104, docs/revamp/PLAN.md) ────────────────────
+# Every reachable book's player-prop lines and prices, merged per prop: the
+# consensus line, the sharp no-vig fair price, best prices, EV, line moves.
+# Display data only — nothing here feeds a projection, a pick or a record.
+# Member routes (gate PREMIUM, the /api default); no screen links to them yet.
+def _books_sport(sport: str) -> str:
+    from src.books.schema import SPORTS as _BS
+    s = (sport or "").strip().lower()
+    if s not in _BS:
+        raise HTTPException(status_code=400, detail="unknown sport")
+    return s
+
+
+def _books_row(g: dict) -> dict:
+    """A grouped prop as the API shows it (the alt ladders trimmed to 12)."""
+    out = dict(g)
+    out["books"] = {b: {**e, "alts": (e.get("alts") or [])[:12]} for b, e in (g.get("books") or {}).items()}
+    return out
+
+
+async def _books_board(sport: str) -> dict:
+    from src.books import jobs as _bj
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(None, _bj.board, sport), timeout=110.0)
+    except Exception as exc:  # noqa: BLE001 — never raise at the edge
+        logger.warning("books board unavailable (%s): %s", sport, exc)
+        return {"sport": sport, "groups": [], "status": {}, "at": 0, "n_offers": 0}
+
+
+@app.get("/api/books/props")
+async def books_props_get(sport: str = "nba", market: str = None, book: str = None,
+                          player: str = None, limit: int = 600):
+    """The merged props board for a sport: one row per (player, market) with
+    every book's main line and prices, alternates, the consensus line, the fair
+    price, best prices and EV. Filters: market, book (rows that book prices),
+    player (substring of the name key)."""
+    from src.books.schema import player_key as _pk
+    s = _books_sport(sport)
+    b = await _books_board(s)
+    rows = b.get("groups") or []
+    if market:
+        rows = [g for g in rows if g["market"] == market]
+    if book:
+        rows = [g for g in rows if book in (g.get("books") or {})]
+    if player:
+        k = _pk(player)
+        rows = [g for g in rows if k and k in g["player_key"]]
+    lim = max(1, min(int(limit or 600), 3000))
+    return {"sport": s, "at": b.get("at"), "n": len(rows), "rows": [_books_row(g) for g in rows[:lim]],
+            "status": b.get("status") or {}, "n_offers": b.get("n_offers", 0)}
+
+
+@app.get("/api/books/prop")
+async def books_prop_get(sport: str, player: str, market: str, hours: float = 72.0):
+    """One prop across books, with each book's line movement (main line and
+    prices, every change kept 14 days)."""
+    from src.books import store as _bstore
+    from src.books.schema import group_key as _gk, player_key as _pk
+    s = _books_sport(sport)
+    k = _gk(s, _pk(player))
+    b = await _books_board(s)
+    g = next((x for x in b.get("groups") or [] if x["player_key"] == k and x["market"] == market), None)
+    loop = asyncio.get_event_loop()
+    hist = await loop.run_in_executor(None, _bstore.history, s, k, market, max(1.0, min(float(hours), 336.0)))
+    return {"sport": s, "player_key": k, "market": market, "row": g, "history": hist, "at": b.get("at")}
+
+
+@app.get("/api/books/feed")
+async def books_feed_get(sport: str = "nba", kind: str = "ev", min_ev: float = 0.02, min_gap: float = 1.0,
+                         limit: int = 100):
+    """The Pro feeds from the merged board: kind=ev (+EV prices against the
+    sharp fair line), arb (two-way arbitrage at one line across two books),
+    middle (an OVER and a higher UNDER on different books)."""
+    from src.books import aggregate as _bagg
+    s = _books_sport(sport)
+    b = await _books_board(s)
+    groups = b.get("groups") or []
+    k = (kind or "ev").strip().lower()
+    if k == "ev":
+        rows = _bagg.best_ev(groups, min_ev=float(min_ev))
+    elif k == "arb":
+        rows = _bagg.arbitrage(groups)
+    elif k == "middle":
+        rows = _bagg.middles(groups, min_gap=float(min_gap))
+    else:
+        raise HTTPException(status_code=400, detail="kind must be ev, arb or middle")
+    lim = max(1, min(int(limit or 100), 500))
+    slim = []
+    for r in rows[:lim]:
+        r = dict(r)
+        g = r.pop("group")
+        r["prop"] = {k2: g.get(k2) for k2 in ("sport", "player", "player_key", "market", "market_label",
+                                              "team", "opponent", "start", "line", "fair", "n_books")}
+        slim.append(r)
+    return {"sport": s, "kind": k, "at": b.get("at"), "n": len(rows), "rows": slim}
+
+
+@app.get("/api/feed/props")
+async def feed_props_get(sport: str = "nba", market: str = None, limit: int = 400):
+    """The revamp's props feed: the merged board's rows, each with OUR
+    projection where the model priced it (lean, confidence, edge) and the hit
+    windows at the consensus line (L5 / L10 / L20 / H2H / SZN, last 20 games).
+    One request for the whole feed. Read-only display data."""
+    from src.books import feed as _bfeed
+    s = _books_sport(sport)
+    b = await _books_board(s)
+    rows = b.get("groups") or []
+    if market:
+        rows = [g for g in rows if g["market"] == market]
+    lim = max(1, min(int(limit or 400), 1500))
+    rows = rows[:lim]
+    loop = asyncio.get_event_loop()
+    try:
+        cards = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.cards, s, rows), timeout=60.0)
+    except Exception as exc:  # noqa: BLE001 — never raise at the edge
+        logger.warning("feed props failed (%s): %s", s, exc)
+        cards = [dict(g, ours=None, hits=None) for g in rows]
+    return {"sport": s, "at": b.get("at"), "n": len(cards), "rows": [_books_row(c) for c in cards],
+            "status": b.get("status") or {}}
+
+
+@app.get("/api/books/games")
+async def books_games_get(sport: str = "nba"):
+    """Moneyline, spread and total for each game across the books, with the
+    consensus number, the best price per side and the sharp no-vig price."""
+    from src.books import jobs as _bj
+    s = _books_sport(sport)
+    loop = asyncio.get_event_loop()
+    try:
+        b = await asyncio.wait_for(loop.run_in_executor(None, _bj.games_board, s), timeout=110.0)
+    except Exception as exc:  # noqa: BLE001 — never raise at the edge
+        logger.warning("books games unavailable (%s): %s", s, exc)
+        b = {"games": [], "status": {}, "at": 0}
+    return {"sport": s, "at": b.get("at"), "n": len(b.get("games") or []), "games": b.get("games") or [],
+            "status": b.get("status") or {}}
+
+
+@app.get("/api/feed/popular")
+async def feed_popular_get(sport: str = "nba", limit: int = 60):
+    """What the pick'em crowd is playing: PrizePicks' trending counts and
+    Sleeper's pick splits on the merged board's props, most-played first,
+    each with every book's price and the crowd's side."""
+    from src.books import feed as _bfeed, popular as _bpop
+    s = _books_sport(sport)
+    b = await _books_board(s)
+    loop = asyncio.get_event_loop()
+    try:
+        rows = await asyncio.wait_for(loop.run_in_executor(
+            None, lambda: _bpop.popular(s, b.get("groups") or [], max(1, min(int(limit or 60), 200)))), timeout=60.0)
+        rows = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.cards, s, rows, 20.0), timeout=40.0)
+    except Exception as exc:  # noqa: BLE001 — never raise at the edge
+        logger.warning("feed popular failed (%s): %s", s, exc)
+        rows = []
+    return {"sport": s, "at": b.get("at"), "n": len(rows), "rows": [_books_row(r) for r in rows]}
+
+
+@app.get("/api/esports/status")
+async def esports_status_get():
+    """The CS2 shadow job: what is in the store, the last backfill, shadow
+    pass and grading. Read-only; nothing here is posted anywhere."""
+    from esports import jobs as _ej
+    return _ej.status()
+
+
+@app.get("/api/books/status")
+async def books_status_get():
+    """Each book's last fetch per sport: ok, rows, time taken, the error or the
+    challenge that stopped it; and whether the poller is on."""
+    from src.books import ADAPTERS, jobs as _bj
+    return {"adapters": list(ADAPTERS), **_bj.status()}
 
 
 @app.get("/api/nfl/players")
@@ -4532,7 +4722,25 @@ def auth_me(req: Request):
     else:
         out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
     out["authenticated"] = True
+    out["features"] = _account_features(data)
     return out
+
+
+def _account_features(session: dict) -> list:
+    """Unreleased work this account may see (FREEZE_LOG 104): the owner's
+    Discord accounts (BILLING_OWNER_DISCORD_IDS; REVAMP_OWNERS=0 turns that
+    off) plus REVAMP_ACCOUNTS, a comma list of Discord ids and/or emails.
+    Nobody else. Read per request, so adding someone is an env change."""
+    raw = os.getenv("REVAMP_ACCOUNTS", "") or ""
+    allow = {x.strip().lower() for x in raw.split(",") if x.strip()}
+    if (os.getenv("REVAMP_OWNERS", "1") or "1").strip().lower() not in ("0", "false", "off", "no"):
+        try:
+            from src.discord_auth import OWNER_DISCORD_IDS as _owners
+            allow |= {str(x).strip().lower() for x in _owners if str(x).strip()}
+        except Exception:  # noqa: BLE001
+            pass
+    sub = str((session or {}).get("sub") or "").strip().lower()
+    return ["revamp"] if sub and sub in allow else []
 
 
 @app.post("/api/auth/recheck")
@@ -4563,6 +4771,7 @@ def auth_recheck(req: Request):
         discord_auth.invalidate(str(data["sub"]))
         out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
     out["authenticated"] = True
+    out["features"] = _account_features(data)
     return out
 
 

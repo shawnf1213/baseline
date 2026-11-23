@@ -1,0 +1,115 @@
+[
+ {
+  "key": "s;0;m",
+  "matchupId": 1640988644,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1640988645,
+    "price": 446
+   },
+   {
+    "participantId": 1640988646,
+    "price": 419
+   },
+   {
+    "participantId": 1640988647,
+    "price": 140
+   },
+   {
+    "participantId": 1640988648,
+    "price": 103
+   }
+  ],
+  "type": "moneyline"
+ },
+ {
+  "key": "s;0;ou",
+  "matchupId": 1641009949,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1641009950,
+    "points": 3.5,
+    "price": -172
+   },
+   {
+    "participantId": 1641009951,
+    "points": 3.5,
+    "price": 128
+   }
+  ],
+  "type": "total"
+ },
+ {
+  "key": "s;0;ou",
+  "matchupId": 1641010039,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1641010040,
+    "points": 29.5,
+    "price": -139
+   },
+   {
+    "participantId": 1641010041,
+    "points": 29.5,
+    "price": 105
+   }
+  ],
+  "type": "total"
+ },
+ {
+  "key": "s;0;ou",
+  "matchupId": 1641011435,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1641011436,
+    "points": 8.5,
+    "price": -128
+   },
+   {
+    "participantId": 1641011437,
+    "points": 8.5,
+    "price": -103
+   }
+  ],
+  "type": "total"
+ },
+ {
+  "key": "s;0;ou",
+  "matchupId": 1641011858,
+  "period": 0,
+  "prices": [
+   {
+    "participantId": 1641011859,
+    "points": 2.5,
+    "price": -154
+   },
+   {
+    "participantId": 1641011860,
+    "points": 2.5,
+    "price": 116
+   }
+  ],
+  "type": "total"
+ },
+ {
+  "key": "s;0;m",
+  "matchupId": 1640570246,
+  "period": 0,
+  "prices": [
+   {
+    "designation": "home",
+    "price": 130
+   },
+   {
+    "designation": "away",
+    "price": -144
+   }
+  ],
+  "type": "moneyline",
+  "isAlternate": false
+ }
+]

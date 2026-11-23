@@ -1,0 +1,42 @@
+[
+ {
+  "events": [
+   {
+    "id": "33740008",
+    "description": "Memphis Grizzlies @ Charlotte Hornets",
+    "link": "/basketball/nba/memphis-grizzlies-charlotte-hornets-202611231900",
+    "startTime": 1795478400000,
+    "live": false,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "Charlotte Hornets",
+      "home": true
+     },
+     {
+      "name": "Memphis Grizzlies",
+      "home": false
+     }
+    ]
+   },
+   {
+    "id": "33740220",
+    "description": "Portland Trail Blazers @ Philadelphia 76ers",
+    "link": "/basketball/nba/portland-trail-blazers-philadelphia-76ers-202611231900",
+    "startTime": 1795478400000,
+    "live": true,
+    "type": "GAMEEVENT",
+    "competitors": [
+     {
+      "name": "Philadelphia 76ers",
+      "home": true
+     },
+     {
+      "name": "Portland Trail Blazers",
+      "home": false
+     }
+    ]
+   }
+  ]
+ }
+]

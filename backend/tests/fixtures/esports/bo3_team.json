@@ -1,0 +1,65 @@
+{
+ "id": 667,
+ "slug": "vitality",
+ "name": "Vitality",
+ "rank": 2,
+ "acronym": "VIT",
+ "rank_diff": 1,
+ "discipline_id": 1,
+ "players": [
+  {
+   "id": 17515,
+   "slug": "apex",
+   "nickname": "apEX",
+   "team_id": 667,
+   "is_coach": false,
+   "role": null,
+   "six_month_avg_rating": 5.616596805071129
+  },
+  {
+   "id": 17663,
+   "slug": "ropz",
+   "nickname": "ropz",
+   "team_id": 667,
+   "is_coach": false,
+   "role": "",
+   "six_month_avg_rating": 6.306500174053652
+  },
+  {
+   "id": 18452,
+   "slug": "zywoo",
+   "nickname": "ZywOo",
+   "team_id": 667,
+   "is_coach": false,
+   "role": null,
+   "six_month_avg_rating": 6.968463195503987
+  },
+  {
+   "id": 24881,
+   "slug": "flamez",
+   "nickname": "flameZ",
+   "team_id": 667,
+   "is_coach": false,
+   "role": null,
+   "six_month_avg_rating": 6.30988729219205
+  },
+  {
+   "id": 30095,
+   "slug": "mezil",
+   "nickname": "mezii",
+   "team_id": 667,
+   "is_coach": false,
+   "role": null,
+   "six_month_avg_rating": 5.8804342940331376
+  },
+  {
+   "id": 31378,
+   "slug": "xtqzzz-cs-go",
+   "nickname": "XTQZZZ",
+   "team_id": 667,
+   "is_coach": true,
+   "role": "",
+   "six_month_avg_rating": null
+  }
+ ]
+}

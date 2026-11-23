@@ -1,0 +1,182 @@
+{
+ "id": 133492,
+ "slug": "sangal-vs-luminosity-cs-go-20-11-2026",
+ "status": "finished",
+ "parsed_status": "done",
+ "winner_team_id": 776,
+ "loser_team_id": 36,
+ "tournament_id": 6132,
+ "team1_score": 1,
+ "team2_score": 3,
+ "bo_type": 5,
+ "start_date": "2026-11-20T16:30:00.000+00:00",
+ "end_date": "2026-11-20T20:17:02.000+00:00",
+ "stage_id": 11172,
+ "maps_score": [
+  true,
+  true,
+  false,
+  true,
+  false
+ ],
+ "tier": "a",
+ "tier_rank": 2,
+ "position": 1,
+ "live_coverage": false,
+ "live_coverage_advantage": false,
+ "discipline_id": 1,
+ "prev_match1_winner": false,
+ "prev_match2_winner": false,
+ "game_version": 2,
+ "team1_new_participant": false,
+ "team2_new_participant": false,
+ "team1": {
+  "id": 36,
+  "slug": "sangal",
+  "name": "Sangal",
+  "rank": 44,
+  "acronym": null
+ },
+ "team2": {
+  "id": 776,
+  "slug": "luminosity-cs-go",
+  "name": "Luminosity",
+  "rank": 40,
+  "acronym": null
+ },
+ "team1_id": 36,
+ "team2_id": 776,
+ "tournament": {
+  "id": 6132,
+  "slug": "stake-ranked-episode-6",
+  "name": "Stake Ranked Episode 6",
+  "description": "",
+  "start_date": "2026-11-17T11:00:00.000+00:00",
+  "end_date": "2026-11-20T22:00:00.000+00:00",
+  "prize": 100000,
+  "event_type": "lan",
+  "tier": "a",
+  "tier_rank": 2,
+  "status": "finished",
+  "parsing_allowed": true
+ },
+ "games": [
+  {
+   "id": 193107,
+   "begin_at": "2026-11-20T19:38:05.000+00:00",
+   "state": "done",
+   "status": "finished",
+   "map_name": "de_dust2",
+   "number": 4,
+   "rounds_count": 19,
+   "winner_clan_score": 13,
+   "loser_clan_score": 6,
+   "winner_clan_name": "Luminosity",
+   "loser_clan_name": "Sangal",
+   "match_id": 133492,
+   "game_version": 2,
+   "winner_team_clan": {
+    "team": {
+     "id": 776
+    }
+   },
+   "loser_team_clan": {
+    "team": {
+     "id": 36
+    }
+   }
+  },
+  {
+   "id": 193108,
+   "begin_at": "2026-11-20T18:26:15.000+00:00",
+   "state": "done",
+   "status": "finished",
+   "map_name": "de_cache",
+   "number": 3,
+   "rounds_count": 24,
+   "winner_clan_score": 13,
+   "loser_clan_score": 11,
+   "winner_clan_name": "Sangal",
+   "loser_clan_name": "Luminosity",
+   "match_id": 133492,
+   "game_version": 2,
+   "winner_team_clan": {
+    "team": {
+     "id": 36
+    }
+   },
+   "loser_team_clan": {
+    "team": {
+     "id": 776
+    }
+   }
+  },
+  {
+   "id": 193109,
+   "begin_at": "2026-11-20T17:32:16.000+00:00",
+   "state": "done",
+   "status": "finished",
+   "map_name": "de_mirage",
+   "number": 2,
+   "rounds_count": 20,
+   "winner_clan_score": 13,
+   "loser_clan_score": 7,
+   "winner_clan_name": "Luminosity",
+   "loser_clan_name": "Sangal",
+   "match_id": 133492,
+   "game_version": 2,
+   "winner_team_clan": {
+    "team": {
+     "id": 776
+    }
+   },
+   "loser_team_clan": {
+    "team": {
+     "id": 36
+    }
+   }
+  },
+  {
+   "id": 193110,
+   "begin_at": "2026-11-20T16:31:24.000+00:00",
+   "state": "done",
+   "status": "finished",
+   "map_name": "de_nuke",
+   "number": 1,
+   "rounds_count": 22,
+   "winner_clan_score": 13,
+   "loser_clan_score": 9,
+   "winner_clan_name": "Luminosity",
+   "loser_clan_name": "Sangal",
+   "match_id": 133492,
+   "game_version": 2,
+   "winner_team_clan": {
+    "team": {
+     "id": 776
+    }
+   },
+   "loser_team_clan": {
+    "team": {
+     "id": 36
+    }
+   }
+  }
+ ],
+ "match_maps": [],
+ "round": {
+  "id": 41588,
+  "name": "Grand final",
+  "round_index": 8,
+  "start_at": "2026-11-20T16:00:00.000+00:00",
+  "stage_id": 11172,
+  "bracket_type": "grand final",
+  "is_decider": false,
+  "created_at": "2026-11-04T13:01:45.919+00:00",
+  "discipline_id": 1
+ },
+ "stage": {
+  "id": 11172,
+  "title": "Stake Ranked Episode 6 Playoffs",
+  "tournament_id": 6132
+ }
+}

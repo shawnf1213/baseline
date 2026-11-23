@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import SplineAccent    from './components/SplineAccent'
 import ErrorBoundary   from './components/ErrorBoundary'
 import MobileShell     from './mobile/MobileShell'
+import { useAccess }   from './components/access'
 
 // LAZY ON PURPOSE — THESE FOUR ARE THE WHOLE LEGACY OPTIMIZER, AND
 // DESKTOP_OPTIMIZER IS false, SO NOBODY RENDERS THEM. Imported statically they
@@ -18,6 +19,41 @@ const SurfaceAnalyzer = lazy(() => import('./pages/SurfaceAnalyzer'))
 const PropProjection  = lazy(() => import('./pages/PropProjection'))
 const HeadToHead      = lazy(() => import('./pages/HeadToHead'))
 const ValueBet        = lazy(() => import('./pages/ValueBet'))
+
+// ── THE REVAMP, FOR THE ACCOUNTS THE SERVER NAMES (FREEZE_LOG 104) ───────────
+// /api/auth/me lists `features`; only an account in the server's
+// REVAMP_ACCOUNTS gets "revamp". Everyone else renders MobileShell exactly as
+// before and never downloads the revamp's chunk. A named account can step back
+// to the current site ("Classic"); the choice is kept on the device.
+const RevampApp = lazy(() => import('./revamp/RevampApp'))
+const VIEW_KEY = 'baseline_view'
+
+function ShellSwitch() {
+  const { features } = useAccess()
+  const allowed = Array.isArray(features) && features.includes('revamp')
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem(VIEW_KEY) || 'new' } catch { return 'new' }
+  })
+  const choose = (v) => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ } }
+  if (!allowed || view === 'classic') {
+    return (
+      <>
+        <MobileShell />
+        {allowed ? (
+          <button onClick={() => choose('new')} style={{
+            position: 'fixed', right: 14, bottom: 96, zIndex: 60, padding: '9px 13px', borderRadius: 999,
+            border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 12.5, color: '#04110A',
+            background: 'linear-gradient(110deg, #00E676, #22D3EE, #8B5CF6)' }}>New Baseline →</button>
+        ) : null}
+      </>
+    )
+  }
+  return (
+    <Suspense fallback={<div style={{ padding: 40, color: '#646E84' }}>Loading…</div>}>
+      <RevampApp onClassic={() => choose('classic')} />
+    </Suspense>
+  )
+}
 
 // Tab definitions with icons (inline SVG so no extra deps)
 const TABS = [
@@ -256,7 +292,7 @@ export default function App() {
   if (!DESKTOP_OPTIMIZER || !isDesktop) {
     return (
       <ErrorBoundary label="Baseline App">
-        <MobileShell />
+        <ShellSwitch />
       </ErrorBoundary>
     )
   }

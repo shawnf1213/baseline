@@ -1,0 +1,284 @@
+{
+ "over_under_lines": [
+  {
+   "id": "81053c13-9423-4a31-9669-3d33e3ed2f37",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "16.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "4cefbd09-c91d-4904-bf36-f8f33d6252e9",
+     "display_stat": "Points"
+    }
+   },
+   "options": [
+    {
+     "american_price": "+102",
+     "choice": "higher",
+     "payout_multiplier": "1.04",
+     "status": "active"
+    },
+    {
+     "american_price": "-125",
+     "choice": "lower",
+     "payout_multiplier": "0.91",
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "c1b340b2-1000-432a-a14a-20293281b857",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "0.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "09b3155f-de15-4ef7-9dd4-f8c74fe404ed",
+     "display_stat": "Anytime TD"
+    }
+   },
+   "options": [
+    {
+     "american_price": "-130",
+     "choice": "higher",
+     "payout_multiplier": "0.9",
+     "status": "active"
+    },
+    {
+     "american_price": "+106",
+     "choice": "lower",
+     "payout_multiplier": "1.07",
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "89e26c61-5881-414a-955d-8fe3fc56be73",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "13.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "2f13aa11-0f2d-43d5-bf74-3bc2297b4e4f",
+     "display_stat": "Kills on Map 1"
+    }
+   },
+   "options": [
+    {
+     "american_price": "-112",
+     "choice": "higher",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    },
+    {
+     "american_price": "-112",
+     "choice": "lower",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "7061578c-e915-488d-a849-64a872735782",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "21.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "e142df60-6ed2-4b86-9232-396475b1935f",
+     "display_stat": "Games Played"
+    }
+   },
+   "options": [
+    {
+     "american_price": "-109",
+     "choice": "higher",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    },
+    {
+     "american_price": "-113",
+     "choice": "lower",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "6c5fc61c-26b1-46f0-bc74-e0ed0a73e966",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "17.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "0b7fae3c-e2aa-4a74-88b9-97f7a2d7b0b6",
+     "display_stat": "Kills on Maps 1+2"
+    }
+   },
+   "options": [
+    {
+     "american_price": "-112",
+     "choice": "higher",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "22f4dd72-cbcc-4135-97c2-c22308e555fc",
+   "live_event": false,
+   "status": "active",
+   "stat_value": "1.5",
+   "line_type": "balanced",
+   "over_under": {
+    "appearance_stat": {
+     "appearance_id": "4cefbd09-c91d-4904-bf36-f8f33d6252e9",
+     "display_stat": "1Q Rebounds"
+    }
+   },
+   "options": [
+    {
+     "american_price": "-104",
+     "choice": "higher",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    },
+    {
+     "american_price": "-118",
+     "choice": "lower",
+     "payout_multiplier": "1.0",
+     "status": "active"
+    }
+   ]
+  }
+ ],
+ "appearances": [
+  {
+   "id": "e142df60-6ed2-4b86-9232-396475b1935f",
+   "player_id": "b764ab92-d1cd-4654-9f5a-e839bb22a45d",
+   "match_id": 345308,
+   "match_type": "SoloGame",
+   "team_id": null
+  },
+  {
+   "id": "4cefbd09-c91d-4904-bf36-f8f33d6252e9",
+   "player_id": "5b7b59e1-102f-41a7-ac78-fc25a78cbee9",
+   "match_id": 212164,
+   "match_type": "Game",
+   "team_id": "4dd50e92-0a87-4a6a-bb5d-31c36d88ae72"
+  },
+  {
+   "id": "09b3155f-de15-4ef7-9dd4-f8c74fe404ed",
+   "player_id": "e8312b02-cf05-4abd-808d-33a115a6b29c",
+   "match_id": 178958,
+   "match_type": "Game",
+   "team_id": "ab235cf0-a041-5d36-8241-90a90f0dcb5e"
+  },
+  {
+   "id": "2f13aa11-0f2d-43d5-bf74-3bc2297b4e4f",
+   "player_id": "f628f824-2ffb-4d81-939d-4a33bb1f68fa",
+   "match_id": 281905,
+   "match_type": "Game",
+   "team_id": "9054a4c4-0355-4060-b917-e77ef492e087"
+  },
+  {
+   "id": "0b7fae3c-e2aa-4a74-88b9-97f7a2d7b0b6",
+   "player_id": "e2221403-2675-4159-8f4b-952f41615c29",
+   "match_id": 288590,
+   "match_type": "Game",
+   "team_id": "9cdf4333-5f2b-45f2-a9e3-7ebf7d40cfa5"
+  }
+ ],
+ "players": [
+  {
+   "id": "f628f824-2ffb-4d81-939d-4a33bb1f68fa",
+   "first_name": "",
+   "last_name": "sjuush",
+   "sport_id": "CS",
+   "team_id": "9054a4c4-0355-4060-b917-e77ef492e087"
+  },
+  {
+   "id": "5b7b59e1-102f-41a7-ac78-fc25a78cbee9",
+   "first_name": "LeBron",
+   "last_name": "James",
+   "sport_id": "NBA",
+   "team_id": "4dd50e92-0a87-4a6a-bb5d-31c36d88ae72"
+  },
+  {
+   "id": "b764ab92-d1cd-4654-9f5a-e839bb22a45d",
+   "first_name": "Tristan",
+   "last_name": "Schoolkate",
+   "sport_id": "TENNIS",
+   "team_id": null
+  },
+  {
+   "id": "e2221403-2675-4159-8f4b-952f41615c29",
+   "first_name": "",
+   "last_name": "Nesfeer",
+   "sport_id": "DOTA",
+   "team_id": "9cdf4333-5f2b-45f2-a9e3-7ebf7d40cfa5"
+  },
+  {
+   "id": "e8312b02-cf05-4abd-808d-33a115a6b29c",
+   "first_name": "Chase",
+   "last_name": "Brown",
+   "sport_id": "NFL",
+   "team_id": "ab235cf0-a041-5d36-8241-90a90f0dcb5e"
+  }
+ ],
+ "games": [
+  {
+   "id": 178958,
+   "abbreviated_title": "CIN @ WAS",
+   "full_team_names_title": "Cincinnati Bengals @ Washington Commanders",
+   "home_team_id": "a6d8dc19-daaf-5798-a8f2-df7f9fc9eecd",
+   "away_team_id": "ab235cf0-a041-5d36-8241-90a90f0dcb5e",
+   "scheduled_at": "2026-11-24T01:15:00Z",
+   "sport_id": "NFL"
+  },
+  {
+   "id": 212164,
+   "abbreviated_title": "POR @ PHI",
+   "full_team_names_title": "Portland Trail Blazers @ Philadelphia 76ers",
+   "home_team_id": "4dd50e92-0a87-4a6a-bb5d-31c36d88ae72",
+   "away_team_id": "0b3fe726-7730-492a-aa50-20413a5c8dae",
+   "scheduled_at": "2026-11-24T00:00:00Z",
+   "sport_id": "NBA"
+  },
+  {
+   "id": 281905,
+   "abbreviated_title": "NiP vs M80",
+   "full_team_names_title": "Ninjas in Pyjamas vs M80",
+   "home_team_id": "0041f032-d3f7-40b2-8faf-13cc597669a7",
+   "away_team_id": "9054a4c4-0355-4060-b917-e77ef492e087",
+   "scheduled_at": "2026-11-24T05:00:00Z",
+   "sport_id": "CS"
+  },
+  {
+   "id": 288590,
+   "abbreviated_title": "PCKCP @ Z10",
+   "full_team_names_title": "PuckChamp @ Zero Tenacity",
+   "home_team_id": "9cdf4333-5f2b-45f2-a9e3-7ebf7d40cfa5",
+   "away_team_id": "f4ecc3af-fa90-4a4a-9d2f-3532023c0825",
+   "scheduled_at": "2026-11-24T16:00:00Z",
+   "sport_id": "DOTA"
+  }
+ ],
+ "solo_games": [
+  {
+   "id": 345308,
+   "abbreviated_title": "Vujic vs Schoolkate",
+   "scheduled_at": "2026-11-24T00:40:00Z",
+   "sport_id": "TENNIS",
+   "home_player_id": "9da36c0b-0aab-4ed0-bdaf-73a83cce67ba",
+   "away_player_id": "b764ab92-d1cd-4654-9f5a-e839bb22a45d",
+   "home_player_name": "Stefan Vujic",
+   "away_player_name": "(2) Tristan Schoolkate"
+  }
+ ]
+}

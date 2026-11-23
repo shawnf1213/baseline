@@ -1,0 +1,459 @@
+{
+ "data": [
+  {
+   "type": "projection",
+   "id": "17331765",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198568"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "7"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "297767"
+     }
+    }
+   },
+   "attributes": {
+    "description": "CHA",
+    "line_score": 22.5,
+    "odds_type": "standard",
+    "stat_type": "Points",
+    "start_time": "2026-11-23T19:00:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17336731",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198568"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "7"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "227548"
+     }
+    }
+   },
+   "attributes": {
+    "description": "MEM",
+    "line_score": 8.5,
+    "odds_type": "goblin",
+    "stat_type": "Rebounds",
+    "start_time": "2026-11-23T19:00:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17339599",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198568"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "7"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "368249"
+     }
+    }
+   },
+   "attributes": {
+    "description": "MEM/CHA",
+    "line_score": 44.5,
+    "odds_type": "standard",
+    "stat_type": "Points (Combo)",
+    "start_time": "2026-11-23T19:10:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17343430",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198568"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "7"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "227548"
+     }
+    }
+   },
+   "attributes": {
+    "description": "MEM",
+    "line_score": 1.5,
+    "odds_type": "demon",
+    "stat_type": "Dunks",
+    "start_time": "2026-11-23T19:10:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17331031",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198568"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "192"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "176808"
+     }
+    }
+   },
+   "attributes": {
+    "description": "MEM 1Q",
+    "line_score": 11.5,
+    "odds_type": "demon",
+    "stat_type": "Points",
+    "start_time": "2026-11-23T19:00:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17323967",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "206549"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "265"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "328534"
+     }
+    }
+   },
+   "attributes": {
+    "description": "Imperial MAP 1",
+    "line_score": 14.5,
+    "odds_type": "standard",
+    "stat_type": "MAP 1 Kills",
+    "start_time": "2026-11-23T23:00:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17335968",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "206290"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "5"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "202506"
+     }
+    }
+   },
+   "attributes": {
+    "description": "Alafia Ayeni",
+    "line_score": 22,
+    "odds_type": "standard",
+    "stat_type": "Total Games",
+    "start_time": "2026-11-23T18:30:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  },
+  {
+   "type": "projection",
+   "id": "17347883",
+   "relationships": {
+    "game": {
+     "data": {
+      "type": "game",
+      "id": "198564"
+     }
+    },
+    "league": {
+     "data": {
+      "type": "league",
+      "id": "8"
+     }
+    },
+    "new_player": {
+     "data": {
+      "type": "new_player",
+      "id": "218073"
+     }
+    }
+   },
+   "attributes": {
+    "description": "CBJ",
+    "line_score": 3.5,
+    "odds_type": "demon",
+    "stat_type": "Points",
+    "start_time": "2026-11-23T19:00:00.000-05:00",
+    "status": "pre_game",
+    "is_live": false,
+    "in_game": false
+   }
+  }
+ ],
+ "included": [
+  {
+   "type": "new_player",
+   "id": "202506",
+   "attributes": {
+    "display_name": "Alex Bolt",
+    "name": "Alex Bolt",
+    "team": "Alex Bolt",
+    "combo": false,
+    "league": "TENNIS"
+   }
+  },
+  {
+   "type": "league",
+   "id": "265",
+   "attributes": {
+    "name": "CS2"
+   }
+  },
+  {
+   "type": "league",
+   "id": "7",
+   "attributes": {
+    "name": "NBA"
+   }
+  },
+  {
+   "type": "league",
+   "id": "5",
+   "attributes": {
+    "name": "TENNIS"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "176808",
+   "attributes": {
+    "display_name": "Brandon Miller",
+    "name": "Brandon Miller",
+    "team": "CHA",
+    "combo": false,
+    "league": "NBA1Q"
+   }
+  },
+  {
+   "type": "league",
+   "id": "8",
+   "attributes": {
+    "name": "NHL"
+   }
+  },
+  {
+   "type": "game",
+   "id": "198568",
+   "attributes": {
+    "metadata": {
+     "game_info": {
+      "teams": {
+       "away": {
+        "abbreviation": "MEM"
+       },
+       "home": {
+        "abbreviation": "CHA"
+       }
+      }
+     }
+    },
+    "start_time": "2026-11-23T19:00:00.000-05:00"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "328534",
+   "attributes": {
+    "display_name": "Brollan",
+    "name": "Brollan",
+    "team": "HEROIC",
+    "combo": false,
+    "league": "CS2"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "368249",
+   "attributes": {
+    "display_name": "Brandon Miller + Ty Jerome",
+    "name": "Brandon Miller + Ty Jerome",
+    "team": "CHA/MEM",
+    "combo": true,
+    "league": "NBA"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "227548",
+   "attributes": {
+    "display_name": "Moussa Diabaté",
+    "name": "Moussa Diabaté",
+    "team": "CHA",
+    "combo": false,
+    "league": "NBA"
+   }
+  },
+  {
+   "type": "game",
+   "id": "206290",
+   "attributes": {
+    "metadata": {
+     "game_info": {
+      "teams": {
+       "away": {
+        "abbreviation": "Alex Bolt"
+       },
+       "home": {
+        "abbreviation": "Alafia Ayeni"
+       }
+      }
+     }
+    },
+    "start_time": "2026-11-23T18:30:00.000-05:00"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "218073",
+   "attributes": {
+    "display_name": "Jack Hughes",
+    "name": "Jack Hughes",
+    "team": "NJ",
+    "combo": false,
+    "league": "NHL"
+   }
+  },
+  {
+   "type": "game",
+   "id": "206549",
+   "attributes": {
+    "metadata": {
+     "game_info": {
+      "status": "pre-game"
+     }
+    },
+    "start_time": "2026-11-23T23:00:00.000-05:00"
+   }
+  },
+  {
+   "type": "game",
+   "id": "198564",
+   "attributes": {
+    "metadata": {
+     "game_info": {
+      "teams": {
+       "away": {
+        "abbreviation": "CBJ"
+       },
+       "home": {
+        "abbreviation": "NJ"
+       }
+      }
+     }
+    },
+    "start_time": "2026-11-23T19:00:00.000-05:00"
+   }
+  },
+  {
+   "type": "league",
+   "id": "192",
+   "attributes": {
+    "name": "NBA1Q"
+   }
+  },
+  {
+   "type": "new_player",
+   "id": "297767",
+   "attributes": {
+    "display_name": "Ty Jerome",
+    "name": "Ty Jerome",
+    "team": "MEM",
+    "combo": false,
+    "league": "NBA"
+   }
+  }
+ ]
+}

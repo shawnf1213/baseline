@@ -1,0 +1,41 @@
+{
+ "markets": [
+  {
+   "ticker": "KXNBAPTS-26NOV23MILTOR-MILNAMENT15-15",
+   "event_ticker": "KXNBAPTS-26NOV23MILTOR",
+   "title": "Nate Ament: 15+ points",
+   "yes_sub_title": "Nate Ament: 15+",
+   "status": "active",
+   "strike_type": "greater",
+   "floor_strike": 14.5,
+   "yes_ask_dollars": "0.4200",
+   "no_ask_dollars": "0.8700",
+   "occurrence_datetime": "2026-11-24T03:30:00Z"
+  },
+  {
+   "ticker": "KXNBAPTS-26NOV23MILTOR-MILNAMENT15-10",
+   "event_ticker": "KXNBAPTS-26NOV23MILTOR",
+   "title": "Nate Ament: 10+ points",
+   "yes_sub_title": "Nate Ament: 10+",
+   "status": "active",
+   "strike_type": "greater",
+   "floor_strike": 9.5,
+   "yes_ask_dollars": "0.3900",
+   "no_ask_dollars": "0.6500",
+   "occurrence_datetime": "2026-11-24T03:30:00Z"
+  },
+  {
+   "ticker": "KXNBAPTS-26NOV23MILTOR-MILNAMENT15-5",
+   "event_ticker": "KXNBAPTS-26NOV23MILTOR",
+   "title": "Nate Ament: 5+ points",
+   "yes_sub_title": "Nate Ament: 5+",
+   "status": "active",
+   "strike_type": "greater",
+   "floor_strike": 4.5,
+   "yes_ask_dollars": "0.0000",
+   "no_ask_dollars": "0.5000",
+   "occurrence_datetime": "2026-11-24T03:30:00Z"
+  }
+ ],
+ "cursor": ""
+}

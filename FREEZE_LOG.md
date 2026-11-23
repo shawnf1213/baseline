@@ -8069,3 +8069,68 @@ www.baselineev.com and baselineev.vercel.app. All three serve
 `index-BZA4Q7Wv.js` with the new card, fold and section text, and
 `index-zOpfKpnT.css` with the new ground. Since the 11/18 deploy, nothing else
 in `frontend/` had changed.
+
+## Entry 104 — the revamp starts: every book, hit rates, esports (operator 2026-11-23)
+
+**Operator words.** He shared two screen recordings of the Props Edge app, then said: "this is the direction baseline needs to go and i want to start immediately. i also want to begin on adding in esports as well which the screen recordings cover. they also cover multiple books since licensing is not needed, if they can be fetched any way that is absolutely fine, bookies are public to anyone over the designated age range for their given state. the screen recording covers many other things that will be needed for this baseline revamp"
+
+**The plan** is `docs/revamp/PLAN.md`. It has four parts:
+- what the recordings show, as Baseline's own design;
+- the book probe;
+- the esports source probe;
+- the five tracks and their order.
+
+**Books: what answered on 11/23** (one or two read-only GETs each):
+- **With player props:** PrizePicks, Underdog, Sleeper, FanDuel, DraftKings (nash API), Pinnacle, BetRivers (Kambi), Bovada, Kalshi.
+- **Blocked, skipped:** Caesars (Akamai) and ParlayPlay (captcha).
+- **Later:** BetMGM, Fanatics, ESPN BET, Hard Rock, Novig, ProphetX, Polymarket.
+- **Rules:**
+  - No bot challenge is ever solved: `src/books/http.py` raises `Blocked` and the book is skipped.
+  - The house client is curl_cffi `chrome124`, with the User-Agent never overridden.
+  - Every book's terms forbid automation; the operator accepted that risk in his words above.
+
+**Built (local; deploy recorded below when it happens):**
+- **Books layer, `backend/src/books/`:**
+  - `schema.py`: one `Offer` row per book line (canonical sport and market keys, American prices) and `GameLine`.
+  - An adapter per book.
+  - `aggregate.py` merges per (sport, player, market):
+    - the consensus line;
+    - the no-vig fair price from the sharp books (Pinnacle weighted double, `core.odds.devig_two_way`, rule 6);
+    - best prices, plus EV at the consensus line only;
+    - books with a better line;
+    - arbitrage, middles, and game lines.
+  - `store.py` keeps `book_line_moves`, one row per change of a book's main line or price (14 days).
+  - `jobs.py` holds the 4-minute single-flight cache and the `BOOKS_POLL` poller (**default off**).
+  - `feed.py` joins:
+    - our projection, read-only, from the NBA/NFL published boards and the tennis `board_pricer` prices;
+    - hit windows L5/L10/L20/H2H/SZN at the consensus line: NBA/NFL from `nba/nfl.hitrate` readers (nothing in nba/ or nfl/ edited, so the projshare fingerprint does not move), tennis from the hit-rate board (cache-only), CS2 from the bo3.gg store, NHL from the NHL's own API (`nhl_logs.py`).
+  - `popular.py` reads PrizePicks `trending_count` and Sleeper `pick_stats`.
+- **Routes** (member routes, gate PREMIUM):
+  - `/api/books/props`, `/api/books/prop` (with line movement), `/api/books/feed` (EV / arbitrage / middles), `/api/books/games`, `/api/books/status`;
+  - `/api/feed/props`, `/api/feed/popular`, `/api/esports/status`.
+- **Esports, `backend/esports/`** (rule 4: SHADOW; `ESPORTS_ENABLED` posting switch stays off):
+  - `cs2/` client, store (`cs2_matches`, `cs2_maps`, `cs2_player_maps`, `cs2_players`, `cs2_teams`, `cs2_shadow`), backfill, stats (per-map KPR, vs-team, opponent factor from rank, role proxy, map pool), lines (book names joined to bo3 players), and the kills/HS model (a scenario mixture over map scorelines).
+  - `jobs.py` (`ESPORTS_JOBS`, default on): a 90-day backfill of tiers s/a/b that resumes after restarts, a 2-day refresh every 6 h, a shadow log every 30 min, and grading.
+  - Nothing posts.
+- **Website, `frontend/src/revamp/`** (a lazy chunk, not precached):
+  - sport pills with CS2 / Dota 2 / LoL / Valorant;
+  - Projections / Sheets / Insights / Players;
+  - Props / Games / Popular / Pro / My Picks;
+  - the prop card (every book, best price, our number, hit bars);
+  - the prop page (chart against the line, every book, alternates, line movement, what stands out, game log);
+  - onboarding (sports, books, bet types, experience);
+  - My Picks (share, CSV).
+- **Who sees the revamp.** Only accounts that `/api/auth/me` returns `features: ["revamp"]` for:
+  - the owner's Discord accounts (`BILLING_OWNER_DISCORD_IDS`; `REVAMP_OWNERS=0` turns that off);
+  - `REVAMP_ACCOUNTS`.
+
+  **Everyone else gets the current site unchanged** and never downloads the chunk. A named account can press "Classic".
+- **Not touched:**
+  - tennis projections, the board, posting or records;
+  - the bot;
+  - the iOS app (it still carries no book prices: the operator decides when).
+
+**Checked.**
+- Backend: `tests/test_books_aggregate` 24 and `tests/test_esports_cs2` 38 pass; the existing preview, hit-rate, FanDuel, trial and access suites pass (149).
+- Frontend: `vite build` clean; revamp files lint clean.
+- Live: NHL windows read McDavid's 26 games.

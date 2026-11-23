@@ -1,0 +1,20 @@
+{
+ "events": [
+  {
+   "event": {
+    "id": 1028754390,
+    "name": "POR Trail Blazers @ PHI 76ers",
+    "start": "2026-11-24T00:00:00Z",
+    "state": "NOT_STARTED"
+   }
+  },
+  {
+   "event": {
+    "id": 1028754375,
+    "name": "MEM Grizzlies @ CHA Hornets",
+    "start": "2026-11-24T00:00:00Z",
+    "state": "STARTED"
+   }
+  }
+ ]
+}

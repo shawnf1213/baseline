@@ -1,0 +1,315 @@
+"""
+The revamp's props feed (FREEZE_LOG 104): one card per prop with
+  - every book's line and prices (the merged board, aggregate.group),
+  - OUR projection where the model priced the prop (the published NBA/NFL
+    board: projection, lean, confidence — never recomputed here),
+  - hit windows at the consensus line: L5 / L10 / L20 / H2H / SZN, plus the
+    last 20 values for the bars.
+
+Read-only. Display data: nothing here changes a projection, a pick or a
+record. Sports without a hit-rate source yet return hits None; sports without
+a published board return ours None.
+
+The NBA/NFL game logs come from nba/hitrate.py and nfl/hitrate.py's own
+readers (_raw, prop_games) — imported, never edited, so the projshare
+fingerprint of nba/ and nfl/ does not move.
+"""
+from __future__ import annotations
+
+import logging
+import time
+
+from core import hitrate as H
+
+from .schema import player_key
+
+log = logging.getLogger("baseline.books.feed")
+
+# our board's prop keys -> the books layer's canonical market keys
+OUR_MARKET = {
+    "nba": {"pts": "points", "reb": "rebounds", "ast": "assists", "fg3m": "threes",
+            "pra": "pts_reb_ast", "pr": "pts_reb", "pa": "pts_ast", "ra": "reb_ast",
+            "nba_fantasy_pts": "fantasy"},
+    "nfl": {"pass_yards": "pass_yds", "rush_yards": "rush_yds",
+            "receiving_yards": "rec_yds", "receptions": "receptions"},
+}
+FROM_MARKET = {s: {v: k for k, v in m.items()} for s, m in OUR_MARKET.items()}
+WINDOWS = (("l5", 5), ("l10", 10), ("l20", 20))
+_memo = H.Memo(300)
+
+# tennis: the live board's prop types and the hit-rate board's prop keys
+TENNIS_MARKET = {"Aces": "aces", "Double Faults": "double_faults", "Total Games": "total_games",
+                 "Player Total Games Won": "games_won", "Break Points Won": "bp_won",
+                 "Fantasy Score": "tennis_fantasy"}
+TENNIS_HIT_MARKET = {"aces": "aces", "total_match_games": "total_games", "double_faults": "double_faults"}
+
+
+def _tennis_ours() -> dict:
+    """The tennis board's stored prices (src/board_pricer) on the live PrizePicks
+    market — READ ONLY: nothing is priced, queued or changed here."""
+    try:
+        from src import board_pricer, live_board
+        rows = board_pricer.merge([dict(r) for r in (live_board.live_board("prizepicks").get("rows") or [])])
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: tennis board unavailable: %s", str(exc)[:160])
+        return {}
+    out = {}
+    for r in rows:
+        mk = TENNIS_MARKET.get(r.get("prop_type"))
+        if not mk or r.get("pricing") != "priced":
+            continue
+        proj, ln = H.num(r.get("projection")), H.num(r.get("line"))
+        out[(player_key(r.get("player") or ""), mk)] = {
+            "projection": proj, "line": ln, "book": "prizepicks",
+            "lean": str(r.get("lean") or "").upper() or None, "confidence": H.num(r.get("confidence")),
+            "edge": (round(proj - ln, 2) if proj is not None and ln is not None else None),
+            "opponent": r.get("opponent"), "team": None, "position": None,
+            "tipoff": r.get("starts_at") or None, "prop": r.get("prop_type")}
+    return out
+
+
+def _tennis_values() -> dict:
+    """{(player_key, market): last values newest first} from the tennis hit-rate
+    board (cache-only reads; src/hitrate.py)."""
+    hit = _memo.get(("tennis-values",))
+    if hit is not None:
+        return hit
+    out = {}
+    try:
+        from src import hitrate as _hr
+        b = _hr.board("tennis", "prizepicks", 20)
+        for r in b.get("rows") or []:
+            mk = TENNIS_HIT_MARKET.get(r.get("prop"))
+            if mk and r.get("values"):
+                out[(player_key(r.get("player") or ""), mk)] = list(r["values"])
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: tennis values unavailable: %s", str(exc)[:160])
+    return _memo.put(("tennis-values",), out)
+
+
+# ── ours ─────────────────────────────────────────────────────────────────────
+def ours(sport: str) -> dict:
+    """{(player_key, market): our row} from the published board for the sport's
+    current slate. Prefers the PrizePicks row, then Underdog."""
+    if sport == "tennis":
+        return _tennis_ours()
+    if sport not in OUR_MARKET:
+        return {}
+    try:
+        from src import database
+        if sport == "nba":
+            from nba import board as _b
+            rows = database.nba_board(not_before=str(_b.slate_date()))
+        else:
+            from nfl import board as _b
+            rows = database.nfl_board(not_before=str(_b.slate_date()))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: %s board unavailable: %s", sport, str(exc)[:160])
+        return {}
+    rank = {"prizepicks": 0, "underdog": 1}
+    out = {}
+    for r in rows or []:
+        mk = OUR_MARKET[sport].get(r.get("prop_type") or r.get("prop"))
+        if not mk:
+            continue
+        k = (player_key(r.get("player") or ""), mk)
+        prev = out.get(k)
+        if prev and rank.get(prev.get("book"), 9) <= rank.get(r.get("book"), 9):
+            continue
+        proj = H.num(r.get("model_projection"))
+        ln = H.num(r.get("line"))
+        out[k] = {"projection": proj, "line": ln, "book": r.get("book"),
+                  "lean": str(r.get("lean") or "").upper() or None,
+                  "confidence": H.num(r.get("confidence")),
+                  "edge": (round(proj - ln, 2) if proj is not None and ln is not None else None),
+                  "opponent": r.get("opponent"), "team": r.get("team"),
+                  "position": r.get("position"), "tipoff": r.get("tipoff"),
+                  "prop": r.get("prop_type") or r.get("prop")}
+    return out
+
+
+# ── hits ─────────────────────────────────────────────────────────────────────
+def _window(vals: list, line, n: int) -> dict:
+    s = H.summarize(vals, line, n)
+    return {"hit": s["hit"], "n": s["n"], "pct": s["pct"]}
+
+
+_EMPTY_W = {"hit": None, "n": 0, "pct": None}
+
+
+def _cs2_ctx() -> dict:
+    """The CS2 store's player index and teams (esports/cs2), memoised 5 min;
+    {} when the store is not bound (no database / ESPORTS_DB_URL)."""
+    hit = _memo.get(("cs2-ctx",))
+    if hit is not None:
+        return hit
+    ctx = {}
+    try:
+        from esports.cs2 import lines as L, store as S
+        if not S.ready():
+            S.init()
+        if S.ready():
+            ctx = {"index": L.build_index(S.players()), "teams": S.teams()}
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: cs2 store unavailable: %s", str(exc)[:160])
+    return _memo.put(("cs2-ctx",), ctx)
+
+
+def _cs2_windows(player: str, market: str, line, team: str = None, opponent: str = None):
+    """Per-match maps 1(-2) values from bo3.gg's per-map stats (esports/cs2):
+    L5/L10/L20, H2H against tonight's opponent, and ALL held as SZN."""
+    if line is None:
+        return None
+    key = ("cs2", player_key(player), market, float(line), opponent or "")
+    hit = _memo.get(key)
+    if hit is not None:
+        return hit or None
+    ctx = _cs2_ctx()
+    if not ctx:
+        return None
+    try:
+        from esports.cs2 import lines as L, stats as ST, store as S
+        if market not in ST.MARKET_STAT:
+            return None
+        p = L.resolve(player, team, ctx["index"], ctx["teams"])
+        if not p:
+            _memo.put(key, {})
+            return None
+        vals = ST.match_values(S.player_maps(player_id=p["id"]), market)
+        if not vals:
+            _memo.put(key, {})
+            return None
+        v = [x["value"] for x in vals]
+        out = {k: _window(v, line, n) for k, n in WINDOWS}
+        opp_id = L.team_id_for(opponent, ctx["teams"]) if opponent else None
+        h2h = [x["value"] for x in vals if opp_id is not None and x.get("opponent_id") == opp_id]
+        out["h2h"] = _window(h2h, line, len(h2h)) if h2h else dict(_EMPTY_W)
+        out["szn"] = _window(v, line, len(v))
+        teams = ctx["teams"] or {}
+        out["games"] = [{"label": (x.get("date") or "")[5:10].replace("-", "/"),
+                         "opponent": (teams.get(x.get("opponent_id")) or {}).get("name") or "",
+                         "value": x["value"], "home": None} for x in vals[:20]]
+        out["avg10"], out["median10"], out["season_avg"] = H.mean(v[:10]), H.median(v[:10]), H.mean(v)
+        out["source"] = "bo3.gg"
+        return _memo.put(key, out)
+    except Exception as exc:  # noqa: BLE001 — one prop never costs the feed
+        log.warning("feed: cs2 hits failed (%s %s): %s", player, market, str(exc)[:160])
+        _memo.put(key, {})
+        return None
+
+
+def _nhl_windows(player: str, market: str, line, team: str = None, opponent: str = None):
+    """The NHL's own game logs (src/books/nhl_logs): L5/L10/L20, H2H against
+    tonight's opponent, this season as SZN."""
+    if line is None:
+        return None
+    key = ("nhl", player_key(player), market, float(line), opponent or "")
+    hit = _memo.get(key)
+    if hit is not None:
+        return hit or None
+    try:
+        from . import nhl_logs
+        gs = nhl_logs.games(player, market, team)
+        if not gs:
+            _memo.put(key, {})
+            return None
+        cur = nhl_logs.season_now()
+        v = [g["value"] for g in gs]
+        out = {k: _window(v, line, n) for k, n in WINDOWS}
+        from .schema import team_key
+        opp, opp_k = (opponent or "").upper(), team_key(opponent or "", "nhl")
+        h2h = [g["value"] for g in gs if opp and ((g.get("opponent") or "").upper() == opp
+                                                  or (opp_k and team_key(g.get("opponent_name") or "", "nhl") == opp_k))]
+        szn = [g["value"] for g in gs if g.get("season") == cur]
+        out["h2h"] = _window(h2h, line, len(h2h)) if h2h else dict(_EMPTY_W)
+        out["szn"] = _window(szn, line, len(szn)) if szn else dict(_EMPTY_W)
+        out["games"] = [{"label": g["label"], "opponent": g.get("opponent"), "value": g["value"],
+                         "home": g.get("home")} for g in gs[:20]]
+        out["avg10"], out["median10"], out["season_avg"] = H.mean(v[:10]), H.median(v[:10]), H.mean(szn)
+        out["source"] = "NHL"
+        return _memo.put(key, out)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: nhl hits failed (%s %s): %s", player, market, str(exc)[:160])
+        _memo.put(key, {})
+        return None
+
+
+def windows(sport: str, player: str, market: str, line, opponent: str = None, team: str = None) -> dict:
+    """L5/L10/L20/H2H/SZN over-rates at `line`, the last 20 games for the bars,
+    the averages. None when the sport has no game-log source or no games."""
+    if sport == "cs2":
+        return _cs2_windows(player, market, line, team, opponent)
+    if sport == "nhl":
+        return _nhl_windows(player, market, line, team, opponent)
+    if sport == "tennis":
+        vals = _tennis_values().get((player_key(player), market))
+        if not vals or line is None:
+            return None
+        out = {k: _window(vals, line, n) for k, n in WINDOWS}
+        out["h2h"] = {"hit": None, "n": 0, "pct": None}
+        out["szn"] = {"hit": None, "n": 0, "pct": None}
+        out["games"] = [{"label": f"M{i + 1}", "opponent": "", "value": v, "home": None}
+                        for i, v in enumerate(vals[:20])]
+        out["avg10"], out["median10"], out["season_avg"] = H.mean(vals[:10]), H.median(vals[:10]), None
+        return out
+    prop = FROM_MARKET.get(sport, {}).get(market)
+    if not prop or line is None:
+        return None
+    key = (sport, player_key(player), market, float(line), opponent or "")
+    hit = _memo.get(key)
+    if hit is not None:
+        return hit or None
+    try:
+        if sport == "nba":
+            from nba import hitrate as NH, client as C
+        else:
+            from nfl import hitrate as NH, client as C
+        gs = NH.prop_games(NH._raw(player), prop, line)
+        if not gs:
+            _memo.put(key, {})
+            return None
+        try:
+            cur = C.season_str(C.current_season())
+        except Exception:  # noqa: BLE001
+            cur = gs[0].get("season")
+        opp = opponent
+        try:
+            opp = C.normalize_team(opponent) if opponent else None
+        except Exception:  # noqa: BLE001
+            pass
+        vals = [g["value"] for g in gs]
+        out = {k: _window(vals, line, n) for k, n in WINDOWS}
+        h2h = [g["value"] for g in gs if opp and g.get("opponent") == opp]
+        szn = [g["value"] for g in gs if g.get("season") == cur]
+        out["h2h"] = _window(h2h, line, len(h2h)) if h2h else {"hit": None, "n": 0, "pct": None}
+        out["szn"] = _window(szn, line, len(szn)) if szn else {"hit": None, "n": 0, "pct": None}
+        out["games"] = [{"label": g.get("label"), "opponent": g.get("opponent"), "value": g["value"],
+                         "home": g.get("home")} for g in gs[:20]]
+        out["avg10"] = H.mean(vals[:10])
+        out["season_avg"] = H.mean(szn)
+        out["median10"] = H.median(vals[:10])
+        _memo.put(key, out)
+        return out
+    except Exception as exc:  # noqa: BLE001 — one prop never costs the feed
+        log.warning("feed: hits failed (%s %s %s): %s", sport, player, market, str(exc)[:160])
+        _memo.put(key, {})
+        return None
+
+
+# ── cards ────────────────────────────────────────────────────────────────────
+def cards(sport: str, groups: list, budget_s: float = 40.0) -> list:
+    """The merged board's rows with `ours` and `hits` attached. Hit windows are
+    computed until the time budget runs out; the rest carry hits None and fill
+    on the next call (memoised 5 min)."""
+    mine = ours(sport)
+    t_end = time.time() + budget_s
+    out = []
+    for g in groups or []:
+        c = dict(g)
+        o = mine.get((g["player_key"], g["market"])) or mine.get((player_key(g["player"]), g["market"]))
+        c["ours"] = o
+        opp = (o or {}).get("opponent") or g.get("opponent")
+        c["hits"] = (windows(sport, g["player"], g["market"], g.get("line"), opp, g.get("team"))
+                     if time.time() < t_end else None)
+        out.append(c)
+    return out

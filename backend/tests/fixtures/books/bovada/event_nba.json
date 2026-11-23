@@ -1,0 +1,636 @@
+[
+ {
+  "events": [
+   {
+    "id": "33740008",
+    "description": "Memphis Grizzlies @ Charlotte Hornets",
+    "type": "GAMEEVENT",
+    "link": "/basketball/nba/memphis-grizzlies-charlotte-hornets-202611231900",
+    "startTime": 1795478400000,
+    "live": false,
+    "competitors": [
+     {
+      "name": "Charlotte Hornets",
+      "home": true
+     },
+     {
+      "name": "Memphis Grizzlies",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Alternate Lines",
+      "markets": [
+       {
+        "id": "G-2W-OU.Total Points O/U - Charlotte Hornets.209",
+        "description": "Total Points - Charlotte Hornets",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "105.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "105.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "G-2W-OU.Total Points O/U - Charlotte Hornets.211",
+        "description": "Total Points - Charlotte Hornets",
+        "status": "O",
+        "period": {
+         "description": "First Half"
+        },
+        "outcomes": [
+         {
+          "description": "Over - 1H",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "53.5"
+          }
+         },
+         {
+          "description": "Under - 1H",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "53.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "G-2W-OU.Total Points O/U - Charlotte Hornets.213",
+        "description": "Total Points - Charlotte Hornets",
+        "status": "O",
+        "period": {
+         "description": "1st Quarter"
+        },
+        "outcomes": [
+         {
+          "description": "Over - 1Q",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "26.5"
+          }
+         },
+         {
+          "description": "Under - 1Q",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-115",
+           "decimal": "1.870",
+           "handicap": "26.5"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Player Points",
+      "markets": [
+       {
+        "id": "G-2W-OU.Total Points O/U - Brandon Miller.209",
+        "description": "Total Points - Brandon Miller (CHA)",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-280",
+           "decimal": "1.357143",
+           "handicap": "17.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+205",
+           "decimal": "3.050",
+           "handicap": "17.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-215",
+           "decimal": "1.465116",
+           "handicap": "18.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+160",
+           "decimal": "2.600",
+           "handicap": "18.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-170",
+           "decimal": "1.588235",
+           "handicap": "19.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+130",
+           "decimal": "2.300",
+           "handicap": "19.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-135",
+           "decimal": "1.741",
+           "handicap": "20.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+105",
+           "decimal": "2.050",
+           "handicap": "20.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+115",
+           "decimal": "2.150",
+           "handicap": "22.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-150",
+           "decimal": "1.666667",
+           "handicap": "22.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+140",
+           "decimal": "2.400",
+           "handicap": "23.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-185",
+           "decimal": "1.540541",
+           "handicap": "23.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+170",
+           "decimal": "2.700",
+           "handicap": "24.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-230",
+           "decimal": "1.434783",
+           "handicap": "24.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+205",
+           "decimal": "3.050",
+           "handicap": "25.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-280",
+           "decimal": "1.357143",
+           "handicap": "25.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "G-2W-OU.Total Points O/U - Brandon Miller.209",
+        "description": "Total Points - Brandon Miller (CHA)",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-280",
+           "decimal": "1.357143",
+           "handicap": "17.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+205",
+           "decimal": "3.050",
+           "handicap": "17.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-215",
+           "decimal": "1.465116",
+           "handicap": "18.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+160",
+           "decimal": "2.600",
+           "handicap": "18.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-170",
+           "decimal": "1.588235",
+           "handicap": "19.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+130",
+           "decimal": "2.300",
+           "handicap": "19.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-135",
+           "decimal": "1.741",
+           "handicap": "20.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "+105",
+           "decimal": "2.050",
+           "handicap": "20.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+115",
+           "decimal": "2.150",
+           "handicap": "22.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-150",
+           "decimal": "1.666667",
+           "handicap": "22.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+140",
+           "decimal": "2.400",
+           "handicap": "23.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-185",
+           "decimal": "1.540541",
+           "handicap": "23.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+170",
+           "decimal": "2.700",
+           "handicap": "24.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-230",
+           "decimal": "1.434783",
+           "handicap": "24.5"
+          }
+         },
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+205",
+           "decimal": "3.050",
+           "handicap": "25.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-280",
+           "decimal": "1.357143",
+           "handicap": "25.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "547476944",
+        "description": "Points Milestones - Brandon Miller (CHA)",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "To Score 15+ Points",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "-850",
+           "decimal": "1.1176"
+          }
+         },
+         {
+          "description": "To Score 20+ Points",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "-180",
+           "decimal": "1.555556"
+          }
+         },
+         {
+          "description": "To Score 25+ Points",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+160",
+           "decimal": "2.600"
+          }
+         },
+         {
+          "description": "To Score 30+ Points",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+400",
+           "decimal": "5.00"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Blocks & Steals",
+      "markets": [
+       {
+        "id": "545469728",
+        "description": "1+ Blocks",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Zach Edey (MEM)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "-300",
+           "decimal": "1.333333"
+          }
+         },
+         {
+          "description": "Moussa Diabate (CHA)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "-245",
+           "decimal": "1.408"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Player Combos",
+      "markets": [
+       {
+        "id": "545469932",
+        "description": "Player Double Double",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Naz Reid (CHA)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+165",
+           "decimal": "2.650"
+          }
+         },
+         {
+          "description": "Moussa Diabate (CHA)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+225",
+           "decimal": "3.250"
+          }
+         },
+         {
+          "description": "Cedric Coward (MEM)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+350",
+           "decimal": "4.50"
+          }
+         },
+         {
+          "description": "Zach Edey (MEM)",
+          "status": "O",
+          "type": "X",
+          "price": {
+           "american": "+475",
+           "decimal": "5.750"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

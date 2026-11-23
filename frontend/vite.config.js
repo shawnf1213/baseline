@@ -55,6 +55,9 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // Precache the built app shell (JS/CSS/HTML/fonts/images).
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
+        // The revamp (FREEZE_LOG 104) is for the accounts the server names; its
+        // chunk is fetched on demand by them, never precached for everyone.
+        globIgnores: ['**/RevampApp-*.js'],
         // SPA: unknown routes fall back to the app shell (works offline).
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/],

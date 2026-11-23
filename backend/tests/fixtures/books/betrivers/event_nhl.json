@@ -1,0 +1,124 @@
+{
+ "events": [
+  {
+   "id": 1028410084,
+   "name": "CBJ Blue Jackets @ NJ Devils",
+   "homeName": "NJ Devils",
+   "awayName": "CBJ Blue Jackets",
+   "start": "2026-11-24T00:00:00Z",
+   "state": "NOT_STARTED",
+   "participants": [
+    {
+     "participantId": 1000035936,
+     "name": "NJ Devils",
+     "home": true
+    },
+    {
+     "participantId": 1000000291,
+     "name": "CBJ Blue Jackets",
+     "home": false
+    }
+   ]
+  }
+ ],
+ "betOffers": [
+  {
+   "id": 2721129234,
+   "criterion": {
+    "label": "Player's shots on goal - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028410084,
+   "outcomes": [
+    {
+     "label": "Over",
+     "odds": 1660,
+     "line": 1500,
+     "participant": "Ivan Provorov",
+     "type": "OT_OVER",
+     "oddsAmerican": "-152",
+     "status": "OPEN",
+     "eventParticipantId": 1000000291
+    }
+   ]
+  },
+  {
+   "id": 2720936294,
+   "criterion": {
+    "label": "To score - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028410084,
+   "outcomes": [
+    {
+     "label": "Yes",
+     "odds": 4800,
+     "line": 1000,
+     "participant": "Valeri Nichushkin",
+     "type": "OT_YES",
+     "oddsAmerican": "380",
+     "status": "OPEN",
+     "eventParticipantId": 1000000291
+    }
+   ]
+  },
+  {
+   "id": 2720951445,
+   "criterion": {
+    "label": "Player to score at least 2 points - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028410084,
+   "outcomes": [
+    {
+     "label": "Yes",
+     "odds": 4800,
+     "line": 2000,
+     "participant": "Kent Johnson",
+     "type": "OT_YES",
+     "oddsAmerican": "380",
+     "status": "OPEN",
+     "eventParticipantId": 1000000291
+    }
+   ]
+  },
+  {
+   "id": 2720951451,
+   "criterion": {
+    "label": "Player to record at least 1 assists - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028410084,
+   "outcomes": [
+    {
+     "label": "Yes",
+     "odds": 2450,
+     "line": 1000,
+     "participant": "Charlie Coyle",
+     "type": "OT_YES",
+     "oddsAmerican": "145",
+     "status": "OPEN",
+     "eventParticipantId": 1000000291
+    },
+    {
+     "label": "No",
+     "odds": 1470,
+     "line": 1000,
+     "participant": "Charlie Coyle",
+     "type": "OT_NO",
+     "oddsAmerican": "-215",
+     "status": "OPEN",
+     "eventParticipantId": 1000000291
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "1841": {
+  "active": true,
+  "position": "PF",
+  "number": 0,
+  "metadata": {
+   "channel_id": "1113936529627021312"
+  },
+  "age": 33,
+  "first_name": "Royce",
+  "last_name": "O'Neale",
+  "sport": "nba",
+  "team": "CHA",
+  "player_id": "1841",
+  "fantasy_positions": [
+   "PF",
+   "SF"
+  ],
+  "team_abbr": null,
+  "team_changed_at": null,
+  "hashtag": "#royceoneale-NBA-CHA-0",
+  "birth_date": "1993-06-05",
+  "years_exp": 9
+ }
+}

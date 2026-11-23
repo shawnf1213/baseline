@@ -736,6 +736,15 @@ export default function AuthGate({ children }) {
 
   if (state.phase === 'in') {
     const m = state.me || {}
+    // PER-ACCOUNT SWITCHES (FREEZE_LOG 104). /api/auth/me names the unreleased
+    // work this account may see (`features`, from the server's REVAMP_ACCOUNTS);
+    // everyone else gets []. The browser never decides it.
+    const memberKids = (
+      <AccessContext.Provider value={{ member: true, previewLeft: null, startTrial: null, busy: false,
+                                       features: Array.isArray(m.features) ? m.features : [] }}>
+        {children}
+      </AccessContext.Provider>
+    )
     // ── PAYING FOR A ROLE THEY CANNOT RECEIVE ──────────────────────────────
     // Someone who subscribed on the website without Discord has a subscription
     // keyed on their email, and the role sync skips any subscription with no
@@ -769,11 +778,11 @@ export default function AuthGate({ children }) {
               color: '#8fbfa3', fontSize: 19, cursor: 'pointer', padding: '0 4px',
             }}>×</button>
           </div>
-          {children}
+          {memberKids}
         </>
       )
     }
-    if (linkDismissed || (!needsLink && !needsJoin)) return children
+    if (linkDismissed || (!needsLink && !needsJoin)) return memberKids
     return (
       <>
         <div style={{
@@ -808,7 +817,7 @@ export default function AuthGate({ children }) {
             color: '#9a9ac0', fontSize: 19, cursor: 'pointer', padding: '0 4px',
           }}>×</button>
         </div>
-        {children}
+        {memberKids}
       </>
     )
   }

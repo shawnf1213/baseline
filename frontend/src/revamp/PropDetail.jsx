@@ -1,0 +1,275 @@
+// The prop page (FREEZE_LOG 104): the chart against the line, every book's
+// price, the alternates, the line's movement per book, the hit windows, what
+// stands out, and the game log.
+import { useEffect, useMemo, useState } from 'react'
+import { T, G, grad } from '../mobile/theme'
+import PlayerPhoto from '../mobile/PlayerPhoto'
+import HitChart from '../mobile/HitChart'
+import { bookMeta, fetchBooksProp, fmtAm, fmtLine, implied, leadSide, pct, startLabel } from './data'
+import { BookDot, Glass, HitBars, Pills, Ring, Section, SideTag } from './ui'
+import { insightsFor, orderedBooks, SIDE_G } from './logic'
+
+const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
+
+function Movement({ history, now }) {
+  const books = Object.keys(history || {}).filter(b => (history[b] || []).length)
+  if (!books.length) {
+    return <div style={{ color: T.muted, fontSize: 13 }}>No moves recorded yet: each change in a book's line or price is kept from the moment we first read it.</div>
+  }
+  const all = books.flatMap(b => history[b])
+  const t0 = Math.min(...all.map(r => r.ts)), t1 = Math.max(now || 0, ...all.map(r => r.ts))
+  const lo = Math.min(...all.map(r => r.line)), hi = Math.max(...all.map(r => r.line))
+  const W = 640, H = 150, P = 24
+  const x = (t) => P + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * P)
+  const y = (v) => (hi === lo ? H / 2 : H - P - ((v - lo) / (hi - lo)) * (H - 2 * P))
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto' }}>
+        {[lo, hi].filter((v, i, a) => a.indexOf(v) === i).map(v => (
+          <g key={v}>
+            <line x1={P} x2={W - P} y1={y(v)} y2={y(v)} stroke="rgba(255,255,255,0.06)" />
+            <text x={4} y={y(v) + 4} fill={T.muted2} fontSize="11">{fmtLine(v)}</text>
+          </g>
+        ))}
+        {books.map(b => {
+          const pts = history[b]
+          let d = `M ${x(pts[0].ts)} ${y(pts[0].line)}`
+          for (let i = 1; i < pts.length; i++) d += ` H ${x(pts[i].ts)} V ${y(pts[i].line)}`
+          d += ` H ${x(t1)}`
+          return <path key={b} d={d} fill="none" stroke={bookMeta(b).color} strokeWidth="2.2" opacity="0.9" />
+        })}
+      </svg>
+      <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+        {books.map(b => {
+          const pts = history[b], a = pts[0], z = pts[pts.length - 1]
+          return (
+            <div key={b} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+              <BookDot book={b} size={18} />
+              <span style={{ color: T.muted, width: 86 }}>{bookMeta(b).label}</span>
+              <span>opened {fmtLine(a.line)} <span style={{ color: T.muted2 }}>({fmtAm(a.over)}/{fmtAm(a.under)})</span></span>
+              <span style={{ color: T.muted2 }}>→</span>
+              <span style={{ fontWeight: 800 }}>{fmtLine(z.line)} <span style={{ color: T.muted, fontWeight: 600 }}>({fmtAm(z.over)}/{fmtAm(z.under)})</span></span>
+              <span style={{ marginLeft: 'auto', color: T.muted2 }}>{pts.length - 1} move{pts.length === 2 ? '' : 's'}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+export default function PropDetail({ row, siblings = [], onBack, onSwitch, onPick, picked, prefBooks }) {
+  // Per-prop state is keyed on the prop, so switching props resets it without
+  // an effect: a stale key reads as "not chosen / not loaded yet".
+  const propKey = `${row.sport}|${row.player_key}|${row.market}`
+  const [sidePick, setSidePick] = useState({ key: propKey, side: null })
+  const side = (sidePick.key === propKey && sidePick.side) || leadSide(row)
+  const setSide = (s) => setSidePick({ key: propKey, side: s })
+  const [win, setWin] = useState('l20')
+  const [histState, setHistState] = useState({ key: null, data: null, at: 0 })
+  const hist = histState.key === propKey ? histState.data : null
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchBooksProp(row.sport, row.player, row.market, ac.signal)
+      .then(d => setHistState({ key: propKey, data: d?.history || {}, at: Date.now() / 1000 }))
+      .catch(() => { if (!ac.signal.aborted) setHistState({ key: propKey, data: {}, at: Date.now() / 1000 }) })
+    return () => ac.abort()
+  }, [row.sport, row.player, row.market, propKey])
+
+  const o = row.ours
+  const books = orderedBooks(row, prefBooks)
+  const games = useMemo(() => {
+    const g = row.hits?.games || []
+    const n = win === 'l5' ? 5 : win === 'l10' ? 10 : 20
+    return g.slice(0, n).reverse()
+  }, [row.hits, win])
+  const alts = useMemo(() => {
+    const m = new Map()
+    for (const [b, e] of Object.entries(row.books || {})) {
+      const rows = [...(e.alts || []), ...(e.line != null ? [{ line: e.line, over: e.over, under: e.under, kind: e.kind }] : [])]
+      for (const a of rows) {
+        const cur = m.get(a.line) || { line: a.line, over: null, under: null }
+        if (a.over != null && (!cur.over || a.over > cur.over.price)) cur.over = { book: b, price: a.over }
+        if (a.under != null && (!cur.under || a.under > cur.under.price)) cur.under = { book: b, price: a.under }
+        m.set(a.line, cur)
+      }
+    }
+    return [...m.values()].sort((a, b) => a.line - b.line)
+  }, [row.books])
+  const ins = insightsFor(row, side)
+  const conf = o?.confidence != null ? o.confidence / 100 : row.fair?.[side]
+  const matchup = row.away && row.home ? `${row.away} @ ${row.home}` : row.opponent ? `vs ${row.opponent}` : ''
+
+  return (
+    <div>
+      <button onClick={onBack} style={{ background: 'none', border: 'none', color: T.muted, fontWeight: 700,
+                                        fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 8 }}>‹ Back</button>
+
+      <Glass style={{ padding: 16, overflow: 'hidden', position: 'relative' }} glow={side === 'under' ? T.red : T.green}>
+        <div style={{ position: 'absolute', inset: 0, background: `radial-gradient(120% 80% at 100% 0%, ${(SIDE_G[side] || G.over)[1]}1f, transparent 60%)`, pointerEvents: 'none' }} />
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', position: 'relative' }}>
+          <PlayerPhoto name={row.player} size={62} sport={PHOTO_SPORTS[row.sport] || 'nba'} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 900, fontSize: 21 }}>{row.player}</div>
+            <div style={{ color: T.muted, fontSize: 13, marginTop: 3 }}>
+              {[row.team, matchup, startLabel(row.start)].filter(Boolean).join(' · ')}
+            </div>
+          </div>
+          <Ring value={conf} colors={SIDE_G[side]} size={70} stroke={6}>
+            <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 21, lineHeight: 1 }}>{conf == null ? '—' : Math.round(conf * 100)}</span>
+            <span style={{ fontSize: 9, color: T.muted, letterSpacing: 0.8 }}>{o?.confidence != null ? 'CONF' : 'FAIR %'}</span>
+          </Ring>
+        </div>
+        {siblings.length > 1 ? (
+          <div style={{ marginTop: 14, position: 'relative' }}>
+            <Pills size="sm" value={row.market} onChange={(k) => onSwitch?.(siblings.find(s => s.market === k))}
+                   options={siblings.map(s => ({ key: s.market, label: s.market_label }))} />
+          </div>
+        ) : null}
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, marginTop: 16, flexWrap: 'wrap', position: 'relative' }}>
+          <div>
+            <div style={{ fontSize: 10.5, color: T.muted, letterSpacing: 1.2, fontWeight: 700 }}>{row.market_label.toUpperCase()}</div>
+            <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 40, lineHeight: 1 }}>{fmtLine(row.line)}</div>
+          </div>
+          {o?.projection != null ? (
+            <div>
+              <div style={{ fontSize: 10.5, color: T.muted, letterSpacing: 1.2, fontWeight: 700 }}>BASELINE</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 30, lineHeight: 1,
+                               background: grad(SIDE_G[(o.lean || 'OVER').toLowerCase()] || G.over, 100),
+                               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{fmtLine(o.projection)}</span>
+                {o.lean ? <SideTag side={o.lean.toLowerCase()} /> : null}
+              </div>
+            </div>
+          ) : null}
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+            {['over', 'under'].map(s => (
+              <button key={s} onClick={() => setSide(s)} style={{
+                padding: '7px 13px', borderRadius: 999, cursor: 'pointer', fontFamily: T.cond, fontWeight: 900, fontSize: 14,
+                border: `1px solid ${s === side ? 'transparent' : T.glassLine}`,
+                background: s === side ? grad(SIDE_G[s], 100) : 'transparent', color: s === side ? '#04110A' : T.muted,
+              }}>{s.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 10, marginTop: 16, position: 'relative' }}>
+          <button onClick={() => onPick?.(row, side, row.best?.[side])} style={{
+            flex: 1, padding: 12, borderRadius: 14, border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 14,
+            background: picked ? 'rgba(255,255,255,0.06)' : grad(G.cta, 110), color: picked ? T.white : '#04110A' }}>
+            {picked ? '✓ In My Picks' : `Add ${side.toUpperCase()} ${fmtLine(row.line)} to My Picks`}
+          </button>
+        </div>
+      </Glass>
+
+      {row.hits ? (
+        <Section title="Performance" right={<Pills size="sm" value={win} onChange={setWin}
+                 options={[{ key: 'l5', label: 'L5' }, { key: 'l10', label: 'L10' }, { key: 'l20', label: 'L20' }]} />}>
+          <Glass style={{ padding: 12 }}>
+            <HitChart games={games} line={row.line} proj={o?.projection ?? null}
+                      projTone={side === 'under' ? T.red : T.green} bookName="Line" />
+            <div style={{ display: 'flex', gap: 18, fontSize: 12.5, color: T.muted, margin: '6px 4px 14px' }}>
+              <span>Avg L10 <b style={{ color: T.white }}>{fmtLine(row.hits.avg10)}</b></span>
+              <span>Median L10 <b style={{ color: T.white }}>{fmtLine(row.hits.median10)}</b></span>
+              <span>Season <b style={{ color: T.white }}>{fmtLine(row.hits.season_avg)}</b></span>
+            </div>
+            <HitBars hits={row.hits} side={side} />
+          </Glass>
+        </Section>
+      ) : null}
+
+      <Section title={`Every book · ${side}`}>
+        <Glass style={{ padding: 6 }}>
+          {books.map(b => {
+            const e = row.books[b]
+            const ev = row.ev?.[b]?.[side]?.ev
+            const isBest = row.best?.[side]?.book === b
+            return (
+              <div key={b} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 10px',
+                                    borderBottom: `1px solid ${T.glassLine}` }}>
+                <BookDot book={b} size={26} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14 }}>{bookMeta(b).label}</div>
+                  <div style={{ fontSize: 11.5, color: T.muted }}>
+                    {e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}` : e.kind === 'main' ? 'main line' : e.kind || 'ladder'}
+                    {(e.alts || []).length ? ` · ${(e.alts || []).length} alt` : ''}
+                  </div>
+                </div>
+                <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 18, width: 52, textAlign: 'right' }}>{fmtLine(e.line)}</div>
+                <div style={{ width: 64, textAlign: 'right' }}>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: isBest ? T.green : T.white }}>{fmtAm(e[side])}</div>
+                  <div style={{ fontSize: 11, color: T.muted }}>{e[side] == null ? '' : pct(implied(e[side]))}</div>
+                </div>
+                <div style={{ width: 62, textAlign: 'right', fontSize: 12, fontWeight: 800,
+                              color: ev == null ? T.muted2 : ev >= 0 ? T.green : T.muted }}>
+                  {ev == null ? '' : `${ev >= 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}
+                </div>
+              </div>
+            )
+          })}
+          <div style={{ fontSize: 11.5, color: T.muted2, padding: '10px 10px 6px' }}>
+            EV is against the sharp books' no-vig price at the main line{row.fair ? ` (${row.fair.from.map(b => bookMeta(b).label).join(', ')})` : ' — no sharp price yet'}.
+          </div>
+        </Glass>
+      </Section>
+
+      {alts.length > 1 ? (
+        <Section title="Alt lines · best price">
+          <Glass style={{ padding: 6 }}>
+            {alts.map(a => (
+              <div key={a.line} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 1fr', gap: 8, padding: '8px 10px',
+                                         borderBottom: `1px solid ${T.glassLine}`, alignItems: 'center',
+                                         background: a.line === row.line ? 'rgba(139,92,246,0.10)' : 'transparent' }}>
+                <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 17 }}>{fmtLine(a.line)}</span>
+                <span style={{ fontSize: 13 }}>{a.over ? <>O <b>{fmtAm(a.over.price)}</b> <span style={{ color: bookMeta(a.over.book).color, fontSize: 11.5 }}>{bookMeta(a.over.book).short}</span></> : <span style={{ color: T.muted2 }}>—</span>}</span>
+                <span style={{ fontSize: 13 }}>{a.under ? <>U <b>{fmtAm(a.under.price)}</b> <span style={{ color: bookMeta(a.under.book).color, fontSize: 11.5 }}>{bookMeta(a.under.book).short}</span></> : <span style={{ color: T.muted2 }}>—</span>}</span>
+              </div>
+            ))}
+          </Glass>
+        </Section>
+      ) : null}
+
+      <Section title="Line movement">
+        <Glass style={{ padding: 14 }}>
+          {hist == null ? <div style={{ color: T.muted, fontSize: 13 }}>Loading moves…</div> : <Movement history={hist} now={histState.at} />}
+        </Glass>
+      </Section>
+
+      {ins.length ? (
+        <Section title="What stands out">
+          <Glass style={{ padding: 14, display: 'grid', gap: 10 }}>
+            {ins.map((x, i) => (
+              <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.45 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, flex: '0 0 8px',
+                               background: x.tone === 'good' ? T.green : x.tone === 'bad' ? T.red : x.tone === 'brand' ? T.violetHi : T.muted2 }} />
+                <span>{x.text}</span>
+              </div>
+            ))}
+          </Glass>
+        </Section>
+      ) : null}
+
+      {row.hits?.games?.length ? (
+        <Section title="Game log">
+          <Glass style={{ padding: 6 }}>
+            {row.hits.games.map((g, i) => {
+              const hit = g.value > row.line ? 'over' : g.value < row.line ? 'under' : 'push'
+              return (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px',
+                                      borderBottom: `1px solid ${T.glassLine}`, fontSize: 13.5 }}>
+                  <span style={{ width: 54, color: T.muted }}>{g.label}</span>
+                  <span style={{ flex: 1 }}>{g.home === false ? '@ ' : 'vs '}{g.opponent}</span>
+                  <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 16 }}>{fmtLine(g.value)}</span>
+                  <span style={{ width: 54, textAlign: 'right', fontSize: 11.5, fontWeight: 800,
+                                 color: hit === 'push' ? T.muted : hit === side ? T.green : T.red }}>
+                    {hit === 'push' ? 'PUSH' : hit === side ? 'HIT' : 'MISS'}
+                  </span>
+                </div>
+              )
+            })}
+          </Glass>
+        </Section>
+      ) : null}
+      <div style={{ height: 30 }} />
+    </div>
+  )
+}

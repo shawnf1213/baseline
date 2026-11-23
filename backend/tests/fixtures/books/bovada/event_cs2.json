@@ -1,0 +1,184 @@
+[
+ {
+  "events": [
+   {
+    "id": "33526214",
+    "description": "9Z Globant vs Lynn Vision",
+    "type": "GAMEEVENT",
+    "link": "/esports/counter-strike-2/pgl-singapore-26/9z-globant-lynn-vision-202611232300",
+    "startTime": 1795492800000,
+    "live": false,
+    "competitors": [
+     {
+      "name": "9Z Globant",
+      "home": true
+     },
+     {
+      "name": "Lynn Vision",
+      "home": false
+     }
+    ],
+    "displayGroups": [
+     {
+      "description": "Game Lines",
+      "markets": [
+       {
+        "id": "544120064",
+        "description": "Moneyline",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "9Z Globant",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-175",
+           "decimal": "1.571429"
+          }
+         },
+         {
+          "description": "Lynn Vision",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "+135",
+           "decimal": "2.350"
+          }
+         }
+        ]
+       },
+       {
+        "id": "544121506",
+        "description": "Point Spread",
+        "status": "O",
+        "period": {
+         "description": "Map 1"
+        },
+        "outcomes": [
+         {
+          "description": "9Z Globant - Map 1",
+          "status": "O",
+          "type": "H",
+          "price": {
+           "american": "-120",
+           "decimal": "1.833333",
+           "handicap": "-2.5"
+          }
+         },
+         {
+          "description": "Lynn Vision - Map 1",
+          "status": "O",
+          "type": "A",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "2.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "544455260",
+        "description": "Total",
+        "status": "O",
+        "period": {
+         "description": "Map 1"
+        },
+        "outcomes": [
+         {
+          "description": "Over - Map 1",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "+105",
+           "decimal": "2.050",
+           "handicap": "21.5"
+          }
+         },
+         {
+          "description": "Under - Map 1",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-135",
+           "decimal": "1.741",
+           "handicap": "21.5"
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Player Props",
+      "markets": [
+       {
+        "id": "G-2W-OU.Total kills - Allan 'history' Lawrenz .12146",
+        "description": "Total kills - Allan 'history' Lawrenz",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "15.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-130",
+           "decimal": "1.769230",
+           "handicap": "15.5"
+          }
+         }
+        ]
+       },
+       {
+        "id": "G-2W-OU.Total kills - Franco 'dgt' Garcia .12146",
+        "description": "Total kills - Franco 'dgt' Garcia",
+        "status": "O",
+        "period": {
+         "description": "Game"
+        },
+        "outcomes": [
+         {
+          "description": "Over",
+          "status": "O",
+          "type": "O",
+          "price": {
+           "american": "-110",
+           "decimal": "1.909091",
+           "handicap": "15.5"
+          }
+         },
+         {
+          "description": "Under",
+          "status": "O",
+          "type": "U",
+          "price": {
+           "american": "-130",
+           "decimal": "1.769230",
+           "handicap": "15.5"
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

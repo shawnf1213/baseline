@@ -1,0 +1,156 @@
+[
+ {
+  "id": 1641012230,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Artemi Panarin Total Goals"
+  },
+  "units": "Goals",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641012231,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641012232,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640571835,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "Montreal Canadiens"
+    },
+    {
+     "alignment": "away",
+     "name": "Los Angeles Kings"
+    }
+   ],
+   "startTime": "2026-11-24T00:37:00Z"
+  },
+  "parentId": 1640571835,
+  "startTime": "2026-11-24T00:37:00Z"
+ },
+ {
+  "id": 1641010583,
+  "type": "special",
+  "special": {
+   "category": "Player Props",
+   "description": "Will Smith Total Shots On Goal"
+  },
+  "units": "Shots On Goal",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1641010584,
+    "name": "Over"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1641010585,
+    "name": "Under"
+   }
+  ],
+  "parent": {
+   "id": 1640570271,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "San Jose Sharks"
+    },
+    {
+     "alignment": "away",
+     "name": "Minnesota Wild"
+    }
+   ],
+   "startTime": "2026-11-24T03:07:00Z"
+  },
+  "parentId": 1640570271,
+  "startTime": "2026-11-24T03:07:00Z"
+ },
+ {
+  "id": 1640976469,
+  "type": "special",
+  "special": {
+   "category": "Game Props",
+   "description": "Columbus Blue Jackets Goals"
+  },
+  "units": "Regular",
+  "participants": [
+   {
+    "alignment": "neutral",
+    "id": 1640976470,
+    "name": "0"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976471,
+    "name": "1"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976472,
+    "name": "2"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976473,
+    "name": "3"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976474,
+    "name": "4"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976475,
+    "name": "5"
+   },
+   {
+    "alignment": "neutral",
+    "id": 1640976476,
+    "name": "6+"
+   }
+  ],
+  "parent": {
+   "id": 1640570241,
+   "participants": [
+    {
+     "alignment": "home",
+     "name": "New Jersey Devils"
+    },
+    {
+     "alignment": "away",
+     "name": "Columbus Blue Jackets"
+    }
+   ],
+   "startTime": "2026-11-24T00:07:00Z"
+  },
+  "parentId": 1640570241,
+  "startTime": "2026-11-24T00:07:00Z"
+ },
+ {
+  "id": 1640630188,
+  "type": "matchup",
+  "units": "Regular",
+  "participants": [
+   {
+    "alignment": "home",
+    "name": "Edmonton Oilers"
+   },
+   {
+    "alignment": "away",
+    "name": "Vegas Golden Knights"
+   }
+  ],
+  "parent": null,
+  "parentId": null,
+  "startTime": "2026-11-25T01:07:00Z"
+ }
+]

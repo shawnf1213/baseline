@@ -1,0 +1,162 @@
+{
+ "events": [
+  {
+   "id": 1028754390,
+   "name": "POR Trail Blazers @ PHI 76ers",
+   "homeName": "PHI 76ers",
+   "awayName": "POR Trail Blazers",
+   "start": "2026-11-24T00:00:00Z",
+   "state": "NOT_STARTED",
+   "participants": [
+    {
+     "participantId": 1000000227,
+     "name": "POR Trail Blazers",
+     "home": false
+    },
+    {
+     "participantId": 1000058061,
+     "name": "PHI 76ers",
+     "home": true
+    }
+   ]
+  }
+ ],
+ "betOffers": [
+  {
+   "id": 2720975824,
+   "criterion": {
+    "label": "Points scored by the player - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028754390,
+   "outcomes": [
+    {
+     "label": "Over",
+     "odds": 1960,
+     "line": 11500,
+     "participant": "Donovan Clingan",
+     "type": "OT_OVER",
+     "oddsAmerican": "-105",
+     "status": "OPEN",
+     "eventParticipantId": 1000000227
+    },
+    {
+     "label": "Under",
+     "odds": 1780,
+     "line": 11500,
+     "participant": "Donovan Clingan",
+     "type": "OT_UNDER",
+     "oddsAmerican": "-129",
+     "status": "OPEN",
+     "eventParticipantId": 1000000227
+    }
+   ]
+  },
+  {
+   "id": 2720975905,
+   "criterion": {
+    "label": "18+ Points Scored By The Player - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028754390,
+   "outcomes": [
+    {
+     "label": "Yes",
+     "odds": 1400,
+     "line": 18000,
+     "participant": "Damian Lillard",
+     "type": "OT_YES",
+     "oddsAmerican": "-250",
+     "status": "OPEN",
+     "eventParticipantId": 1000000227
+    }
+   ]
+  },
+  {
+   "id": 2720990493,
+   "criterion": {
+    "label": "To record a double-double - Including Overtime"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028754390,
+   "outcomes": [
+    {
+     "label": "Yes",
+     "odds": 16000,
+     "line": 2000,
+     "participant": "Toumani Camara",
+     "type": "OT_YES",
+     "oddsAmerican": "1500",
+     "status": "OPEN",
+     "eventParticipantId": 1000000227
+    }
+   ]
+  },
+  {
+   "id": 2720941524,
+   "criterion": {
+    "label": "Moneyline"
+   },
+   "betOfferType": {
+    "name": "Match"
+   },
+   "eventId": 1028754390,
+   "outcomes": [
+    {
+     "label": "PHI 76ers",
+     "odds": 1720,
+     "participant": "PHI 76ers",
+     "type": "OT_ONE",
+     "oddsAmerican": "-139",
+     "status": "OPEN"
+    },
+    {
+     "label": "POR Trail Blazers",
+     "odds": 2120,
+     "participant": "POR Trail Blazers",
+     "type": "OT_TWO",
+     "oddsAmerican": "112",
+     "status": "OPEN"
+    }
+   ]
+  },
+  {
+   "id": 2721223739,
+   "criterion": {
+    "label": "Points Scored by the Player - Quarter 1"
+   },
+   "betOfferType": {
+    "name": "Player Occurrence Line"
+   },
+   "eventId": 1028754390,
+   "outcomes": [
+    {
+     "label": "Over",
+     "odds": 1740,
+     "line": 3500,
+     "participant": "LeBron James",
+     "type": "OT_OVER",
+     "oddsAmerican": "-136",
+     "status": "OPEN",
+     "eventParticipantId": 1000058061
+    },
+    {
+     "label": "Under",
+     "odds": 2000,
+     "line": 3500,
+     "participant": "LeBron James",
+     "type": "OT_UNDER",
+     "oddsAmerican": "100",
+     "status": "OPEN",
+     "eventParticipantId": 1000058061
+    }
+   ]
+  }
+ ]
+}

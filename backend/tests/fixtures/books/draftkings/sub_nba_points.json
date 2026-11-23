@@ -1,0 +1,238 @@
+{
+ "events": [
+  {
+   "id": "35062790",
+   "name": "MEM Grizzlies @ CHA Hornets",
+   "startEventDate": "2026-11-24T00:10:00.0000000Z",
+   "participants": [
+    {
+     "name": "CHA Hornets",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "CHA"
+     }
+    },
+    {
+     "name": "MEM Grizzlies",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "MEM"
+     }
+    }
+   ]
+  },
+  {
+   "id": "35062791",
+   "name": "POR Trail Blazers @ PHI 76ers",
+   "startEventDate": "2026-11-24T00:10:00.0000000Z",
+   "participants": [
+    {
+     "name": "PHI 76ers",
+     "venueRole": "Home",
+     "metadata": {
+      "shortName": "PHI"
+     }
+    },
+    {
+     "name": "POR Trail Blazers",
+     "venueRole": "Away",
+     "metadata": {
+      "shortName": "POR"
+     }
+    }
+   ]
+  }
+ ],
+ "markets": [
+  {
+   "id": "391856936",
+   "eventId": "35062790",
+   "name": "Ty Jerome Points O/U",
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subcategoryId": 12488
+  },
+  {
+   "id": "391857046",
+   "eventId": "35062790",
+   "name": "Brandon Miller Points O/U",
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subcategoryId": 12488
+  },
+  {
+   "id": "391857114",
+   "eventId": "35062790",
+   "name": "Naz Reid Points O/U",
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subcategoryId": 12488
+  },
+  {
+   "id": "391857619",
+   "eventId": "35062790",
+   "name": "Coby White Points O/U",
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subcategoryId": 12488
+  }
+ ],
+ "selections": [
+  {
+   "marketId": "391857619",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−110",
+    "decimal": "1.90"
+   },
+   "points": 17.5,
+   "outcomeType": "Over",
+   "main": true,
+   "participants": [
+    {
+     "name": "Coby White",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391857619",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−116",
+    "decimal": "1.86"
+   },
+   "points": 17.5,
+   "outcomeType": "Under",
+   "main": true,
+   "participants": [
+    {
+     "name": "Coby White",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391857114",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−122",
+    "decimal": "1.81"
+   },
+   "points": 18.5,
+   "outcomeType": "Over",
+   "main": true,
+   "participants": [
+    {
+     "name": "Naz Reid",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391857114",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−105",
+    "decimal": "1.95"
+   },
+   "points": 18.5,
+   "outcomeType": "Under",
+   "main": true,
+   "participants": [
+    {
+     "name": "Naz Reid",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391857046",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−107",
+    "decimal": "1.93"
+   },
+   "points": 21.5,
+   "outcomeType": "Over",
+   "main": true,
+   "participants": [
+    {
+     "name": "Brandon Miller",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391857046",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−119",
+    "decimal": "1.84"
+   },
+   "points": 21.5,
+   "outcomeType": "Under",
+   "main": true,
+   "participants": [
+    {
+     "name": "Brandon Miller",
+     "type": "Player",
+     "venueRole": "HomePlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391856936",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−120",
+    "decimal": "1.83"
+   },
+   "points": 22.5,
+   "outcomeType": "Over",
+   "main": true,
+   "participants": [
+    {
+     "name": "Ty Jerome",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  },
+  {
+   "marketId": "391856936",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−106",
+    "decimal": "1.94"
+   },
+   "points": 22.5,
+   "outcomeType": "Under",
+   "main": true,
+   "participants": [
+    {
+     "name": "Ty Jerome",
+     "type": "Player",
+     "venueRole": "AwayPlayer"
+    }
+   ]
+  }
+ ]
+}

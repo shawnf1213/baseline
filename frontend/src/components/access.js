@@ -7,6 +7,7 @@ import { createContext, useContext } from 'react'
 // someone does not have an account, the account icon should be replaced with a
 // 'free trial' button"). Outside a provider — a member, or the legacy password
 // gate — nothing changes.
-export const AccessContext = createContext({ member: true, previewLeft: null, startTrial: null, busy: false })
+export const AccessContext = createContext({ member: true, previewLeft: null, startTrial: null, busy: false,
+                                            features: [] })
 
 export const useAccess = () => useContext(AccessContext)
