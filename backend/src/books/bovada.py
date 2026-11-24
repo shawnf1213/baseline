@@ -48,13 +48,16 @@ from .schema import GameLine, Offer, american_from_decimal, parse_american
 NAME = "bovada"
 LABEL = "Bovada"
 KIND = "sportsbook"
-SPORTS = ("nba", "nfl", "nhl", "cs2")
+SPORTS = ("nba", "nfl", "nhl", "cs2", "tennis", "dota2", "lol", "val")
 SHARED_TTL = 60.0
 
 _BASE = "https://www.bovada.lv/services/sports/event/coupon/events/A/description"
 _PATHS = {"nba": "basketball/nba", "nfl": "football/nfl", "nhl": "hockey/nhl",
           "cs2": "esports/counter-strike-2"}
-_HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168, "cs2": 36}
+_HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168, "cs2": 36, "tennis": 30, "dota2": 36, "lol": 36, "val": 36}
+# game lines only (no player props on these listings): the listing alone, no event pages
+_GAME_PATHS = {"tennis": "tennis", "dota2": "esports/dota-2", "lol": "esports/league-of-legends",
+               "val": "esports/valorant"}
 _MAX_EVENTS = 20
 # Bovada 429s on VOLUME: the 11/23 live pass was refused after ~55 event pages
 # at 0.35 s pacing, and again after ~40 at 1.0 s (nba + nfl + nhl, then cs2);
@@ -283,7 +286,9 @@ def _listing(path: str):
 
 
 _GAME_MARKETS = {"Moneyline": "moneyline", "Point Spread": "spread", "Puck Line": "spread",
-                 "Run Line": "spread", "Total": "total"}
+                 "Run Line": "spread", "Game Spread": "spread", "Total": "total"}
+# the full-game period: "Game" for the team sports and esports, "Match" for tennis
+_FULL_PERIOD = ("Game", "Match")
 _NOVELTY = re.compile(r"^(home|away)\b", re.I)          # "Home Goals" / "Away Goals"
 
 
@@ -343,8 +348,8 @@ def parse_games(sport: str, listing, now: float = None) -> list:
                 for m in dg.get("markets") or []:
                     market = _GAME_MARKETS.get((m.get("description") or "").strip())
                     period = m.get("period") or {}
-                    if not market or market in seen or period.get("description") != "Game":
-                        continue                 # halves, quarters, CS2 "Map 1" round lines
+                    if not market or market in seen or period.get("description") not in _FULL_PERIOD:
+                        continue                 # halves, quarters, sets, CS2 "Map 1" round lines
                     if period.get("main") is False or m.get("status", "O") != "O":
                         continue
                     g = None
@@ -373,7 +378,7 @@ def parse_games(sport: str, listing, now: float = None) -> list:
 
 
 def fetch_games(sport: str) -> list:
-    path = _PATHS.get(sport)
+    path = _PATHS.get(sport) or _GAME_PATHS.get(sport)
     if not path:
         return []
     return parse_games(sport, _listing(path))

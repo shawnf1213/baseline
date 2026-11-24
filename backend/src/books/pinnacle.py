@@ -47,7 +47,7 @@ from .schema import GameLine, Offer
 NAME = "pinnacle"
 LABEL = "Pinnacle"
 KIND = "sportsbook"
-SPORTS = ("nba", "nfl", "nhl", "cs2")
+SPORTS = ("nba", "nfl", "nhl", "cs2", "tennis", "dota2", "lol", "val")
 SHARED_TTL = 60.0
 
 _BASE = "https://guest.api.arcadia.pinnacle.com/0.1"
@@ -203,7 +203,7 @@ def fetch(sport: str) -> list:
 
 
 # ── game lines ───────────────────────────────────────────────────────────────
-_GAME_HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168, "cs2": 36}
+_GAME_HORIZON_H = {"nba": 36, "nhl": 36, "nfl": 168, "cs2": 36, "tennis": 30, "dota2": 36, "lol": 36, "val": 36}
 
 
 def parse_games(sport: str, matchups: list, prices: list, now: float = None) -> list:
@@ -265,17 +265,105 @@ def parse_games(sport: str, matchups: list, prices: list, now: float = None) -> 
     return out
 
 
-def _cs2_leagues() -> list:
-    """Pinnacle's CS2 league ids, found by name under E Sports (sport 12)."""
+_ESPORT_LEAGUE = {"cs2": r"^(CS2|Counter-Strike)\b", "dota2": r"^Dota\b",
+                  "lol": r"^(League of Legends|LoL)\b", "val": r"^Valorant\b"}
+
+
+def _esports_leagues(sport: str) -> list:
+    """Pinnacle's league ids for one esport, found by name under E Sports (sport 12)."""
+    pat = _ESPORT_LEAGUE.get(sport)
+    if not pat:
+        return []
     js = _get(f"{_BASE}/sports/12/leagues?all=false", ttl=600.0)
     return [lg.get("id") for lg in js or []
-            if isinstance(lg, dict) and re.match(r"^(CS2|Counter-Strike)\b", lg.get("name") or "", re.I)]
+            if isinstance(lg, dict) and re.match(pat, lg.get("name") or "", re.I)]
+
+
+def _cs2_leagues() -> list:
+    return _esports_leagues("cs2")
+
+
+def _strip_units(name: str) -> str:
+    return re.sub(r"\s*\((Games|Sets)\)\s*$", "", name or "").strip()
+
+
+def parse_tennis_games(matchups: list, prices: list, now: float = None) -> list:
+    """Tennis: the "Sets" matchup carries the match moneyline; its "Games"
+    child (parentId = the Sets id) carries the game spread and total games.
+    One GameLine per market per match, names without the "(Games)" suffix."""
+    now = time.time() if now is None else now
+    horizon = now + _GAME_HORIZON_H["tennis"] * 3600
+    by_mid = defaultdict(list)
+    for mk in prices or []:
+        if isinstance(mk, dict) and mk.get("matchupId") is not None:
+            by_mid[mk["matchupId"]].append(mk)
+    sets, games = {}, {}
+    for m in matchups or []:
+        if not isinstance(m, dict) or m.get("type") != "matchup" or m.get("isLive"):
+            continue
+        if m.get("units") == "Sets" and not m.get("parentId"):
+            sets[m["id"]] = m
+        elif m.get("units") == "Games" and m.get("parentId"):
+            games[m["parentId"]] = m
+
+    def main(mid, typ):
+        for mk in by_mid.get(mid, []):
+            if (mk.get("period") == 0 and not mk.get("isAlternate") and mk.get("type") == typ
+                    and mk.get("status", "open") == "open"):
+                return {pr.get("designation"): pr for pr in mk.get("prices") or []}
+        return None
+
+    out = []
+    for sid, m in sets.items():
+        home = away = None
+        for p in m.get("participants") or []:
+            if p.get("alignment") == "home":
+                home = _strip_units(p.get("name"))
+            elif p.get("alignment") == "away":
+                away = _strip_units(p.get("name"))
+        start = _iso(m.get("startTime"))
+        if not home or not away or not start or not (now < _epoch(start) <= horizon):
+            continue
+        common = dict(book=NAME, sport="tennis", home=home, away=away, start=start,
+                      event_id=str(sid), fetched_at=now)
+
+        def price(side, key):
+            try:
+                return int((side or {}).get(key, {}).get("price"))
+            except (TypeError, ValueError):
+                return None
+        ml = main(sid, "moneyline")
+        if ml:
+            g = GameLine(market="moneyline", home_price=price(ml, "home"), away_price=price(ml, "away"), **common)
+            if g.ok():
+                out.append(g)
+        child = games.get(sid)
+        if child:
+            sp = main(child["id"], "spread")
+            if sp:
+                pts = (sp.get("home") or {}).get("points")
+                line = float(pts) if pts is not None else None
+                g = GameLine(market="spread", line=line, home_price=price(sp, "home"),
+                             away_price=price(sp, "away"), **common)
+                if g.ok():
+                    out.append(g)
+            to = main(child["id"], "total")
+            if to:
+                pts = (to.get("over") or to.get("under") or {}).get("points")
+                g = GameLine(market="total", line=float(pts) if pts is not None else None,
+                             over=price(to, "over"), under=price(to, "under"), **common)
+                if g.ok():
+                    out.append(g)
+    return out
 
 
 def fetch_games(sport: str) -> list:
-    if sport == "cs2":
+    if sport == "tennis":
+        return parse_tennis_games(_get(f"{_BASE}/sports/33/matchups"),
+                                  _get(f"{_BASE}/sports/33/markets/straight"))
+    if sport in _ESPORT_LEAGUE:
         out = []
-        for lg in _cs2_leagues():
+        for lg in _esports_leagues(sport):
             matchups, prices = _league(lg)
             out.extend(parse_games(sport, matchups, prices))
         return out

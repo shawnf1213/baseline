@@ -225,6 +225,9 @@ def team_key(name: str, sport: str = "nba") -> str:
     ("Los Angeles Lakers" / "LA Lakers" -> "lakers"; "Portland Trail Blazers"
     -> "blazers"); elsewhere the cleaned name without filler words ("Team
     Vitality" -> "vitality", "G2 Esports" -> "g2")."""
+    if sport not in _NICK_SPORTS and name and "," in name and "/" not in name:
+        last, _, first = str(name).partition(",")
+        name = f"{first.strip()} {last.strip()}"
     k = player_key(name)
     if sport in _NICK_SPORTS:
         return k.split(" ")[-1] if " " in k else k
