@@ -755,19 +755,47 @@ async def books_feed_get(sport: str = "nba", kind: str = "ev", min_ev: float = 0
     return {"sport": s, "kind": k, "at": b.get("at"), "n": len(rows), "rows": slim}
 
 
+# FREEZE_LOG 107: the feed is the same for every reader, so one computation
+# serves everyone for FEED_CACHE_S (90 s); concurrent readers of a cold key wait
+# for the one in flight instead of each computing ours + hit windows (with the
+# revamp open to every member, a slate's first minute would otherwise compute
+# the same 400 cards once per reader). FEED_CACHE_S=0 turns it off.
+_FEED_CACHE: dict = {}
+_FEED_LOCKS: dict = {}
+
+
 @app.get("/api/feed/props")
 async def feed_props_get(sport: str = "nba", market: str = None, limit: int = 400):
     """The revamp's props feed: the merged board's rows, each with OUR
     projection where the model priced it (lean, confidence, edge) and the hit
     windows at the consensus line (L5 / L10 / L20 / H2H / SZN, last 20 games).
     One request for the whole feed. Read-only display data."""
-    from src.books import feed as _bfeed
     s = _books_sport(sport)
+    lim = max(1, min(int(limit or 400), 1500))
+    ttl = float(os.getenv("FEED_CACHE_S", "90") or 0)
+    if ttl <= 0:
+        return await _feed_props_compute(s, market, lim)
+    key = (s, market or "", lim)
+    hit = _FEED_CACHE.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    lock = _FEED_LOCKS.setdefault(key, asyncio.Lock())
+    async with lock:
+        hit = _FEED_CACHE.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        out = await _feed_props_compute(s, market, lim)
+        if out.get("rows"):
+            _FEED_CACHE[key] = (time.time(), out)
+        return out
+
+
+async def _feed_props_compute(s: str, market, lim: int) -> dict:
+    from src.books import feed as _bfeed
     b = await _books_board(s)
     rows = b.get("groups") or []
     if market:
         rows = [g for g in rows if g["market"] == market]
-    lim = max(1, min(int(limit or 400), 1500))
     loop = asyncio.get_event_loop()
     # ranked BEFORE the cut (11/23: the first 400 by start time dropped most of
     # the slate): our priced props first, then the best value, then most books
@@ -4749,15 +4777,23 @@ def auth_me(req: Request):
     else:
         out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
     out["authenticated"] = True
-    out["features"] = _account_features(data)
+    out["features"] = _account_features(data, out)
     return out
 
 
-def _account_features(session: dict) -> list:
-    """Unreleased work this account may see (FREEZE_LOG 104): the owner's
-    Discord accounts (BILLING_OWNER_DISCORD_IDS; REVAMP_OWNERS=0 turns that
-    off) plus REVAMP_ACCOUNTS, a comma list of Discord ids and/or emails.
-    Nobody else. Read per request, so adding someone is an env change."""
+def _account_features(session: dict, access: dict = None) -> list:
+    """What this account sees beyond the classic site.
+
+    FREEZE_LOG 107 (operator 2026-11-24, after iOS 1.4's approval: "the new
+    website can go out live to members as 1.4 has been approved"): the revamp
+    for EVERY member — any account whose access is active. REVAMP_MEMBERS=0
+    rolls that back to the FREEZE_LOG 104 list: the owner's Discord accounts
+    (BILLING_OWNER_DISCORD_IDS; REVAMP_OWNERS=0 turns that off) plus
+    REVAMP_ACCOUNTS, a comma list of Discord ids and/or emails. A free-preview
+    visitor is not active and keeps the classic preview. Read per request."""
+    if (os.getenv("REVAMP_MEMBERS", "1") or "1").strip().lower() not in ("0", "false", "off", "no") \
+            and (access or {}).get("active"):
+        return ["revamp"]
     raw = os.getenv("REVAMP_ACCOUNTS", "") or ""
     allow = {x.strip().lower() for x in raw.split(",") if x.strip()}
     if (os.getenv("REVAMP_OWNERS", "1") or "1").strip().lower() not in ("0", "false", "off", "no"):
@@ -4798,7 +4834,7 @@ def auth_recheck(req: Request):
         discord_auth.invalidate(str(data["sub"]))
         out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
     out["authenticated"] = True
-    out["features"] = _account_features(data)
+    out["features"] = _account_features(data, out)
     return out
 
 

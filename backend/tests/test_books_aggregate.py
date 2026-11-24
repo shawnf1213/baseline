@@ -316,20 +316,35 @@ class Games(unittest.TestCase):
 
 
 class AccountFeatures(unittest.TestCase):
-    """/api/auth/me features: the revamp for the owner and REVAMP_ACCOUNTS only."""
+    """/api/auth/me features: the revamp for every member (FREEZE_LOG 107);
+    with REVAMP_MEMBERS=0, the owner and REVAMP_ACCOUNTS only (FREEZE_LOG 104)."""
+
+    def test_every_member_sees_the_revamp(self):
+        import main as _main
+        from src import discord_auth
+        with mock.patch.object(discord_auth, "OWNER_DISCORD_IDS", {"111"}), \
+             mock.patch.dict(os.environ, {"REVAMP_ACCOUNTS": "", "REVAMP_MEMBERS": "1"}, clear=False):
+            self.assertEqual(_main._account_features({"sub": "333"}, {"active": True}), ["revamp"])
+            self.assertEqual(_main._account_features({"sub": "a@b.com"}, {"active": True}), ["revamp"])
+            self.assertEqual(_main._account_features({"sub": "333"}, {"active": False}), [])   # preview
+            self.assertEqual(_main._account_features({"sub": "333"}), [])
+            self.assertEqual(_main._account_features({"sub": "111"}, {"active": False}), ["revamp"])
 
     def test_who_sees_the_revamp(self):
         import main as _main
         from src import discord_auth
         with mock.patch.object(discord_auth, "OWNER_DISCORD_IDS", {"111"}), \
-             mock.patch.dict(os.environ, {"REVAMP_ACCOUNTS": "Someone@Example.com, 222"}, clear=False):
+             mock.patch.dict(os.environ, {"REVAMP_ACCOUNTS": "Someone@Example.com, 222",
+                                          "REVAMP_MEMBERS": "0"}, clear=False):
+            self.assertEqual(_main._account_features({"sub": "333"}, {"active": True}), [])  # rolled back
             self.assertEqual(_main._account_features({"sub": "111"}), ["revamp"])        # owner
             self.assertEqual(_main._account_features({"sub": "222"}), ["revamp"])
             self.assertEqual(_main._account_features({"sub": "someone@example.com"}), ["revamp"])
             self.assertEqual(_main._account_features({"sub": "333"}), [])
             self.assertEqual(_main._account_features({}), [])
         with mock.patch.object(discord_auth, "OWNER_DISCORD_IDS", {"111"}), \
-             mock.patch.dict(os.environ, {"REVAMP_ACCOUNTS": "", "REVAMP_OWNERS": "0"}, clear=False):
+             mock.patch.dict(os.environ, {"REVAMP_ACCOUNTS": "", "REVAMP_OWNERS": "0",
+                                          "REVAMP_MEMBERS": "0"}, clear=False):
             self.assertEqual(_main._account_features({"sub": "111"}), [])
 
 

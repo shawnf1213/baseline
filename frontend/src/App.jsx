@@ -20,11 +20,12 @@ const PropProjection  = lazy(() => import('./pages/PropProjection'))
 const HeadToHead      = lazy(() => import('./pages/HeadToHead'))
 const ValueBet        = lazy(() => import('./pages/ValueBet'))
 
-// ── THE REVAMP, FOR THE ACCOUNTS THE SERVER NAMES (FREEZE_LOG 104) ───────────
-// /api/auth/me lists `features`; only an account in the server's
-// REVAMP_ACCOUNTS gets "revamp". Everyone else renders MobileShell exactly as
-// before and never downloads the revamp's chunk. A named account can step back
-// to the current site ("Classic"); the choice is kept on the device.
+// ── THE REVAMP, FOR EVERY MEMBER (FREEZE_LOG 104, opened by 107) ─────────────
+// /api/auth/me lists `features`. Since 11/24 every member (active access) gets
+// "revamp" (the server's REVAMP_MEMBERS=0 narrows it back to the owner and
+// REVAMP_ACCOUNTS). A free-preview visitor gets no features and renders
+// MobileShell's preview exactly as before. A member can step back to the
+// classic site ("Classic"); the choice is kept on the device.
 const CHUNK_RELOAD = 'baseline_chunk_reload'
 function reloadForNewBuild() {
   // the page was built against chunks a newer deploy replaced: take the new
