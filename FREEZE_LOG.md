@@ -8605,3 +8605,42 @@ Built and backtested by a worktree agent against `docs/models/INTERFACE.md`, the
 - **NCAAF data job:** two seasons (~2,900 requests, ~15 min), then 4 days plus the coming boards every 6 h. Out of season (after mid-January) `ready()` hides it.
 - **Model jobs now skip the deep pass when a sport's store is already current** (its `ready()`), so a redeploy only refreshes instead of re-walking seasons.
 - **Tests:** 218 pass, including `test_ncaaf` (33).
+
+## Entry 111 — Dota 2 model live on Kills Maps 1-2 (operator 2026-11-24, FREEZE_LOG 107's program)
+
+Built and backtested by a worktree agent (mirroring `esports/cs2`), reviewed, merged and wired here. Full report: `analysis/dota2_backtest/report.md`.
+
+**The model (`dota2-2026.11.24-v1`).** Per game, kills follow a negative binomial with mean = level × A(position, result) × (minutes/34)^β × exp(κ·mean team rating) × opponent factor × frailty.
+- **Win/loss split:** winners kill 1.5–1.95× more per minute.
+- **Non-linear length per position.** A carry on a loss grows ~min^1.6–1.9; a position 5 on a win barely grows.
+- **Position 1–5** from GPM order, refined by lane; the player's mode over his last 30 games.
+- **Strength:** a walk-forward game Elo.
+- **Series correlation:** BO3s end 2-0 58.7% of the time against 51.8% if independent. Each series draws its own win chance (logit-normal), widening the maps 1-2 sum — the independence that sank CS2's maps 1-2.
+- **Duration:** from the Elo edge, the teams' level and tempo; deciders run longer.
+- **Map 3:** priced given that it is played.
+- **Heroes:** not used (unknown before the draft).
+- The fair line is the median; confidence uses the season-line calibration (the most conservative map).
+
+**Backtest** (OpenDota: 21,813 games, 209,270 player-games, 10,360 series over 13 months; development period 01-20→09-28, then two later splits):
+- **Kills Maps 1-2 passes everywhere:** the full window, the 09-29→10-27 split and the held-out 10-27→11-24, at all three line rules.
+  - Full window (n 16,199): MAE 4.091 against 4.263 (L10) and 4.190 (season).
+  - Full window hit, model against the L10 lean: 59.6/52.1 (L10 line), 57.4/50.1 (blend), 58.0/53.6 (season).
+  - Calibration slopes 0.92 / 0.89 / 0.94.
+  - Held-out hit 60.1/51.1, 55.2/47.9 and 55.6/50.7, with slopes 0.92 / 1.11 / 1.10.
+  - It beats always-UNDER: the model leans OVER 15–46% of the time.
+- **Held:** Assists, Deaths and Kills Map 3. They win on hit rate in every period but fail calibration in single months; the held-out Assists slope was 0.70 / 0.94 / 0.52. They get a structural fix (a short-window level correction for meta shifts) before re-test.
+- **Disclosed by the agent:**
+  - Development-period figures are optimistic.
+  - Rows share series, so single months are noisy.
+  - A harness bug was fixed after the final run (the production calibration map had been fitted on 28 days, not the chosen window); no table changed.
+- **Real book lines not graded:** the harness has no `book_line_moves` reader. Dota lines are captured since 11/23 (the poller covers dota2). Owed.
+
+**Sanity on today's real Dota 2 board** (local store copy): ready; 8 of 9 Kills Maps 1-2 rows priced in 3.6 s (context build included).
+- Curated inputs read cleanly ("Position 2 (mid)", "Kills per game on a win 11.3", "Team win chance per game 42.2%", "Chance of a map 3 39.9%").
+- Two players (86 and Kiseki) shared a median of 15.25 by coincidence (means 16.18 and 16.27).
+
+**Wiring.**
+- `REGISTRY["dota2"]` → `esports.dota2.service`; `LIVE_DEFAULT["dota2"]`.
+- The model data job: `backfill.run(days=400)` once (~100 OpenDota calls; the package batches by match id and keeps its own daily cap under the free tier's 3,000/day), then 3 days every 6 h.
+- The `dota2_shadow` table exists but nothing logs or grades it yet. That is the follow-up for Dota 2's live record (the `esports/jobs.py` pattern).
+- **Tests:** 259 pass, including `test_esports_dota2` (41).
