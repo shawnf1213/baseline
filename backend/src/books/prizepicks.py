@@ -14,6 +14,12 @@ not a leg.
 
 Leagues map to sports by exact name; quarter/half/period boards (NBA1Q,
 NFL1H, NHL1P) and combo players ("Points (Combo)") are skipped.
+
+ESPORTS LEAGUES BY ID (FREEZE_LOG 106). The full board leaves CS2 out (11/24:
+/leagues listed 80 CS2 projections, the full board none), so an esports sport
+whose league is missing from it is asked for by league id through
+core.prizepicks.league_board (same lock, its own 5-minute cache). Dota 2 is
+"Dota2" on PrizePicks; single-map lines ("MAP 3 Kills") are their own markets.
 """
 from __future__ import annotations
 
@@ -30,8 +36,10 @@ SPORTS = ("nba", "nfl", "nhl", "tennis", "cbb", "cfb", "wnba", "cs2", "lol", "do
 
 _LEAGUES = {"NBA": "nba", "NFL": "nfl", "NHL": "nhl", "TENNIS": "tennis", "CBB": "cbb",
             "CFB": "cfb", "WNBA": "wnba", "CS2": "cs2", "LoL": "lol", "LOL": "lol",
-            "Dota": "dota2", "DOTA2": "dota2", "DOTA 2": "dota2", "VAL": "val",
+            "Dota": "dota2", "Dota2": "dota2", "DOTA2": "dota2", "DOTA 2": "dota2", "VAL": "val",
             "VALORANT": "val"}
+# PrizePicks league ids (GET /leagues, 2026-11-24) for the esports boards
+_LEAGUE_IDS = {"cs2": "265", "dota2": "174", "lol": "121", "val": "159"}
 
 _BASKETBALL = {"Points": "points", "Rebounds": "rebounds", "Assists": "assists",
                "3-PT Made": "threes", "Pts+Rebs+Asts": "pts_reb_ast", "Pts+Rebs": "pts_reb",
@@ -55,10 +63,11 @@ _TENNIS = {"Total Games": "total_games", "Total Games Won": "games_won",
            "Double Faults": "double_faults"}
 _STATS = {"nba": _BASKETBALL, "cbb": _BASKETBALL, "wnba": _BASKETBALL,
           "nfl": _FOOTBALL, "cfb": _FOOTBALL, "nhl": _HOCKEY, "tennis": _TENNIS}
-# esports: "MAP 1 Kills", "MAPS 1-2 Headshots", "MAPS 1-3 Kills"
-_ESPORTS_RE = re.compile(r"^MAPS?\s+(1|1-2|1-3)\s+(Kills|Headshots|Assists|Deaths|Fantasy Score)$", re.I)
-_ESPORTS_KEY = {("1", "kills"): "kills_m1", ("1-2", "kills"): "kills_m12",
-                ("1-3", "kills"): "kills_m123", ("1", "headshots"): "hs_m1",
+# esports: "MAP 1 Kills", "MAPS 1-2 Headshots", "MAPS 1-3 Kills", "MAP 3 Kills"
+_ESPORTS_RE = re.compile(r"^MAPS?\s+(1|2|3|1-2|1-3)\s+(Kills|Headshots|Assists|Deaths|Fantasy Score)$", re.I)
+_ESPORTS_KEY = {("1", "kills"): "kills_m1", ("2", "kills"): "kills_m2", ("3", "kills"): "kills_m3",
+                ("1-2", "kills"): "kills_m12", ("1-3", "kills"): "kills_m123",
+                ("1", "headshots"): "hs_m1", ("2", "headshots"): "hs_m2", ("3", "headshots"): "hs_m3",
                 ("1-2", "headshots"): "hs_m12", ("1-2", "assists"): "assists_m12",
                 ("1-2", "deaths"): "deaths_m12", ("1-2", "fantasy score"): "fantasy_m12"}
 _KINDS = {"standard": "standard", "goblin": "goblin", "demon": "demon"}
@@ -135,9 +144,25 @@ def parse(board: dict, sport: str, now: float = None) -> list:
     return [o for o in out if o.ok()]
 
 
+def has_league(board: dict, sport: str) -> bool:
+    """Does the board carry any projection of this sport's league?"""
+    inc = (board or {}).get("included") or []
+    ids = {i.get("id") for i in inc
+           if i.get("type") == "league" and _LEAGUES.get((i.get("attributes") or {}).get("name")) == sport}
+    return bool(ids) and any(
+        (((p.get("relationships") or {}).get("league") or {}).get("data") or {}).get("id") in ids
+        for p in (board or {}).get("data") or [])
+
+
 def fetch(sport: str) -> list:
     from core.prizepicks import board as _board
     js = _board(caller="books")
+    if sport in _LEAGUE_IDS and not has_league(js, sport):
+        # the full board left this esports league out: ask for it by id
+        from core.prizepicks import league_board
+        lj = league_board(_LEAGUE_IDS[sport], caller=f"books:{sport}")
+        if lj is not None:
+            return parse(lj, sport)
     if js is None:
         from .http import Unavailable
         raise Unavailable("prizepicks: shared board unavailable")

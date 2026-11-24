@@ -369,8 +369,104 @@ class PrizePicks(AdapterCase):
     def test_board_unavailable_raises(self):
         import core.prizepicks as cpp
         self.patch(cpp, "board", lambda caller="", max_age=None: None)
+        self.patch(cpp, "league_board", lambda *a, **k: self.fail("NBA is never asked by league"))
         with self.assertRaises(Unavailable):
             prizepicks.fetch("nba")
+
+    @staticmethod
+    def _without(board, league_name):
+        """The board as PrizePicks served it on 11/24: one league left out."""
+        b = copy.deepcopy(board)
+        ids = {i["id"] for i in b["included"] if i.get("type") == "league"
+               and (i.get("attributes") or {}).get("name") == league_name}
+        b["data"] = [p for p in b["data"]
+                     if ((((p.get("relationships") or {}).get("league") or {}).get("data") or {}).get("id")
+                         not in ids)]
+        return b
+
+    def test_esports_league_asked_by_id_when_the_board_leaves_it_out(self):
+        # FREEZE_LOG 106: on 11/24 the full board carried no CS2 while
+        # projections?league_id=265 returned 80
+        import core.prizepicks as cpp
+        board = fx("prizepicks", "board.json")
+        asked = []
+        self.patch(cpp, "board", lambda caller="", max_age=None: self._without(board, "CS2"))
+        self.patch(cpp, "league_board",
+                   lambda lid, caller="", max_age=None: asked.append(lid) or copy.deepcopy(board))
+        cs = self.check(prizepicks.fetch("cs2"), "cs2", 1)
+        self.assertEqual(asked, ["265"])
+        self.assertEqual(cs[0].market, "kills_m1")
+        # the board has it: no extra request
+        asked.clear()
+        self.patch(cpp, "board", lambda caller="", max_age=None: copy.deepcopy(board))
+        self.check(prizepicks.fetch("cs2"), "cs2", 1)
+        self.assertEqual(asked, [])
+        # the full board down: the league on its own still answers
+        self.patch(cpp, "board", lambda caller="", max_age=None: None)
+        self.check(prizepicks.fetch("cs2"), "cs2", 1)
+        self.assertEqual(asked, ["265"])
+        # both down: unavailable, as before
+        self.patch(cpp, "league_board", lambda lid, caller="", max_age=None: None)
+        with self.assertRaises(Unavailable):
+            prizepicks.fetch("cs2")
+
+    def test_dota2_league_name_and_single_map_lines(self):
+        # PrizePicks names the league "Dota2"; "MAP 3 Kills" is its own market
+        def proj(pid, stat, line):
+            return {"type": "projection", "id": pid,
+                    "attributes": {"line_score": line, "stat_type": stat, "odds_type": "standard",
+                                   "start_time": "2026-11-24T11:00:00.000-05:00", "description": "GL MAP 3",
+                                   "status": "pre_game", "is_live": False, "in_game": False},
+                    "relationships": {"league": {"data": {"id": "174"}},
+                                      "new_player": {"data": {"id": "p1"}}, "game": {"data": None}}}
+        board = {"data": [proj("1", "MAP 3 Kills", 10.5), proj("2", "MAPS 1-2 Kills", 17.5)],
+                 "included": [{"type": "league", "id": "174", "attributes": {"name": "Dota2"}},
+                              {"type": "new_player", "id": "p1",
+                               "attributes": {"display_name": "Satanic", "team": "Vision", "combo": False}}]}
+        offers = self.check(prizepicks.parse(board, "dota2", now=NOW), "dota2", 2)
+        self.assertEqual({o.market for o in offers}, {"kills_m3", "kills_m12"})
+        self.assertEqual({o.opponent for o in offers}, {"GL"})
+        self.assertTrue(prizepicks.has_league(board, "dota2"))
+        self.assertFalse(prizepicks.has_league(board, "cs2"))
+
+
+class SharedLeagueBoard(unittest.TestCase):
+    """core.prizepicks.league_board: one attempt, a cache per league, the last
+    good copy when PrizePicks refuses (FREEZE_LOG 106)."""
+
+    def setUp(self):
+        import core.prizepicks as cpp
+        self.cpp = cpp
+        p = mock.patch.dict(cpp._leagues, {}, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_cache_stale_and_none(self):
+        cpp = self.cpp
+
+        class R:
+            def __init__(self, code, js=None):
+                self.status_code, self._js = code, js
+
+            def json(self):
+                return self._js
+
+        calls, seq = [], [R(200, {"data": [1]}), R(429), R(429)]
+
+        def fake(url, headers=None, timeout=None):
+            calls.append(url)
+            return seq.pop(0)
+
+        with mock.patch("requests.get", fake):
+            self.assertEqual(cpp.league_board("265"), {"data": [1]})
+            self.assertEqual(cpp.league_board("265"), {"data": [1]})        # cached: no request
+            self.assertEqual(len(calls), 1)
+            self.assertIn("league_id=265", calls[0])
+            cpp._leagues["265"]["at"] -= cpp.LEAGUE_TTL + 1                 # expired, then refused
+            self.assertEqual(cpp.league_board("265"), {"data": [1]})        # the last good copy
+            self.assertEqual(len(calls), 2)
+            self.assertIsNone(cpp.league_board("121"))                      # refused, nothing kept
+            self.assertEqual(len(calls), 3)
 
 
 class Underdog(AdapterCase):

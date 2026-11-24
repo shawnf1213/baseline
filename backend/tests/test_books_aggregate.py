@@ -134,7 +134,32 @@ class Group(unittest.TestCase):
         g = aggregate.group([O("underdog", 30.5, -110, -120), O("sleeper", 30.5, -105, -125)])[0]
         self.assertIsNone(g["fair"])
         self.assertEqual(g["ev"], {})
+        self.assertIsNone(g["fair_book"])                     # no sportsbook at all
+        self.assertEqual(g["ev_book"], {})
         self.assertEqual(g["best"]["over"]["book"], "sleeper")
+
+    def test_book_fair_when_no_sharp_book(self):
+        # FREEZE_LOG 106 (CS2): Bovada's two-way price sets fair_book / ev_book;
+        # fair / ev stay sharp-only, so the Pro +EV feed is unchanged
+        from core.odds import devig_two_way
+        offers = [O("bovada", 14.5, 100, -140, sport="cs2", market="kills_m1", player="Brollan"),
+                  O("underdog", 14.5, -112, -112, sport="cs2", market="kills_m1", player="Brollan"),
+                  O("prizepicks", 14.5, kind="standard", sport="cs2", market="kills_m1", player="Brollan")]
+        g = aggregate.group(offers)[0]
+        self.assertIsNone(g["fair"])
+        self.assertEqual(g["ev"], {})
+        po, _ = devig_two_way(100, -140)
+        self.assertEqual(g["fair_book"], {"over": round(po, 4), "under": round(1 - po, 4), "from": ["bovada"]})
+        ud = g["ev_book"]["underdog"]["under"]
+        self.assertAlmostEqual(ud["ev"], round(g["fair_book"]["under"] * (1 + 100 / 112) - 1, 4), places=4)
+        self.assertNotIn("prizepicks", g["ev_book"])          # a pick'em line has no price
+        self.assertEqual(aggregate.best_ev([g], min_ev=-1.0), [])
+        # a sharp book at the line: fair from it, no fair_book
+        g2 = aggregate.group(offers + [O("pinnacle", 14.5, -110, -110, sport="cs2", market="kills_m1",
+                                         player="Brollan")])[0]
+        self.assertEqual(g2["fair"]["from"], ["pinnacle"])
+        self.assertIsNone(g2["fair_book"])
+        self.assertEqual(g2["ev_book"], {})
 
 
 class Feeds(unittest.TestCase):

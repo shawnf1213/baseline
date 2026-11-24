@@ -65,7 +65,9 @@ export function BookChip({ book, entry: raw, side, best, better }:
 }
 
 // L5 / L10 / L20 / H2H / SZN as five bars with the rate under each.
-export function HitBars({ hits, side = 'over', compact }: { hits: any; side?: string; compact?: boolean }) {
+// `focus`: the window the Board is sorted by — its label in the sport's colour
+export function HitBars({ hits, side = 'over', compact, focus }: { hits: any; side?: string; compact?: boolean; focus?: string }) {
+  const th = useTheme()
   const cols: [string, string][] = [['l5', 'L5'], ['l10', 'L10'], ['l20', 'L20'], ['h2h', 'H2H'], ['szn', 'SZN']]
   return (
     <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -77,7 +79,7 @@ export function HitBars({ hits, side = 'over', compact }: { hits: any; side?: st
         return (
           <View key={k} style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-              <Text style={s.barK}>{label}</Text>
+              <Text style={[s.barK, focus === k ? { color: th.primary } : null]}>{label}{focus === k ? ' ▼' : ''}</Text>
               {!compact && w?.n ? <Text style={[s.barK, { color: T.muted2 }]}>{w.n}</Text> : null}
             </View>
             <View style={s.barTrack}>
@@ -94,15 +96,20 @@ export function HitBars({ hits, side = 'over', compact }: { hits: any; side?: st
   )
 }
 
-export function RevRing({ value, label, size = 52 }: { value: number | null; label: string; size?: number }) {
+// `text` replaces the number (an edge or EV "+12%"); long labels ("AVG EDGE") shrink to fit
+export function RevRing({ value, label, size = 52, text, color }:
+  { value: number | null; label: string; size?: number; text?: string; color?: string }) {
   const th = useTheme()
   if (value == null) return null
+  const t = text ?? String(Math.round(value * 100))
   return (
     <Ring value={value * 100} size={size} stroke={5} tone={th.primary}>
-      <Text style={{ fontFamily: F.condHeavy, fontSize: size * 0.29, color: T.white, lineHeight: size * 0.31 }}>
-        {Math.round(value * 100)}
+      <Text style={{ fontFamily: F.condHeavy, fontSize: size * (t.length > 4 ? 0.22 : t.length > 3 ? 0.25 : 0.29),
+                     color: color || T.white, lineHeight: size * 0.31 }}>
+        {t}
       </Text>
-      <Text style={{ fontFamily: F.condBold, fontSize: 8.5, color: T.muted, letterSpacing: 0.6 }}>{label}</Text>
+      <Text numberOfLines={1} style={{ fontFamily: F.condBold, fontSize: label.length > 6 ? 7 : 8.5, color: T.muted,
+                                       letterSpacing: label.length > 6 ? 0.2 : 0.6, maxWidth: size - 10 }}>{label}</Text>
     </Ring>
   )
 }

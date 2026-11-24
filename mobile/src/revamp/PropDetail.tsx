@@ -10,7 +10,7 @@ import type { PropGame } from '@/lib/propdata'
 import { F, T } from '@/theme'
 import { tap } from '@/lib/haptics'
 import { bookMeta, fetchBooksProp, fmtAm, fmtLine, implied, leadSide, pct, pickId, startLabel } from './data'
-import { insightsFor, orderedBooks, toPrefill } from './logic'
+import { chanceOf, insightsFor, orderedBooks, toPrefill } from './logic'
 import { BookDot, Glass, HitBars, Pills, RevRing, Section, SideSwitch, SideTag } from './ui'
 import { Face } from './chrome'
 import { LEAN, tint, useTheme } from './sportTheme'
@@ -111,7 +111,9 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
     return [...m.values()].sort((a, b) => a.line - b.line)
   }, [row.books])
   const ins = insightsFor(row, side)
-  const conf = o?.confidence != null ? o.confidence / 100 : row.fair?.[side] ?? null
+  const chance = chanceOf(row, side)
+  const conf = chance?.p ?? null
+  const confLabel = ({ conf: 'CONF', fair: 'FAIR %', book: 'NO-VIG %', form: 'FORM %' } as Record<string, string>)[chance?.src || ''] || 'FAIR %'
   const matchup = row.away && row.home ? `${row.away} @ ${row.home}` : row.opponent ? `vs ${row.opponent}` : ''
   const picked = slip.some(x => pickId(x) === pickId({ ...row, side }))
   const prefill = toPrefill(row)
@@ -129,7 +131,7 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
             <Text style={s.heroName}>{row.player}</Text>
             <Text style={s.heroMeta}>{[row.team, matchup, startLabel(row.start)].filter(Boolean).join(' · ')}</Text>
           </View>
-          <RevRing value={conf} label={o?.confidence != null ? 'CONF' : 'FAIR %'} size={68} />
+          <RevRing value={conf} label={confLabel} size={68} />
         </View>
         {siblings.length > 1 ? (
           <View style={{ marginTop: 14 }}>
@@ -193,7 +195,7 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
         <Glass style={{ paddingVertical: 4 }}>
           {books.map(b => {
             const e = row.books[b]
-            const ev = row.ev?.[b]?.[side]?.ev
+            const ev = row.ev?.[b]?.[side]?.ev ?? row.ev_book?.[b]?.[side]?.ev
             const isBest = row.best?.[side]?.book === b
             const kind = e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}`
               : e.kind === 'main' ? 'main line' : e.kind || 'ladder'
@@ -217,7 +219,9 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
             )
           })}
           <Text style={[s.small2, { padding: 10 }]}>
-            EV is against the sharp books' no-vig price at the main line{row.fair ? ` (${row.fair.from.map((b: string) => bookMeta(b).label).join(', ')})` : ' — no sharp price yet'}.
+            {row.fair || !row.fair_book
+              ? `EV is against the sharp books' no-vig price at the main line${row.fair ? ` (${row.fair.from.map((b: string) => bookMeta(b).label).join(', ')})` : ' — no sharp price yet'}.`
+              : `No sharp book prices this line: EV is against ${row.fair_book.from.map((b: string) => bookMeta(b).label).join(', ')}'s no-vig price at the main line.`}
           </Text>
         </Glass>
       </Section>

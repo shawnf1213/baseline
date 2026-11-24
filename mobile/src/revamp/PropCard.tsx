@@ -7,29 +7,36 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { F, T } from '@/theme'
 import { tap } from '@/lib/haptics'
 import { bookMeta, fmtAm, fmtLine, leadSide, pct, startLabel } from './data'
-import { orderedBooks } from './logic'
+import { evOf, orderedBooks, sortMetric } from './logic'
 import { BookChip, Glass, HitBars, RevRing, SideSwitch, SideTag } from './ui'
 import { Face } from './chrome'
 import { LEAN, tint, useTheme } from './sportTheme'
 
-function PropCardInner({ row, onOpen, onPick, picked, prefBooks }:
+// `sort`: the Board's active sort — the ring shows the number it ranks by
+// (FREEZE_LOG 106); elsewhere (Popular) the ring shows the chance.
+function PropCardInner({ row, onOpen, onPick, picked, prefBooks, sort }:
   { row: any; onOpen: (r: any) => void; onPick: (r: any, side: 'over' | 'under', best: any) => void;
-    picked: boolean; prefBooks?: string[] }) {
+    picked: boolean; prefBooks?: string[]; sort?: string }) {
   const th = useTheme()
   const [sideOverride, setSideOverride] = useState<'over' | 'under' | null>(null)
   const side = sideOverride || leadSide(row)
   const o = row.ours
   const best = row.best?.[side]
-  const fairP = row.fair?.[side]
   const books = orderedBooks(row, prefBooks)
   const better: string[] = row.better?.[side] || []
-  const evBest = best ? row.ev?.[best.book]?.[side]?.ev : null
+  const evBest = evOf(row, side)?.ev ?? null
   const matchup = row.away && row.home ? `${row.away} @ ${row.home}`
     : row.team && row.opponent ? `${row.team} vs ${row.opponent}` : (row.opponent ? `vs ${row.opponent}` : '')
-  const l10 = row.hits?.l10?.pct
-  const l10Side = l10 == null ? null : (side === 'under' ? 100 - l10 : l10) / 100
-  const conf = o?.confidence != null ? o.confidence / 100 : (fairP ?? l10Side)
-  const ringLabel = o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
+  const metric = sortMetric(row, sort && sort !== 'time' ? sort : 'chance', side)
+  const toned = sort === 'edge' || sort === 'ev'
+  const ringColor = !metric || !toned ? undefined : metric.tone === 'good' ? LEAN.over : metric.tone === 'bad' ? LEAN.under : undefined
+  // beside the line: our projection; else a no-vig price (sharp, else a
+  // sportsbook's); else the last-10 average the Edge sort reads
+  const fair = row.fair || row.fair_book
+  const right = o?.projection != null ? null
+    : fair ? { k: row.fair ? 'NO-VIG FAIR' : `${(row.fair_book.from || []).map((b: string) => bookMeta(b).label.toUpperCase()).join('/')} NO-VIG`,
+               v: pct(fair[side], 1) }
+    : row.hits?.avg10 != null ? { k: 'L10 AVG', v: fmtLine(row.hits.avg10) } : null
 
   return (
     <Glass style={s.card} glow={th.primary}>
@@ -48,7 +55,7 @@ function PropCardInner({ row, onOpen, onPick, picked, prefBooks }:
             {matchup ? ` · ${matchup}` : ''}{row.start ? ` · ${startLabel(row.start)}` : ''}
           </Text>
         </View>
-        <RevRing value={conf} label={ringLabel} />
+        {metric ? <RevRing value={metric.fill} label={metric.label} text={metric.text} color={ringColor} /> : null}
       </Pressable>
 
       <View style={s.lineRow}>
@@ -62,10 +69,10 @@ function PropCardInner({ row, onOpen, onPick, picked, prefBooks }:
               {o.lean ? <SideTag side={String(o.lean).toLowerCase()} /> : null}
             </View>
           </View>
-        ) : row.fair ? (
+        ) : right ? (
           <View style={{ marginLeft: 'auto', alignItems: 'flex-end' }}>
-            <Text style={s.k}>NO-VIG FAIR</Text>
-            <Text style={s.proj}>{pct(fairP, 1)}</Text>
+            <Text style={s.k}>{right.k}</Text>
+            <Text style={s.proj}>{right.v}</Text>
           </View>
         ) : null}
       </View>
@@ -78,7 +85,7 @@ function PropCardInner({ row, onOpen, onPick, picked, prefBooks }:
         ))}
       </ScrollView>
 
-      {row.hits ? <View style={{ marginTop: 14 }}><HitBars hits={row.hits} side={side} compact /></View> : null}
+      {row.hits ? <View style={{ marginTop: 14 }}><HitBars hits={row.hits} side={side} compact focus={sort} /></View> : null}
 
       <View style={s.foot}>
         <View style={{ flex: 1, minWidth: 0 }}>

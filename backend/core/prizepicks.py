@@ -112,7 +112,52 @@ def board(caller: str = "", max_age: float = None):
         return None
 
 
+# ── one league on its own (FREEZE_LOG 106) ─────────────────────────────────────
+# The full board leaves some leagues out: on 2026-11-24 /leagues listed CS2
+# (265) with 80 projections and the full board carried none of them, while
+# `projections?league_id=265` returned all 80. The books layer asks for such a
+# league by id. Same lock as board() (one PrizePicks request at a time), its own
+# cache per league, ONE attempt with a short timeout (no backoff sleeps while
+# holding the lock the tennis poll waits on), the last good copy when it fails.
+LEAGUE_URL = "https://partner-api.prizepicks.com/projections?league_id={}&per_page=1000"
+LEAGUE_TTL = float(os.getenv("PP_LEAGUE_TTL", "300") or 300)
+LEAGUE_TIMEOUT = float(os.getenv("PP_LEAGUE_TIMEOUT", "15") or 15)
+_leagues = {}        # league id -> {"data", "at"}
+_league_stats = {"fetches": 0, "refused": 0, "stale_served": 0, "last_status": None}
+
+
+def league_board(league_id, caller: str = "", max_age: float = None):
+    """One league's projections ({data, included}) or None. Thread-safe."""
+    import requests
+    lid = str(league_id)
+    ttl = LEAGUE_TTL if max_age is None else float(max_age)
+    with _lock:
+        cur = _leagues.get(lid)
+        if cur and (time.time() - cur["at"]) < ttl:
+            return cur["data"]
+        try:
+            r = requests.get(LEAGUE_URL.format(lid), headers=HEADERS, timeout=LEAGUE_TIMEOUT)
+            status_code = r.status_code
+            data = (r.json() or {}) if status_code == 200 else None
+        except Exception as exc:  # noqa: BLE001
+            status_code, data = 0, None
+            _state["last_error"] = str(exc)[:160]
+        _league_stats["last_status"] = status_code
+        if data is not None:
+            _leagues[lid] = {"data": data, "at": time.time()}
+            _league_stats["fetches"] += 1
+            return data
+        _league_stats["refused"] += 1
+        log.warning("PrizePicks league %s: HTTP %s for %s", lid, status_code, caller or "?")
+        if cur and (time.time() - cur["at"]) < STALE_MAX:
+            _league_stats["stale_served"] += 1
+            return cur["data"]
+        return None
+
+
 def status() -> dict:
     return {"shared": SHARED, "ttl": TTL, "stale_max": STALE_MAX, "backoff": BACKOFF,
             "age_s": (round(time.time() - _state["at"], 1) if _state["at"] else None),
-            **{k: v for k, v in _state.items() if k not in ("data", "at")}}
+            **{k: v for k, v in _state.items() if k not in ("data", "at")},
+            "leagues": {lid: round(time.time() - v["at"], 1) for lid, v in _leagues.items()},
+            "league_stats": dict(_league_stats)}

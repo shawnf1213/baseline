@@ -7,7 +7,7 @@ import PlayerPhoto from '../mobile/PlayerPhoto'
 import HitChart from '../mobile/HitChart'
 import { bookMeta, fetchBooksProp, fmtAm, fmtLine, implied, leadSide, pct, startLabel } from './data'
 import { BookDot, Glass, HitBars, Pills, Ring, Section, SideSwitch, SideTag } from './ui'
-import { insightsFor, orderedBooks, toPrefill } from './logic'
+import { chanceOf, insightsFor, orderedBooks, toPrefill } from './logic'
 import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
@@ -102,7 +102,9 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
     return [...m.values()].sort((a, b) => a.line - b.line)
   }, [row.books])
   const ins = insightsFor(row, side)
-  const conf = o?.confidence != null ? o.confidence / 100 : row.fair?.[side]
+  const chance = chanceOf(row, side)
+  const conf = chance?.p ?? null
+  const confLabel = { conf: 'CONF', fair: 'FAIR %', book: 'NO-VIG %', form: 'FORM %' }[chance?.src] || 'FAIR %'
   const matchup = row.away && row.home ? `${row.away} @ ${row.home}` : row.opponent ? `vs ${row.opponent}` : ''
 
   return (
@@ -122,7 +124,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
           </div>
           <Ring value={conf} size={70} stroke={6}>
             <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 21, lineHeight: 1 }}>{conf == null ? '—' : Math.round(conf * 100)}</span>
-            <span style={{ fontSize: 9, color: T.muted, letterSpacing: 0.8 }}>{o?.confidence != null ? 'CONF' : 'FAIR %'}</span>
+            <span style={{ fontSize: 9, color: T.muted, letterSpacing: 0.8 }}>{confLabel}</span>
           </Ring>
         </div>
         {siblings.length > 1 ? (
@@ -184,7 +186,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
         <Glass style={{ padding: 6 }}>
           {books.map(b => {
             const e = row.books[b]
-            const ev = row.ev?.[b]?.[side]?.ev
+            const ev = row.ev?.[b]?.[side]?.ev ?? row.ev_book?.[b]?.[side]?.ev
             const isBest = row.best?.[side]?.book === b
             return (
               <div key={b} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 10px',
@@ -210,7 +212,9 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
             )
           })}
           <div style={{ fontSize: 11.5, color: T.muted2, padding: '10px 10px 6px' }}>
-            EV is against the sharp books' no-vig price at the main line{row.fair ? ` (${row.fair.from.map(b => bookMeta(b).label).join(', ')})` : ' — no sharp price yet'}.
+            {row.fair || !row.fair_book
+              ? <>EV is against the sharp books' no-vig price at the main line{row.fair ? ` (${row.fair.from.map(b => bookMeta(b).label).join(', ')})` : ' — no sharp price yet'}.</>
+              : <>No sharp book prices this line: EV is against {row.fair_book.from.map(b => bookMeta(b).label).join(', ')}&apos;s no-vig price at the main line.</>}
           </div>
         </Glass>
       </Section>

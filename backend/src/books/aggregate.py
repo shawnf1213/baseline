@@ -146,6 +146,32 @@ def _fair(books: dict, line):
     return {"over": round(p, 4), "under": round(1 - p, 4), "from": used}
 
 
+# FREEZE_LOG 106: where no sharp book prices the line two-way (CS2: Bovada and
+# the pick'em apps only), the other sportsbooks' de-vigged chance is kept apart
+# as `fair_book`, with EV against it in `ev_book`. `fair` and `ev` stay
+# sharp-only, so the Pro +EV feed (best_ev) is unchanged.
+SOFT = tuple(b for b in SPORTSBOOKS if b not in SHARP)
+
+
+def _fair_book(books: dict, line):
+    """The non-sharp sportsbooks' de-vigged P(over) at `line`, equal weights."""
+    from core.odds import devig_two_way
+    ps, used = [], []
+    for b in SOFT:
+        e = books.get(b)
+        if not e or e["line"] != line or e["over"] is None or e["under"] is None:
+            continue
+        po, _ = devig_two_way(e["over"], e["under"])
+        if po is None:
+            continue
+        ps.append(po)
+        used.append(b)
+    if not ps:
+        return None
+    p = sum(ps) / len(ps)
+    return {"over": round(p, 4), "under": round(1 - p, 4), "from": used}
+
+
 def _market_label(market: str) -> str:
     base, _, book = market.partition(":")
     label = MARKETS.get(base, base)
@@ -193,9 +219,11 @@ def group(offers: list) -> list:
 
         line = _consensus([e["line"] for e in books.values() if e["line"] is not None])
         fair = _fair(books, line) if line is not None else None
+        fair_book = _fair_book(books, line) if line is not None and not fair else None
 
         best = {"over": None, "under": None}
         ev = {}
+        ev_book = {}
         better = {"over": [], "under": []}
 
         def consider(b, side, price):
@@ -207,6 +235,9 @@ def group(offers: list) -> list:
             if fair:
                 ev.setdefault(b, {})[side] = {"ev": round(fair[side] * _decimal(price) - 1.0, 4),
                                               "price": price}
+            elif fair_book:
+                ev_book.setdefault(b, {})[side] = {"ev": round(fair_book[side] * _decimal(price) - 1.0, 4),
+                                                   "price": price}
 
         for b, e in books.items():
             if e["line"] is None:
@@ -237,6 +268,7 @@ def group(offers: list) -> list:
             "away": next((o.away for o in rows if o.away), None),
             "start": next((o.start for o in rows if o.start), None), "date": day or None,
             "line": line, "fair": fair, "best": best, "ev": ev, "better": better,
+            "fair_book": fair_book, "ev_book": ev_book,
             "books": books, "n_books": len(books),
         })
     out.sort(key=lambda g: (g["start"] or "9", g["player"], g["market"]))

@@ -1,48 +1,17 @@
-// The Board (iOS 1.4; frontend/src/revamp/PropsFeed.jsx): every prop for the
+// The Board (iOS 1.4; frontend/src/revamp/BoardTable.jsx): every prop for the
 // sport with every book, sorted the way the reader asks — our edge, the
-// chance, EV, or a hit window. A FlatList: 400 cards stay smooth.
+// chance, EV, or a hit window (logic.ts, FREEZE_LOG 106). Each card's ring
+// shows the number the active sort ranks by; a sort no row can answer is not
+// offered. A FlatList: 400 cards stay smooth.
 import { useMemo, useState } from 'react'
 import { FlatList, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
 import { F, T } from '@/theme'
 import { BOOKS, leadSide, pickId } from './data'
+import { sortOptions, sortRows } from './logic'
 import { PropCard } from './PropCard'
 import { EmptyState, Loading, Pills } from './ui'
 import { useTheme } from './sportTheme'
 import { useRevamp } from './state'
-
-const SORTS = [
-  { key: 'edge', label: 'Edge' }, { key: 'chance', label: 'Chance' }, { key: 'ev', label: 'EV' },
-  { key: 'l5', label: 'L5' }, { key: 'l10', label: 'L10' }, { key: 'l20', label: 'L20' },
-  { key: 'h2h', label: 'H2H' }, { key: 'szn', label: 'SZN' }, { key: 'time', label: 'Time' },
-]
-
-function sideRate(row: any, k: string) {
-  const p = row.hits?.[k]?.pct
-  if (p == null) return null
-  return leadSide(row) === 'under' ? 100 - p : p
-}
-
-function score(row: any, sort: string): number {
-  const side = leadSide(row)
-  switch (sort) {
-    case 'edge': {
-      const o = row.ours
-      if (o?.edge != null && row.line) return 100 + Math.abs(o.edge) / Math.max(1, row.line) * 100 + (o.confidence || 0) / 10
-      const evs = (['over', 'under'] as const).map(sd => {
-        const b = row.best?.[sd]
-        return b ? row.ev?.[b.book]?.[sd]?.ev : null
-      }).filter((v: any) => v != null) as number[]
-      return evs.length ? Math.max(...evs) * 100 : -50
-    }
-    case 'chance': return row.ours?.confidence ?? (row.fair ? row.fair[side] * 100 : sideRate(row, 'l10') ?? -1)
-    case 'ev': {
-      const b = row.best?.[side]
-      return b ? (row.ev?.[b.book]?.[side]?.ev ?? -1) : -1
-    }
-    case 'time': return row.start ? -new Date(row.start).getTime() : -9e15
-    default: return sideRate(row, sort) ?? -1
-  }
-}
 
 export function Board() {
   const th = useTheme()
@@ -65,14 +34,17 @@ export function Board() {
     return [{ key: 'all', label: 'All books' }, ...Object.keys(BOOKS).filter(b => seen.has(b))
       .map(b => ({ key: b, label: BOOKS[b].label }))]
   }, [rows])
-  const list = useMemo(() => {
+  const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase()
     return (rows || [])
       .filter((r: any) => market === 'all' || r.market === market)
       .filter((r: any) => book === 'all' || r.books?.[book])
       .filter((r: any) => !qq || r.player.toLowerCase().includes(qq) || String(r.team || '').toLowerCase().includes(qq))
-      .map((r: any) => [score(r, sort), r] as [number, any]).sort((a, b) => b[0] - a[0]).map(x => x[1])
-  }, [rows, market, book, q, sort])
+  }, [rows, market, book, q])
+  // the sorts these rows can answer; a chosen one they cannot falls back to the first
+  const sortOpts = useMemo(() => sortOptions(filtered), [filtered])
+  const active = sortOpts.some(o => o.key === sort) ? sort : (sortOpts[0]?.key || 'time')
+  const list = useMemo(() => sortRows(filtered, active), [filtered, active])
   const picked = useMemo(() => new Set(slip.map(pickId)), [slip])
 
   const header = (
@@ -81,7 +53,7 @@ export function Board() {
                  style={s.search} autoCorrect={false} autoCapitalize="none" clearButtonMode="while-editing" />
       <Pills size="sm" options={bookOpts} value={book} onChange={setBook} />
       <Pills size="sm" options={markets.map(m => ({ key: m.key, label: m.label }))} value={market} onChange={setMarket} />
-      <Pills size="sm" options={SORTS} value={sort} onChange={setSort} />
+      <Pills size="sm" options={sortOpts} value={active} onChange={setSort} />
       <Text style={s.count}>
         {list.length} prop{list.length === 1 ? '' : 's'}
         {feed.total && rows && feed.total > rows.length ? ` · the top ${rows.length} of ${feed.total} tonight` : ''}
@@ -97,10 +69,11 @@ export function Board() {
   return (
     <FlatList
       data={rows?.length ? list : []}
+      extraData={active}
       keyExtractor={(r: any) => `${r.player_key}|${r.market}`}
       renderItem={({ item }) => (
         <View style={{ marginBottom: 12 }}>
-          <PropCard row={item} onOpen={openProp} onPick={togglePick} prefBooks={prefs?.books}
+          <PropCard row={item} onOpen={openProp} onPick={togglePick} prefBooks={prefs?.books} sort={active}
                     picked={picked.has(pickId({ ...item, side: leadSide(item) }))} />
         </View>
       )}

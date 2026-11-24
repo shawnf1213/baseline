@@ -50,7 +50,9 @@ MARKETS = {
     "first_set_games": "1st Set Games",
     # esports — maps (CS2/VAL), games (LoL/Dota 2)
     "kills_m1": "Kills Map 1", "kills_m12": "Kills Maps 1-2", "kills_m123": "Kills Maps 1-3",
+    "kills_m2": "Kills Map 2", "kills_m3": "Kills Map 3",
     "hs_m1": "Headshots Map 1", "hs_m12": "Headshots Maps 1-2",
+    "hs_m2": "Headshots Map 2", "hs_m3": "Headshots Map 3",
     "assists_m12": "Assists Maps 1-2", "deaths_m12": "Deaths Maps 1-2",
     "fantasy_m12": "Fantasy Maps 1-2",
 }

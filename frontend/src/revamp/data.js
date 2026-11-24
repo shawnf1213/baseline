@@ -60,12 +60,19 @@ export function startLabel(iso) {
 }
 
 // The side a card leads with: ours when the model priced it, else the fair price.
+// The side a prop leads with: our lean; else the no-vig price (the sharp books,
+// else the other sportsbooks' `fair_book`) when it leans; else the last 10.
+// A coin-flip price (Bovada's -120/-120) does not pick the side (FREEZE_LOG 106).
 export function leadSide(row) {
   const o = row?.ours
   if (o?.lean === 'OVER' || o?.lean === 'UNDER') return o.lean.toLowerCase()
-  if (row?.fair) return row.fair.over >= 0.5 ? 'over' : 'under'
+  const f = row?.fair || row?.fair_book
+  if (f && Math.abs(f.over - 0.5) >= 0.005) return f.over > 0.5 ? 'over' : 'under'
   const h = row?.hits?.l10?.pct
-  if (h != null) return h >= 50 ? 'over' : 'under'
+  if (h != null && h !== 50) return h > 50 ? 'over' : 'under'
+  const avg = row?.hits?.avg10
+  const at = row?.hits?.at ?? row?.line
+  if (avg != null && at != null && avg !== at) return avg > at ? 'over' : 'under'
   return 'over'
 }
 

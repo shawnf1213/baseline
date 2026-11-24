@@ -10,12 +10,18 @@
 // The line shown is OUR line where the model priced the prop (its projection,
 // edge and confidence were computed on it); elsewhere the books' consensus.
 // A best price at a different number says its number.
+//
+// Sorts (FREEZE_LOG 106, logic.js): Edge / Chance / EV / the hit windows each
+// rank by their own number, and where we do not price a prop the Edge and
+// Chance cells say what they read instead (the last-10 average, a sportsbook's
+// no-vig price or the hit rate), dimmed. A sort no row can answer is not offered.
 import { useEffect, useMemo, useState } from 'react'
 import { T } from '../mobile/theme'
 import PlayerPhoto from '../mobile/PlayerPhoto'
 import { BOOKS, bookMeta, fmtAm, fmtLine, leadSide, pct, pickId, startLabel } from './data'
+import { chanceOf, edgeOf, evOf, sortMetric, sortOptions, sortScore } from './logic'
 import { EmptyState, Loading, Pills } from './ui'
-import { LEAN, useTheme } from './sportTheme'
+import { LEAN, tint, useTheme } from './sportTheme'
 
 const PAGE = 30
 const HEAD = { fontSize: 10.5, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: T.muted2 }
@@ -25,7 +31,7 @@ const PHOTO = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
 // one normalised row per prop (what every column reads)
 function boardRow(r) {
   const o = r.ours || null
-  const lean = o?.lean ? o.lean.toLowerCase() : leadSide(r)
+  const lean = leadSide(r)
   const line = o?.line ?? r.line
   const bestSide = r.best?.[lean] || null
   const lines = Object.values(r.books || {}).map(e => e.line ?? e.rung?.line).filter(x => x != null)
@@ -33,16 +39,22 @@ function boardRow(r) {
   const hi = lines.length ? Math.max(...lines) : null
   const flip = (p) => (p == null ? null : lean === 'under' ? 100 - p : p)
   const h = r.hits || {}
+  const ev = evOf(r, lean)
   return {
     r, key: `${r.player_key}|${r.market}`, lean, line,
     proj: o?.projection ?? null, edge: o ? (o.projection - o.line) : null, conf: o?.confidence ?? null,
-    best: bestSide, bestEv: bestSide ? r.ev?.[bestSide.book]?.[lean]?.ev ?? null : null,
+    edgeM: edgeOf(r, lean), chance: chanceOf(r, lean),
+    best: bestSide, bestEv: ev?.ev ?? null, evSrc: ev?.src || null,
     nBooks: r.n_books || Object.keys(r.books || {}).length, lo, hi,
-    fair: r.fair ? r.fair[lean] : null,
+    fair: r.fair ? r.fair[lean] : r.fair_book ? r.fair_book[lean] : null, fairSoft: !r.fair && !!r.fair_book,
     l5: flip(h.l5?.pct), l10: flip(h.l10?.pct), l20: flip(h.l20?.pct), h2h: flip(h.h2h?.pct), szn: flip(h.szn?.pct),
     v10: h.v10 || null, hitsAt: h.at ?? r.line, consensus: r.line,
   }
 }
+
+// the dimmed reading where we do not price a prop
+const dimTone = (v) => (v == null ? T.muted2 : v > 0 ? tint(LEAN.over, 0.72) : v < 0 ? tint(LEAN.under, 0.72) : T.muted)
+const SRC_TAG = { fair: 'FAIR', book: 'NO-VIG', form: 'FORM' }
 
 function Bars({ values, line, w = 7, h = 26 }) {
   if (!values) return <span style={{ display: 'inline-block', width: w * 10 + 18, height: 2, background: T.glassLine }} />
@@ -57,6 +69,22 @@ function Bars({ values, line, w = 7, h = 26 }) {
                                opacity: 0.9 }} />
       ))}
     </div>
+  )
+}
+
+// Chance: our confidence (the classic Conf cell); where we do not price the
+// prop, the no-vig price or the hit rate it falls back to, dimmed, with its source
+function ChanceCell({ b }) {
+  if (typeof b.conf === 'number') return <ConfCell c={b.conf} />
+  const c = b.chance
+  if (!c) return <span style={{ color: T.muted2 }}>—</span>
+  const p = Math.round(c.p * 100)
+  const m = sortMetric(b.r, 'chance', b.lean)
+  return (
+    <span title={m?.detail} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
+      <b style={{ color: dimTone(p - 50), fontVariantNumeric: 'tabular-nums', fontSize: 13.5 }}>{p}</b>
+      <span style={{ fontSize: 9.5, color: T.muted2, letterSpacing: 0.6, fontWeight: 700 }}>{SRC_TAG[c.src]}</span>
+    </span>
   )
 }
 
@@ -87,23 +115,26 @@ function BestCell({ b, lean, line, ev }) {
   )
 }
 
+// `sk`: the column sorts by logic.js's sortScore for that sort; `sort`: its own value
 const COLS_ALL = [
   { key: 'player', label: 'Lines', w: 'minmax(230px, 2.4fr)', sort: b => b.r.player },
   { key: 'chart', label: 'L10', w: '100px' },
   { key: 'proj', label: 'Proj', w: '62px', sort: b => b.proj },
-  { key: 'edge', label: 'Edge', w: '60px', sort: b => (b.edge == null ? null : Math.abs(b.edge) / Math.max(1, b.line || 1)) },
-  { key: 'best', label: 'Best', w: '118px', sort: b => b.bestEv },
+  { key: 'edge', label: 'Edge', w: '64px', sk: 'edge' },
+  { key: 'best', label: 'Best', w: '118px', sk: 'ev' },
   { key: 'books', label: 'Books', w: '86px', sort: b => b.nBooks },
   { key: 'fair', label: 'Fair', w: '56px', sort: b => b.fair, wideOnly: true },
-  { key: 'l5', label: 'L5', w: '48px', sort: b => b.l5 },
-  { key: 'l10', label: 'L10', w: '48px', sort: b => b.l10 },
-  { key: 'l20', label: 'L20', w: '48px', sort: b => b.l20, wideOnly: true },
-  { key: 'h2h', label: 'H2H', w: '48px', sort: b => b.h2h, wideOnly: true },
-  { key: 'szn', label: 'SZN', w: '48px', sort: b => b.szn, wideOnly: true },
-  { key: 'conf', label: 'Conf', w: '92px', sort: b => b.conf },
-  { key: 'matchup', label: 'Matchup', w: 'minmax(120px, 1.1fr)', sort: b => (b.r.start ? -new Date(b.r.start).getTime() : null) },
+  { key: 'l5', label: 'L5', w: '48px', sk: 'l5' },
+  { key: 'l10', label: 'L10', w: '48px', sk: 'l10' },
+  { key: 'l20', label: 'L20', w: '48px', sk: 'l20', wideOnly: true },
+  { key: 'h2h', label: 'H2H', w: '48px', sk: 'h2h', wideOnly: true },
+  { key: 'szn', label: 'SZN', w: '48px', sk: 'szn', wideOnly: true },
+  { key: 'conf', label: 'Chance', w: '104px', sk: 'chance' },
+  { key: 'matchup', label: 'Matchup', w: 'minmax(120px, 1.1fr)', sk: 'time' },
   { key: 'add', label: '', w: '44px' },
 ]
+const colSortKey = (c) => c.sk || c.key
+const SORT_KEYS = new Set(['edge', 'chance', 'ev', 'l5', 'l10', 'l20', 'h2h', 'szn', 'time'])
 
 function useMinWidth(px) {
   const q = `(min-width: ${px}px)`
@@ -158,24 +189,27 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
   const cols = useMemo(() => (wide ? COLS_ALL.filter(c => roomy || !c.wideOnly) : []), [wide, roomy])
   const grid = cols.map(c => c.w).join(' ')
 
-  const list = useMemo(() => {
+  const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase()
-    const col = COLS_ALL.find(c => c.key === sort.key)
-    const val = (b) => (col?.sort ? col.sort(b) : null)
     return all
       .filter(b => market === 'all' || b.r.market === market)
       .filter(b => book === 'all' || b.r.books?.[book])
       .filter(b => !qq || b.r.player.toLowerCase().includes(qq) || (b.r.team || '').toLowerCase().includes(qq))
-      .sort((a, b) => {
-        if (sort.key === 'edge' && (a.proj == null) !== (b.proj == null)) return a.proj == null ? 1 : -1   // ours first
-        const va = val(a), vb = val(b)
-        if (va == null && vb == null) return (b.bestEv ?? -1) - (a.bestEv ?? -1)
-        if (va == null) return 1
-        if (vb == null) return -1
-        if (typeof va === 'string') return va.localeCompare(vb) * -sort.dir
-        return (va - vb) * sort.dir
+  }, [all, market, book, q])
+  // the sorts these rows can answer; a chosen one they cannot falls back to the first
+  const sortOpts = useMemo(() => sortOptions(filtered.map(b => b.r)), [filtered])
+  const sortKey = !SORT_KEYS.has(sort.key) || sortOpts.some(o => o.key === sort.key) ? sort.key : (sortOpts[0]?.key || 'time')
+  const list = useMemo(() => {
+    const col = COLS_ALL.find(c => colSortKey(c) === sortKey)
+    const val = (b) => (col?.sk ? sortScore(b.r, col.sk, b.lean) : col?.sort ? col.sort(b) : null)
+    return filtered.map((b, i) => [val(b), i, b])
+      .sort(([va, ia], [vb, ib]) => {
+        if (va == null || vb == null) return (va == null) - (vb == null) || ia - ib   // unanswered last, in order
+        if (typeof va === 'string') return va.localeCompare(vb) * -sort.dir || ia - ib
+        return (va - vb) * sort.dir || ia - ib
       })
-  }, [all, market, book, q, sort])
+      .map(x => x[2])
+  }, [filtered, sortKey, sort.dir])
   useEffect(() => { setPage(0) }, [market, book, q, sort])     // eslint-disable-line react-hooks/set-state-in-effect
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const pg = Math.min(page, pages - 1)
@@ -200,10 +234,8 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
       <Pills options={markets.slice(0, 16)} value={market} onChange={setMarket} size="sm" />
       {!wide ? (
         <div style={{ marginTop: 8 }}>
-          <Pills size="sm" value={sort.key} onChange={(k) => setSort(s => ({ key: k, dir: s.key === k ? -s.dir : -1 }))}
-                 options={[{ key: 'edge', label: 'Edge' }, { key: 'conf', label: 'Conf' }, { key: 'best', label: 'EV' },
-                           { key: 'l5', label: 'L5' }, { key: 'l10', label: 'L10' }, { key: 'l20', label: 'L20' },
-                           { key: 'h2h', label: 'H2H' }, { key: 'szn', label: 'SZN' }, { key: 'matchup', label: 'Time' }]} />
+          <Pills size="sm" value={sortKey} options={sortOpts}
+                 onChange={(k) => setSort(s => ({ key: k, dir: s.key === k ? -s.dir : -1 }))} />
         </div>
       ) : null}
       <div style={{ fontSize: 12, color: T.muted2, marginTop: 8 }}>
@@ -250,7 +282,7 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
                   </span>
                   <span style={{ display: 'block', fontSize: 11.5, color: T.muted2, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {b.best ? <>Best <b style={{ color: T.white }}>{fmtAm(b.best.price)}</b> <b style={{ color: bookMeta(b.best.book).color }}>{bookMeta(b.best.book).short}</b> · </> : null}
-                    {b.nBooks} book{b.nBooks === 1 ? '' : 's'}{b.fair != null ? <> · fair {pct(b.fair)}</> : null}
+                    {b.nBooks} book{b.nBooks === 1 ? '' : 's'}{b.fair != null ? <> · {b.fairSoft ? `${(b.r.fair_book?.from || []).map(x => bookMeta(x).short).join('/')} no-vig` : 'fair'} {pct(b.fair)}</> : null}
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                     <Bars values={b.v10} line={b.hitsAt} w={5} h={16} />
@@ -261,17 +293,31 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
                     </span>
                   </span>
                 </span>
-                <span style={{ textAlign: 'right' }}>
-                  <span style={{ display: 'block', color: T.white, fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums' }}>
-                    {b.proj == null ? '—' : fmtLine(b.proj)}
+                {b.proj != null ? (
+                  <span style={{ textAlign: 'right' }}>
+                    <span style={{ display: 'block', color: T.white, fontWeight: 800, fontSize: 16, fontVariantNumeric: 'tabular-nums' }}>
+                      {fmtLine(b.proj)}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: b.edge == null ? T.muted2 : b.edge > 0 ? LEAN.over : LEAN.under }}>
+                      {b.edge == null ? '' : `${b.edge > 0 ? '+' : ''}${b.edge.toFixed(1)}`}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 11, color: T.muted2 }}>
+                      {b.conf != null ? <>conf <b style={{ color: b.conf >= 72 ? LEAN.over : T.white }}>{Math.round(b.conf)}</b></> : null}
+                    </span>
                   </span>
-                  <span style={{ display: 'block', fontSize: 12, fontWeight: 700, color: b.edge == null ? T.muted2 : b.edge > 0 ? LEAN.over : LEAN.under }}>
-                    {b.edge == null ? '' : `${b.edge > 0 ? '+' : ''}${b.edge.toFixed(1)}`}
-                  </span>
-                  <span style={{ display: 'block', fontSize: 11, color: T.muted2 }}>
-                    {b.conf != null ? <>conf <b style={{ color: b.conf >= 72 ? LEAN.over : T.white }}>{Math.round(b.conf)}</b></> : null}
-                  </span>
-                </span>
+                ) : (() => {
+                  // not ours: the number the active sort ranks by, and what it is
+                  const m = sortMetric(b.r, sortKey, b.lean)
+                  return (
+                    <span style={{ textAlign: 'right' }} title={m?.detail}>
+                      <span style={{ display: 'block', fontWeight: 800, fontSize: 15, fontVariantNumeric: 'tabular-nums',
+                                     color: !m ? T.muted2 : m.tone === 'good' ? LEAN.over : m.tone === 'bad' ? LEAN.under : T.white }}>
+                        {m ? m.text : '—'}{m && /^l|^h|^s/.test(sortKey) ? '%' : ''}
+                      </span>
+                      <span style={{ display: 'block', fontSize: 9.5, color: T.muted2, letterSpacing: 0.6, fontWeight: 700 }}>{m?.label || ''}</span>
+                    </span>
+                  )
+                })()}
                 <span style={{ justifySelf: 'end' }}>{addBtn(b, 26)}</span>
               </div>
             )
@@ -287,11 +333,13 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
     <div style={{ display: 'grid', gridTemplateColumns: grid, alignItems: 'center', gap: 10, padding: '11px 16px',
                   borderBottom: `1px solid ${T.glassLine}`, position: 'sticky', top: 0, background: T.card, zIndex: 1 }}>
       {cols.map(c => {
-        const on = sort.key === c.key
+        const k = colSortKey(c)
+        const on = sortKey === k
+        const can = !!(c.sort || c.sk)
         return (
-          <button key={c.key} disabled={!c.sort} onClick={() => setSort(s => ({ key: c.key, dir: s.key === c.key ? -s.dir : -1 }))}
+          <button key={c.key} disabled={!can} onClick={() => setSort(s => ({ key: k, dir: s.key === k ? -s.dir : -1 }))}
                   style={{ ...HEAD, background: 'transparent', border: 'none', padding: 0, textAlign: 'left',
-                           cursor: c.sort ? 'pointer' : 'default', color: on ? T.white : T.muted2 }}>
+                           cursor: can ? 'pointer' : 'default', color: on ? T.white : T.muted2 }}>
             {c.label}{on ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}
           </button>
         )
@@ -334,12 +382,28 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
                       {b.proj != null ? <span style={{ color: lt, fontSize: 10, marginLeft: 3 }}>{b.lean === 'under' ? '▼' : '▲'}</span> : null}
                     </span>
                   )
-                  case 'edge': return (
-                    <span key={c.key} style={{ color: b.edge == null ? T.muted2 : b.edge > 0 ? LEAN.over : LEAN.under, fontWeight: 700, fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
-                      {b.edge == null ? '—' : `${b.edge > 0 ? '+' : ''}${b.edge.toFixed(1)}`}
+                  case 'edge': {
+                    if (b.edge != null) return (
+                      <span key={c.key} style={{ color: b.edge > 0 ? LEAN.over : LEAN.under, fontWeight: 700, fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
+                        {`${b.edge > 0 ? '+' : ''}${b.edge.toFixed(1)}`}
+                      </span>
+                    )
+                    // not ours: the last-10 average against the line, dimmed
+                    const e = b.edgeM
+                    const d = e ? e.ref - e.at : null
+                    return (
+                      <span key={c.key} title={e ? `Last-10 average ${fmtLine(e.ref)} vs ${fmtLine(e.at)} (not a Baseline projection)` : undefined}
+                            style={{ display: 'block', lineHeight: 1.2, color: dimTone(d), fontWeight: 600, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                        {d == null ? '—' : `${d > 0 ? '+' : ''}${d.toFixed(1)}`}
+                        {d != null ? <span style={{ display: 'block', fontSize: 9, color: T.muted2, letterSpacing: 0.6, fontWeight: 700 }}>L10 AVG</span> : null}
+                      </span>
+                    )
+                  }
+                  case 'best': return (
+                    <span key={c.key} title={b.evSrc === 'book' ? `EV against ${(b.r.fair_book?.from || []).map(x => bookMeta(x).label).join(', ')}'s no-vig price (no sharp book prices this line)` : undefined}>
+                      <BestCell b={b} lean={b.lean} line={b.line} ev={b.bestEv} />
                     </span>
                   )
-                  case 'best': return <span key={c.key}><BestCell b={b} lean={b.lean} line={b.line} ev={b.bestEv} /></span>
                   case 'books': return (
                     <span key={c.key} style={{ display: 'block', lineHeight: 1.25 }}>
                       <b style={{ color: T.white }}>{b.nBooks}</b>
@@ -348,12 +412,17 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
                       </span>
                     </span>
                   )
-                  case 'fair': return <b key={c.key} style={{ color: b.fair == null ? T.muted2 : T.white, fontSize: 13.5 }}>{b.fair == null ? '—' : pct(b.fair)}</b>
+                  case 'fair': return (
+                    <b key={c.key} title={b.fairSoft ? `${(b.r.fair_book?.from || []).map(x => bookMeta(x).label).join(', ')} no-vig (no sharp book prices this line)` : undefined}
+                       style={{ color: b.fair == null ? T.muted2 : b.fairSoft ? T.muted : T.white, fontSize: 13.5 }}>
+                      {b.fair == null ? '—' : pct(b.fair)}
+                    </b>
+                  )
                   case 'l5': case 'l10': case 'l20': case 'h2h': case 'szn': {
                     const v = b[c.key]
                     return <b key={c.key} style={{ color: pctTone(v), fontSize: 13.5 }}>{v == null ? '—' : `${v}%`}</b>
                   }
-                  case 'conf': return <span key={c.key}><ConfCell c={b.conf} /></span>
+                  case 'conf': return <span key={c.key}><ChanceCell b={b} /></span>
                   case 'matchup': return (
                     <span key={c.key} style={{ minWidth: 0, lineHeight: 1.25 }}>
                       <span style={{ display: 'block', color: T.white, fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
