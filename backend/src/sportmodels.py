@@ -38,7 +38,7 @@ REGISTRY = {
     "cbb":   {"module": "ncaab.model", "env": "NCAAB_MODEL_LIVE", "label": "NCAAB"},
     "cfb":   {"module": "ncaaf.model", "env": "NCAAF_MODEL_LIVE", "label": "NCAAF"},
     "dota2": {"module": "esports.dota2.service", "env": "DOTA2_MODEL_LIVE", "label": "Dota 2"},
-    "val":   {"module": "esports.val.model", "env": "VAL_MODEL_LIVE", "label": "Valorant"},
+    "val":   {"module": "esports.val.service", "env": "VAL_MODEL_LIVE", "label": "Valorant"},
     "lol":   {"module": "esports.lol.model", "env": "LOL_MODEL_LIVE", "label": "LoL"},
 }
 

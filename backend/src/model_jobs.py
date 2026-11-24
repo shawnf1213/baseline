@@ -44,6 +44,14 @@ JOBS = {
     # pacing), then the last 3 days every 6 hours (3-5 calls)
     "dota2": {"module": "esports.dota2.backfill", "model": "esports.dota2.service", "deep": {"days": 400},
               "refresh": {"days": 3}, "every_h": 6.0},
+    # Valorant (FREEZE_LOG 113): built, NOT shown — no market cleared the strict
+    # bar. The store stays current and every Board line is projected and logged
+    # to val_shadow (`shadow`, every 30 min) and graded after each refresh
+    # (`grade`), so the ship decision rests on ~300 real Underdog lines.
+    "val": {"module": "esports.val.backfill", "model": "esports.val.service",
+            "deep": {"days": 400, "verbose": False}, "refresh": {"days": 3, "verbose": False}, "every_h": 6.0,
+            "shadow": "esports.val.service:run_shadow", "grade": "esports.val.service:grade_pending",
+            "shadow_min": 30.0},
 }
 
 _state = {"started": False, "sports": {}}
@@ -79,6 +87,23 @@ def _run(sport: str, kind: str, kw: dict) -> None:
         log.warning("model jobs: %s %s failed: %s", sport, kind, exc)
 
 
+def _call(sport: str, kind: str) -> None:
+    """A package's `module:function` step (shadow / grade), in its own try."""
+    spec = JOBS[sport].get(kind)
+    if not spec:
+        return
+    st = _state["sports"].setdefault(sport, {"errors": 0})
+    try:
+        mod_name, fn_name = spec.split(":", 1)
+        rep = getattr(importlib.import_module(mod_name), fn_name)()
+        st[kind] = {"at": time.time(), "report": {k: v for k, v in (rep or {}).items()
+                                                   if not isinstance(v, (list, dict))} if isinstance(rep, dict) else rep}
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        st["errors"] += 1
+        st["last_error"] = f"{kind}: {str(exc)[:160]}"
+        log.warning("model jobs: %s %s failed: %s", sport, kind, exc)
+
+
 def status() -> dict:
     return {"on": ON, "delay_s": DELAY_S, **_state}
 
@@ -100,6 +125,9 @@ def start(enabled: bool = None) -> bool:
             else:
                 _run(s, "deep", JOBS[s]["deep"])
         last = {s: time.time() for s in sports}
+        last_shadow = {s: 0.0 for s in sports}
+        for s in sports:
+            _call(s, "grade")
         while True:
             now = time.time()
             for s in sports:
@@ -111,7 +139,11 @@ def start(enabled: bool = None) -> bool:
                         _run(s, "refresh", JOBS[s]["refresh"])
                     else:
                         _run(s, "deep", JOBS[s]["deep"])
+                    _call(s, "grade")
                     last[s] = now
+                if JOBS[s].get("shadow") and now - last_shadow[s] >= JOBS[s].get("shadow_min", 30.0) * 60                         and _ready(s):
+                    _call(s, "shadow")
+                    last_shadow[s] = now
             time.sleep(60)
 
     threading.Thread(target=loop, name="model-jobs", daemon=True).start()
