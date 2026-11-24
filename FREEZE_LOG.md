@@ -8658,3 +8658,37 @@ Built and backtested by a worktree agent (mirroring `esports/cs2`), reviewed, me
   - The deep backfill after the fix: 21,710 games listed, 0 list errors, 84 player calls, 208,240 player rows, 20,824 games loaded, 10,310 series rebuilt, 495 s.
   - The catalog now lists CS2, NHL, NCAAB, NCAAF and Dota 2.
   - The Dota feed shows our number on 8 of its 9 Kills Maps 1-2 rows (18 rows on the board).
+
+## Entry 112 — LoL model built, NOT live: Leaguepedia's licence needs the operator's word (2026-11-24)
+
+Built and backtested by a worktree agent (`backend/esports/lol/`, `lol-2026.11.24-v1`; report `analysis/lol_backtest/report.md`). It is merged **inert**: not in `LIVE_DEFAULT`, no data job.
+
+**Why it is not live.**
+- **bo3.gg has no per-player LoL stats.** It lists 14,922 finished LoL matches, but `parsed_status=done` returns 0 and the Worlds 2026 final has `games: []`.
+- **The model is built on Leaguepedia's Cargo API, licensed CC BY-SA 3.0.** Showing members numbers derived from it, and its per-game values in the player log, needs attribution and may carry share-alike obligations.
+- Match Charting data was removed for licensing once (memory: `match-charting-playstyle-data`). So this waits for the operator.
+- **No rush:** books post no LoL lines in the off-season (0 on 11/24), and `ready()` turns false from 11/25 until the January season.
+
+**The model:**
+- Dota 2's structure: per-game NB with position read from Leaguepedia's recorded role, a win/loss split, a non-linear game length, a kill-tempo level-of-play term, a walk-forward game Elo plus per-league offsets, series correlation, map 3 priced given it is played, and a season-line calibration.
+- The CS2/Dota opponent factor was dropped: it hurt MAE on every market at internationals.
+
+**Backtest** (tier 1, 2024-06 → 2026-11: 7,652 games, 76,520 player-games, 3,326 series; Leaguepedia at about 250 queries per hour anonymous):
+- **Strict passes** (all three line rules, full window and both out-of-sample splits): Assists Maps 1-2 and Kills Map 3.
+- **Pass at the season line but miss the slope band in one cell:** Kills Maps 1-2, Deaths Maps 1-2, Kills Map 1.
+- Full window at the L10 line, model against the L10 lean:
+
+  | market | hit | MAE (model / L10) |
+  |---|---|---|
+  | Kills Maps 1-2 | 61.5% / 54.5% | 2.606 / 2.759 |
+  | Assists Maps 1-2 | 61.4% / 51.5% | 4.970 / 5.283 |
+  | Deaths Maps 1-2 | 60.2% / 51.2% | — |
+  | Kills Map 3 | 61.8% / 57.8% | — |
+  | Kills Map 1 | 61.4% / 57.1% | — |
+- **The kills markets lean UNDER on 68–88% of rows.** Against always-UNDER the margin is +4.5 to +5.5 for Kills Maps 1-2 but only +0.7 to +3.0 for Map 3.
+
+**Owed if the operator approves the source:**
+- Attribution on the surfaces that show it.
+- The data job: a one-time backfill of ~250 queries (~1 h), then 3 days every 6 h; never two at once.
+- The live-market choice: the strict two, or the season-line passes too.
+- Tests: 307 pass with LoL merged.
