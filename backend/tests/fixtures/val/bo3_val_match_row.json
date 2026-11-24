@@ -1,0 +1,43 @@
+{
+ "id": 134945,
+ "slug": "eternal-fire-1-vs-misa-esports-vlr-24-11-2026",
+ "status": "finished",
+ "parsed_status": "done",
+ "winner_team_id": 6987,
+ "loser_team_id": 9593,
+ "tournament_id": 6303,
+ "team1_score": 2,
+ "team2_score": 0,
+ "bo_type": 3,
+ "start_date": "2026-11-24T14:30:00.000+00:00",
+ "end_date": "2026-11-24T16:26:56.000+00:00",
+ "stage_id": 11296,
+ "tier": "a",
+ "tier_rank": 2,
+ "discipline_id": 2,
+ "team1_id": 6987,
+ "team2_id": 9593,
+ "team1": {
+  "id": 6987,
+  "slug": "eternal-fire-1",
+  "name": "Eternal Fire",
+  "rank": 28,
+  "country_id": 47,
+  "discipline_id": 2
+ },
+ "team2": {
+  "id": 9593,
+  "slug": "misa-esports-vlr",
+  "name": "Misa Esports",
+  "rank": 121,
+  "country_id": 47,
+  "discipline_id": 2
+ },
+ "tournament": {
+  "id": 6303,
+  "slug": "vct-2027-emea-kickoff-turkiye-qualifier-playoffs",
+  "name": "VCT 2027: EMEA Kickoff: Türkiye - Qualifier Playoffs",
+  "tier": "a",
+  "event_type": "online"
+ }
+}
