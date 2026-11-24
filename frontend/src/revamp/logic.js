@@ -55,3 +55,31 @@ export function insightsFor(row, side) {
   }
   return out
 }
+
+// ── "Full projection" — a revamp prop handed to the classic Projections tool ──
+// The tool takes the classic prop keys (the bot's): NBA "pts", NFL "pass_yards",
+// tennis "Break Points Won". Tennis auto-runs only when the pricer's player ids
+// came through (our row carries them); otherwise the form arrives filled and
+// the reader picks the players, as on the classic site.
+const CLASSIC_PROP = {
+  nba: { points: 'pts', rebounds: 'reb', assists: 'ast', threes: 'fg3m', pts_reb_ast: 'pra',
+         pts_reb: 'pr', pts_ast: 'pa', reb_ast: 'ra', fantasy: 'nba_fantasy_pts' },
+  nfl: { pass_yds: 'pass_yards', rush_yds: 'rush_yards', rec_yds: 'receiving_yards', receptions: 'receptions' },
+  tennis: { aces: 'Aces', double_faults: 'Double Faults', total_games: 'Total Games',
+            games_won: 'Player Total Games Won', bp_won: 'Break Points Won', tennis_fantasy: 'Fantasy Score' },
+}
+export const PROJECTABLE = ['tennis', 'nba', 'nfl']
+
+export function toPrefill(row) {
+  if (!row || !PROJECTABLE.includes(row.sport)) return null
+  const o = row.ours || {}
+  const base = String(row.market || '').split(':')[0]
+  const prop = o.prop || CLASSIC_PROP[row.sport]?.[base]
+  if (!prop) return null
+  if (row.sport === 'tennis') {
+    return { sport: 'tennis', player: row.player, opponent: o.opponent || row.opponent || '',
+             playerId: o.player_id || null, opponentId: o.opponent_id || null, tour: o.tour || undefined,
+             surface: o.surface || undefined, court: o.court || '', prop, line: row.line }
+  }
+  return { sport: row.sport, player: row.player, team: o.team || row.team || undefined, prop, line: row.line }
+}

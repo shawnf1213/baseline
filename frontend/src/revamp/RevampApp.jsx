@@ -5,7 +5,10 @@
 // bottom (down the left on a wide screen). Shown only to accounts the server
 // names (features: "revamp"); everyone else keeps the current site.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { T, useIsWide, SAFE_BOTTOM, SAFE_TOP } from '../mobile/theme'
+import { T, useIsWide, SAFE_BOTTOM, SAFE_TOP, applyAccent, resetAccent } from '../mobile/theme'
+import ProjectionsTab from '../mobile/ProjectionsTab'
+import PicksTab from '../mobile/PicksTab'
+import { fetchNbaBoard, fetchNbaRecord, fetchNflBoard, fetchNflRecord, fetchRecord, fetchSlate } from '../utils/api'
 import { fetchFeed, leadSide, loadPrefs, loadSlip, pickId, savePrefs, saveSlip, SPORTS } from './data'
 import { Pills } from './ui'
 import PropsFeed from './PropsFeed'
@@ -14,7 +17,8 @@ import Onboarding from './Onboarding'
 import Games from './Games'
 import Popular from './Popular'
 import { InsightsScreen, MyPicksScreen, PlayersScreen, ProScreen, SheetsScreen } from './Screens'
-import { BRAND, ThemeCtx, themeFor, tint } from './sportTheme'
+import { BRAND, LEAN, ThemeCtx, themeFor, tint } from './sportTheme'
+import { PROJECTABLE } from './logic'
 
 const TABS = [
   { key: 'props', label: 'Props', icon: '▤' },
@@ -23,10 +27,15 @@ const TABS = [
   { key: 'pro', label: 'Pro', icon: '♛' },
   { key: 'picks', label: 'My Picks', icon: '☰' },
 ]
+// Board = every prop with every book; Projections = the model tool (run any
+// player and prop, "Full projection" lands here); Picks = Baseline's posted
+// plays and record (operator 11/23: "full projection and projection subtab
+// is now missing").
 const SUBS = [
-  { key: 'projections', label: 'Projections' }, { key: 'sheets', label: 'Sheets' },
-  { key: 'insights', label: 'Insights' }, { key: 'players', label: 'Players' },
+  { key: 'board', label: 'Board' }, { key: 'project', label: 'Projections' }, { key: 'picks', label: 'Picks' },
+  { key: 'sheets', label: 'Sheets' }, { key: 'insights', label: 'Insights' }, { key: 'players', label: 'Players' },
 ]
+const EMPTY_TEAM = { rows: null, posted: null, error: null }
 const REFRESH_MS = 4 * 60 * 1000
 
 // The mark wears the sport's pair as a hard split (NBA blue | red, CS2 orange |
@@ -46,7 +55,7 @@ export default function RevampApp({ onClassic }) {
   const wide = useIsWide()
   const [prefs, setPrefs] = useState(loadPrefs)
   const [tab, setTab] = useState('props')
-  const [sub, setSub] = useState('projections')
+  const [sub, setSub] = useState('board')
   const sportOrder = useMemo(() => {
     const mine = prefs?.sports || []
     return [...SPORTS].sort((a, b) => (mine.includes(b.key) ? 1 : 0) - (mine.includes(a.key) ? 1 : 0))
@@ -56,6 +65,28 @@ export default function RevampApp({ onClassic }) {
   const [open, setOpen] = useState(null)
   const [slip, setSlipState] = useState(loadSlip)
   const setSlip = useCallback((s) => { setSlipState(s); saveSlip(s) }, [])
+  // The Projections tool's handoff (a prop's "Full projection") and the
+  // classic data the Picks tab reads, loaded the first time Picks opens.
+  const [prefill, setPrefill] = useState(null)
+  const [classic, setClassic] = useState(null)
+  const onProject = useCallback((payload) => {
+    if (!payload) return
+    setPrefill({ ...payload, _at: Date.now() })
+    if (PROJECTABLE.includes(payload.sport)) setSport(payload.sport)
+    setOpen(null); setTab('props'); setSub('project')
+  }, [])
+  const loadClassic = useCallback(async () => {
+    const team = async (board, rec) => {
+      const [rows, posted] = await Promise.all([board().then(d => d?.rows || []).catch(() => []),
+                                                rec().then(d => d?.picks || []).catch(() => [])])
+      return { rows, posted, error: null }
+    }
+    const [record, slate, nba, nfl] = await Promise.all([
+      fetchRecord().catch(() => null), fetchSlate().catch(() => null),
+      team(fetchNbaBoard, fetchNbaRecord), team(fetchNflBoard, fetchNflRecord)])
+    setClassic({ record, slate, teamData: { nba, nfl }, loaded: true })
+  }, [])
+  useEffect(() => { if (sub === 'picks' && !classic) loadClassic() }, [sub, classic, loadClassic])
 
   const load = useCallback(async (s, quiet) => {
     setFeeds(f => ({ ...f, [s]: { ...(f[s] || {}), loading: !quiet, error: null } }))
@@ -72,6 +103,7 @@ export default function RevampApp({ onClassic }) {
     return () => clearInterval(id)
   }, [sport, load])
   useEffect(() => { window.scrollTo(0, 0) }, [tab, sub, sport, open])
+  useEffect(() => () => resetAccent(), [])
 
   const feed = feeds[sport] || {}
   const rows = feed.rows
@@ -105,17 +137,32 @@ export default function RevampApp({ onClassic }) {
     return { key: s.key, label: s.label, badge: counts[s.key] ?? null, color: st.primary, on: st.on, dot: st.primary }
   })
   const th = themeFor(openRow?.sport || sport)
+  // the classic screens embedded here (Projections, Picks) wear the sport too
+  applyAccent(th, LEAN)
+  const classicSport = PROJECTABLE.includes(sport) ? sport : 'tennis'
   const ground = `radial-gradient(120% 48% at 50% -8%, ${tint(th.primary, 0.13)}, transparent 62%), #05070D`
 
   let body
   if (openRow) {
-    body = <PropDetail row={openRow} siblings={siblings} prefBooks={prefs.books}
+    body = <PropDetail row={openRow} siblings={siblings} prefBooks={prefs.books} onProject={onProject}
                        onBack={() => setOpen(null)} onSwitch={(r) => r && setOpen(r)}
                        onPick={onPick} picked={pickedSet.has(pickId({ ...openRow, side: leadSide(openRow) }))} />
   } else if (tab === 'props') {
-    body = sub === 'projections' ? (
+    body = sub === 'board' ? (
       <PropsFeed sport={sport} rows={rows} total={feed.total} loading={feed.loading} error={feed.error} prefBooks={prefs.books}
                  slip={slip} onPick={onPick} onOpen={setOpen} wide={wide} />
+    ) : sub === 'project' ? (
+      <ProjectionsTab prefill={prefill} sport={classicSport}
+                      setSport={(s) => { if (s !== sport) setSport(s) }} />
+    ) : sub === 'picks' ? (
+      <PicksTab record={classic?.record || null} slate={classic?.slate || null} loading={!classic}
+                error={null} sport={classicSport} setSport={(s) => setSport(s)}
+                teamData={classic?.teamData || { nba: EMPTY_TEAM, nfl: EMPTY_TEAM }}
+                onProject={onProject}
+                onOpenPlayer={(p) => {
+                  const hit = (rows || []).find(r => r.player.toLowerCase() === String(p?.name || p?.player || '').toLowerCase())
+                  if (hit) setOpen(hit)
+                }} />
     ) : sub === 'sheets' ? <SheetsScreen rows={rows} onOpen={setOpen} />
       : sub === 'insights' ? <InsightsScreen rows={rows} onOpen={setOpen} />
         : <PlayersScreen rows={rows} onOpen={setOpen} />

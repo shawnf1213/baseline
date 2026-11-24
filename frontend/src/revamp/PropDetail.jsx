@@ -7,7 +7,7 @@ import PlayerPhoto from '../mobile/PlayerPhoto'
 import HitChart from '../mobile/HitChart'
 import { bookMeta, fetchBooksProp, fmtAm, fmtLine, implied, leadSide, pct, startLabel } from './data'
 import { BookDot, Glass, HitBars, Pills, Ring, Section, SideSwitch, SideTag } from './ui'
-import { insightsFor, orderedBooks } from './logic'
+import { insightsFor, orderedBooks, toPrefill } from './logic'
 import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
@@ -59,7 +59,7 @@ function Movement({ history, now }) {
   )
 }
 
-export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks }) {
+export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks, onProject }) {
   // Per-prop state is keyed on the prop, so switching props resets it without
   // an effect: a stale key reads as "not chosen / not loaded yet".
   const th = useTheme()
@@ -148,12 +148,19 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
           ) : null}
           <div style={{ marginLeft: 'auto' }}><SideSwitch side={side} onChange={setSide} size="lg" /></div>
         </div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 16, position: 'relative' }}>
+        <div style={{ display: 'flex', gap: 10, marginTop: 16, position: 'relative', flexWrap: 'wrap' }}>
           <button onClick={() => onPick?.(row, side, row.best?.[side])} style={{
-            flex: 1, padding: 12, borderRadius: 14, border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 14,
+            flex: '1 1 200px', padding: 12, borderRadius: 14, border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 14,
             background: picked ? 'rgba(255,255,255,0.06)' : th.primary, color: picked ? T.white : th.on }}>
             {picked ? '✓ In My Picks' : `Add ${side.toUpperCase()} ${fmtLine(row.line)} to My Picks`}
           </button>
+          {onProject && toPrefill(row) ? (
+            <button onClick={() => onProject(toPrefill(row))} style={{
+              flex: '1 1 160px', padding: 12, borderRadius: 14, cursor: 'pointer', fontWeight: 900, fontSize: 14,
+              border: `1px solid ${th.primary}`, background: 'transparent', color: T.white }}>
+              Full projection →
+            </button>
+          ) : null}
         </div>
       </Glass>
 

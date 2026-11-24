@@ -80,6 +80,39 @@ export const G = {
 // A CSS linear-gradient from one of the sets above.
 export const grad = (colors, deg = 135) => `linear-gradient(${deg}deg, ${colors.join(', ')})`
 
+// ── THE REVAMP'S SPORT COLOURS, LENT TO THE CLASSIC SCREENS (FREEZE_LOG 104) ──
+// The revamp embeds classic screens (the Projections tool, Picks). The
+// operator: "everything should not be rainbow gradient, every sport and esport
+// should have colors matching the sport". While the revamp is on screen it
+// repaints the accent tokens above IN PLACE (arrays spliced, so a screen that
+// captured G.over at import still follows): every sweep becomes one colour,
+// OVER/UNDER plain green/red. resetAccent() puts the 1.3 values back when the
+// revamp leaves ("Classic"). Nobody else ever calls these, so the classic site
+// for everyone else is untouched.
+const _ORIG = { T: { ...T }, G: Object.fromEntries(Object.entries(G).map(([k, v]) => [k, [...v]])),
+                H: { ...HEADLINE_FILL } }
+const _fill = (arr, ...cols) => { arr.splice(0, arr.length, ...cols); return arr }
+
+export function applyAccent(theme, lean) {
+  const p = theme.primary
+  const h = theme.highlight || theme.secondary
+  _fill(G.over, lean.over, lean.over)
+  _fill(G.under, lean.under, lean.under)
+  _fill(G.brand, p, p)
+  _fill(G.cta, p, p)
+  _fill(G.violet, p, p)
+  _fill(G.sky, p, p)
+  _fill(G.gold, h, h)
+  Object.assign(T, { violet: p, violetHi: p, cyan: h, blue: p })
+  Object.assign(HEADLINE_FILL, { background: 'linear-gradient(100deg, #FFFFFF, #FFFFFF)' })
+}
+
+export function resetAccent() {
+  Object.assign(T, _ORIG.T)
+  for (const [k, v] of Object.entries(_ORIG.G)) _fill(G[k], ...v)
+  Object.assign(HEADLINE_FILL, _ORIG.H)
+}
+
 // Surface accent colors (shared with desktop constants).
 export const SURFACE_TINT = { Hard: '#42A5F5', Clay: '#EF6C00', Grass: '#2E7D32' }
 

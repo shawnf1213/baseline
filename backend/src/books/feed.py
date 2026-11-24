@@ -64,7 +64,12 @@ def _tennis_ours() -> dict:
             "lean": str(r.get("lean") or "").upper() or None, "confidence": H.num(r.get("confidence")),
             "edge": (round(proj - ln, 2) if proj is not None and ln is not None else None),
             "opponent": r.get("opponent"), "team": None, "position": None,
-            "tipoff": r.get("starts_at") or None, "prop": r.get("prop_type")}
+            "tipoff": r.get("starts_at") or None, "prop": r.get("prop_type"),
+            # what the Projections tool needs to re-run this exact projection
+            # ("Full projection"): the ids the pricer resolved and the match
+            "player_id": r.get("player_id"), "opponent_id": r.get("opponent_id"),
+            "tour": r.get("tour"), "surface": r.get("surface_used") or r.get("surface"),
+            "court": r.get("tournament") or ""}
     return out
 
 
