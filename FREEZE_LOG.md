@@ -8654,3 +8654,7 @@ Built and backtested by a worktree agent (mirroring `esports/cs2`), reviewed, me
   - The other new stores are within int4: NHL game ids ~2.03e9; ESPN ids ~4e8.
 - **Model jobs now keep each package's whole report** (Dota 2's names its own counters) **and re-run the resumable deep pass for a sport that is still not ready,** instead of only the 3-day refresh.
 - **Backend `d2b75d13` (17:03).**
+- **17:25. Dota 2 turned ready.**
+  - The deep backfill after the fix: 21,710 games listed, 0 list errors, 84 player calls, 208,240 player rows, 20,824 games loaded, 10,310 series rebuilt, 495 s.
+  - The catalog now lists CS2, NHL, NCAAB, NCAAF and Dota 2.
+  - The Dota feed shows our number on 8 of its 9 Kills Maps 1-2 rows (18 rows on the board).
