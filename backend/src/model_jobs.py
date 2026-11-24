@@ -30,6 +30,10 @@ DELAY_S = float(os.getenv("MODEL_JOBS_DELAY_S", "180") or 180)
 # sport -> the package's backfill module, the deep-pass and refresh arguments
 JOBS = {
     "nhl": {"module": "nhl.backfill", "deep": {}, "refresh": {"days": 3}, "every_h": 6.0},
+    # two seasons of D1 box scores (~7,500 games, ~35 min at ESPN's 3.8/s), then
+    # the last 3 days plus today's and tomorrow's boards (the DraftKings spread
+    # and total the blowout and market terms read) every 6 hours
+    "ncaab": {"module": "ncaab.backfill", "deep": {}, "refresh": {"days": 3, "upcoming": True}, "every_h": 6.0},
 }
 
 _state = {"started": False, "sports": {}}

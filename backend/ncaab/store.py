@@ -476,3 +476,17 @@ def counts() -> dict:
     except Exception as exc:  # noqa: BLE001
         log.warning("ncaab store counts failed: %s", str(exc)[:160])
     return out
+
+
+def newest_final_date():
+    """The Eastern date of the newest game with its box score stored, or None
+    (what model.ready() keys on, FREEZE_LOG 109)."""
+    if _Session is None:
+        return None
+    try:
+        cls = TABLES["games"]
+        with _engine.connect() as conn:
+            return conn.execute(select(func.max(cls.__table__.c.et_date)).where(cls.__table__.c.done == 1)).scalar()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("ncaab newest_final_date failed: %s", str(exc)[:160])
+        return None

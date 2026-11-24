@@ -830,7 +830,7 @@ async def _feed_props_compute(s: str, market, lim: int) -> dict:
     # ranked BEFORE the cut (11/23: the first 400 by start time dropped most of
     # the slate): our priced props first, then the best value, then most books
     try:
-        mine = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.ours, s, rows), timeout=30.0)
+        mine = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.ours, s, rows), timeout=40.0)
     except Exception:  # noqa: BLE001
         mine = {}
     total = len(rows)

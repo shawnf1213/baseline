@@ -153,6 +153,38 @@ def load_params() -> dict:
     return p
 
 
+# What members see (FREEZE_LOG 109; src/sportmodels.py reads these): the
+# markets whose backtest passed (params.json `markets_passed` — blocks failed
+# calibration), and readiness: production's first backfill walks two seasons
+# (~7,500 games, ~35 min); until the store's newest final is at most
+# READY_MAX_AGE_D old, every number would be built on stale games, so nothing
+# is shown. The same check hides the sport out of season or if the job stops.
+READY_MAX_AGE_D = 10
+_ready_memo = {"at": 0.0, "ok": False}
+
+
+def live_markets() -> tuple:
+    return tuple(m for m in MARKETS if shown(m))
+
+
+def ready() -> bool:
+    now = time.time()
+    if now - _ready_memo["at"] < 300:
+        return _ready_memo["ok"]
+    ok = False
+    try:
+        from . import store
+        if not store.ready():
+            store.init()
+        newest = store.newest_final_date() if hasattr(store, "newest_final_date") else None
+        if newest:
+            ok = (_today_et() - _dt.date.fromisoformat(str(newest)[:10])).days <= READY_MAX_AGE_D
+    except Exception:  # noqa: BLE001 — not ready is the safe answer
+        ok = False
+    _ready_memo.update(at=now, ok=ok)
+    return ok
+
+
 def shown(market: str, params: dict = None) -> bool:
     """A market is shown to members only once it passed its backtest
     (INTERFACE.md: a market that fails is simply not shown)."""

@@ -46,7 +46,8 @@ REGISTRY = {
 # its backtest passes. Nothing is live by default.
 #   cs2  FREEZE_LOG 108 (11/24): cs2-2026.11.24-v1, Kills Map 1 + Headshots Map 1
 #   nhl  FREEZE_LOG 109 (11/24): nhl-2026.11.24-v1, Shots / Blocked Shots / Hits / Saves
-LIVE_DEFAULT: dict = {"cs2": True, "nhl": True}
+#   cbb  FREEZE_LOG 109 (11/24): ncaab-2026.11.24-v1, 10 markets (blocks failed)
+LIVE_DEFAULT: dict = {"cs2": True, "nhl": True, "cbb": True}
 
 _mods: dict = {}
 _fail: dict = {}          # sport -> (time, error) when the import failed; retried after 10 min
@@ -107,13 +108,22 @@ def module(sport: str):
 
 
 def live_markets(sport: str) -> tuple:
+    """The package's passed markets: a LIVE_MARKETS tuple, or a live_markets()
+    function (the NCAAB reads its params.json `markets_passed`)."""
     mod = module(sport)
     if mod is None:
         return ()
-    return tuple(getattr(mod, "LIVE_MARKETS", ()) or ())
+    lm = getattr(mod, "LIVE_MARKETS", None)
+    if lm is None:
+        fn = getattr(mod, "live_markets", None)
+        try:
+            lm = fn() if callable(fn) else ()
+        except Exception:  # noqa: BLE001
+            lm = ()
+    return tuple(lm or ())
 
 
-def price_board(sport: str, groups: list, budget_s: float = 20.0) -> dict:
+def price_board(sport: str, groups: list, budget_s: float = 25.0) -> dict:
     """{(player_key, market): ours} for the Board — live sports and markets only."""
     if not shown(sport):
         return {}
@@ -130,6 +140,79 @@ def price_board(sport: str, groups: list, budget_s: float = 20.0) -> dict:
     return {k: v for k, v in out.items() if k[1] in keep}
 
 
+# ── what the Projections tab shows as "What the model used" ──────────────────
+# The packages report every internal input (the NHL ~17, the NCAAB ~25 with
+# nested blocks). Members get a short, labelled, formatted list instead; the
+# full set stays under `drivers_raw`. Server-side, so the app shows it without
+# a release. CS2's inputs are few and labelled by the clients themselves.
+def _f(v, nd=2, unit=""):
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return f"{round(float(v), nd):g}{unit}"
+    return str(v)
+
+
+def _pct(v):
+    return f"{round(100 * float(v), 1):g}%" if isinstance(v, (int, float)) else None
+
+
+_NHL_STAT = {"shots": ("sog", "Shots"), "hits": ("hits", "Hits"), "blocked_shots": ("blocks", "Blocked shots"),
+             "goals": ("goals", "Goals"), "hockey_assists": ("assists", "Assists"), "hockey_points": ("points", "Points")}
+
+
+def _display_nhl(market: str, d: dict) -> dict:
+    if market == "saves":
+        rows = [("Shots against (expected)", _f(d.get("shots_against_team"), 1)),
+                ("Save % (shrunk)", _pct(d.get("save_pct"))),
+                ("Opponent shots for / game", _f(d.get("opponent_shots_for_per_game"), 1)),
+                ("Team shots against / game", _f(d.get("team_shots_against_per_game"), 1)),
+                ("Starts in sample", _f(d.get("starts"), 0)),
+                ("Chance the start is cut short", _pct(d.get("cut_short_share"))),
+                ("Home factor", _f(d.get("home_factor"), 3))]
+    else:
+        key, name = _NHL_STAT.get(market, (market, market))
+        rows = [("Time on ice (projected)", _f(d.get("toi_projected"), 1, " min")),
+                ("Time on ice (recent)", _f(d.get("toi_recent_weighted"), 1, " min")),
+                (f"{name} per 60 (shrunk)", _f(d.get(f"{key}_rate60"), 2)),
+                (f"{name} per 60 (his own)", _f(d.get(f"{key}_rate60_raw"), 2)),
+                (f"{name} per 60 (players like him)", _f(d.get("prior_rate60"), 2)),
+                ("Opponent factor", _f(d.get("opponent_factor"), 3)),
+                ("Home factor", _f(d.get("home_factor"), 3)),
+                ("Games in sample", _f(d.get("games"), 0)),
+                ("Position", d.get("position"))]
+    return {k: v for k, v in rows if v not in (None, "")}
+
+
+_CBB_PARTS = {"points": ("points",), "rebounds": ("rebounds",), "assists": ("assists",), "threes": ("threes",),
+              "steals": ("steals",), "blocks": ("blocks",), "turnovers": ("turnovers",),
+              "pts_reb_ast": ("points", "rebounds", "assists"), "pts_reb": ("points", "rebounds"),
+              "pts_ast": ("points", "assists"), "reb_ast": ("rebounds", "assists")}
+
+
+def _display_cbb(market: str, d: dict) -> dict:
+    rows = [("Minutes (projected)", _f(d.get("minutes"), 1)),
+            ("Minutes (recent)", _f(d.get("minutes_recent_weighted"), 1)),
+            ("Blowout factor (from the spread)", _f(d.get("blowout_factor"), 3)),
+            ("Team spread", _f(d.get("spread_team"), 1)),
+            ("Game total", _f(d.get("total"), 1)),
+            ("Pace (possessions / 40)", _f(d.get("pace_expected"), 1)),
+            ("Pace factor", _f(d.get("pace_factor"), 3)),
+            ("Team points (expected)", _f(d.get("team_points_blend"), 1))]
+    st = d.get("stats") or {}
+    for part in _CBB_PARTS.get(market, ()):
+        x = st.get(part) or {}
+        lab = part.capitalize()
+        rows += [(f"{lab} per minute", _f(x.get("per_minute"), 3)),
+                 (f"{lab}: opponent factor", _f(x.get("opponent_factor"), 3))]
+    rows += [("Games this season", _f(d.get("games"), 0)), ("Position", d.get("position")),
+             ("Transfer", "yes" if d.get("transfer") else None)]
+    return {k: v for k, v in rows if v not in (None, "")}
+
+
+DISPLAY = {"nhl": _display_nhl, "cbb": _display_cbb}
+
+
 def project(sport: str, player: str, market: str, line=None, **ctx) -> dict:
     if not shown(sport) or market not in live_markets(sport):
         return {}
@@ -137,10 +220,17 @@ def project(sport: str, player: str, market: str, line=None, **ctx) -> dict:
     if mod is None:
         return {}
     try:
-        return mod.project(player, market, line, **ctx) or {}
+        res = mod.project(player, market, line, **ctx) or {}
     except Exception as exc:  # noqa: BLE001 — rule 2
         log.warning("sportmodels: %s project failed: %s", sport, str(exc)[:200])
         return {}
+    fn = DISPLAY.get(sport)
+    if res and fn and isinstance(res.get("drivers"), dict):
+        try:
+            res = dict(res, drivers=fn(market, res["drivers"]), drivers_raw=res["drivers"])
+        except Exception as exc:  # noqa: BLE001 — the raw inputs stay
+            log.warning("sportmodels: %s display failed: %s", sport, str(exc)[:160])
+    return res
 
 
 def search(sport: str, query: str, limit: int = 20) -> list:
@@ -176,10 +266,13 @@ def catalog() -> list:
         mod = module(sport)
         if mod is None:
             continue
-        labels = getattr(mod, "LABEL", None) or getattr(mod, "MARKETS", None) or {}
-        if not isinstance(labels, dict):                 # a package listing bare keys (the NHL)
-            from src.books.schema import MARKETS as _BOOK_LABELS
-            labels = {m: _BOOK_LABELS.get(m, m) for m in labels}
+        labels = getattr(mod, "LABEL", None) or getattr(mod, "LABELS", None)
+        if not isinstance(labels, dict):
+            mk = getattr(mod, "MARKETS", None)
+            labels = mk if isinstance(mk, dict) and all(isinstance(v, str) for v in mk.values()) else {}
+        from src.books.schema import MARKETS as _BOOK_LABELS
+        labels = {m: labels.get(m) if isinstance(labels.get(m), str) else _BOOK_LABELS.get(m, m)
+                  for m in live_markets(sport)}
         mk = [{"key": m, "label": labels.get(m, m)} for m in live_markets(sport)]
         if mk:
             out.append({"sport": sport, "label": reg["label"], "markets": mk,

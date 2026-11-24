@@ -48,3 +48,18 @@ class Registry(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Ncaab(unittest.TestCase):
+    def test_function_markets_labels_and_readiness(self):
+        import ncaab.model as cm
+        with mock.patch.object(cm, "ready", lambda: True):
+            self.assertIn("points", sportmodels.live_markets("cbb"))
+            self.assertNotIn("blocks", sportmodels.live_markets("cbb"))          # failed its backtest
+            cat = {c["sport"]: c for c in sportmodels.catalog()}
+            self.assertIn("cbb", cat)
+            labels = {m["key"]: m["label"] for m in cat["cbb"]["markets"]}
+            self.assertEqual(labels["pts_reb_ast"], "Pts + Reb + Ast")
+            self.assertTrue(all(isinstance(v, str) for v in labels.values()))
+        with mock.patch.object(cm, "ready", lambda: False):
+            self.assertNotIn("cbb", [c["sport"] for c in sportmodels.catalog()])
