@@ -59,7 +59,8 @@ function Movement({ history, now }) {
   )
 }
 
-export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks, onProject }) {
+export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks, onProject,
+                                     modelMarkets }) {
   // Per-prop state is keyed on the prop, so switching props resets it without
   // an effect: a stale key reads as "not chosen / not loaded yet".
   const th = useTheme()
@@ -156,8 +157,11 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
             background: picked ? 'rgba(255,255,255,0.06)' : th.primary, color: picked ? T.white : th.on }}>
             {picked ? '✓ In My Picks' : `Add ${side.toUpperCase()} ${fmtLine(row.line)} to My Picks`}
           </button>
-          {onProject && toPrefill(row) ? (
-            <button onClick={() => onProject(toPrefill(row))} style={{
+          {onProject && (toPrefill(row) || modelMarkets?.includes(row.market)) ? (
+            <button onClick={() => onProject(toPrefill(row) || {
+              // a new sport's model (FREEZE_LOG 107): this player, market, line and opponent
+              sport: row.sport, player: row.player, market: row.market, line: row.ours?.line ?? row.line,
+              opponent: row.ours?.opponent || row.opponent || '', team: row.team || '' })} style={{
               flex: '1 1 160px', padding: 12, borderRadius: 14, cursor: 'pointer', fontWeight: 900, fontSize: 14,
               border: `1px solid ${th.primary}`, background: 'transparent', color: T.white }}>
               Full projection →

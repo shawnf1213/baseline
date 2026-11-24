@@ -357,6 +357,143 @@ class Model(unittest.TestCase):
         self.assertEqual(store.shadow_rows()[0]["sport"], "cs2")
 
 
+class ModelV1(unittest.TestCase):
+    """FREEZE_LOG 108: the vectorised pmfs, the fair line, Elo strength and
+    the calibrated confidence."""
+    REFS = Model.REFS
+
+    def test_nb_matrix_is_core_odds(self):
+        from core.odds import nb_pmf
+        for mu, d in ((12.3, 1.35), (0.0, 1.4), (5.0, 1.0), (31.7, 2.1)):
+            row = model._nb_matrix([mu], d, 60)[0]
+            for k in (0, 1, 5, 12, 30, 60):
+                self.assertAlmostEqual(row[k], nb_pmf(k, mu, d), places=12)
+
+    def test_thin_and_convolve_keep_mass_and_mean(self):
+        pmf = model._nb_pmf_vec(14.0, 1.3, 70)
+        th = model.thin(pmf, 0.45)
+        self.assertAlmostEqual(sum(th), sum(pmf), places=9)
+        self.assertAlmostEqual(sum(k * p for k, p in enumerate(th)), 0.45 * sum(k * p for k, p in enumerate(pmf)),
+                               places=6)
+        two = model.convolve(pmf, pmf)
+        self.assertAlmostEqual(sum(k * p for k, p in enumerate(two)), 2 * sum(k * p for k, p in enumerate(pmf)),
+                               places=6)
+
+    def test_lean_always_agrees_with_the_fair_line(self):
+        # operator 2026-10-12: a projection above the line with an UNDER beside it is a bug
+        prof = Model().profile()
+        for mk, lines in (("kills_m1", (10.5, 13, 14.5, 15, 16.5, 20.5)), ("hs_m12", (10, 12.5, 14, 15.5))):
+            for ln in lines:
+                p = model.project(prof, mk, ln, refs=self.REFS, p_map=0.55, opp_factor=1.0, calib={})
+                self.assertEqual(p["lean"] == "OVER", p["projection"] > ln or
+                                 (p["projection"] == ln and p["p_over_settled"] >= 0.5), (mk, ln, p["projection"]))
+                self.assertEqual(p["lean"] == "OVER", p["p_over_settled"] >= 0.5, (mk, ln))
+                self.assertAlmostEqual(p["edge"], round(p["projection"] - ln, 2), places=2)
+
+    def test_elo_book(self):
+        maps = [{"begin_at": "2026-11-01T10:00:00Z", "team1_id": 1, "team2_id": 2, "winner_team_id": 1},
+                {"begin_at": "2026-11-01T11:00:00Z", "team1_id": 1, "team2_id": 2, "winner_team_id": 1},
+                {"begin_at": "2026-11-02T10:00:00Z", "team1_id": 3, "team2_id": 2, "winner_team_id": 2}]
+        elo = stats.EloBook().feed(maps)
+        self.assertEqual(elo.at(1, "2026-11-01T09:00:00Z"), stats.ELO_BASE)       # before its first map
+        self.assertGreater(elo.at(1, "2026-11-01T10:30:00Z"), stats.ELO_BASE)      # after map 1 only
+        self.assertLess(elo.at(1, "2026-11-01T10:30:00Z"), elo.at(1))              # map 2 not yet counted
+        self.assertLess(elo.at(2, "2026-11-01T23:00:00Z"), stats.ELO_BASE)
+        self.assertAlmostEqual(stats.p_map_elo(1600, 1400), 1 / (1 + 10 ** (-0.5)), places=9)
+        self.assertAlmostEqual(stats.p_map_elo(1500, 1500), 0.5)
+        self.assertLess(stats.opponent_factor_elo(1700, 1500), 1.0)
+        self.assertGreaterEqual(stats.opponent_factor_elo(2400, 1500), stats.OPP_CLAMP[0])
+
+    def test_strength_overrides_move_the_number(self):
+        prof = Model().profile()
+        fav = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.8, opp_factor=1.1, calib={})
+        dog = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.2, opp_factor=0.9, calib={})
+        self.assertGreater(fav["mean"], dog["mean"])
+
+    def test_calibration(self):
+        self.assertAlmostEqual(model.calibrated(0.62, None), 0.62)
+        cal = {"a": 0.0, "b": 0.75}
+        self.assertLess(model.calibrated(0.70, cal), 0.70)                       # shrinks an overconfident model
+        self.assertGreater(model.calibrated(0.70, cal), model.calibrated(0.60, cal))
+        p = model.project(Model().profile(), "kills_m1", 15.5, refs=self.REFS, p_map=0.5, opp_factor=1.0)
+        self.assertEqual(p["confidence"], int(round(100 * model.calibrated(p["p_lean"], model.CALIB["kills_m1"]))))
+
+    def test_backtest_half_and_calibration_fit(self):
+        from esports.cs2 import backtest
+        self.assertEqual((backtest.half(14.2), backtest.half(14.9), backtest.half(0.3)), (14.5, 14.5, 0.5))
+        # an overconfident model: it says p, the lean hits 0.5 + (p − 0.5) / 2
+        rows = []
+        for j in range(8):
+            p = 0.52 + 0.04 * j
+            hits = round(1000 * (0.5 + (p - 0.5) / 2))
+            rows += [{"p_lean": p, "lean": "OVER", "line": 10.5, "actual": 11 if i < hits else 10}
+                     for i in range(1000)]
+        cal = backtest.fit_calibration(rows)
+        self.assertTrue(0.35 < cal["b"] < 0.65, cal)                  # ~0.5: halve the logit
+        self.assertLess(abs(cal["a"]), 0.05)
+
+
+class Service(unittest.TestCase):
+    """The shared interface over the store (esports/cs2/service.py)."""
+
+    def setUp(self):
+        from esports.cs2 import service
+        self.service = service
+        store.init("sqlite://")
+        rows, maps = [], []
+        t = 0
+        for mid in range(1, 15):                          # 14 matches of afro (team 776) vs 36
+            for num in (1, 2):
+                gid = mid * 10 + num
+                won = (mid + num) % 3 != 0
+                d = f"2026-11-{1 + mid:02d}T{10 + num:02d}:00:00Z"
+                maps.append({"id": gid, "match_id": mid, "number": num, "map": "mirage" if num == 1 else "nuke",
+                             "begin_at": d, "team1_id": 776, "team2_id": 36,
+                             "winner_team_id": 776 if won else 36, "loser_team_id": 36 if won else 776})
+                rows.append({"game_id": gid, "player_id": 26097, "match_id": mid, "number": num,
+                             "map": "mirage" if num == 1 else "nuke", "date": d, "nickname": "afro",
+                             "team_id": 776, "opponent_id": 36, "won": 1 if won else 0, "rounds": 22,
+                             "kills": 14 + (t % 7), "headshots": 6 + (t % 4), "first_kills": 2, "first_deaths": 2,
+                             "assists": 3, "deaths": 14})
+                t += 1
+        store.upsert("maps", maps)
+        store.upsert("player_maps", rows)
+        store.upsert("players", [{"id": 26097, "nickname": "afro", "slug": "afro", "team_id": 776}])
+        store.upsert("teams", [{"id": 776, "name": "Luminosity", "rank": 40}, {"id": 36, "name": "MIBR", "rank": 30}])
+        service._ctx.update(at=0.0, data=None)
+        self.addCleanup(lambda: service._ctx.update(at=0.0, data=None))
+
+    def test_project_interface(self):
+        with mock.patch.object(self.service, "SINCE_DAYS", 10000):
+            p = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR")
+            self.assertEqual((p["player"], p["player_id"], p["market"], p["line"]), ("afro", 26097, "kills_m1", 16.5))
+            for k in ("projection", "projection_mean", "p_over", "lean", "confidence", "edge", "drivers", "games"):
+                self.assertIn(k, p)
+            self.assertEqual(p["lean"] == "OVER", p["projection"] > 16.5)
+            self.assertEqual(len(p["games"]), 14)
+            self.assertEqual(self.service.project("nobody", "kills_m1", 16.5), {})
+            self.assertEqual(self.service.project("afro", "assists_m12", 5.5), {})
+            board = self.service.price_board([{"player": "afro", "player_key": "afro", "market": "kills_m1",
+                                               "line": 16.5, "opponent": "MIBR"}])
+            self.assertEqual(set(board), {("afro", "kills_m1")})
+            self.assertEqual(self.service.search("afr")[0]["name"], "afro")
+            self.assertEqual(len(self.service.player_log("afro")), 14)
+
+    def test_registry_gates_live_markets(self):
+        from src import sportmodels
+        with mock.patch.object(self.service, "SINCE_DAYS", 10000):
+            self.assertTrue(sportmodels.live("cs2"))
+            self.assertEqual(sportmodels.project("cs2", "afro", "kills_m12", 30.5), {})      # not a live market
+            self.assertTrue(sportmodels.project("cs2", "afro", "kills_m1", 16.5))
+            with mock.patch.dict(os.environ, {"CS2_MODEL_LIVE": "0"}):
+                self.assertFalse(sportmodels.live("cs2"))
+                self.assertEqual(sportmodels.project("cs2", "afro", "kills_m1", 16.5), {})
+                self.assertEqual(sportmodels.catalog(), [])
+            cat = sportmodels.catalog()
+            self.assertEqual([c["sport"] for c in cat], ["cs2"])
+            self.assertEqual([m["key"] for m in cat[0]["markets"]], ["kills_m1", "hs_m1"])
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 class NameJoin(unittest.TestCase):
     PLAYERS = [

@@ -36,7 +36,7 @@ const SUBS: { key: SubKey; label: string; member?: boolean }[] = [
 export function RevHeader({ sports = true, subs = false }: { sports?: boolean; subs?: boolean }) {
   const insets = useSafeAreaInsets()
   const th = useTheme()
-  const { sport, setSport, sportOrder, feeds, sub, setSub, setPrefs } = useRevamp()
+  const { sport, setSport, sportOrder, feeds, sub, setSub, setPrefs, modelFor } = useRevamp()
   const { status } = useSession()
   const member = status === 'active'
   const pills: PillOpt[] = sportOrder.map(sp => {
@@ -61,7 +61,7 @@ export function RevHeader({ sports = true, subs = false }: { sports?: boolean; s
         <View style={{ marginTop: 10 }}>
           <Pills size="sm" value={sub} onChange={k => setSub(k as SubKey)}
                  options={SUBS.filter(x => (!x.member || member) && (x.key !== 'picks' || CLASSIC.includes(sport))
-                                          && (x.key !== 'project' || CLASSIC.includes(sport)))
+                                          && (x.key !== 'project' || CLASSIC.includes(sport) || !!modelFor(sport)))
                               .map(x => ({ key: x.key, label: x.label }))} />
         </View>
       ) : null}

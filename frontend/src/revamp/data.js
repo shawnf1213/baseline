@@ -11,6 +11,17 @@ export const fetchBooksProp = (sport, player, market, signal) =>
 export const fetchProFeed = (sport, kind, signal) =>
   api.get('/api/books/feed', { params: { sport, kind, min_ev: 0.01 }, signal, timeout: 120000 }).then(r => r.data)
 
+// The new sports' models (FREEZE_LOG 107): the sports and markets whose model
+// passed its backtest and is live (/api/models), player search and one
+// projection. A sport appears here the day it ships — no client change.
+export const fetchModelCatalog = (signal) =>
+  api.get('/api/models', { signal }).then(r => r.data?.sports || [])
+export const searchModelPlayers = (sport, query, signal) =>
+  api.get(`/api/models/${sport}/search`, { params: { query }, signal }).then(r => r.data || [])
+export const projectModel = (sport, body, manual) =>
+  api.post(`/api/models/${sport}/project`, body,
+           { timeout: 90000, headers: manual ? { 'X-Proj-Manual': '1' } : {} }).then(r => r.data)
+
 // Books: a monogram in the book's colour (no logos — their marks are theirs).
 export const BOOKS = {
   pinnacle:   { label: 'Pinnacle',   short: 'PIN', color: '#FF7A30', kind: 'sportsbook' },

@@ -9,10 +9,11 @@ import { T, useIsWide, SAFE_BOTTOM, SAFE_TOP, applyAccent, resetAccent } from '.
 import ProjectionsTab from '../mobile/ProjectionsTab'
 import PicksTab from '../mobile/PicksTab'
 import { fetchNbaBoard, fetchNbaRecord, fetchNflBoard, fetchNflRecord, fetchRecord, fetchSlate } from '../utils/api'
-import { fetchFeed, leadSide, loadPrefs, loadSlip, pickId, savePrefs, saveSlip, SPORTS } from './data'
+import { fetchFeed, fetchModelCatalog, leadSide, loadPrefs, loadSlip, pickId, savePrefs, saveSlip, SPORTS } from './data'
 import { Pills } from './ui'
 import BoardTable from './BoardTable'
 import PropDetail from './PropDetail'
+import ModelProject from './ModelProject'
 import Onboarding from './Onboarding'
 import Games from './Games'
 import Popular from './Popular'
@@ -74,10 +75,17 @@ export default function RevampApp({ onClassic }) {
   // classic data the Picks tab reads, loaded the first time Picks opens.
   const [prefill, setPrefill] = useState(null)
   const [classic, setClassic] = useState(null)
+  // the new sports whose model passed its backtest and is live (FREEZE_LOG 107)
+  const [catalog, setCatalog] = useState([])
+  useEffect(() => {
+    const ac = new AbortController()
+    fetchModelCatalog(ac.signal).then(c => setCatalog(Array.isArray(c) ? c : [])).catch(() => {})
+    return () => ac.abort()
+  }, [])
   const onProject = useCallback((payload) => {
     if (!payload) return
     setPrefill({ ...payload, _at: Date.now() })
-    if (PROJECTABLE.includes(payload.sport)) setSport(payload.sport)
+    if (payload.sport) setSport(payload.sport)
     setOpen(null); setTab('props'); setSub('project')
   }, [])
   const loadClassic = useCallback(async () => {
@@ -147,20 +155,30 @@ export default function RevampApp({ onClassic }) {
   applyAccent(th, LEAN)
   const classicSport = PROJECTABLE.includes(sport) ? sport : 'tennis'
   const ground = `radial-gradient(120% 48% at 50% -8%, ${tint(th.primary, 0.13)}, transparent 62%), #05070D`
+  // Projections where a model exists (tennis / NBA / NFL, and each new sport
+  // once its model is live); Picks only where Baseline posts picks
+  const model = catalog.find(c => c.sport === sport) || null
+  const subs = SUBS.filter(s => (s.key !== 'project' || PROJECTABLE.includes(sport) || model)
+                                && (s.key !== 'picks' || PROJECTABLE.includes(sport)))
+  const subOn = subs.some(s => s.key === sub) ? sub : 'board'
+  const openModel = openRow ? catalog.find(c => c.sport === openRow.sport) : null
 
   let body
   if (openRow) {
     body = <PropDetail row={openRow} siblings={siblings} prefBooks={prefs.books} onProject={onProject}
+                       modelMarkets={openModel ? openModel.markets.map(m => m.key) : null}
                        onBack={() => setOpen(null)} onSwitch={(r) => r && setOpen(r)}
                        onPick={onPick} picked={pickedSet.has(pickId({ ...openRow, side: leadSide(openRow) }))} />
   } else if (tab === 'props') {
-    body = sub === 'board' ? (
+    body = subOn === 'board' ? (
       <BoardTable rows={rows} total={feed.total} loading={feed.loading} error={feed.error}
                   slip={slip} onPick={onPick} onOpen={setOpen} wide={wide} />
-    ) : sub === 'project' ? (
+    ) : subOn === 'project' ? (PROJECTABLE.includes(sport) ? (
       <ProjectionsTab prefill={prefill} sport={classicSport}
                       setSport={(s) => { if (s !== sport) setSport(s) }} />
-    ) : sub === 'picks' ? (
+    ) : (
+      <ModelProject sport={sport} label={model?.label} markets={model?.markets || []} prefill={prefill} />
+    )) : subOn === 'picks' ? (
       <PicksTab record={classic?.record || null} slate={classic?.slate || null} loading={!classic}
                 error={null} sport={classicSport} setSport={(s) => setSport(s)}
                 teamData={classic?.teamData || { nba: EMPTY_TEAM, nfl: EMPTY_TEAM }}
@@ -169,8 +187,8 @@ export default function RevampApp({ onClassic }) {
                   const hit = (rows || []).find(r => r.player.toLowerCase() === String(p?.name || p?.player || '').toLowerCase())
                   if (hit) setOpen(hit)
                 }} />
-    ) : sub === 'sheets' ? <SheetsScreen rows={rows} onOpen={setOpen} />
-      : sub === 'insights' ? <InsightsScreen rows={rows} onOpen={setOpen} />
+    ) : subOn === 'sheets' ? <SheetsScreen rows={rows} onOpen={setOpen} />
+      : subOn === 'insights' ? <InsightsScreen rows={rows} onOpen={setOpen} />
         : <PlayersScreen rows={rows} onOpen={setOpen} />
   } else if (tab === 'pro') {
     body = <ProScreen sport={sport} rows={rows} onOpen={setOpen} />
@@ -205,7 +223,7 @@ export default function RevampApp({ onClassic }) {
           <Pills options={sportPills} value={sport} onChange={(k) => { setSport(k); setOpen(null) }} />
           {tab === 'props' ? (
             <div style={{ marginTop: 10 }}>
-              <Pills size="sm" options={SUBS} value={sub} onChange={setSub} />
+              <Pills size="sm" options={subs} value={subOn} onChange={setSub} />
             </div>
           ) : null}
         </div>

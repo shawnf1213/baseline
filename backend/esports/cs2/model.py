@@ -48,7 +48,11 @@ from . import stats
 
 log = logging.getLogger("baseline.esports.cs2.model")
 
-MODEL_VERSION = "cs2-2026.11.23-skeleton"
+# v1 (FREEZE_LOG 108): strength from a walk-forward map Elo (stats.EloBook), the
+# fair line = the median, calibrated confidence; backtested walk-forward on the
+# store (esports/cs2/backtest.py). The 11/23 skeleton rows stay under their own
+# version in cs2_shadow and are never pooled with these.
+MODEL_VERSION = "cs2-2026.11.24-v1"
 WIN_TO = 13           # MR12: first to 13
 OT_TO = 4             # MR3 overtime: first to 4 of 6
 MAX_OT = 4
@@ -109,45 +113,90 @@ def expected_rounds(scen: list) -> float:
 
 
 # ── count distributions ──────────────────────────────────────────────────────
+# The same negative binomial as core.odds.nb_pmf (mean, variance/mean ratio;
+# Poisson at dispersion <= 1 — rule 6: one count distribution), computed for a
+# whole vector of means at once by its recurrence, in numpy. A walk-forward
+# backtest prices tens of thousands of lines; the per-k Python loop made each
+# projection ~0.1 s. Identical numbers (tests pin it against core.odds).
+def _nb_matrix(mus, dispersion: float, max_k: int):
+    """Rows: the NB pmf over 0..max_k for each mean in `mus` (numpy array)."""
+    import numpy as np
+    mus = np.maximum(np.asarray(mus, dtype=float), 0.0)
+    out = np.empty((len(mus), max_k + 1))
+    if dispersion <= 1.0:
+        out[:, 0] = np.exp(-mus)
+        for k in range(1, max_k + 1):
+            out[:, k] = out[:, k - 1] * mus / k
+        return out
+    r = mus / (dispersion - 1.0)
+    q = (dispersion - 1.0) / dispersion          # 1 − p, with p = r / (r + mu) = 1 / dispersion
+    out[:, 0] = (1.0 / dispersion) ** r
+    for k in range(1, max_k + 1):
+        out[:, k] = out[:, k - 1] * (k - 1 + r) / k * q
+    return out
+
+
 def _nb_pmf_vec(mu: float, dispersion: float, max_k: int) -> list:
-    from core.odds import nb_pmf          # the shared count distribution (rule 6: reuse core)
-    return [nb_pmf(k, mu, dispersion) for k in range(max_k + 1)]
+    return list(_nb_matrix([mu], dispersion, max_k)[0])
 
 
 def kills_pmf_map(kpr_win: float, kpr_loss: float, scen: list, dispersion: float,
                   max_k: int = MAX_K_MAP) -> list:
     """Mixture over scorelines of NB(rounds × KPR on that result)."""
-    pmf = [0.0] * (max_k + 1)
-    for a, b, pr in scen:
-        if pr <= 1e-12:
-            continue
-        mu = (a + b) * (kpr_win if a > b else kpr_loss)
-        vec = _nb_pmf_vec(mu, dispersion, max_k)
-        for k, v in enumerate(vec):
-            pmf[k] += pr * v
-    return pmf
+    import numpy as np
+    sc = [(a, b, pr) for a, b, pr in scen if pr > 1e-12]
+    if not sc:
+        return [0.0] * (max_k + 1)
+    mus = [(a + b) * (kpr_win if a > b else kpr_loss) for a, b, _ in sc]
+    w = np.array([pr for _, _, pr in sc])
+    return list(w @ _nb_matrix(mus, dispersion, max_k))
 
 
 def convolve(x: list, y: list) -> list:
-    out = [0.0] * (len(x) + len(y) - 1)
-    for i, a in enumerate(x):
-        if a == 0.0:
-            continue
-        for j, b in enumerate(y):
-            out[i + j] += a * b
-    return out
+    import numpy as np
+    return list(np.convolve(np.asarray(x, dtype=float), np.asarray(y, dtype=float)))
 
 
 def thin(pmf: list, h: float) -> list:
     """Binomial thinning: P(H = j) = Σ_k P(K = k) C(k, j) h^j (1-h)^(k-j)."""
+    import numpy as np
     h = min(1.0, max(0.0, float(h)))
-    out = [0.0] * len(pmf)
-    for k, pk in enumerate(pmf):
+    p = np.asarray(pmf, dtype=float)
+    n = len(p)
+    out = np.zeros(n)
+    # row k of the binomial(k, h) pmf by recurrence over j, accumulated
+    for k in range(n):
+        pk = p[k]
         if pk == 0.0:
             continue
-        for j in range(k + 1):
-            out[j] += pk * math.comb(k, j) * h ** j * (1.0 - h) ** (k - j)
-    return out
+        row = np.empty(k + 1)
+        row[0] = (1.0 - h) ** k
+        if h >= 1.0:
+            row[:] = 0.0
+            row[k] = 1.0
+        else:
+            ratio = h / (1.0 - h)
+            for j in range(1, k + 1):
+                row[j] = row[j - 1] * (k - j + 1) / j * ratio
+        out[: k + 1] += pk * row
+    return list(out)
+
+
+def fair_line(pmf: list) -> float:
+    """The median as a continuous number: the line at which the over and the
+    under are equally likely (the NBA's published projection is the same
+    coin-flip point). For a count, the mass at the median integer is spread
+    over [k − ½, k + ½]; with this definition a half-point line below it is an
+    OVER and above it an UNDER, and on a whole-number line the side with the
+    larger settled probability agrees with it too."""
+    tot = sum(pmf) or 1.0
+    cdf = 0.0
+    for k, p in enumerate(pmf):
+        p = p / tot
+        if cdf + p >= 0.5:
+            return (k - 0.5 + (0.5 - cdf) / p) if p > 0 else float(k)
+        cdf += p
+    return float(len(pmf) - 1)
 
 
 def line_probs(pmf: list, line: float) -> dict:
@@ -161,6 +210,35 @@ def line_probs(pmf: list, line: float) -> dict:
     return {"p_over": over, "p_under": under, "p_push": push, "p_over_settled": settled}
 
 
+# ── calibration of the posted chance ─────────────────────────────────────────
+# The confidence shown is the CALIBRATED chance of the lean, fitted on the
+# backtest's earlier months and checked on its held-out last month (the NBA's
+# 11/03 rule: "Recalibrate confidence so it matches actual hit rates"). A
+# logistic map on the logit of the model's P(lean): P = σ(a + b·logit(p)).
+# Identity until a backtest has fitted it; the fitted values are written here
+# by hand from analysis/cs2_backtest/metrics.json, never at runtime.
+#
+# v1: fitted on the walk-forward rows of the most recent 28 days (10/27–11/24;
+# the store began 8/26, and September's thin histories made the model more
+# overconfident than it is on today's fuller ones — a calibration fitted on
+# them over-corrected the later weeks). The 28-day rule held on the held-out
+# 11/03–11/24 and on 10/13–11/03 for the two map-1 markets; it did NOT hold
+# for maps 1-2, which therefore stay off (service.LIVE_MARKETS).
+CALIB = {
+    "kills_m1": {"a": 0.0561, "b": 0.7445},
+    "hs_m1": {"a": 0.0080, "b": 0.8878},
+}
+
+
+def calibrated(p: float, cal: dict = None) -> float:
+    p = min(0.999, max(0.001, float(p)))
+    if not cal:
+        return p
+    x = math.log(p / (1.0 - p))
+    z = float(cal.get("a", 0.0)) + float(cal.get("b", 1.0)) * x
+    return 1.0 / (1.0 + math.exp(-z))
+
+
 # ── the projection ───────────────────────────────────────────────────────────
 def _result_kprs(kpr_eff: float, win_share: float, win_ratio: float, loss_ratio: float):
     """Split a player's average KPR into won-map and lost-map rates whose mix
@@ -172,11 +250,17 @@ def _result_kprs(kpr_eff: float, win_share: float, win_ratio: float, loss_ratio:
     return kpr_eff * win_ratio / denom, kpr_eff * loss_ratio / denom
 
 
-def project(profile: dict, market: str, line: float, *, team_rank, opp_rank, refs: dict,
-            map_probs: dict = None, dispersion: float = None, form_weight: float = FORM_W) -> dict:
+def project(profile: dict, market: str, line: float, *, team_rank=None, opp_rank=None, refs: dict,
+            map_probs: dict = None, dispersion: float = None, form_weight: float = FORM_W,
+            p_map: float = None, opp_factor: float = None, calib: dict = None) -> dict:
     """Mean and line probabilities for one player-market-line. `profile` is
     stats.player_profile; `refs` is stats.league_refs (optionally with
-    refs["by_role"][label] = {"win_ratio", "loss_ratio"})."""
+    refs["by_role"][label] = {"win_ratio", "loss_ratio"}).
+
+    Strength comes either from ranks (team_rank / opp_rank, the 11/23 shape) or,
+    as production and the backtest now use it, directly: `p_map` (the Elo
+    map-win chance) and `opp_factor` (stats.opponent_factor_elo).
+    `calib` = {"a", "b"} recalibrates P(lean) on the logit scale (CALIB)."""
     if market not in stats.MARKET_STAT:
         raise ValueError(f"unknown CS2 market {market!r}")
     stat, nums = stats.MARKET_STAT[market]
@@ -185,12 +269,13 @@ def project(profile: dict, market: str, line: float, *, team_rank, opp_rank, ref
     kpr_eff = kpr_avg
     if form.get("kpr") and (form.get("n") or 0) >= 5:
         kpr_eff = (1 - form_weight) * kpr_avg + form_weight * stats.shrink(form["kpr"], form["n"], kpr_avg)
-    opp_f = stats.opponent_factor(opp_rank, profile.get("ref_rank"))
+    opp_f = opp_factor if opp_factor is not None else stats.opponent_factor(opp_rank, profile.get("ref_rank"))
     role = (profile.get("role") or {}).get("label") or "rifler"
     rr = ((refs.get("by_role") or {}).get(role) or {})
     win_ratio = rr.get("win_ratio") or refs.get("win_ratio") or 1.09
     loss_ratio = rr.get("loss_ratio") or refs.get("loss_ratio") or 0.91
-    p_map = stats.p_map_win(team_rank, opp_rank)
+    if p_map is None:
+        p_map = stats.p_map_win(team_rank, opp_rank)
     q = q_for_pmap(p_map)
     scen = map_scorelines(q)
     d = dispersion or refs.get("dispersion") or DEFAULT_DISPERSION
@@ -220,13 +305,24 @@ def project(profile: dict, market: str, line: float, *, team_rank, opp_rank, ref
     if stat == "headshots":
         hs = profile.get("hs_pct") or refs.get("hs_pct") or 0.5
         pmf = thin(pmf, hs)
+    pmf = [float(x) for x in pmf]                 # plain floats out of numpy, for every caller and JSON
     tot = sum(pmf) or 1.0
     mean = sum(k * p for k, p in enumerate(pmf)) / tot
-    lp = line_probs(pmf, line)
+    fair = float(fair_line(pmf))
+    lp = {k: float(v) for k, v in line_probs(pmf, line).items()}
+    po = lp["p_over_settled"]
+    # the lean and the edge come from the fair line, so they agree by
+    # construction (operator 2026-10-12); fair_line's definition makes the
+    # settled probability agree with it too (tests pin both)
+    lean = "OVER" if (fair > float(line) or (fair == float(line) and po >= 0.5)) else "UNDER"
+    p_lean = po if lean == "OVER" else 1.0 - po
+    cal = calib if calib is not None else CALIB.get(market)
+    conf = calibrated(p_lean, cal)
     return {
         "market": market, "line": float(line), "mean": round(mean, 3),
+        "projection": round(fair, 2), "edge": round(fair - float(line), 2),
         **{k: round(v, 4) for k, v in lp.items()},
-        "lean": "OVER" if lp["p_over_settled"] >= 0.5 else "UNDER",
+        "lean": lean, "p_lean": round(p_lean, 4), "confidence": int(round(100 * conf)),
         "model_version": MODEL_VERSION,
         "inputs": {
             "kpr_avg": round(kpr_avg, 4), "kpr_eff": round(kpr_eff, 4), "opp_factor": round(opp_f, 4),
@@ -272,9 +368,49 @@ def log_shadow(rows: list) -> int:
 
 
 def run_shadow(books=None, since_days: int = 180) -> dict:
-    """Fetch CS2 lines through the books layer, join them to bo3 players,
-    project every line the store can support, and log the projections in
-    SHADOW. Returns a report; never posts, never raises."""
+    """Fetch CS2 lines through the books layer, project every line with the
+    SAME path the Board and the Projections tab use (esports/cs2/service.py:
+    Elo strength, calibrated confidence — FREEZE_LOG 108) and log them to
+    cs2_shadow, where the esports job grades them: the CS2 record, every
+    market (live or not), per model version. Never posts, never raises."""
+    from . import lines, service, store
+    rep = {"offers": 0, "projected": 0, "logged": 0, "skipped": {}}
+    try:
+        if not store.ready() and store.init() is None:
+            rep["error"] = "no store"
+            return rep
+        offers, fetch_rep = lines.fetch_lines(books or lines.BOOKS)
+        rep["books"] = fetch_rep
+        rep["offers"] = len(offers)
+        out = []
+        for off in offers:
+            pr = service.project(off.get("player"), off.get("market"), off.get("line"),
+                                 team=off.get("team"), opponent=off.get("opponent"))
+            if not pr or pr.get("lean") is None:
+                rep["skipped"]["unpriced"] = rep["skipped"].get("unpriced", 0) + 1
+                continue
+            rep["projected"] += 1
+            from src.books.schema import player_key
+            out.append({
+                "slate_date": _et_date(off.get("start")), "book": off.get("book"), "player": off.get("player"),
+                "player_key": off.get("player_key") or player_key(off.get("player")),
+                "player_id": pr.get("player_id"), "team": off.get("team"), "opponent": off.get("opponent"),
+                "match_id": None, "start": off.get("start"), "market": off.get("market"), "line": pr["line"],
+                "mean": pr["projection_mean"], "p_over": pr["p_over"], "p_under": pr["p_under"],
+                "p_push": pr["p_push"], "lean": pr["lean"], "model_version": pr["model_version"],
+                "inputs": dict(pr.get("drivers") or {}, projection=pr["projection"],
+                               confidence=pr["confidence"], edge=pr["edge"]),
+            })
+        rep["logged"] = log_shadow(out)
+        return rep
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        log.exception("cs2 run_shadow failed: %s", exc)
+        rep["error"] = str(exc)[:200]
+        return rep
+
+
+def run_shadow_skeleton(books=None, since_days: int = 180) -> dict:
+    """The 11/23 rank-based shadow pass, kept for reference; not scheduled."""
     from . import lines, store
     rep = {"offers": 0, "joined": 0, "projected": 0, "logged": 0, "skipped": {}}
     try:

@@ -93,13 +93,86 @@ def _tennis_values() -> dict:
 
 
 # ── ours ─────────────────────────────────────────────────────────────────────
-def ours(sport: str) -> dict:
-    """{(player_key, market): our row} from the published board for the sport's
-    current slate. Prefers the PrizePicks row, then Underdog."""
+def ours(sport: str, groups: list = None) -> dict:
+    """{(player_key, market): our row} — our model's number for every prop it
+    priced on the sport's current slate. Prefers the PrizePicks row, then
+    Underdog.
+
+    FREEZE_LOG 107 (operator 11/24: "the logic that provides the lean seems to
+    only come from L5, L10, etc, projection logic ... need to be used for every
+    sport present"):
+      - NBA / NFL: the published board's plays AND every other line the bot's
+        scans priced (the nbapp:/nflpp: store, src/nba_priced.py — the latest
+        pre-tip pricing), so the Board's lean comes from the model on every
+        priced line, not on the posted plays only. The published row wins
+        where both exist;
+      - the new sports: their model through src/sportmodels.py, live sports and
+        markets only (each shown once its backtest passed)."""
     if sport == "tennis":
         return _tennis_ours()
+    try:
+        from src import sportmodels as _sm
+        if sport in _sm.REGISTRY:
+            return _sm.price_board(sport, groups or [])
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        log.warning("feed: %s model unavailable: %s", sport, str(exc)[:160])
+        return {}
     if sport not in OUR_MARKET:
         return {}
+    out = _published_ours(sport)
+    for k, v in _priced_ours(sport).items():
+        out.setdefault(k, v)
+    return out
+
+
+def _priced_ours(sport: str) -> dict:
+    """Every line the bot's NBA / NFL scans priced for the coming slate(s)
+    (src/nba_priced.py, src/nfl_priced.py: one row per (slate, book, player,
+    prop), the latest pre-tip pricing). READ ONLY."""
+    hit = _memo.get(("priced-ours", sport))
+    if hit is not None:
+        return hit
+    out = {}
+    try:
+        import datetime as _dt
+        from zoneinfo import ZoneInfo
+        from src import database
+        prefix = {"nba": "nbapp:", "nfl": "nflpp:"}[sport]
+        today = _dt.datetime.now(ZoneInfo("America/New_York")).date()
+        days = 1 if sport == "nba" else 7                 # the NBA slate is a night; the NFL's a week
+        rows = []
+        for d in range(days + 1):
+            rows.extend(database.cache_values_with_prefix(f"{prefix}{(today + _dt.timedelta(days=d)).isoformat()}:",
+                                                          limit=6000) or [])
+        rank = {"prizepicks": 0, "underdog": 1}
+        for r in rows:
+            if r.get("status") not in (None, "pending"):
+                continue
+            # NBA rows say prop / projection / tipoff; NFL rows prop_type /
+            # model_projection / kickoff (11/24 production rows)
+            prop = r.get("prop") or r.get("prop_type")
+            mk = OUR_MARKET[sport].get(prop)
+            proj = H.num(r.get("projection") if r.get("projection") is not None else r.get("model_projection"))
+            ln = H.num(r.get("line"))
+            if not mk or proj is None or ln is None:
+                continue
+            k = (player_key(r.get("player") or ""), mk)
+            prev = out.get(k)
+            if prev and rank.get(prev.get("book"), 9) <= rank.get(r.get("book"), 9):
+                continue
+            out[k] = {"projection": proj, "line": ln, "book": r.get("book"),
+                      "lean": str(r.get("lean") or "").upper() or None,
+                      "confidence": H.num(r.get("confidence")),
+                      "edge": round(proj - ln, 2), "opponent": r.get("opponent") or None,
+                      "team": r.get("team") or None, "position": r.get("position") or None,
+                      "tipoff": r.get("tipoff") or r.get("kickoff"), "prop": prop, "priced": True}
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: %s priced lines unavailable: %s", sport, str(exc)[:160])
+    return _memo.put(("priced-ours", sport), out)
+
+
+def _published_ours(sport: str) -> dict:
+    """The published board's plays (database.nba_board / nfl_board)."""
     try:
         from src import database
         if sport == "nba":
@@ -426,7 +499,7 @@ def cards(sport: str, groups: list, budget_s: float = 40.0, mine: dict = None) -
     """The merged board's rows with `ours` and `hits` attached. Hit windows are
     computed until the time budget runs out; the rest carry hits None and fill
     on the next call (memoised 5 min)."""
-    mine = ours(sport) if mine is None else mine
+    mine = ours(sport, groups) if mine is None else mine
     t_end = time.time() + budget_s
     out = []
     for g in groups or []:

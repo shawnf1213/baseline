@@ -5,7 +5,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { router } from 'expo-router'
 import { useSport } from '@/lib/sports'
-import { CLASSIC, Pick, Prefs, SPORTS, fetchFeed, loadPrefs, loadSlip, pickId, savePrefs, saveSlip } from './data'
+import { CLASSIC, ModelSport, Pick, Prefs, SPORTS, fetchFeed, fetchModelCatalog, loadPrefs, loadSlip, pickId,
+         savePrefs, saveSlip } from './data'
 
 export type FeedState = { rows?: any[]; total?: number; at?: number; loading?: boolean; error?: string | null }
 export type SubKey = 'board' | 'project' | 'picks' | 'sheets' | 'insights' | 'players'
@@ -29,6 +30,9 @@ type Ctx = {
   closeProp: () => void
   projectParams: Record<string, string> | null
   project: (prefill: Record<string, string> | null) => void
+  // the new sports whose model is live (/api/models) — their Projections tab
+  models: ModelSport[]
+  modelFor: (sport: string) => ModelSport | null
 }
 
 const RevCtx = createContext<Ctx | null>(null)
@@ -44,7 +48,16 @@ export function RevampProvider({ children }: { children: ReactNode }) {
   const [slip, setSlipState] = useState<Pick[]>([])
   const [open, setOpen] = useState<any | null>(null)
   const [projectParams, setProjectParams] = useState<Record<string, string> | null>(null)
+  const [models, setModels] = useState<ModelSport[]>([])
   const inflight = useRef<Record<string, boolean>>({})
+
+  useEffect(() => {
+    if (!ready) return undefined
+    const ac = new AbortController()
+    fetchModelCatalog(ac.signal).then(setModels).catch(() => {})
+    return () => ac.abort()
+  }, [ready])
+  const modelFor = useCallback((s: string) => models.find(m => m.sport === s) || null, [models])
 
   useEffect(() => {
     let alive = true
@@ -122,6 +135,7 @@ export function RevampProvider({ children }: { children: ReactNode }) {
     if (!prefill) return
     setProjectParams({ ...prefill, t: String(Date.now()) })
     if (CLASSIC.includes(prefill.sport)) { setSportState(prefill.sport); classic.setSport(prefill.sport as any) }
+    else if (prefill.sport) setSportState(prefill.sport)                // a new sport's model
     setOpen(null)
     setSub('project')
     router.navigate('/(tabs)')
@@ -129,9 +143,9 @@ export function RevampProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     ready, prefs, setPrefs, sport, setSport, sportOrder, sub, setSub, feeds, loadFeed,
-    slip, setSlip, togglePick, open, openProp, closeProp, projectParams, project,
+    slip, setSlip, togglePick, open, openProp, closeProp, projectParams, project, models, modelFor,
   }), [ready, prefs, setPrefs, sport, setSport, sportOrder, sub, feeds, loadFeed, slip, setSlip, togglePick,
-       open, openProp, closeProp, projectParams, project])
+       open, openProp, closeProp, projectParams, project, models, modelFor])
   return <RevCtx.Provider value={value}>{children}</RevCtx.Provider>
 }
 

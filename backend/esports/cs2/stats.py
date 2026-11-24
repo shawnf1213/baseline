@@ -201,6 +201,93 @@ def opponent_factor(opp_rank, reference_rank, alpha: float = ALPHA_OPP, clamp=OP
     return max(clamp[0], min(clamp[1], f))
 
 
+# ── strength from results: a walk-forward map Elo (FREEZE_LOG 107) ──────────
+# bo3's rank is TODAY's rank: in a backtest it leaks the future into every past
+# match (a team that rose to #5 in November is "#5" in September). The model
+# must be judged on what it could have known, so strength comes from results
+# up to the match — an Elo over MAPS (each map is a result; a 2-1 series is
+# three), the same idea as tennis's Elo. Production computes it the same way
+# from the stored maps, so what is shown is what was backtested.
+ELO_BASE = 1500.0
+ELO_K = 24.0            # per map, an established team
+ELO_K_NEW = 40.0        # a team's first ELO_NEW_MAPS maps: learn fast
+ELO_NEW_MAPS = 10
+ELO_OPP_GAMMA = 0.30    # opponent factor elasticity: f = exp(-γ · (R_opp − R_ref) / 400)
+
+
+class EloBook:
+    """Ratings over time. `feed(maps)` replays finished maps in time order;
+    `at(team, iso)` is the team's rating BEFORE `iso` (the base before its first
+    map). Pure Python, no store access."""
+
+    def __init__(self, k: float = ELO_K, k_new: float = ELO_K_NEW, new_maps: int = ELO_NEW_MAPS):
+        self.k, self.k_new, self.new_maps = k, k_new, new_maps
+        self.now = {}                 # team -> rating after its latest map
+        self.n = defaultdict(int)     # team -> maps played
+        self.line = defaultdict(list)  # team -> [(iso, rating_after)] in time order
+
+    def feed(self, maps) -> "EloBook":
+        rows = [g for g in maps if g.get("winner_team_id") and g.get("team1_id") and g.get("team2_id")
+                and (g.get("begin_at") or g.get("date"))]
+        rows.sort(key=lambda g: g.get("begin_at") or g.get("date"))
+        for g in rows:
+            a, b = g["team1_id"], g["team2_id"]
+            ra, rb = self.now.get(a, ELO_BASE), self.now.get(b, ELO_BASE)
+            ea = 1.0 / (1.0 + 10 ** ((rb - ra) / 400.0))
+            sa = 1.0 if g["winner_team_id"] == a else 0.0
+            ka = self.k_new if self.n[a] < self.new_maps else self.k
+            kb = self.k_new if self.n[b] < self.new_maps else self.k
+            ra2, rb2 = ra + ka * (sa - ea), rb + kb * ((1.0 - sa) - (1.0 - ea))
+            t = g.get("begin_at") or g.get("date")
+            self.now[a], self.now[b] = ra2, rb2
+            self.n[a] += 1
+            self.n[b] += 1
+            self.line[a].append((t, ra2))
+            self.line[b].append((t, rb2))
+        return self
+
+    def at(self, team, iso: str = None) -> float:
+        if team is None:
+            return ELO_BASE
+        ln = self.line.get(team) or []
+        if iso is None:
+            return ln[-1][1] if ln else ELO_BASE
+        lo, hi = 0, len(ln)
+        while lo < hi:                                  # last entry strictly before iso
+            mid = (lo + hi) // 2
+            if ln[mid][0] < iso:
+                lo = mid + 1
+            else:
+                hi = mid
+        return ln[lo - 1][1] if lo else ELO_BASE
+
+    def maps_before(self, team, iso: str = None) -> int:
+        ln = self.line.get(team) or []
+        if iso is None:
+            return len(ln)
+        return sum(1 for t, _ in ln if t < iso)
+
+
+def p_map_elo(r_team: float, r_opp: float) -> float:
+    """P(team wins a map) from the two ratings."""
+    return 1.0 / (1.0 + 10 ** ((r_opp - r_team) / 400.0))
+
+
+def opponent_factor_elo(r_opp: float, r_ref: float, gamma: float = ELO_OPP_GAMMA, clamp=OPP_CLAMP) -> float:
+    """The opponent weight factor on KPR from ratings: an opponent stronger than
+    the ones the player's rate was earned against pulls it down. 200 Elo above
+    his usual opponents: exp(-0.30 × 0.5) = 0.86 (clamped at 0.85)."""
+    f = math.exp(-gamma * (float(r_opp) - float(r_ref)) / 400.0)
+    return max(clamp[0], min(clamp[1], f))
+
+
+def ref_elo(rows, elo: "EloBook") -> float:
+    """Mean rating of the opponents in a player's sample, each at the time of
+    that map — what his KPR was earned against."""
+    rs = [elo.at(r.get("opponent_id"), r.get("date")) for r in rows if r.get("opponent_id")]
+    return (sum(rs) / len(rs)) if rs else ELO_BASE
+
+
 # ── role ─────────────────────────────────────────────────────────────────────
 def team_game_totals(all_rows) -> dict:
     """{(game_id, team_id): {first_kills, kills, assists}} — the denominator
@@ -368,11 +455,14 @@ def hit_windows(rows, market: str, line: float, windows=(5, 10, 20), opponent_id
 
 
 # ── everything about one player, in one dict ─────────────────────────────────
-def player_profile(rows, all_rows=None, teams: dict = None, league: dict = None, valve: dict = None) -> dict:
-    """The model's player inputs from his per-map rows."""
+def player_profile(rows, all_rows=None, teams: dict = None, league: dict = None, valve: dict = None,
+                   totals: dict = None, elo: "EloBook" = None) -> dict:
+    """The model's player inputs from his per-map rows. `totals` (team-game
+    first-kill totals) may be passed precomputed; `elo` adds `ref_elo`, the
+    mean strength of the opponents his rates were earned against."""
     all_rows = all_rows if all_rows is not None else rows
     league = league or league_refs(all_rows)
-    totals = team_game_totals(all_rows)
+    totals = totals if totals is not None else team_game_totals(all_rows)
     overall = kpr(rows)
     n = len(_num(rows, "kills"))
     return {
@@ -385,6 +475,7 @@ def player_profile(rows, all_rows=None, teams: dict = None, league: dict = None,
         "form": recent_form(rows),
         "role": role_proxy(rows, totals, league),
         "ref_rank": ref_rank(rows, teams or {}, valve),
+        "ref_elo": ref_elo(rows, elo) if elo is not None else None,
         "team_id": next((r.get("team_id") for r in sorted(rows, key=lambda r: r.get("date") or "",
                                                           reverse=True) if r.get("team_id")), None),
     }

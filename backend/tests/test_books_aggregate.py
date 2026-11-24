@@ -348,6 +348,45 @@ class AccountFeatures(unittest.TestCase):
             self.assertEqual(_main._account_features({"sub": "111"}), [])
 
 
+class PricedOurs(unittest.TestCase):
+    """FREEZE_LOG 107: the Board's lean comes from the model on every line the
+    NBA / NFL scans priced, not only the published plays."""
+
+    def test_every_priced_line_and_the_published_row_wins(self):
+        from src import database
+        from src.books import feed
+        nba = [{"player": "Luka Doncic", "prop": "pts", "line": 30.5, "projection": 32.1, "lean": "over",
+                "confidence": 61.0, "book": "underdog", "status": "pending", "opponent": "MIN"},
+               {"player": "Luka Doncic", "prop": "pts", "line": 31.5, "projection": 32.1, "lean": "OVER",
+                "confidence": 58.0, "book": "prizepicks", "status": "pending"},
+               {"player": "Kyrie Irving", "prop": "ast", "line": 5.5, "projection": 4.9, "lean": "UNDER",
+                "confidence": 57.0, "book": "prizepicks", "status": "graded"}]            # settled: not shown
+        nfl = [{"player": "Josh Allen", "prop_type": "pass_yards", "line": 245.5, "model_projection": 262.0,
+                "lean": "OVER", "confidence": 63.0, "book": "prizepicks", "status": "pending",
+                "kickoff": "2026-11-26T18:00:00Z"}]
+        def fake(prefix, limit=50000):
+            if prefix.startswith("nbapp:"):
+                return nba
+            return nfl if prefix.startswith("nflpp:") else []
+        with mock.patch.object(database, "cache_values_with_prefix", fake), \
+             mock.patch.object(feed, "_memo", feed.H.Memo(300)), \
+             mock.patch.object(feed, "_published_ours", lambda s: {}):
+            got = feed._priced_ours("nba")
+            self.assertEqual(set(got), {("luka doncic", "points")})
+            self.assertEqual((got[("luka doncic", "points")]["book"], got[("luka doncic", "points")]["line"]),
+                             ("prizepicks", 31.5))                        # PrizePicks first, as published
+            self.assertEqual(got[("luka doncic", "points")]["edge"], 0.6)
+            g2 = feed._priced_ours("nfl")
+            self.assertEqual(g2[("josh allen", "pass_yds")]["projection"], 262.0)
+            self.assertEqual(g2[("josh allen", "pass_yds")]["tipoff"], "2026-11-26T18:00:00Z")
+        with mock.patch.object(feed, "_published_ours", lambda s: {("luka doncic", "points"): {"line": 29.5}}), \
+             mock.patch.object(feed, "_priced_ours", lambda s: {("luka doncic", "points"): {"line": 31.5},
+                                                                 ("kyrie irving", "assists"): {"line": 5.5}}):
+            mine = feed.ours("nba")
+            self.assertEqual(mine[("luka doncic", "points")]["line"], 29.5)   # the published play wins
+            self.assertIn(("kyrie irving", "assists"), mine)
+
+
 class Store(unittest.TestCase):
     def setUp(self):
         self.eng = create_engine("sqlite://", connect_args={"check_same_thread": False},

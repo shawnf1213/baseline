@@ -69,7 +69,7 @@ function Movement({ history, now }: { history: Record<string, any[]>; now: numbe
 
 export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[] }) {
   const th = useTheme()
-  const { closeProp, openProp, togglePick, slip, project, prefs } = useRevamp()
+  const { closeProp, openProp, togglePick, slip, project, prefs, modelFor } = useRevamp()
   const propKey = `${feedRow.sport}|${feedRow.player_key}|${feedRow.market}`
   // The feed row draws the page at once; the prop's own read adds the
   // alternates, the last 20 games and the line's movement.
@@ -116,7 +116,13 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
   const confLabel = ({ conf: 'CONF', fair: 'FAIR %', book: 'NO-VIG %', form: 'FORM %' } as Record<string, string>)[chance?.src || ''] || 'FAIR %'
   const matchup = row.away && row.home ? `${row.away} @ ${row.home}` : row.opponent ? `vs ${row.opponent}` : ''
   const picked = slip.some(x => pickId(x) === pickId({ ...row, side }))
-  const prefill = toPrefill(row)
+  // the classic tool for tennis / NBA / NFL; a new sport's model where it is
+  // live for this market (FREEZE_LOG 108)
+  const mdl = modelFor(row.sport)
+  const prefill = toPrefill(row) || (mdl && mdl.markets.some(m => m.key === row.market) ? {
+    sport: row.sport, player: row.player, market: row.market,
+    line: String(row.ours?.line ?? row.line ?? ''), opponent: row.ours?.opponent || row.opponent || '',
+    team: row.team || '' } : null)
 
   return (
     <View>

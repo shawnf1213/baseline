@@ -9,11 +9,12 @@ import { PropDetail } from '@/revamp/PropDetail'
 import { InsightsList, PlayersList, SheetsList } from '@/revamp/Screens'
 import { useRevamp } from '@/revamp/state'
 import { CLASSIC } from '@/revamp/data'
+import { ModelProject } from '@/revamp/ModelProject'
 import { ProjectBody } from './project'
 import { PicksBody } from './picks'
 
 export default function Props() {
-  const { sub, open, sport, feeds, projectParams } = useRevamp()
+  const { sub, open, sport, feeds, projectParams, modelFor } = useRevamp()
   const rows = feeds[sport]?.rows || []
   if (open) {
     const openRow = rows.find((r: any) => r.player_key === open.player_key && r.market === open.market) || open
@@ -27,15 +28,19 @@ export default function Props() {
       </Ground>
     )
   }
-  // Projections and Picks cover the model's sports; elsewhere they fall back to the Board
-  const eff = (sub === 'project' || sub === 'picks') && !CLASSIC.includes(sport) ? 'board' : sub
+  // Projections covers the classic sports and every new sport whose model is
+  // live (FREEZE_LOG 108); Picks the classic sports. Elsewhere: the Board.
+  const model = CLASSIC.includes(sport) ? null : modelFor(sport)
+  const eff = (sub === 'picks' && !CLASSIC.includes(sport)) || (sub === 'project' && !CLASSIC.includes(sport) && !model)
+    ? 'board' : sub
   return (
     <Ground>
       <RevHeader subs />
       {eff === 'board' ? <Board /> : (
         <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
                     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-          {eff === 'project' ? <ProjectBody params={projectParams || {}} />
+          {eff === 'project' ? (model ? <ModelProject model={model} params={projectParams || {}} />
+            : <ProjectBody params={projectParams || {}} />)
             : eff === 'picks' ? <PicksBody />
               : eff === 'sheets' ? <SheetsList />
                 : eff === 'insights' ? <InsightsList />

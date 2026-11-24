@@ -17,6 +17,17 @@ export const fetchGames = (sport: string, signal?: AbortSignal) =>
 export const fetchPopular = (sport: string, signal?: AbortSignal) =>
   api.get<any>('/api/feed/popular', { sport }, signal, FEED_MS)
 
+// The new sports' models (FREEZE_LOG 107/108): the sports and markets whose
+// model passed its backtest and is live, player search and one projection. A
+// sport appears in the Projections tab the day it ships — no app release.
+export type ModelSport = { sport: string; label: string; markets: { key: string; label: string }[]; model_version?: string }
+export const fetchModelCatalog = (signal?: AbortSignal) =>
+  api.get<any>('/api/models', undefined, signal).then((d: any) => (Array.isArray(d?.sports) ? d.sports : []) as ModelSport[])
+export const searchModelPlayers = (sport: string, query: string, signal?: AbortSignal) =>
+  api.get<any[]>(`/api/models/${sport}/search`, { query }, signal)
+export const projectModel = (sport: string, body: Record<string, any>) =>
+  api.price<any>(`/api/models/${sport}/project`, body)
+
 // Books: a monogram in the book's colour (no logos — their marks are theirs).
 export type BookInfo = { label: string; short: string; color: string; kind: string }
 export const BOOKS: Record<string, BookInfo> = {

@@ -800,7 +800,7 @@ async def _feed_props_compute(s: str, market, lim: int) -> dict:
     # ranked BEFORE the cut (11/23: the first 400 by start time dropped most of
     # the slate): our priced props first, then the best value, then most books
     try:
-        mine = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.ours, s), timeout=20.0)
+        mine = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.ours, s, rows), timeout=30.0)
     except Exception:  # noqa: BLE001
         mine = {}
     total = len(rows)
@@ -813,6 +813,83 @@ async def _feed_props_compute(s: str, market, lim: int) -> dict:
         cards = [dict(g, ours=None, hits=None) for g in rows]
     return {"sport": s, "at": b.get("at"), "n": len(cards), "total": total,
             "rows": [_books_row(c, 0) for c in cards], "status": b.get("status") or {}}
+
+
+# ── the new sports' projection models (FREEZE_LOG 107; src/sportmodels.py) ──
+# Operator 11/24: every sport on the Board gets projection logic "catered to the
+# given sport or esport", shown to members as each model passes its backtest.
+# These routes answer only for LIVE sports and markets; anything else is an
+# empty answer, never an error (rule 2).
+@app.get("/api/models")
+async def models_catalog():
+    """The sports and markets the Projections tab offers beyond tennis / NBA /
+    NFL. The app and the website read this, so a sport that ships appears
+    without an app release."""
+    from src import sportmodels as _sm
+    return {"sports": _sm.catalog()}
+
+
+@app.get("/api/models/status")
+async def models_status(req: Request):
+    if not is_service_request(req):
+        raise HTTPException(status_code=401, detail="service token required")
+    from src import sportmodels as _sm
+    return _sm.status()
+
+
+@app.get("/api/models/{sport}/search")
+async def models_search(sport: str, query: str = "", limit: int = 20):
+    if not query or len(query.strip()) < 2:
+        return []
+    from src import sportmodels as _sm
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(
+            None, _sm.search, (sport or "").lower(), query.strip(), max(1, min(int(limit or 20), 50))), timeout=20.0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("models search failed (%s): %s", sport, exc)
+        return []
+
+
+@app.get("/api/models/{sport}/player")
+async def models_player(sport: str, player: str = "", n: int = 20):
+    if not player:
+        return {"player": "", "games": []}
+    from src import sportmodels as _sm
+    loop = asyncio.get_event_loop()
+    try:
+        games = await asyncio.wait_for(loop.run_in_executor(
+            None, _sm.player_log, (sport or "").lower(), player, max(1, min(int(n or 20), 50))), timeout=20.0)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("models player failed (%s): %s", sport, exc)
+        games = []
+    return {"player": player, "games": games}
+
+
+@app.post("/api/models/{sport}/project")
+async def models_project(request: Request, sport: str, payload: dict = Body(...)):
+    """Price one prop for a named player with the sport's model. {} when it
+    cannot be priced (not live, unknown player, too little history)."""
+    from src import sportmodels as _sm
+    s = (sport or "").lower()
+    player = (payload.get("player") or "").strip()
+    market = (payload.get("market") or "").strip()
+    line = payload.get("line")
+    if not player or not market:
+        raise HTTPException(status_code=400, detail="player and market are required")
+    _slow_mode_check(request)
+    ln = float(line) if isinstance(line, (int, float)) else None
+    ctx = {k: payload.get(k) for k in ("team", "opponent", "start", "home") if payload.get(k) not in (None, "")}
+    loop = asyncio.get_event_loop()
+    try:
+        return await asyncio.wait_for(loop.run_in_executor(None, lambda: _sm.project(s, player, market, ln, **ctx)),
+                                      timeout=60.0)
+    except asyncio.TimeoutError:
+        logger.error("models project TIMED OUT | %s %s %s", s, player, market)
+        return {"error": "timeout"}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("models project failed (%s): %s", s, exc)
+        return {}
 
 
 @app.get("/api/books/games")
