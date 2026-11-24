@@ -45,7 +45,7 @@ _Session = None
 _own_engine = False
 
 try:
-    from sqlalchemy import (Column, Float, Integer, String, Text, UniqueConstraint,
+    from sqlalchemy import (BigInteger, Column, Float, Integer, String, Text, UniqueConstraint,
                             create_engine, func, inspect, select, text)
     from sqlalchemy.orm import declarative_base, sessionmaker
     from sqlalchemy.pool import StaticPool
@@ -94,7 +94,7 @@ if _SA_OK:
 
     class Dota2Game(Base):
         __tablename__ = "dota2_games"
-        id = Column(Integer, primary_key=True, autoincrement=False)    # OpenDota match_id
+        id = Column(BigInteger, primary_key=True, autoincrement=False)    # OpenDota match_id (~8.6e9: past int4)
         series_id = Column(Integer, index=True)
         series_type = Column(Integer)
         game_number = Column(Integer)                # 1 = map 1 of the series (store.rebuild_series)
@@ -114,8 +114,8 @@ if _SA_OK:
 
     class Dota2PlayerGame(Base):
         __tablename__ = "dota2_player_games"
-        match_id = Column(Integer, primary_key=True, autoincrement=False)
-        account_id = Column(Integer, primary_key=True, autoincrement=False)
+        match_id = Column(BigInteger, primary_key=True, autoincrement=False)
+        account_id = Column(BigInteger, primary_key=True, autoincrement=False)
         series_id = Column(Integer, index=True)
         game_number = Column(Integer)
         start_time = Column(Integer, index=True)
@@ -146,7 +146,7 @@ if _SA_OK:
 
     class Dota2Player(Base):
         __tablename__ = "dota2_players"
-        id = Column(Integer, primary_key=True, autoincrement=False)    # OpenDota account_id
+        id = Column(BigInteger, primary_key=True, autoincrement=False)    # OpenDota account_id
         name = Column(String, index=True)
         team_id = Column(Integer, index=True)
         team_name = Column(String)
@@ -167,7 +167,7 @@ if _SA_OK:
         book = Column(String)
         player = Column(String)
         player_key = Column(String, index=True)
-        player_id = Column(Integer)
+        player_id = Column(BigInteger)
         team = Column(String)
         opponent = Column(String)
         series_id = Column(Integer)
@@ -198,6 +198,33 @@ def _now() -> str:
 
 
 # ── engine ───────────────────────────────────────────────────────────────────
+# OpenDota match ids (~8.6e9) overflow Postgres int4. The first production
+# deploy (11/24, 16:33) created these tables with INTEGER ids and every game
+# insert failed ("integer out of range" surfacing as an autoflush error); SQLite,
+# where the backtest ran, has 64-bit integers. create_all never alters an
+# existing column, so on Postgres the id columns are widened here: ALTER ...
+# TYPE BIGINT is lossless and a no-op once applied (checked first).
+_WIDE = (("dota2_games", "id"), ("dota2_player_games", "match_id"), ("dota2_player_games", "account_id"),
+         ("dota2_players", "id"), ("dota2_shadow", "player_id"))
+
+
+def _widen_ids(eng) -> None:
+    try:
+        if eng.dialect.name != "postgresql":
+            return
+        from sqlalchemy import text
+        with eng.begin() as conn:
+            for table, col in _WIDE:
+                kind = conn.execute(text("SELECT data_type FROM information_schema.columns "
+                                         "WHERE table_name = :t AND column_name = :c"),
+                                    {"t": table, "c": col}).scalar()
+                if kind and kind != "bigint":
+                    conn.execute(text(f'ALTER TABLE "{table}" ALTER COLUMN "{col}" TYPE BIGINT'))
+                    log.warning("dota2 store: widened %s.%s to BIGINT", table, col)
+    except Exception as exc:  # noqa: BLE001 — rule 2: inserts will say why if this failed
+        log.warning("dota2 store: id widening failed: %s", str(exc)[:200])
+
+
 def init(url: str = None):
     """Bind the store to an engine and create its tables. Returns the engine
     or None — never raises."""
@@ -225,6 +252,7 @@ def init(url: str = None):
         if eng is None:
             return None
         Base.metadata.create_all(eng)
+        _widen_ids(eng)
         if _engine is not None and _engine is not eng and _own_engine:
             try:
                 _engine.dispose()

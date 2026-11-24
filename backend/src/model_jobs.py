@@ -67,8 +67,12 @@ def _run(sport: str, kind: str, kw: dict) -> None:
     try:
         mod = importlib.import_module(JOBS[sport]["module"])
         rep = mod.run(**kw)
-        st[kind] = {"at": time.time(), "report": {k: rep.get(k) for k in (
-            "window", "listed", "fetched", "stored", "failed", "seconds", "error")} if isinstance(rep, dict) else rep}
+        # the whole report, scalars only (each package names its own counters:
+        # the Dota 2 one says games_listed / player_calls / stopped, 11/24)
+        st[kind] = {"at": time.time(), "report": {k: (v if not isinstance(v, str) else v[:200])
+                                                   for k, v in rep.items()
+                                                   if not isinstance(v, (list, dict)) or k == "window"}
+                    if isinstance(rep, dict) else rep}
     except Exception as exc:  # noqa: BLE001 — rule 2
         st["errors"] += 1
         st["last_error"] = f"{kind}: {str(exc)[:160]}"
@@ -100,7 +104,13 @@ def start(enabled: bool = None) -> bool:
             now = time.time()
             for s in sports:
                 if now - last[s] >= JOBS[s]["every_h"] * 3600:
-                    _run(s, "refresh", JOBS[s]["refresh"])
+                    # a store that is still not current (a first pass that was
+                    # cut short — Dota 2's stored no games on 11/24) gets the
+                    # resumable deep pass again, not just the last few days
+                    if _ready(s):
+                        _run(s, "refresh", JOBS[s]["refresh"])
+                    else:
+                        _run(s, "deep", JOBS[s]["deep"])
                     last[s] = now
             time.sleep(60)
 

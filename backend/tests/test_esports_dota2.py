@@ -725,3 +725,15 @@ class BacktestHelpers(unittest.TestCase):
         self.assertEqual(s["pass"], all(s["criteria"].values()))
         self.assertAlmostEqual(s["hit"], s["hit_same"], places=9)              # the L10 leans on every row
         self.assertEqual(backtest.summarize([]), {"n": 0})
+
+
+class WideIds(unittest.TestCase):
+    """11/24: OpenDota match ids (~8.6e9) overflowed Postgres int4 and every
+    production game insert failed; the id columns are BIGINT."""
+
+    def test_ids_are_bigint(self):
+        from sqlalchemy import BigInteger
+        from esports.dota2 import store as ds
+        for table, col in ds._WIDE:
+            cls = next(c for c in ds.TABLES.values() if c.__tablename__ == table)
+            self.assertIsInstance(cls.__table__.c[col].type, BigInteger, (table, col))
