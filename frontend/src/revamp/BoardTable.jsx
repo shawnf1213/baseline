@@ -40,7 +40,7 @@ function boardRow(r) {
     nBooks: r.n_books || Object.keys(r.books || {}).length, lo, hi,
     fair: r.fair ? r.fair[lean] : null,
     l5: flip(h.l5?.pct), l10: flip(h.l10?.pct), l20: flip(h.l20?.pct), h2h: flip(h.h2h?.pct), szn: flip(h.szn?.pct),
-    v10: h.v10 || null, hitsAt: r.line,
+    v10: h.v10 || null, hitsAt: h.at ?? r.line, consensus: r.line,
   }
 }
 
@@ -73,12 +73,13 @@ function ConfCell({ c }) {
   )
 }
 
-function BestCell({ b, lean, line, hitsAt, ev }) {
+function BestCell({ b, lean, line, ev }) {
   if (!b.best) return <span style={{ color: T.muted2 }}>—</span>
   const m = bookMeta(b.best.book)
+  // the best price is at the books' consensus number; name it when it is not the row's
   return (
     <span style={{ display: 'block', lineHeight: 1.25 }}>
-      <b style={{ color: T.white, fontVariantNumeric: 'tabular-nums' }}>{lean === 'under' ? 'U' : 'O'}{hitsAt !== line ? ` ${fmtLine(hitsAt)}` : ''} {fmtAm(b.best.price)}</b>
+      <b style={{ color: T.white, fontVariantNumeric: 'tabular-nums' }}>{lean === 'under' ? 'U' : 'O'}{b.consensus !== line ? ` ${fmtLine(b.consensus)}` : ''} {fmtAm(b.best.price)}</b>
       <span style={{ display: 'block', fontSize: 11, color: m.color, fontWeight: 700 }}>
         {m.short}{ev != null ? <span style={{ color: ev >= 0 ? LEAN.over : T.muted2, marginLeft: 6 }}>EV {ev >= 0 ? '+' : ''}{(ev * 100).toFixed(1)}%</span> : null}
       </span>
@@ -338,7 +339,7 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
                       {b.edge == null ? '—' : `${b.edge > 0 ? '+' : ''}${b.edge.toFixed(1)}`}
                     </span>
                   )
-                  case 'best': return <span key={c.key}><BestCell b={b} lean={b.lean} line={b.line} hitsAt={b.hitsAt} ev={b.bestEv} /></span>
+                  case 'best': return <span key={c.key}><BestCell b={b} lean={b.lean} line={b.line} ev={b.bestEv} /></span>
                   case 'books': return (
                     <span key={c.key} style={{ display: 'block', lineHeight: 1.25 }}>
                       <b style={{ color: T.white }}>{b.nBooks}</b>

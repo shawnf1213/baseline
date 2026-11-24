@@ -203,6 +203,70 @@ def _cs2_windows(player: str, market: str, line, team: str = None, opponent: str
         return None
 
 
+# canonical tennis market -> the classic prop name features.get_history scores
+TENNIS_PROP = {"aces": "Aces", "double_faults": "Double Faults", "total_games": "Total Games",
+               "games_won": "Player Total Games Won", "bp_won": "Break Points Won",
+               "tennis_fantasy": "Fantasy Score"}
+
+
+def _tennis_windows(player: str, market: str, line, o: dict = None):
+    """The current site's tennis read, on the board (operator 11/23: "tennis is
+    having issues pulling in L10 szn averages on the surface for the match
+    being projected"). The SAME source as the tennis prop page
+    (features.get_history): the player's match history
+    (get_player_stats_by_surface — the pricer has just read it, so it is cached),
+    each match valued by features._history_value, the resolver's own function.
+      L5 / L10 / L20  on the match's surface
+      H2H             against tonight's opponent, every surface
+      SZN             this calendar year, every surface
+    Only for a row our pricer resolved (it carries the player id, tour and
+    surface); a Fantasy Score row only on the PrizePicks formula."""
+    base, _, only = str(market or "").partition(":")
+    prop = TENNIS_PROP.get(base)
+    o = o or {}
+    pid, tour, surf = o.get("player_id"), (o.get("tour") or "ATP"), (o.get("surface") or "")
+    if not prop or not pid or line is None or (only and only != "prizepicks"):
+        return None
+    surf = str(surf).title()
+    opp = o.get("opponent") or ""
+    key = ("tennis", str(pid), prop, surf, float(line), opp)
+    hit = _memo.get(key)
+    if hit is not None:
+        return hit or None
+    try:
+        from src import features as F
+        data = F.get_player_stats_by_surface(pid, tour) or {}
+        field = F.PROP_FIELD.get(prop)
+        vals = []                                     # (match, value) newest first
+        for m in data.get("all_matches") or []:
+            v = F._history_value(m, prop, field, tour)
+            if v is not None:
+                vals.append((m, v))
+        if not vals:
+            _memo.put(key, {})
+            return None
+        on_surf = [(m, v) for m, v in vals if not surf or m.get("surface") == surf]
+        sv = [v for _, v in on_surf]
+        year = str(time.gmtime().tm_year)
+        szn = [v for m, v in vals if str(m.get("date") or "").startswith(year)]
+        h2h = [v for m, v in vals if opp and F._same_opponent(opp, m.get("opponent_name") or "")]
+        out = {k: _window(sv, line, n) for k, n in WINDOWS}
+        out["h2h"] = _window(h2h, line, len(h2h)) if h2h else dict(_EMPTY_W)
+        out["szn"] = _window(szn, line, len(szn)) if szn else dict(_EMPTY_W)
+        out["games"] = [{"label": str(m.get("date") or "")[5:10].replace("-", "/"),
+                         "opponent": m.get("opponent_name") or "", "value": v, "home": None}
+                        for m, v in on_surf[:20]]
+        out["avg10"], out["median10"] = H.mean(sv[:10]), H.median(sv[:10])
+        out["season_avg"] = H.mean(szn)
+        out["surface"] = surf or None
+        out["source"] = "match history"
+        return _memo.put(key, out)
+    except Exception as exc:  # noqa: BLE001 — one prop never costs the feed
+        log.warning("feed: tennis hits failed (%s %s): %s", player, market, str(exc)[:160])
+        _memo.put(key, {})
+        return None
+
+
 def _nhl_windows(player: str, market: str, line, team: str = None, opponent: str = None):
     """The NHL's own game logs (src/books/nhl_logs): L5/L10/L20, H2H against
     tonight's opponent, this season as SZN."""
@@ -374,7 +438,15 @@ def cards(sport: str, groups: list, budget_s: float = 40.0, mine: dict = None) -
         c["ours"] = o
         opp = (o or {}).get("opponent") or g.get("opponent")
         hit_market = base if (not only or only == "prizepicks") else None
-        c["hits"] = (windows(sport, g["player"], hit_market, g.get("line"), opp, g.get("team"))
-                     if hit_market and time.time() < t_end else None)
+        if sport == "tennis":
+            # our line where we priced it: the windows describe the number on the row
+            at = (o or {}).get("line") or g.get("line")
+            c["hits"] = _tennis_windows(g["player"], g["market"], at, o) if time.time() < t_end else None
+        else:
+            at = g.get("line")
+            c["hits"] = (windows(sport, g["player"], hit_market, at, opp, g.get("team"))
+                         if hit_market and time.time() < t_end else None)
+        if isinstance(c["hits"], dict):
+            c["hits"] = dict(c["hits"], at=at)          # the line the windows were counted at
         out.append(c)
     return out

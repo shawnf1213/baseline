@@ -432,3 +432,33 @@ class StaleWhileRevalidate(unittest.TestCase):
         self.assertIs(got, old)                       # no wait for the books
         self.assertEqual(calls, ["nba"])              # refreshed behind the answer
         jobs._boards.pop("nba", None)
+
+
+class TennisWindows(unittest.TestCase):
+    """feed._tennis_windows: the prop page's own history on the board — on the
+    match's surface, H2H by opponent, this year as SZN."""
+
+    def test_surface_h2h_season(self):
+        from src.books import feed
+        feed._memo.clear()
+        import time as _t
+        y = _t.gmtime().tm_year
+        matches = ([{"surface": "Clay", "date": f"{y}-10-{20 - i:02d}", "opponent_name": "Nadia Podoroska" if i == 0 else f"Opp {i}",
+                     "aces": a} for i, a in enumerate([6, 2, 5, 7, 1, 8, 3, 6, 9, 4])]
+                   + [{"surface": "Hard", "date": f"{y - 1}-08-01", "opponent_name": "Nadia Podoroska", "aces": 12}])
+        o = {"player_id": "123", "tour": "WTA", "surface": "clay", "opponent": "Nadia Podoroska", "line": 4.5}
+        from src import features as F
+        with mock.patch.object(F, "get_player_stats_by_surface", return_value={"all_matches": matches}):
+            w = feed._tennis_windows("Leyre Romero Gormaz", "aces", 4.5, o)
+        self.assertEqual((w["l5"]["hit"], w["l5"]["n"]), (3, 5))     # 6 2 5 7 1 -> three over 4.5
+        self.assertEqual(w["l10"]["n"], 10)
+        self.assertEqual(w["h2h"]["n"], 2)                            # clay this year + hard last year
+        self.assertEqual(w["szn"]["n"], 10)                           # this calendar year only
+        self.assertEqual(w["surface"], "Clay")
+        self.assertEqual(len(w["games"]), 10)                         # the surface's matches only
+
+    def test_needs_our_ids_and_the_prizepicks_formula(self):
+        from src.books import feed
+        self.assertIsNone(feed._tennis_windows("X", "aces", 4.5, {}))                     # no pricer id
+        self.assertIsNone(feed._tennis_windows("X", "tennis_fantasy:underdog", 20.5,
+                                               {"player_id": "1", "surface": "Hard"}))   # another app's formula
