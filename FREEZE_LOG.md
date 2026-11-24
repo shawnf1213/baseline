@@ -8646,3 +8646,11 @@ Built and backtested by a worktree agent (mirroring `esports/cs2`), reviewed, me
 - **Tests:** 259 pass, including `test_esports_dota2` (41).
 - **16:33.** The NCAAB deep backfill finished in production: 7,572 games in 2,054 s, 0 failed. NCAAB turned ready and joined the catalog; the feed showed 400 of 400 NCAAB rows with our number.
 - **Backend `4eef7c0e` (16:33).** NCAAF (FREEZE_LOG 110) and Dota 2 (FREEZE_LOG 111) went out, and `BOOKS_POLL_SPORTS` (now including `cbb,cfb`) took effect. Their deep backfills run after boot; NHL and NCAAB, already current, only refresh.
+- **17:00. NCAAF turned ready:** its deep backfill stored 1,780 games in 775 s with 0 failed, and the feed shows 122 of 400 NCAAF rows with our number (Rush Yards 99, Rush+Rec 23). NHL and NCAAB only refreshed, as designed.
+- **Dota 2 did not turn ready: a Postgres-only bug.**
+  - OpenDota match ids (~8.6e9) overflow Postgres `INTEGER` (int4). Every production game insert failed; the log showed "dota2 store upsert games failed … autoflush", and the tables held 0 games, 131 leagues and 5,790 players.
+  - The backtest ran on SQLite, whose integers are 64-bit, so it never showed.
+  - **Fix:** match, account and player ids are `BigInteger`. `store.init` widens the columns the first deploy created in place (`ALTER … TYPE BIGINT`, lossless; checked before applying, a no-op afterwards). A test pins the types.
+  - The other new stores are within int4: NHL game ids ~2.03e9; ESPN ids ~4e8.
+- **Model jobs now keep each package's whole report** (Dota 2's names its own counters) **and re-run the resumable deep pass for a sport that is still not ready,** instead of only the 3-day refresh.
+- **Backend `d2b75d13` (17:03).**
