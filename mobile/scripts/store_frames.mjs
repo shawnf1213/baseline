@@ -34,16 +34,22 @@ const SIZES = [
   { name: '6.5in-1242x2688', w: 1242, h: 2688 },
 ]
 
-// Headline: green line, white line. Tagline: green line, white line.
+// 1.4 (FREEZE_LOG 105): the revamp. Each frame wears the sport on its screen
+// (operator 11/23: "every sport and esport should have colors matching the
+// sport", no rainbow) — c1 leads (headline line, glow), c2 is the second
+// light. Headline: coloured line, white line. Tagline: the same.
+const BRAND = { c1: '#00E676', c2: '#00E676' }
+const NBA = { c1: '#2F6FEB', c2: '#E8293F' }
+const CS2 = { c1: '#F0952D', c2: '#4A84DB' }
+const TENNIS = { c1: '#3DDC6B', c2: '#D7FF3A' }
 const FRAMES = [
-  { name: '01-hero', hero: true, shot: '01-board.png', top: ['Player props', 'projected.'],
-    sub: 'Tennis, NFL and NBA lines, priced by the Baseline model.' },
-  { name: '02-board', shot: '01-board.png', top: ['Every line', 'priced live'], foot: ['The live board', 'Top plays first'] },
-  { name: '03-pick-sheet', shot: '03-pick-sheet.png', top: ['Our number', 'vs. the line'], foot: ['Edge and confidence', 'on every prop'] },
-  { name: '04-nfl-board', shot: '06-nfl-board.png', top: ['Every prop', 'one tap deep'], foot: ['NFL lines', 'all week long'] },
-  { name: '05-research', shot: '05-research.png', top: ['Know', 'the form'], foot: ['Last 5, last 10', 'prop by prop'] },
-  // 1.3: the projection card — the whole read on one screen.
-  { name: '06-project', shot: '04-project.png', top: ['Whole read', 'one screen'], foot: ['Price any matchup', 'share in one shot'] },
+  { name: '01-hero', hero: true, shot: '01-board.png', ...BRAND, top: ['Line shop', 'every prop.'],
+    sub: 'Lines and prices from the sportsbooks and pick\u2019em apps side by side, with the Baseline projection and hit rates.' },
+  { name: '02-prop', shot: '02-prop.png', ...NBA, top: ['Our number', 'vs. the line'], foot: ['Every book', 'line movement'] },
+  { name: '03-games', shot: '03-games.png', ...NBA, top: ['Every game', 'every book'], foot: ['Moneyline, spread', 'and total'] },
+  { name: '04-pro', shot: '04-pro.png', ...NBA, top: ['Find the', 'better price'], foot: ['+EV, arbitrage', 'and middles'] },
+  { name: '05-esports', shot: '05-cs2.png', ...CS2, top: ['Esports', 'props'], foot: ['CS2 and Dota 2', 'hit rates too'] },
+  { name: '06-project', shot: '06-project.png', ...TENNIS, top: ['Full', 'projection'], foot: ['Any matchup', 'one tap away'] },
 ]
 
 // iOS-style status bar glyphs, white.
@@ -72,7 +78,7 @@ function page(f, W, H) {
         <div class="brand"><img src="${ICON}"><span>Baseline</span></div>
         <div class="h hx g">${f.top[0]}</div><div class="h hx w">${f.top[1]}</div>
         <div class="sub">${f.sub}</div>
-        <div class="chips"><span>Tennis</span><span>NFL</span><span>NBA</span></div>
+        <div class="chips"><span>NBA</span><span>NFL</span><span>Tennis</span><span>Esports</span></div>
       </div>
       <div class="tilt">${phone(shot(f.shot))}</div>
     </div>` : `
@@ -87,26 +93,24 @@ function page(f, W, H) {
     </div>`
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 ${FONTS}
-:root { --u: ${u}px; --green: #00E676; --cyan: #22D3EE; --violet: #8B5CF6; }
+:root { --u: ${u}px; --c1: ${f.c1}; --c2: ${f.c2}; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: ${W}px; height: ${H}px; background: #04060B; overflow: hidden; }
-/* 1.3: the app's colourway — blue-black ground, green / cyan / violet light,
-   the green lines in the OVER sweep (green → cyan). */
+/* 1.4: the sport's own light on the blue-black ground — no rainbow. */
 .frame { position: relative; width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column;
   padding: calc(150 * var(--u)) calc(96 * var(--u)) calc(118 * var(--u));
   background: linear-gradient(180deg, #070A12 0%, #04060B 55%, #080B14 100%); }
 .glow { position: absolute; pointer-events: none; border-radius: 50%; filter: blur(calc(40 * var(--u))); }
 .g1 { width: calc(1300 * var(--u)); height: calc(1300 * var(--u)); left: calc(10 * var(--u)); top: 34%;
-  background: radial-gradient(closest-side, rgba(0,230,118,.18), rgba(34,211,238,.06) 55%, transparent); }
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c1) 18%, transparent), transparent); }
 .g2 { width: calc(900 * var(--u)); height: calc(700 * var(--u)); left: calc(-380 * var(--u)); top: calc(-260 * var(--u));
-  background: radial-gradient(closest-side, rgba(0,230,118,.18), transparent); }
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c1) 16%, transparent), transparent); }
 .g3 { width: calc(1000 * var(--u)); height: calc(900 * var(--u)); right: calc(-520 * var(--u)); top: 18%;
-  background: radial-gradient(closest-side, rgba(139,92,246,.20), transparent); }
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c2) 15%, transparent), transparent); }
 .top, .foot, .stage { position: relative; }
 .h { font-family: BC; font-weight: 900; text-transform: uppercase; font-size: calc(172 * var(--u));
   line-height: .88; letter-spacing: calc(.5 * var(--u)); white-space: nowrap; }
-.g { color: var(--green); background: linear-gradient(90deg, var(--green), var(--cyan)); -webkit-background-clip: text;
-  background-clip: text; -webkit-text-fill-color: transparent; width: fit-content; } .w { color: #fff; }
+.g { color: var(--c1); width: fit-content; } .w { color: #fff; }
 .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
   padding: calc(72 * var(--u)) 0 calc(64 * var(--u)); }
 .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(30 * var(--u)); }
@@ -118,7 +122,7 @@ html, body { width: ${W}px; height: ${H}px; background: #04060B; overflow: hidde
 /* the phone — sized in script from the space the stage leaves */
 .device { position: relative; border-radius: var(--r0); padding: var(--ring);
   background: linear-gradient(140deg, #6b6d73 0%, #2b2c30 18%, #17181b 50%, #3a3b40 82%, #75777d 100%);
-  box-shadow: 0 calc(70 * var(--u)) calc(140 * var(--u)) rgba(0,0,0,.75), 0 0 calc(160 * var(--u)) rgba(34,211,238,.12); }
+  box-shadow: 0 calc(70 * var(--u)) calc(140 * var(--u)) rgba(0,0,0,.75), 0 0 calc(160 * var(--u)) color-mix(in srgb, var(--c1) 14%, transparent); }
 .bezel { border-radius: var(--r1); padding: var(--bez); background: #000; height: 100%; }
 .screen { position: relative; border-radius: var(--r2); overflow: hidden; background: #05070D; height: 100%;
   display: flex; flex-direction: column; }
@@ -143,9 +147,10 @@ html, body { width: ${W}px; height: ${H}px; background: #04060B; overflow: hidde
 .sub { font-family: B; font-weight: 500; color: #c9c9c9; font-size: calc(54 * var(--u)); line-height: 1.3;
   margin-top: calc(42 * var(--u)); max-width: calc(1000 * var(--u)); }
 .chips { display: flex; gap: calc(22 * var(--u)); margin-top: calc(48 * var(--u)); }
-.chips span { font-family: BC; font-weight: 800; text-transform: uppercase; color: var(--green);
+.chips span { font-family: BC; font-weight: 800; text-transform: uppercase; color: var(--c1);
   font-size: calc(46 * var(--u)); letter-spacing: calc(2 * var(--u)); padding: calc(12 * var(--u)) calc(34 * var(--u));
-  border: calc(3 * var(--u)) solid rgba(0,230,118,.55); border-radius: 999px; background: rgba(0,230,118,.08); }
+  border: calc(3 * var(--u)) solid color-mix(in srgb, var(--c1) 55%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--c1) 8%, transparent); }
 .brand { display: flex; align-items: center; gap: calc(26 * var(--u)); margin-bottom: calc(70 * var(--u)); }
 .brand img { width: calc(104 * var(--u)); height: calc(104 * var(--u)); border-radius: calc(24 * var(--u));
   box-shadow: 0 0 0 calc(2 * var(--u)) rgba(255,255,255,.08); }
