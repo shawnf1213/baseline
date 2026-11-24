@@ -37,7 +37,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .http import get_json
+from .http import Unavailable, get_json
 from .schema import GameLine, Offer, american_from_decimal, parse_american
 
 NAME = "betrivers"
@@ -354,8 +354,40 @@ def fetch(sport: str) -> list:
             continue
         ids.append(ev.get("id"))
     out = []
-    for eid in ids[:_MAX_EVENTS]:
-        payload = get_json(f"{_BASE}/betoffer/event/{eid}.json",
-                           params=dict(_Q, includeParticipants="true"))
-        out.extend(parse_event(sport, payload, now=now))
+    ids = ids[:_MAX_EVENTS]
+    # Kambi answers several events' menus in one call (betoffer/event/{a},{b},...):
+    # BATCH events per request instead of one request each — a fifth of the
+    # calls every poll. A batch that fails falls back to one call per event.
+    for i in range(0, len(ids), _BATCH):
+        chunk = [str(e) for e in ids[i:i + _BATCH] if e is not None]
+        try:
+            payload = get_json(f"{_BASE}/betoffer/event/{','.join(chunk)}.json",
+                               params=dict(_Q, includeParticipants="true"))
+            if len(chunk) > 1 and len(payload.get("betOffers") or []) >= _KAMBI_CAP:
+                raise Unavailable("batch hit Kambi's offer cap")     # truncated: read one by one
+            for sub in _split_events(payload):
+                out.extend(parse_event(sport, sub, now=now))
+        except Unavailable:
+            for eid in chunk:
+                payload = get_json(f"{_BASE}/betoffer/event/{eid}.json",
+                                   params=dict(_Q, includeParticipants="true"))
+                out.extend(parse_event(sport, payload, now=now))
     return out
+
+
+# A multi-event answer stops at 2,000 offers (11/23: five NBA games = 2,000
+# of 3,734), so two games per call, and a capped answer is re-read per event.
+_BATCH = 2
+_KAMBI_CAP = 2000
+
+
+def _split_events(payload: dict) -> list:
+    """A multi-event betoffer payload -> one single-event payload per event,
+    the shape parse_event reads."""
+    evs = (payload or {}).get("events") or []
+    if len(evs) <= 1:
+        return [payload or {}]
+    by = {}
+    for bo in payload.get("betOffers") or []:
+        by.setdefault(bo.get("eventId"), []).append(bo)
+    return [{"events": [ev], "betOffers": by.get(ev.get("id"), [])} for ev in evs]
