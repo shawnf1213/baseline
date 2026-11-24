@@ -8271,3 +8271,16 @@ in `frontend/` had changed.
 - **Deploys:**
   - backend `2321cfdd` (21:27, after the 21:20 wave);
   - website `baseline-px7zoodml` on all three hostnames.
+
+**The Board takes the current site's format (operator 21:40).** His words: "the new website should use the board format of the current one shown to users, with the new information update, the blocks are not appealing, information is also hard to read slightly".
+- `revamp/BoardTable.jsx` is the classic Screener (`mobile/Screener.jsx`): one dense row per prop, sortable columns, a pager of 30, and the round "+" for My Picks.
+- New columns:
+  - Best (price, book, EV);
+  - Books (count and line range);
+  - Fair (no-vig);
+  - L5 / L10 / L20 / H2H / SZN. At 1500 px and up all of them show; narrower desktops drop Fair, L20, H2H and SZN.
+- Phone: the screener's two-line rows with best price, books, fair, L10 bars and L5/L10/L20.
+- The line shown is ours where the model priced the prop (its projection, edge and confidence belong to it), otherwise the books' consensus. A best price at another number names that number.
+- Popular uses the same rows, with the crowd under the matchup.
+- The feed rows carry `hits.v10` (the last ten values) for the bars.
+- Deploys: backend `b39fb2ab`; website `baseline-do6j5zuhq`. Production feed: 0.6 s, bars on 311 of 400 NBA rows.
