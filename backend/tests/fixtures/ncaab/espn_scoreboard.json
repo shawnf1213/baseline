@@ -1,0 +1,242 @@
+{
+ "events": [
+  {
+   "id": "401829435",
+   "date": "2025-12-15T18:00Z",
+   "name": "Bryan Lions at Samford Bulldogs",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401829435",
+     "date": "2025-12-15T18:00Z",
+     "neutralSite": false,
+     "conferenceCompetition": false,
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "competitors": [
+      {
+       "id": "2535",
+       "homeAway": "home",
+       "score": "106",
+       "winner": true,
+       "team": {
+        "id": "2535",
+        "abbreviation": "SAM",
+        "displayName": "Samford Bulldogs",
+        "shortDisplayName": "Samford",
+        "name": "Bulldogs",
+        "location": "Samford",
+        "conferenceId": "24",
+        "isActive": true
+       }
+      },
+      {
+       "id": "2081",
+       "homeAway": "away",
+       "score": "51",
+       "winner": false,
+       "team": {
+        "id": "2081",
+        "abbreviation": "BRYN",
+        "displayName": "Bryan Lions",
+        "shortDisplayName": "Bryan",
+        "name": "Lions",
+        "location": "Bryan",
+        "isActive": false
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401813382",
+   "date": "2025-12-16T00:00Z",
+   "name": "Niagara Purple Eagles at VCU Rams",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401813382",
+     "date": "2025-12-16T00:00Z",
+     "neutralSite": false,
+     "conferenceCompetition": false,
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "competitors": [
+      {
+       "id": "2670",
+       "homeAway": "home",
+       "score": "84",
+       "winner": true,
+       "team": {
+        "id": "2670",
+        "abbreviation": "VCU",
+        "displayName": "VCU Rams",
+        "shortDisplayName": "VCU",
+        "name": "Rams",
+        "location": "VCU",
+        "conferenceId": "3",
+        "isActive": true
+       }
+      },
+      {
+       "id": "315",
+       "homeAway": "away",
+       "score": "58",
+       "winner": false,
+       "team": {
+        "id": "315",
+        "abbreviation": "NIA",
+        "displayName": "Niagara Purple Eagles",
+        "shortDisplayName": "Niagara",
+        "name": "Purple Eagles",
+        "location": "Niagara",
+        "conferenceId": "13",
+        "isActive": true
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401829375",
+   "date": "2025-12-16T01:00Z",
+   "name": "East West Phantoms at Southern Indiana Screaming Eagles",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "id": "5",
+     "name": "STATUS_CANCELED",
+     "state": "post",
+     "completed": false,
+     "description": "Canceled",
+     "detail": "Canceled",
+     "shortDetail": "Canceled"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401829375",
+     "date": "2025-12-16T01:00Z",
+     "neutralSite": false,
+     "conferenceCompetition": false,
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "id": "5",
+       "name": "STATUS_CANCELED",
+       "state": "post",
+       "completed": false,
+       "description": "Canceled",
+       "detail": "Canceled",
+       "shortDetail": "Canceled"
+      }
+     },
+     "competitors": [
+      {
+       "id": "88",
+       "homeAway": "home",
+       "score": "0",
+       "winner": null,
+       "team": {
+        "id": "88",
+        "abbreviation": "USI",
+        "displayName": "Southern Indiana Screaming Eagles",
+        "shortDisplayName": "S Indiana",
+        "name": "Screaming Eagles",
+        "location": "Southern Indiana",
+        "conferenceId": "20",
+        "isActive": true
+       }
+      },
+      {
+       "id": "3107",
+       "homeAway": "away",
+       "score": "0",
+       "winner": null,
+       "team": {
+        "id": "3107",
+        "abbreviation": "EAWE",
+        "displayName": "East West Phantoms",
+        "shortDisplayName": "East West",
+        "name": "Phantoms",
+        "location": "East West",
+        "isActive": false
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

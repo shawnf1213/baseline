@@ -1,0 +1,1318 @@
+{
+ "header": {
+  "id": "401823768",
+  "season": {
+   "year": 2026,
+   "current": false,
+   "type": 2
+  },
+  "competitions": [
+   {
+    "id": "401823768",
+    "date": "2025-12-21T03:30Z",
+    "neutralSite": true,
+    "conferenceCompetition": false,
+    "status": {
+     "type": {
+      "id": "3",
+      "name": "STATUS_FINAL",
+      "state": "post",
+      "completed": true,
+      "description": "Final",
+      "detail": "Final",
+      "shortDetail": "Final"
+     }
+    },
+    "competitors": [
+     {
+      "id": "12",
+      "homeAway": "home",
+      "score": "68",
+      "winner": true,
+      "linescores": [
+       {
+        "displayValue": "28"
+       },
+       {
+        "displayValue": "40"
+       }
+      ],
+      "team": {
+       "id": "12",
+       "abbreviation": "ARIZ",
+       "displayName": "Arizona Wildcats",
+       "location": "Arizona",
+       "name": "Wildcats",
+       "nickname": "Arizona"
+      }
+     },
+     {
+      "id": "21",
+      "homeAway": "away",
+      "score": "45",
+      "winner": false,
+      "linescores": [
+       {
+        "displayValue": "27"
+       },
+       {
+        "displayValue": "18"
+       }
+      ],
+      "team": {
+       "id": "21",
+       "abbreviation": "SDSU",
+       "displayName": "San Diego State Aztecs",
+       "location": "San Diego State",
+       "name": "Aztecs",
+       "nickname": "San Diego St"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "21",
+     "abbreviation": "SDSU"
+    },
+    "homeAway": "away",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "15-57"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "26"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "1-14"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "7"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "14-19"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "74"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "28"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "10"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "18"
+     },
+     {
+      "name": "assists",
+      "displayValue": "7"
+     },
+     {
+      "name": "steals",
+      "displayValue": "4"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "6"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "8"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "0"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "8"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "9"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "6"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "24"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "20"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "8"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "5"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "42"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "12",
+     "abbreviation": "ARIZ"
+    },
+    "homeAway": "home",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "22-58"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "38"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "6-25"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "24"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "18-27"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "67"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "52"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "20"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "32"
+     },
+     {
+      "name": "assists",
+      "displayValue": "13"
+     },
+     {
+      "name": "steals",
+      "displayValue": "5"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "3"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "11"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "0"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "11"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "2"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "9"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "32"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "14"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "26"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "5"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "53"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "team": {
+     "id": "21",
+     "abbreviation": "SDSU"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "athletes": [
+       {
+        "athlete": {
+         "id": "5176243",
+         "displayName": "Miles Heide",
+         "shortName": "M. Heide",
+         "jersey": "40",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "24",
+         "6",
+         "2-6",
+         "0-0",
+         "2-4",
+         "5",
+         "0",
+         "0",
+         "0",
+         "0",
+         "2",
+         "3",
+         "4"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5176240",
+         "displayName": "Magoon Gwath",
+         "shortName": "M. Gwath",
+         "jersey": "0",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "24",
+         "3",
+         "1-6",
+         "0-1",
+         "1-2",
+         "2",
+         "1",
+         "2",
+         "0",
+         "4",
+         "2",
+         "0",
+         "2"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5313927",
+         "displayName": "Reese Dixon-Waters",
+         "shortName": "R. Dixon-Waters",
+         "jersey": "39",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "30",
+         "8",
+         "2-10",
+         "0-4",
+         "4-4",
+         "3",
+         "2",
+         "0",
+         "0",
+         "0",
+         "1",
+         "2",
+         "3"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5313924",
+         "displayName": "Elzie Harrington",
+         "shortName": "E. Harrington",
+         "jersey": "3",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "19",
+         "4",
+         "2-7",
+         "0-1",
+         "0-0",
+         "3",
+         "0",
+         "2",
+         "0",
+         "0",
+         "1",
+         "2",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5107804",
+         "displayName": "Miles Byrd",
+         "shortName": "M. Byrd",
+         "jersey": "21",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "24",
+         "7",
+         "2-7",
+         "0-3",
+         "3-4",
+         "2",
+         "1",
+         "0",
+         "1",
+         "0",
+         "1",
+         "1",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5313925",
+         "displayName": "Tae Simmons",
+         "shortName": "T. Simmons",
+         "jersey": "8",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "15",
+         "4",
+         "2-2",
+         "0-0",
+         "0-0",
+         "5",
+         "0",
+         "1",
+         "1",
+         "0",
+         "1",
+         "4",
+         "2"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5061584",
+         "displayName": "Pharaoh Compton",
+         "shortName": "P. Compton",
+         "jersey": "5",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "15",
+         "6",
+         "2-3",
+         "0-0",
+         "2-2",
+         "3",
+         "0",
+         "1",
+         "0",
+         "2",
+         "1",
+         "2",
+         "4"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "4703399",
+         "displayName": "Jeremiah Oden",
+         "shortName": "J. Oden",
+         "jersey": "25",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "2",
+         "3",
+         "1-2",
+         "1-2",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5176241",
+         "displayName": "BJ Davis",
+         "shortName": "BJ Davis",
+         "jersey": "10",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "20",
+         "4",
+         "1-12",
+         "0-3",
+         "2-3",
+         "3",
+         "2",
+         "0",
+         "1",
+         "0",
+         "0",
+         "3",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5175973",
+         "displayName": "Sean Newman Jr.",
+         "shortName": "S. Newman Jr.",
+         "jersey": "4",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "14",
+         "0",
+         "0-2",
+         "0-0",
+         "0-0",
+         "1",
+         "1",
+         "1",
+         "1",
+         "0",
+         "0",
+         "1",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "4873147",
+         "displayName": "Taj DeGourville",
+         "shortName": "T. DeGourville",
+         "jersey": "24",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "13",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "2"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5184755",
+         "displayName": "Thokbor Majak",
+         "shortName": "T. Majak",
+         "jersey": "33",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5313926",
+         "displayName": "Raymar Gonzales",
+         "shortName": "R. Gonzales",
+         "jersey": "9",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5176251",
+         "displayName": "Latrell Davis",
+         "shortName": "L. Davis",
+         "jersey": "6",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5107803",
+         "displayName": "Cam Lawin",
+         "shortName": "C. Lawin",
+         "jersey": "7",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       }
+      ],
+      "totals": [
+       "",
+       "45",
+       "15-57",
+       "1-14",
+       "14-19",
+       "28",
+       "7",
+       "8",
+       "4",
+       "6",
+       "10",
+       "18",
+       "20"
+      ]
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "12",
+     "abbreviation": "ARIZ"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "athletes": [
+       {
+        "athlete": {
+         "id": "5311896",
+         "displayName": "Ivan Kharchenkov",
+         "shortName": "I. Kharchenkov",
+         "jersey": "8",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "29",
+         "10",
+         "3-8",
+         "1-5",
+         "3-4",
+         "2",
+         "1",
+         "2",
+         "2",
+         "0",
+         "2",
+         "0",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5041953",
+         "displayName": "Koa Peat",
+         "shortName": "K. Peat",
+         "jersey": "10",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "23",
+         "11",
+         "5-9",
+         "0-1",
+         "1-2",
+         "5",
+         "1",
+         "2",
+         "0",
+         "0",
+         "2",
+         "3",
+         "4"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5174954",
+         "displayName": "Motiejus Krivas",
+         "shortName": "M. Krivas",
+         "jersey": "13",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "25",
+         "3",
+         "0-1",
+         "0-0",
+         "3-4",
+         "13",
+         "1",
+         "2",
+         "1",
+         "3",
+         "2",
+         "11",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5082206",
+         "displayName": "Brayden Burries",
+         "shortName": "B. Burries",
+         "jersey": "5",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "25",
+         "10",
+         "4-12",
+         "1-6",
+         "1-1",
+         "3",
+         "2",
+         "0",
+         "1",
+         "0",
+         "0",
+         "3",
+         "3"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "4432737",
+         "displayName": "Jaden Bradley",
+         "shortName": "J. Bradley",
+         "jersey": "0",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": true,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "36",
+         "11",
+         "2-8",
+         "0-2",
+         "7-9",
+         "7",
+         "3",
+         "1",
+         "1",
+         "0",
+         "3",
+         "4",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5186456",
+         "displayName": "Dwayne Aristode",
+         "shortName": "D. Aristode",
+         "jersey": "2",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "16",
+         "4",
+         "1-2",
+         "1-2",
+         "1-3",
+         "4",
+         "2",
+         "1",
+         "0",
+         "0",
+         "4",
+         "0",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5105555",
+         "displayName": "Tobe Awaka",
+         "shortName": "T. Awaka",
+         "jersey": "30",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "22",
+         "9",
+         "4-6",
+         "0-0",
+         "1-2",
+         "15",
+         "1",
+         "2",
+         "0",
+         "0",
+         "6",
+         "9",
+         "2"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5311897",
+         "displayName": "Sidi Gueye",
+         "shortName": "S. Gueye",
+         "jersey": "15",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "1",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5239487",
+         "displayName": "Sven Djopmo",
+         "shortName": "S. Djopmo",
+         "jersey": "42",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "1",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5108141",
+         "displayName": "Anthony Dell'Orso",
+         "shortName": "A. Dell'Orso",
+         "jersey": "3",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "20",
+         "10",
+         "3-11",
+         "3-8",
+         "1-2",
+         "2",
+         "2",
+         "1",
+         "0",
+         "0",
+         "0",
+         "2",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "4896359",
+         "displayName": "Addison Arnold",
+         "shortName": "A. Arnold",
+         "jersey": "22",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "1",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "4702960",
+         "displayName": "Evan Nelson",
+         "shortName": "E. Nelson",
+         "jersey": "21",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": false,
+        "ejected": false,
+        "stats": [
+         "1",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ]
+       },
+       {
+        "athlete": {
+         "id": "5311898",
+         "displayName": "Mabil Mawut",
+         "shortName": "M. Mawut",
+         "jersey": "20",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5174956",
+         "displayName": "Jackson Cook",
+         "shortName": "J. Cook",
+         "jersey": "11",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5105542",
+         "displayName": "Jackson Francois",
+         "shortName": "J. Francois",
+         "jersey": "7",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       },
+       {
+        "athlete": {
+         "id": "5082287",
+         "displayName": "Bryce James",
+         "shortName": "B. James",
+         "jersey": "6",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         }
+        },
+        "starter": false,
+        "didNotPlay": true,
+        "ejected": false,
+        "stats": []
+       }
+      ],
+      "totals": [
+       "",
+       "68",
+       "22-58",
+       "6-25",
+       "18-27",
+       "52",
+       "13",
+       "11",
+       "5",
+       "3",
+       "20",
+       "32",
+       "14"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "pickcenter": [
+  {
+   "details": "ARIZ -13.5",
+   "overUnder": 153.5,
+   "spread": -13.5,
+   "overOdds": -115.0,
+   "underOdds": -105.0,
+   "provider": {
+    "id": "100",
+    "name": "DraftKings",
+    "priority": 1
+   },
+   "homeTeamOdds": {
+    "favorite": true,
+    "underdog": false,
+    "moneyLine": -1350,
+    "teamId": "12"
+   },
+   "awayTeamOdds": {
+    "favorite": false,
+    "underdog": true,
+    "moneyLine": 800,
+    "teamId": "21"
+   }
+  }
+ ]
+}
