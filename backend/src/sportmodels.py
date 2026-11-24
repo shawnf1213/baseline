@@ -224,8 +224,8 @@ def project(sport: str, player: str, market: str, line=None, **ctx) -> dict:
     except Exception as exc:  # noqa: BLE001 — rule 2
         log.warning("sportmodels: %s project failed: %s", sport, str(exc)[:200])
         return {}
-    fn = DISPLAY.get(sport)
-    if res and fn and isinstance(res.get("drivers"), dict):
+    fn = DISPLAY.get(sport) or getattr(mod, "display_drivers", None)    # a package may curate its own
+    if res and callable(fn) and isinstance(res.get("drivers"), dict):
         try:
             res = dict(res, drivers=fn(market, res["drivers"]), drivers_raw=res["drivers"])
         except Exception as exc:  # noqa: BLE001 — the raw inputs stay
