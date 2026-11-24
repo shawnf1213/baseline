@@ -8402,3 +8402,68 @@ in `frontend/` had changed.
   - It runs walk-forward on the same historical games: each game is projected from earlier data only.
   - Real captured lines are used where they exist (`book_line_moves` since 11/23); otherwise a proxy line.
   - Null results are reported plainly. At most one model release per sport per week, with `model_version` on every row.
+
+## Entry 108 — CS2 model v1 live (Kills / Headshots Map 1); our number on every priced NBA / NFL line; Projections for the new sports (operator 2026-11-24)
+
+The first model released under FREEZE_LOG 107 ("shown to members as backtests pass"). The order: CS2 → NHL → NCAAB → NCAAF → Dota 2 → Valorant → LoL. NHL and NCAAB are being built in parallel (worktree agents); the rest follow.
+
+**The registry (`src/sportmodels.py`).**
+- One place where the new sports' models plug in, with the interface in `docs/models/INTERFACE.md`: `project`, `price_board`, `search`, `player_log`, `MARKETS`, `LIVE_MARKETS`, `MODEL_VERSION`.
+- **Live per sport:** `LIVE_DEFAULT` holds the shipped state, a code change made with the release. `<SPORT>_MODEL_LIVE=0/1` overrides it; that is the rollback, set with `--skip-deploys`.
+- **Live per market:** a market that failed its backtest stays off while the rest of its sport ships.
+- Every call runs in its own error boundary and degrades to "no projection", never an error.
+- **Routes:**
+  - `GET /api/models` — the catalog the Projections tab reads, so a sport lights up with no app release;
+  - `GET /api/models/{sport}/search` and `/player`;
+  - `POST /api/models/{sport}/project`, in slow mode like the other manual runs;
+  - `GET /api/models/status` (service token).
+
+**CS2 v1 (`cs2-2026.11.24-v1`).**
+- The 11/23 model, with:
+  - **strength from a walk-forward map Elo** (`stats.EloBook`), not bo3's rank: that is today's rank and leaks the future into any backtest;
+  - **numpy NB pmfs**, pinned to `core.odds.nb_pmf` by test;
+  - **the fair line (the median) as the shown number**, so the lean and the edge agree with it by construction (pinned on half and whole lines);
+  - **calibrated confidence** (`model.CALIB`).
+- `service.py` is the shared interface over the store: a context rebuilt at most every 10 minutes, player resolution through `lines.resolve`, and `{}` on anything it cannot price.
+- **The shadow job now logs through the same path,** so `cs2_shadow` under this version is exactly what members see, graded per version. The 11/23 skeleton rows stay under their own version.
+- **Backtest** (`esports/cs2/backtest.py`; `analysis/cs2_backtest/report.md` with metrics):
+  - Walk-forward on a read-only copy of the production store: tier s/a/b matches 09-23→11-24; players with ≥ 10 prior maps.
+  - **A look-ahead leak was found in the harness and fixed before any number was kept.** 7.6% of map rows (3,010 of 39,489) are timestamped before their match's `start`. The cutoff is now the match's first map, and the match's own rows are excluded.
+  - **Results:** the model beats the L10 lean by 4–6 points and the L10 average on MAE, on every market, at three proxy-line rules (L10 average, L10/season blend, season average).
+    - Kills Map 1: 59.5 / 58.0 / 57.6% against 53.2 / 51.7 / 51.9%; MAE 4.244 against 4.411.
+    - Headshots Map 1: 59.8 / 58.6 / 58.0% against 53.7 / 52.3 / 53.3%; MAE 2.645 against 2.740.
+    - Brier better everywhere.
+  - **Calibration split the markets.** Calibrated on the 28 days before the cutoff:
+    - Kills Map 1: slope 0.94 on the 11-03→11-24 holdout, 0.82 on 10-13→11-03.
+    - Headshots Map 1: 0.89 and 0.95.
+    - **Maps 1-2 failed:** 1.47 and 1.57 on the holdout.
+    - The 28-day window was chosen after the full-period fit left Kills Map 1 at 0.79, then checked on the earlier split. On the thin-history split (09-29→10-20) Kills Map 1 fell to 0.57. All of this is recorded in the report.
+  - **Form weight:** 0.25 and 0.50 are identical, so it stays 0.25.
+- **Released:** `LIVE_MARKETS = ("kills_m1", "hs_m1")`, with production calibration fitted on 10-27→11-24:
+  - Kills Map 1: a 0.0561, b 0.7445;
+  - Headshots Map 1: a 0.0080, b 0.8878.
+- **Held:** Maps 1-2. They win on hit rate and error, but their calibration did not hold out of sample. The fix is structural (a match-level form term shared by the two maps); it is re-tested at the next weekly release.
+- **Against books' real lines, reported plainly.**
+  - Of the 11/23 skeleton's 280 graded lines, 108 joined a stored match.
+  - Hit rates: v1 60.2%, the skeleton 63.0%, **the L10 lean 69.7% (62/89)**.
+  - This is one day of correlated matches, so it informs and does not decide. It does disagree with the proxy lines.
+  - **Re-read at ≥ 300 graded real lines under this version.** If the model trails the L10 lean there, `CS2_MODEL_LIVE=0`.
+- Sanity on today's real board (read-only store copy): 101 of 102 Map 1 lines priced in 1.9 s, after a 2.0 s context build.
+
+**NBA and NFL: our number on every priced line** (`feed._priced_ours`).
+- The Board showed our projection only on the published plays: 9 of 400 NBA rows on 11/24. The scans price every line and store it (`nbapp:` / `nflpp:`).
+  - NBA has 414 lines today.
+  - NFL rows use `prop_type` / `model_projection` / `kickoff`, which the reader handles.
+- The Board now shows the live model's projection, lean and calibrated confidence on all of them. The published row wins where both exist.
+- Read only. Nothing about posting changes. `conf_market` (NFL shadow) is never read.
+
+**Website and app.**
+- The Projections sub-tab appears on every sport whose model is live (`ModelProject.jsx` / `ModelProject.tsx`). Picks appears only on tennis, NBA and NFL; on CS2 the website used to fall back to tennis.
+- **"Full projection →"** on a live new-sport market's prop page runs it on the Projections screen.
+- **Checks:**
+  - Headless renders against the real service's output:
+    - the CS2 Board with our number (FL1T Headshots Map 1, 8.1 against 6.5, +1.6, chance 67);
+    - the Projections screen for Brollan Kills Map 1 at 14.5: fair line 15.7, OVER, confidence 58, edge +1.1, P(over) 58%, recent games, inputs.
+  - Both website layouts and the 1.5 app export rendered with 0 page errors.
+  - Backend: 116 tests pass (new: `ModelV1`, `Service`, `PricedOurs`).
+- **iOS 1.5** (version 1.5.0, branch `ios-1.5`) carries this and 1.4.1's sorts. It replaces 1.4.1, which was never submitted. It goes to TestFlight; App Review only on the operator's word.
