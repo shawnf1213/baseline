@@ -25,7 +25,31 @@ const ValueBet        = lazy(() => import('./pages/ValueBet'))
 // REVAMP_ACCOUNTS gets "revamp". Everyone else renders MobileShell exactly as
 // before and never downloads the revamp's chunk. A named account can step back
 // to the current site ("Classic"); the choice is kept on the device.
-const RevampApp = lazy(() => import('./revamp/RevampApp'))
+const CHUNK_RELOAD = 'baseline_chunk_reload'
+function reloadForNewBuild() {
+  // the page was built against chunks a newer deploy replaced: take the new
+  // service worker (it holds the new build) and reload — once per 30 s, so a
+  // genuinely broken build cannot loop
+  try {
+    const last = Number(sessionStorage.getItem(CHUNK_RELOAD) || 0)
+    if (Date.now() - last < 30000) return false
+    sessionStorage.setItem(CHUNK_RELOAD, String(Date.now()))
+  } catch { /* storage blocked: reload anyway */ }
+  const go = () => window.location.reload()
+  try {
+    if (navigator.serviceWorker?.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(r => (r ? r.update() : null))
+        .catch(() => null).finally(() => setTimeout(go, 400))
+      return true
+    }
+  } catch { /* no service worker */ }
+  go()
+  return true
+}
+const RevampApp = lazy(() => import('./revamp/RevampApp').catch((err) => {
+  if (reloadForNewBuild()) return new Promise(() => {})      // the reload takes over
+  throw err
+}))
 const VIEW_KEY = 'baseline_view'
 
 function ShellSwitch() {

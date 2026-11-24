@@ -109,6 +109,7 @@ export default function RevampApp({ onClassic }) {
   }, [sport, load])
   useEffect(() => { window.scrollTo(0, 0) }, [tab, sub, sport, open])
   useEffect(() => () => resetAccent(), [])
+  useEffect(() => { try { sessionStorage.removeItem('baseline_chunk_reload') } catch { /* blocked */ } }, [])
 
   const feed = feeds[sport] || {}
   const rows = feed.rows

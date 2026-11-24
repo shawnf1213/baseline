@@ -55,9 +55,10 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // Precache the built app shell (JS/CSS/HTML/fonts/images).
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
-        // The revamp (FREEZE_LOG 104) is for the accounts the server names; its
-        // chunk is fetched on demand by them, never precached for everyone.
-        globIgnores: ['**/RevampApp-*.js'],
+        // The revamp's chunk (FREEZE_LOG 104) is precached WITH its index, like
+        // every lazy chunk. Leaving it out (11/23) let a page the worker served
+        // from cache ask the network for a chunk the next deploy had replaced:
+        // Vercel answered index.html, and the import died on its MIME type.
         // SPA: unknown routes fall back to the app shell (works offline).
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/],

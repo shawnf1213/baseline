@@ -49,7 +49,14 @@ export default class ErrorBoundary extends Component {
           </div>
           {/* Always offer a way to reset — prevents a stuck tab */}
           <button
-            onClick={() => this.setState({ error: null })}
+            onClick={() => {
+              const m = String(this.state.error?.message || this.state.error || '')
+              if (/MIME type|dynamically imported module|Importing a module script failed|Loading chunk/i.test(m)) {
+                window.location.reload()
+              } else {
+                this.setState({ error: null })
+              }
+            }}
             style={{
               padding: '7px 16px', borderRadius: 8, cursor: 'pointer',
               background: 'rgba(255, 68, 68, 0.12)',
