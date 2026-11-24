@@ -404,3 +404,16 @@ class DotaSeries(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FeedRank(unittest.TestCase):
+    def test_ours_then_value_then_books(self):
+        from src.books import feed
+        offers = [O("pinnacle", 30.5, -110, -110, player="A Player"),                       # fair, no value
+                  O("pinnacle", 20.5, -110, -110, player="B Player"), O("draftkings", 20.5, +120, -150, player="B Player"),
+                  O("underdog", 10.5, -110, -110, player="C Player")]                        # ours below
+        g = aggregate.group(offers)
+        mine = {(schema.player_key("C Player"), "points"): {"projection": 12}}
+        order = [r["player"] for r in feed.rank(g, mine)]
+        self.assertEqual(order[0], "C Player")              # our priced prop first
+        self.assertEqual(order[1], "B Player")              # then the +EV price

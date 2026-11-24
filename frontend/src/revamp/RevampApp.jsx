@@ -61,7 +61,7 @@ export default function RevampApp({ onClassic }) {
     setFeeds(f => ({ ...f, [s]: { ...(f[s] || {}), loading: !quiet, error: null } }))
     try {
       const d = await fetchFeed(s)
-      setFeeds(f => ({ ...f, [s]: { rows: d.rows || [], at: d.at, status: d.status, loading: false, error: null } }))
+      setFeeds(f => ({ ...f, [s]: { rows: d.rows || [], total: d.total, at: d.at, status: d.status, loading: false, error: null } }))
     } catch (e) {
       setFeeds(f => ({ ...f, [s]: { ...(f[s] || {}), loading: false, error: e?.message || 'failed' } }))
     }
@@ -114,7 +114,7 @@ export default function RevampApp({ onClassic }) {
                        onPick={onPick} picked={pickedSet.has(pickId({ ...openRow, side: leadSide(openRow) }))} />
   } else if (tab === 'props') {
     body = sub === 'projections' ? (
-      <PropsFeed sport={sport} rows={rows} loading={feed.loading} error={feed.error} prefBooks={prefs.books}
+      <PropsFeed sport={sport} rows={rows} total={feed.total} loading={feed.loading} error={feed.error} prefBooks={prefs.books}
                  slip={slip} onPick={onPick} onOpen={setOpen} wide={wide} />
     ) : sub === 'sheets' ? <SheetsScreen rows={rows} onOpen={setOpen} />
       : sub === 'insights' ? <InsightsScreen rows={rows} onOpen={setOpen} />

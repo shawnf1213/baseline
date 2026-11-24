@@ -43,7 +43,7 @@ function score(row, sort) {
   }
 }
 
-export default function PropsFeed({ sport, rows, loading, error, prefBooks, slip, onPick, onOpen, wide }) {
+export default function PropsFeed({ sport, rows, total, loading, error, prefBooks, slip, onPick, onOpen, wide }) {
   const [sort, setSort] = useState('edge')
   const [market, setMarket] = useState('all')
   const [q, setQ] = useState('')
@@ -93,7 +93,8 @@ export default function PropsFeed({ sport, rows, loading, error, prefBooks, slip
         <Pills options={SORTS} value={sort} onChange={setSort} size="sm" />
       </div>
       <div style={{ fontSize: 12, color: T.muted2, margin: '10px 2px' }}>
-        {list.length} prop{list.length === 1 ? '' : 's'}{sport ? '' : ''}
+        {list.length} prop{list.length === 1 ? '' : 's'}
+        {total && total > (rows || []).length ? ` · the top ${(rows || []).length} of ${total} tonight (ours first, then the best value)` : ''}
       </div>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : 'minmax(0, 1fr)' }}>
         {list.slice(0, shown).map((r) => (

@@ -765,15 +765,23 @@ async def feed_props_get(sport: str = "nba", market: str = None, limit: int = 40
     if market:
         rows = [g for g in rows if g["market"] == market]
     lim = max(1, min(int(limit or 400), 1500))
-    rows = rows[:lim]
     loop = asyncio.get_event_loop()
+    # ranked BEFORE the cut (11/23: the first 400 by start time dropped most of
+    # the slate): our priced props first, then the best value, then most books
     try:
-        cards = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.cards, s, rows), timeout=60.0)
+        mine = await asyncio.wait_for(loop.run_in_executor(None, _bfeed.ours, s), timeout=20.0)
+    except Exception:  # noqa: BLE001
+        mine = {}
+    total = len(rows)
+    rows = _bfeed.rank(rows, mine)[:lim]
+    try:
+        cards = await asyncio.wait_for(loop.run_in_executor(None, lambda: _bfeed.cards(s, rows, 40.0, mine)),
+                                       timeout=60.0)
     except Exception as exc:  # noqa: BLE001 — never raise at the edge
         logger.warning("feed props failed (%s): %s", s, exc)
         cards = [dict(g, ours=None, hits=None) for g in rows]
-    return {"sport": s, "at": b.get("at"), "n": len(cards), "rows": [_books_row(c, 0) for c in cards],
-            "status": b.get("status") or {}}
+    return {"sport": s, "at": b.get("at"), "n": len(cards), "total": total,
+            "rows": [_books_row(c, 0) for c in cards], "status": b.get("status") or {}}
 
 
 @app.get("/api/books/games")

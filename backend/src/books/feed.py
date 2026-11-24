@@ -329,11 +329,35 @@ def windows(sport: str, player: str, market: str, line, opponent: str = None, te
 
 
 # ── cards ────────────────────────────────────────────────────────────────────
-def cards(sport: str, groups: list, budget_s: float = 40.0) -> list:
+def best_ev(g: dict):
+    """The better of the two sides' EV at their best price, or None."""
+    out = None
+    for sd in ("over", "under"):
+        b = (g.get("best") or {}).get(sd)
+        if not b:
+            continue
+        v = (((g.get("ev") or {}).get(b["book"]) or {}).get(sd) or {}).get("ev")
+        if v is not None and (out is None or v > out):
+            out = v
+    return out
+
+
+def rank(groups: list, mine: dict) -> list:
+    """The feed's order before it is cut to a page: the props our model priced
+    first, then the best value against the sharp line, then the most books."""
+    def key(g):
+        base = g["market"].partition(":")[0]
+        has = (g["player_key"], base) in mine
+        ev = best_ev(g)
+        return (0 if has else 1, -(ev if ev is not None else -1.0), -int(g.get("n_books") or 0))
+    return sorted(groups or [], key=key)
+
+
+def cards(sport: str, groups: list, budget_s: float = 40.0, mine: dict = None) -> list:
     """The merged board's rows with `ours` and `hits` attached. Hit windows are
     computed until the time budget runs out; the rest carry hits None and fill
     on the next call (memoised 5 min)."""
-    mine = ours(sport)
+    mine = ours(sport) if mine is None else mine
     t_end = time.time() + budget_s
     out = []
     for g in groups or []:
