@@ -53,3 +53,9 @@ The same backend routes as the website's revamp: `/api/feed/props`, `/api/books/
 ## Build
 - Version 1.4.0; the build number auto-increments remotely from 1.3's build 19.
 - Branch `ios-1.4`, worktree `E:\tmp\ios-1.4`.
+- EAS build `9157fa66-3169-40ff-8a70-d05aadf2d8e7` (build 20). FINISHED at 20:52 ET on 11/23.
+- Submitted to App Store Connect (EAS submission `0af5cb4c-711c-4d6f-ac6a-cbb933752b23`); the binary uploaded. It reaches TestFlight's internal group once Apple's processing finishes.
+- **No App Review submission and no 1.4 App Store version**: that waits for the operator's word.
+- **Checked:**
+  - `tsc --noEmit` clean.
+  - The web export rendered headless against the revamp mocks (scratchpad `ios14/capture14.js`): Board, prop page, Full projection → Projections, Picks, Sheets, Games, Popular, Pro, My Picks, CS2, NHL, onboarding. No page errors.
