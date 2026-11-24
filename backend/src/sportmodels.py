@@ -47,7 +47,8 @@ REGISTRY = {
 #   cs2  FREEZE_LOG 108 (11/24): cs2-2026.11.24-v1, Kills Map 1 + Headshots Map 1
 #   nhl  FREEZE_LOG 109 (11/24): nhl-2026.11.24-v1, Shots / Blocked Shots / Hits / Saves
 #   cbb  FREEZE_LOG 109 (11/24): ncaab-2026.11.24-v1, 10 markets (blocks failed)
-LIVE_DEFAULT: dict = {"cs2": True, "nhl": True, "cbb": True}
+#   cfb  FREEZE_LOG 110 (11/24): ncaaf-2026.11.24-v1, Rush Yards + Rush+Rec Yards (the strict passes)
+LIVE_DEFAULT: dict = {"cs2": True, "nhl": True, "cbb": True, "cfb": True}
 
 _mods: dict = {}
 _fail: dict = {}          # sport -> (time, error) when the import failed; retried after 10 min

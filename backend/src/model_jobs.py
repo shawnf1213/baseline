@@ -29,11 +29,16 @@ DELAY_S = float(os.getenv("MODEL_JOBS_DELAY_S", "180") or 180)
 
 # sport -> the package's backfill module, the deep-pass and refresh arguments
 JOBS = {
-    "nhl": {"module": "nhl.backfill", "deep": {}, "refresh": {"days": 3}, "every_h": 6.0},
+    "nhl": {"module": "nhl.backfill", "model": "nhl.model", "deep": {}, "refresh": {"days": 3}, "every_h": 6.0},
     # two seasons of D1 box scores (~7,500 games, ~35 min at ESPN's 3.8/s), then
     # the last 3 days plus today's and tomorrow's boards (the DraftKings spread
     # and total the blowout and market terms read) every 6 hours
-    "ncaab": {"module": "ncaab.backfill", "deep": {}, "refresh": {"days": 3, "upcoming": True}, "every_h": 6.0},
+    "ncaab": {"module": "ncaab.backfill", "model": "ncaab.model", "deep": {},
+              "refresh": {"days": 3, "upcoming": True}, "every_h": 6.0},
+    # two seasons of FBS box scores + pre-game lines (~2,900 requests, ~15 min),
+    # then 4 days plus the coming boards (opponent, spread, total) every 6 hours
+    "ncaaf": {"module": "ncaaf.backfill", "model": "ncaaf.model", "deep": {},
+              "refresh": {"days": 4, "upcoming": True}, "every_h": 6.0},
 }
 
 _state = {"started": False, "sports": {}}
@@ -42,6 +47,14 @@ _state = {"started": False, "sports": {}}
 def _on(sport: str) -> bool:
     v = os.getenv(f"{sport.upper()}_JOBS")
     return True if v is None or not v.strip() else v.strip().lower() not in ("0", "false", "off", "no")
+
+
+def _ready(sport: str) -> bool:
+    try:
+        fn = getattr(importlib.import_module(JOBS[sport]["model"]), "ready", None)
+        return bool(fn()) if callable(fn) else False
+    except Exception:  # noqa: BLE001 — unknown readiness: run the deep pass (it resumes)
+        return False
 
 
 def _run(sport: str, kind: str, kw: dict) -> None:
@@ -71,7 +84,12 @@ def start(enabled: bool = None) -> bool:
         time.sleep(DELAY_S)                        # let the backend finish booting
         sports = [s for s in JOBS if _on(s)]
         for s in sports:
-            _run(s, "deep", JOBS[s]["deep"])
+            # a store that is already current (the package's ready()) needs only
+            # the short refresh — a redeploy must not re-walk two seasons
+            if _ready(s):
+                _run(s, "refresh", JOBS[s]["refresh"])
+            else:
+                _run(s, "deep", JOBS[s]["deep"])
         last = {s: time.time() for s in sports}
         while True:
             now = time.time()
