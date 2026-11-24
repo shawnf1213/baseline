@@ -160,9 +160,14 @@ def _priced_ours(sport: str) -> dict:
             prev = out.get(k)
             if prev and rank.get(prev.get("book"), 9) <= rank.get(r.get("book"), 9):
                 continue
+            # the Board reads confidence on 0-100; the NFL store keeps it as a
+            # probability (0.7671 on 11/24), the NBA store as a percent
+            conf = H.num(r.get("confidence"))
+            if conf is not None and conf <= 1.0:
+                conf = round(conf * 100.0, 1)
             out[k] = {"projection": proj, "line": ln, "book": r.get("book"),
                       "lean": str(r.get("lean") or "").upper() or None,
-                      "confidence": H.num(r.get("confidence")),
+                      "confidence": conf,
                       "edge": round(proj - ln, 2), "opponent": r.get("opponent") or None,
                       "team": r.get("team") or None, "position": r.get("position") or None,
                       "tipoff": r.get("tipoff") or r.get("kickoff"), "prop": prop, "priced": True}
