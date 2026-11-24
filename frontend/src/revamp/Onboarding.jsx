@@ -66,8 +66,6 @@ export default function Onboarding({ initial, onDone }) {
           {SPORTS.map(sp => (
             <Option key={sp.key} on={sports.includes(sp.key)} onClick={() => toggle(sports, setSports, sp.key)} wide
                     color={themeFor(sp.key).primary}>
-              <span style={{ width: 9, height: 9, borderRadius: 5, flex: '0 0 9px',
-                             background: `linear-gradient(135deg, ${themeFor(sp.key).primary} 0 50%, ${themeFor(sp.key).secondary} 50% 100%)` }} />
               {sp.label}{sp.esports ? <span style={{ fontSize: 10, color: T.muted, fontWeight: 800 }}>ESPORTS</span> : null}
             </Option>
           ))}

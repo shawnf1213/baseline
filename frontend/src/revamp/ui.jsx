@@ -150,8 +150,10 @@ export function SideSwitch({ side, onChange, size = 'sm' }) {
   )
 }
 
-// Pills. The active one fills with its own colour (o.color / o.on — a sport
-// pill wears its sport) or the current sport's primary.
+// Pills. Only the SELECTED one takes a colour — its own (o.color / o.on: a
+// sport pill fills with its sport) or the current sport's primary; the rest
+// stay neutral (operator 11/23: "it should only fill with each sports color
+// when a different sport is selected").
 export function Pills({ options, value, onChange, scroll = true, size = 'md' }) {
   const th = useTheme()
   return (
@@ -163,14 +165,13 @@ export function Pills({ options, value, onChange, scroll = true, size = 'md' }) 
         return (
           <button key={o.key} onClick={() => onChange(o.key)} style={{
             flex: '0 0 auto', padding: size === 'sm' ? '6px 11px' : '9px 15px', borderRadius: 999,
-            border: `1px solid ${on ? col : (o.color ? tint(o.color, 0.35) : T.glassLine)}`,
+            border: `1px solid ${on ? col : T.glassLine}`,
             background: on ? col : 'rgba(255,255,255,0.03)',
             color: on ? (o.on || th.on) : T.white, fontWeight: on ? 900 : 700, fontFamily: T.cond,
             fontSize: size === 'sm' ? 13 : 15, letterSpacing: 0.4, cursor: 'pointer', whiteSpace: 'nowrap',
             boxShadow: on ? `0 6px 20px -10px ${tint(col, 0.8)}` : 'none',
             display: 'inline-flex', alignItems: 'center', gap: 6,
           }}>
-            {o.dot && !on ? <span style={{ width: 7, height: 7, borderRadius: 4, background: o.dot, flex: '0 0 7px' }} /> : null}
             {o.label}{o.badge != null ? <span style={{ opacity: 0.7, fontWeight: 700 }}>{o.badge}</span> : null}
           </button>
         )

@@ -139,7 +139,7 @@ export default function RevampApp({ onClassic }) {
   // sport on screen (a prop page: the prop's sport)
   const sportPills = sportOrder.map(s => {
     const st = themeFor(s.key)
-    return { key: s.key, label: s.label, badge: counts[s.key] ?? null, color: st.primary, on: st.on, dot: st.primary }
+    return { key: s.key, label: s.label, badge: counts[s.key] ?? null, color: st.primary, on: st.on }
   })
   const th = themeFor(openRow?.sport || sport)
   // the classic screens embedded here (Projections, Picks) wear the sport too
