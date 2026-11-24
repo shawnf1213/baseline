@@ -38,14 +38,19 @@ const SUBS = [
 const EMPTY_TEAM = { rows: null, posted: null, error: null }
 const REFRESH_MS = 4 * 60 * 1000
 
-// The mark wears the sport's pair as a hard split (NBA blue | red, CS2 orange |
-// blue, tennis green | ball yellow), never a sweep.
+// The Baseline B (the app icon's B and its underline, public/b-mark.png as a
+// mask) filled with the sport's two colours (operator 11/23: "the B for the
+// baseline logo should be showing ... the B should use the color gradients").
 function Logo({ th = BRAND }) {
+  const mask = { WebkitMaskImage: 'url(/b-mark.png)', maskImage: 'url(/b-mark.png)', WebkitMaskSize: 'contain',
+                 maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
+                 WebkitMaskPosition: 'center', maskPosition: 'center' }
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <div style={{ width: 26, height: 26, borderRadius: 8,
-                    background: `linear-gradient(135deg, ${th.primary} 0 50%, ${th.secondary} 50% 100%)`,
-                    boxShadow: `0 0 18px ${tint(th.primary, 0.4)}` }} />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+      <div style={{ filter: `drop-shadow(0 0 9px ${tint(th.primary, 0.45)})` }}>
+        <div aria-hidden="true" style={{ width: 29, height: 31, ...mask,
+                                         background: `linear-gradient(160deg, ${th.primary} 20%, ${th.secondary} 95%)` }} />
+      </div>
       <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 21, letterSpacing: 1.2 }}>BASELINE</span>
     </div>
   )
