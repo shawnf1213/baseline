@@ -8210,3 +8210,17 @@ in `frontend/` had changed.
 - **The embedded classic screens take the sport's colours too.** While the revamp is mounted, `theme.applyAccent()` repaints the 1.3 accent tokens in place: sweeps become one colour, OVER/UNDER plain green/red. `resetAccent()` restores them on "Classic". Nobody else's site calls either.
 - **Website:** Vercel `baseline-1zgoxhvjz` on all three hostnames (`index-Df1zR0d_.js`, `RevampApp-BQ0berGP.js`).
 - **Backend:** the tennis ids and the ranked feed went out with the next backend deploy, after the 20:00 Late Value.
+
+**20:24 crash and the fix.**
+- **What happened.** The operator's phone showed "Baseline App crashed — 'text/html' is not a valid JavaScript MIME type for module script …/RevampApp-BQ0berGP.js".
+  - The 11/23 build had left the revamp chunk out of the PWA precache. A page the service worker served from cache (an older index) then asked the network for a chunk that a later deploy had replaced, and Vercel answered index.html.
+- **Fixed** (Vercel `baseline-fiidk66kp`):
+  - the chunk is precached with its index again;
+  - a lazy chunk that fails to load asks the service worker for the new build and reloads once (30 s guard);
+  - Retry on a chunk crash reloads the page instead of re-rendering the same failed import.
+- **The same evening** (also on the website):
+  - only the selected sport pill takes its colour;
+  - the logo is the Baseline B (the app icon's B and underline) filled with the sport's two colours.
+- **Backend `f8d6c4bb`** (20:16 ET, after the Late Value): the ranked feed, the tennis ids, and game lines for tennis (Pinnacle Sets/Games pairs plus Bovada "Match") and every esport.
+  - Live check: tennis 137 games, Dota 2 9, CS2 12; NBA feed 400 of 1,598 ranked; tennis feed with the pricer's ids on all 30 priced rows.
+  - CS2 backfill: 1,432 matches and 30,087 player-map rows in the store by 20:25.
