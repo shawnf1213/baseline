@@ -762,6 +762,24 @@ async def books_feed_get(sport: str = "nba", kind: str = "ev", min_ev: float = 0
 # the same 400 cards once per reader). FEED_CACHE_S=0 turns it off.
 _FEED_CACHE: dict = {}
 _FEED_LOCKS: dict = {}
+# Stale-while-revalidate (11/24): an NFL feed's first computation after a
+# restart took 58 s. Past FEED_CACHE_S, a copy younger than FEED_STALE_S is
+# answered at once and refreshed behind it, so only the first read after a
+# restart ever waits.
+_FEED_STALE_S = float(os.getenv("FEED_STALE_S", "1800") or 1800)
+_FEED_REFRESHING: set = set()
+
+
+async def _feed_refresh(key, s, market, lim):
+    try:
+        async with _FEED_LOCKS.setdefault(key, asyncio.Lock()):
+            out = await _feed_props_compute(s, market, lim)
+            if out.get("rows"):
+                _FEED_CACHE[key] = (time.time(), out)
+    except Exception as exc:  # noqa: BLE001 — the stale copy keeps answering
+        logger.warning("feed refresh failed (%s): %s", s, exc)
+    finally:
+        _FEED_REFRESHING.discard(key)
 
 
 @app.get("/api/feed/props")
@@ -778,6 +796,11 @@ async def feed_props_get(sport: str = "nba", market: str = None, limit: int = 40
     key = (s, market or "", lim)
     hit = _FEED_CACHE.get(key)
     if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    if hit and time.time() - hit[0] < _FEED_STALE_S:
+        if key not in _FEED_REFRESHING:
+            _FEED_REFRESHING.add(key)
+            asyncio.get_event_loop().create_task(_feed_refresh(key, s, market, lim))
         return hit[1]
     lock = _FEED_LOCKS.setdefault(key, asyncio.Lock())
     async with lock:
