@@ -1,0 +1,182 @@
+[
+ {
+  "vlr_player_id": 22517,
+  "team_id": 6987,
+  "vlr_player": {
+   "id": 22517,
+   "player_id": 52699,
+   "nickname": "s0pp",
+   "game_name": "EF s0pp",
+   "tag_line": "epval",
+   "player": {
+    "id": 52699,
+    "slug": "s0pp",
+    "nickname": "s0pp",
+    "team_id": 6987,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22514,
+  "team_id": 9593,
+  "vlr_player": {
+   "id": 22514,
+   "player_id": 80591,
+   "nickname": "Tiyosta",
+   "game_name": "MISA Tiyosta",
+   "tag_line": "epval",
+   "player": {
+    "id": 80591,
+    "slug": "tiyosta",
+    "nickname": "Tiyosta",
+    "team_id": 9593,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 20785,
+  "team_id": 6987,
+  "vlr_player": {
+   "id": 20785,
+   "player_id": 76181,
+   "nickname": "Favian",
+   "game_name": "EF Favian",
+   "tag_line": "epval",
+   "player": {
+    "id": 76181,
+    "slug": "favian",
+    "nickname": "Favian",
+    "team_id": 6987,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22512,
+  "team_id": 9593,
+  "vlr_player": {
+   "id": 22512,
+   "player_id": 50159,
+   "nickname": "MERZ",
+   "game_name": "MISA MERZ",
+   "tag_line": "epval",
+   "player": {
+    "id": 50159,
+    "slug": "merz",
+    "nickname": "MERZ",
+    "team_id": 9593,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22516,
+  "team_id": 9593,
+  "vlr_player": {
+   "id": 22516,
+   "player_id": null,
+   "nickname": "Izzy",
+   "game_name": "MISA Izzy",
+   "tag_line": "epval",
+   "player": {
+    "id": null,
+    "slug": null,
+    "nickname": null,
+    "team_id": null,
+    "status": null
+   }
+  }
+ },
+ {
+  "vlr_player_id": 1719,
+  "team_id": 6987,
+  "vlr_player": {
+   "id": 1719,
+   "player_id": 42024,
+   "nickname": "KROSTALY",
+   "game_name": "EF KROSTALY",
+   "tag_line": "eProd",
+   "player": {
+    "id": 42024,
+    "slug": "krostaly",
+    "nickname": "KROSTALY",
+    "team_id": 6987,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22513,
+  "team_id": 9593,
+  "vlr_player": {
+   "id": 22513,
+   "player_id": 80720,
+   "nickname": "pAwn1",
+   "game_name": "MISA pAwn1",
+   "tag_line": "epval",
+   "player": {
+    "id": 80720,
+    "slug": "pawn1",
+    "nickname": "pAwn1",
+    "team_id": 9593,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 20786,
+  "team_id": 6987,
+  "vlr_player": {
+   "id": 20786,
+   "player_id": 46618,
+   "nickname": "ech0",
+   "game_name": "EF ech0",
+   "tag_line": "epval",
+   "player": {
+    "id": 46618,
+    "slug": "echo",
+    "nickname": "Echo",
+    "team_id": 6987,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22515,
+  "team_id": 9593,
+  "vlr_player": {
+   "id": 22515,
+   "player_id": 75586,
+   "nickname": "Ronniee",
+   "game_name": "MISA Ronniee",
+   "tag_line": "epval",
+   "player": {
+    "id": 75586,
+    "slug": "ronniee",
+    "nickname": "Ronniee",
+    "team_id": 9593,
+    "status": 1
+   }
+  }
+ },
+ {
+  "vlr_player_id": 22511,
+  "team_id": 6987,
+  "vlr_player": {
+   "id": 22511,
+   "player_id": null,
+   "nickname": "sociablEE",
+   "game_name": "EF sociablEE",
+   "tag_line": "epval",
+   "player": {
+    "id": null,
+    "slug": null,
+    "nickname": null,
+    "team_id": null,
+    "status": null
+   }
+  }
+ }
+]

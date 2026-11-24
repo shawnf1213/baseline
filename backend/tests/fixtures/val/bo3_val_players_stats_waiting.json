@@ -1,0 +1,36 @@
+[
+ {
+  "id": 39126,
+  "begin_at": "2026-11-24T16:53:28.000+00:00",
+  "status": "finished",
+  "state": "in_queue",
+  "map_url": null,
+  "game_number": 1,
+  "overtime": null,
+  "match_id": 134946,
+  "vlr_map_id": null,
+  "winner_team_id": 25387,
+  "loser_team_id": 7097,
+  "winner_score": null,
+  "loser_score": null,
+  "vlr_game_players": [],
+  "vlr_game_rounds": []
+ },
+ {
+  "id": 39127,
+  "begin_at": "2026-11-24T17:48:20.000+00:00",
+  "status": "finished",
+  "state": "in_queue",
+  "map_url": null,
+  "game_number": 2,
+  "overtime": null,
+  "match_id": 134946,
+  "vlr_map_id": 58,
+  "winner_team_id": 25387,
+  "loser_team_id": 7097,
+  "winner_score": null,
+  "loser_score": null,
+  "vlr_game_players": [],
+  "vlr_game_rounds": []
+ }
+]
