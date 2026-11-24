@@ -8563,3 +8563,7 @@ Both were built and backtested by worktree agents against `docs/models/INTERFACE
   - CS2 live and ready (116 rows with our number).
   - NHL and NCAAB live but not yet ready, correctly hidden: the NHL deep backfill was running (no errors) and NCAAB queued behind it.
   - The catalog listed CS2 only, as designed.
+- **15:57.** The NHL deep backfill finished: 1,696 games stored in 764 s, 0 failed. NHL turned ready and joined the catalog.
+  - The direct projection: McDavid Shots at 2.5 vs VGK → 3.02, OVER, 61, with the curated inputs.
+  - The feed after its background refresh: 178 of 400 NHL rows with our number (Shots 137, Blocked Shots 21, Hits 18, Saves 2).
+  - The NCAAB deep backfill followed.
