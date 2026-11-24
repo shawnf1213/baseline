@@ -43,11 +43,11 @@ export default function Popular({ sport, slip, onPick, onOpen, prefBooks, wide }
   if (!rows.length) return <EmptyState title="Nothing trending" hint="PrizePicks and Sleeper show what's being played as their boards fill." />
   const picked = new Set((slip || []).map(pickId))
   return (
-    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : 'minmax(0, 1fr)' }}>
+    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(540px, 1fr))' : 'minmax(0, 1fr)' }}>
       {rows.map(r => (
         <Glass key={`${r.player_key}|${r.market}`} style={{ padding: '10px 0 6px', minWidth: 0, background: 'transparent', border: 'none', boxShadow: 'none' }}>
           <CrowdBar pop={r.popular} />
-          <PropCard row={r} prefBooks={prefBooks} onPick={onPick} onOpen={onOpen}
+          <PropCard row={r} prefBooks={prefBooks} onPick={onPick} onOpen={onOpen} wide={wide}
                     picked={picked.has(pickId({ ...r, side: leadSide(r) }))} />
         </Glass>
       ))}

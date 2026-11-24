@@ -2,7 +2,7 @@
 // line where the model priced it, each book's line and price for the side we
 // lead with, the best price, and L5 / L10 / L20 / H2H / SZN. In the sport's
 // own colours (sportTheme.js); OVER / UNDER in their plain lean colours.
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { T } from '../mobile/theme'
 import PlayerPhoto from '../mobile/PlayerPhoto'
 import { fmtAm, fmtLine, leadSide, pct, startLabel, bookMeta } from './data'
@@ -12,7 +12,7 @@ import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
 
-export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
+function PropCard({ row, onOpen, onPick, picked, prefBooks, wide }) {
   const th = useTheme()
   const [sideOverride, setSideOverride] = useState(null)
   const side = sideOverride || leadSide(row)
@@ -30,21 +30,23 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
   const ringLabel = o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
 
   return (
-    <Glass style={{ padding: 14, position: 'relative', overflow: 'hidden' }} glow={th.primary}>
+    <Glass style={{ padding: wide ? '20px 22px' : 14, position: 'relative', overflow: 'hidden',
+                    // the browser skips laying out and painting cards that are off screen
+                    contentVisibility: 'auto', containIntrinsicSize: wide ? '0 360px' : '0 330px' }} glow={th.primary}>
       {/* the sport's stripe down the left edge, its second colour at the foot */}
       <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: th.primary }} />
       <div style={{ position: 'absolute', left: 0, bottom: 0, height: 28, width: 3, background: th.secondary }} />
 
       {/* who, what, when */}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }} onClick={() => onOpen?.(row)}>
-        <PlayerPhoto name={row.player} size={44} sport={PHOTO_SPORTS[row.sport] || 'nba'} />
+        <PlayerPhoto name={row.player} size={wide ? 52 : 44} sport={PHOTO_SPORTS[row.sport] || 'nba'} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontWeight: 800, fontSize: 16.5, whiteSpace: 'nowrap', overflow: 'hidden',
+            <span style={{ fontWeight: 800, fontSize: wide ? 19 : 16.5, whiteSpace: 'nowrap', overflow: 'hidden',
                            textOverflow: 'ellipsis' }}>{row.player}</span>
             {row.team ? <span style={{ fontSize: 11, color: T.muted, fontWeight: 700 }}>{row.team}</span> : null}
           </div>
-          <div style={{ fontSize: 12.5, color: T.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden',
+          <div style={{ fontSize: wide ? 14 : 12.5, color: T.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden',
                         textOverflow: 'ellipsis' }}>
             <span style={{ color: th.primary, fontWeight: 800 }}>{row.market_label}</span>
             {matchup ? <> · {matchup}</> : null}
@@ -61,7 +63,7 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
 
       {/* the line, our number, the side */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-        <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 26, letterSpacing: 0.3 }}>
+        <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: wide ? 32 : 26, letterSpacing: 0.3 }}>
           {fmtLine(row.line)}
         </div>
         <SideSwitch side={side} onChange={setSideOverride} />
@@ -82,7 +84,8 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
       </div>
 
       {/* every book */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', marginTop: 12, paddingBottom: 2, scrollbarWidth: 'none' }}>
+      <div style={{ display: 'flex', gap: wide ? 10 : 8, marginTop: wide ? 16 : 12, paddingBottom: 2, scrollbarWidth: 'none',
+                    overflowX: wide ? 'visible' : 'auto', flexWrap: wide ? 'wrap' : 'nowrap' }}>
         {books.map(b => (
           <BookChip key={b} book={b} entry={row.books[b]} side={side}
                     best={best?.book === b} better={better.includes(b)} />
@@ -91,7 +94,7 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
 
       {/* hit rates */}
       {row.hits ? (
-        <div style={{ marginTop: 14 }}><HitBars hits={row.hits} side={side} compact /></div>
+        <div style={{ marginTop: wide ? 18 : 14 }}><HitBars hits={row.hits} side={side} compact={!wide} /></div>
       ) : null}
 
       {/* best price + actions */}
@@ -126,3 +129,7 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
     </Glass>
   )
 }
+
+// Re-renders only when its own row, pick state or books change — typing in the
+// search box or picking another prop leaves the other cards alone.
+export default memo(PropCard)

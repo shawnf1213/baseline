@@ -5,11 +5,12 @@ import { T } from '../mobile/theme'
 import { bookMeta, fmtAm, fmtLine, implied, pct, rateTone } from './data'
 import { LEAN, tint, useTheme } from './sportTheme'
 
+// Flat on purpose: no blurred shadow per card (a feed draws dozens and every
+// one is repainted on scroll). `glow` is a thin ring in the sport's colour.
 export function Glass({ children, style, onClick, glow }) {
   return (
     <div onClick={onClick} style={{
-      background: '#0B1019', border: `1px solid ${T.glassLine}`, borderRadius: 18,
-      boxShadow: glow ? `0 0 0 1px ${tint(glow, 0.14)}, 0 10px 36px -20px ${tint(glow, 0.55)}` : '0 10px 30px -20px rgba(0,0,0,0.8)',
+      background: '#0B1019', border: `1px solid ${glow ? tint(glow, 0.22) : T.glassLine}`, borderRadius: 18,
       cursor: onClick ? 'pointer' : 'default', ...style,
     }}>{children}</div>
   )
@@ -169,7 +170,7 @@ export function Pills({ options, value, onChange, scroll = true, size = 'md' }) 
             background: on ? col : 'rgba(255,255,255,0.03)',
             color: on ? (o.on || th.on) : T.white, fontWeight: on ? 900 : 700, fontFamily: T.cond,
             fontSize: size === 'sm' ? 13 : 15, letterSpacing: 0.4, cursor: 'pointer', whiteSpace: 'nowrap',
-            boxShadow: on ? `0 6px 20px -10px ${tint(col, 0.8)}` : 'none',
+            boxShadow: 'none',
             display: 'inline-flex', alignItems: 'center', gap: 6,
           }}>
             {o.label}{o.badge != null ? <span style={{ opacity: 0.7, fontWeight: 700 }}>{o.badge}</span> : null}

@@ -185,8 +185,8 @@ export default function RevampApp({ onClassic }) {
 
   const showChrome = !openRow && tab !== 'picks'
   const header = (
-    <div style={{ position: 'sticky', top: 0, zIndex: 20, background: 'rgba(5,7,13,0.86)', backdropFilter: 'blur(14px)',
-                  WebkitBackdropFilter: 'blur(14px)', borderBottom: `1px solid ${T.glassLine}`, paddingTop: SAFE_TOP }}>
+    <div style={{ position: 'sticky', top: 0, zIndex: 20, background: '#05070D',
+                  borderBottom: `1px solid ${T.glassLine}`, paddingTop: SAFE_TOP }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
         {wide ? <div /> : <Logo th={th} />}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -201,7 +201,7 @@ export default function RevampApp({ onClassic }) {
         </div>
       </div>
       {showChrome ? (
-        <div style={{ padding: '0 16px 10px' }}>
+        <div style={{ padding: wide ? '2px 40px 14px' : '0 16px 10px' }}>
           <Pills options={sportPills} value={sport} onChange={(k) => { setSport(k); setOpen(null) }} />
           {tab === 'props' ? (
             <div style={{ marginTop: 10 }}>
@@ -233,7 +233,7 @@ export default function RevampApp({ onClassic }) {
         </aside>
         <div style={{ flex: 1, minWidth: 0 }}>
           {header}
-          <main style={{ padding: '18px 26px 60px', maxWidth: 1500 }}>{body}</main>
+          <main style={{ padding: '26px 40px 72px', maxWidth: 2400 }}>{body}</main>
         </div>
       </div>
       </ThemeCtx.Provider>
@@ -246,7 +246,7 @@ export default function RevampApp({ onClassic }) {
       {header}
       <main style={{ padding: `14px 14px calc(96px + ${SAFE_BOTTOM})`, maxWidth: 680, margin: '0 auto' }}>{body}</main>
       <nav style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 30, paddingBottom: SAFE_BOTTOM,
-                    background: 'rgba(5,7,13,0.92)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)',
+                    background: '#05070D',
                     borderTop: `1px solid ${T.glassLine}` }}>
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${TABS.length}, 1fr)`, maxWidth: 680, margin: '0 auto' }}>
           {TABS.map(t => {

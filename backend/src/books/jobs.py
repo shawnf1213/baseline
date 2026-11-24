@@ -56,12 +56,36 @@ def refresh(sport: str, books: list = None) -> dict:
     return _boards[sport]
 
 
+STALE_SERVE_S = float(os.getenv("BOOKS_STALE_SERVE_S", "1800") or 1800)
+
+
+def _refresh_in_background(sport: str) -> None:
+    """One background refresh per sport at a time (single-flight)."""
+    lk = _lock_for(sport)
+    if not lk.acquire(blocking=False):
+        return                                   # one is already running
+
+    def run():
+        try:
+            refresh(sport)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("books: background refresh %s failed: %s", sport, str(exc)[:160])
+        finally:
+            lk.release()
+    threading.Thread(target=run, name=f"books-refresh-{sport}", daemon=True).start()
+
+
 def board(sport: str, max_age: float = None) -> dict:
-    """The cached board, refreshed when stale. Serves the last saved board on a
-    cold start while the first refresh runs elsewhere."""
+    """The cached board. STALE-WHILE-REVALIDATE (11/23: a reader who arrived
+    just after the 4-minute cache ran out waited ~15 s for every book): a board
+    younger than BOOKS_STALE_SERVE_S is answered at once and refreshed in the
+    background; only a cold start (no board at all) waits for the books."""
     ttl = TTL if max_age is None else float(max_age)
     cur = _boards.get(sport)
     if cur and time.time() - cur["at"] < ttl:
+        return cur
+    if cur and time.time() - cur["at"] < STALE_SERVE_S:
+        _refresh_in_background(sport)
         return cur
     if cur is None:
         saved = store.load_board(sport)
@@ -132,6 +156,22 @@ def games_board(sport: str, max_age: float = None) -> dict:
     ttl = TTL if max_age is None else float(max_age)
     cur = _games.get(sport)
     if cur and time.time() - cur["at"] < ttl:
+        return cur
+    if cur and time.time() - cur["at"] < STALE_SERVE_S:
+        glk = _lock_for(f"games:{sport}")
+        if glk.acquire(blocking=False):
+            def run():
+                try:
+                    res = aggregate.collect_games(sport)
+                    games = aggregate.group_games(res["lines"])
+                    if games:
+                        _games[sport] = {"sport": sport, "games": games, "status": res["status"],
+                                         "at": res["at"], "n_lines": len(res["lines"])}
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("books: background games %s failed: %s", sport, str(exc)[:160])
+                finally:
+                    glk.release()
+            threading.Thread(target=run, name=f"games-refresh-{sport}", daemon=True).start()
         return cur
     lk = _lock_for(f"games:{sport}")
     if not lk.acquire(timeout=1.0 if cur else 120.0):

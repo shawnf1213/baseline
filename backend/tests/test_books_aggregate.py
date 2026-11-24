@@ -417,3 +417,18 @@ class FeedRank(unittest.TestCase):
         order = [r["player"] for r in feed.rank(g, mine)]
         self.assertEqual(order[0], "C Player")              # our priced prop first
         self.assertEqual(order[1], "B Player")              # then the +EV price
+
+
+class StaleWhileRevalidate(unittest.TestCase):
+    def test_stale_board_answers_at_once(self):
+        import time as _t
+        from src.books import jobs
+        old = {"sport": "nba", "groups": [{"x": 1}], "status": {}, "at": _t.time() - 600, "n_offers": 1}
+        jobs._boards["nba"] = old
+        calls = []
+        with mock.patch.object(jobs, "refresh", side_effect=lambda s: calls.append(s) or old):
+            got = jobs.board("nba")
+            _t.sleep(0.2)
+        self.assertIs(got, old)                       # no wait for the books
+        self.assertEqual(calls, ["nba"])              # refreshed behind the answer
+        jobs._boards.pop("nba", None)

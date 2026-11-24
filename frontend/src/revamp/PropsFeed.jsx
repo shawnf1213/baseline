@@ -96,9 +96,10 @@ export default function PropsFeed({ rows, total, loading, error, prefBooks, slip
         {list.length} prop{list.length === 1 ? '' : 's'}
         {total && total > (rows || []).length ? ` · the top ${(rows || []).length} of ${total} tonight (ours first, then the best value)` : ''}
       </div>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(420px, 1fr))' : 'minmax(0, 1fr)' }}>
+      <div style={{ display: 'grid', gap: wide ? 20 : 12,
+                    gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(540px, 1fr))' : 'minmax(0, 1fr)' }}>
         {list.slice(0, shown).map((r) => (
-          <PropCard key={`${r.player_key}|${r.market}`} row={r} prefBooks={prefBooks}
+          <PropCard key={`${r.player_key}|${r.market}`} row={r} prefBooks={prefBooks} wide={wide}
                     picked={picked.has(pickId({ ...r, side: leadSide(r) }))}
                     onPick={onPick} onOpen={onOpen} />
         ))}
