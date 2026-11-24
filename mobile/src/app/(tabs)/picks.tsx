@@ -35,7 +35,14 @@ export default function Picks() {
   return <PicksScreen />
 }
 
-function PicksScreen() {
+// The same log without its own page frame, for the 1.4 shell's Picks sub-tab.
+export function PicksBody() {
+  const { status } = useSession()
+  if (status !== 'active') return <Empty title="Members only" hint="Baseline's posted picks are for members." />
+  return <PicksScreen embedded />
+}
+
+function PicksScreen({ embedded = false }: { embedded?: boolean }) {
   const { sport } = useSport()
   const [raw, setRaw] = useState<Record<string, any>>({})
   const [loading, setLoading] = useState(true)
@@ -67,10 +74,8 @@ function PicksScreen() {
   const bookName = book === 'underdog' ? 'Underdog' : 'PrizePicks'
   const sportName = sport.toUpperCase() === 'TENNIS' ? 'tennis' : sport.toUpperCase()
 
-  return (
-    <Screen refreshing={refreshing} onRefresh={() => load(sport, true)}>
-      <PageTitle right={<HeaderAccount />}>Picks</PageTitle>
-      <SportSwitch />
+  const body = (
+    <>
       <Segmented options={BOOKS} value={book} onChange={b => { setBook(b); setMoreDays(0) }} compact />
 
       {loading ? (
@@ -127,6 +132,14 @@ function PicksScreen() {
 
       <Disclaimer style={{ marginTop: 24 }} />
       <PickSheet pick={open} onClose={() => setOpen(null)} />
+    </>
+  )
+  if (embedded) return <View>{body}</View>
+  return (
+    <Screen refreshing={refreshing} onRefresh={() => load(sport, true)}>
+      <PageTitle right={<HeaderAccount />}>Picks</PageTitle>
+      <SportSwitch />
+      {body}
     </Screen>
   )
 }

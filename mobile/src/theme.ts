@@ -78,11 +78,43 @@ export const G = {
   over:    ['#00E676', '#22D3EE'],
   under:   ['#FF4D6D', '#FF8A4C'],
   neutral: ['#7C869C', '#4B5468'],
-  brand:   ['#00E676', '#22D3EE', '#8B5CF6'],
-  cta:     ['#00E676', '#2DE2C4'],
+  // 1.4: no sweeps outside the shell either (welcome, sign-in, locked): the
+  // brand mark and the primary button are the brand green, solid.
+  brand:   ['#00E676', '#00E676'],
+  cta:     ['#00E676', '#00E676'],
   violet:  ['#8B5CF6', '#4F8CFF'],
   gold:    ['#FFB627', '#FF8A4C'],
 } as const
+
+// ── 1.4: THE SPORT'S COLOURS, LENT TO THE CLASSIC SCREENS ────────────────────
+// The revamp shell embeds the classic Project and Picks screens. The operator
+// (11/23): "everything should not be rainbow gradient, every sport and esport
+// should have colors matching the sport". While the shell runs, the accent
+// tokens above are repainted IN PLACE (the gradient arrays spliced, so a screen
+// that captured G.over still follows): every sweep becomes one colour, OVER /
+// UNDER plain green / red. Values captured in a StyleSheet at import keep their
+// 1.3 colour; the gradients and inline accents follow.
+const _ORIG = { T: { ...T } as Record<string, unknown>,
+                G: Object.fromEntries(Object.entries(G).map(([k, v]) => [k, [...v]])) as Record<string, string[]> }
+const _fill = (arr: readonly string[], ...cols: string[]) => { (arr as string[]).splice(0, arr.length, ...cols) }
+
+export function applyAccent(theme: { primary: string; secondary: string; highlight?: string },
+                            lean: { over: string; under: string }) {
+  const p = theme.primary
+  const h = theme.highlight || theme.secondary
+  _fill(G.over, lean.over, lean.over)
+  _fill(G.under, lean.under, lean.under)
+  _fill(G.brand, p, p)
+  _fill(G.cta, p, p)
+  _fill(G.violet, p, p)
+  _fill(G.gold, h, h)
+  Object.assign(T as Record<string, unknown>, { violet: p, violetHi: p, cyan: h, blue: p })
+}
+
+export function resetAccent() {
+  Object.assign(T as Record<string, unknown>, _ORIG.T)
+  for (const [k, v] of Object.entries(_ORIG.G)) _fill((G as Record<string, readonly string[]>)[k], ...v)
+}
 
 // Registered font family names. The web stacks `"Barlow", -apple-system`; on
 // iOS the fallback is the system font, which is what RN uses when a family is

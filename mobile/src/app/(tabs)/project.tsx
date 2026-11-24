@@ -71,6 +71,13 @@ export default function Project() {
   )
 }
 
+// The same tool without its own page frame, for the 1.4 shell's Projections
+// sub-tab (a prop's "Full projection →" lands here with its hand-off params).
+export function ProjectBody({ params }: { params: Record<string, string | undefined> }) {
+  const { sport } = useSport()
+  return sport === 'tennis' ? <TennisProject params={params} /> : <TeamProject key={sport} sport={sport} params={params} />
+}
+
 function TennisProject({ params }: { params: Record<string, string | undefined> }) {
   const courts = useCourts()
   const [mode, setMode] = useState<Mode>('prop')
