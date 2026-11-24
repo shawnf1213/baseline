@@ -8730,3 +8730,7 @@ Built and backtested by a worktree agent (`backend/esports/val/`, `val-2026.11.2
 - Unmatched: a new roster (apanthe), ZachKappa and Vorwenn.
 
 **Tests:** 355 pass.
+- **Backend `d84ac8ef` (17:48).** At 17:58 all five live sports were live and ready, and the catalog listed CS2, NHL, NCAAB, NCAAF and Dota 2.
+  - Feed rows with our number: NHL 206/400, NCAAB 400/400, CS2 116/202, NCAAF 126/400, Dota 2 8/18.
+  - Valorant and LoL are not live (0 Valorant rows priced, as designed).
+  - The Valorant data job's 400-day backfill runs behind them; its shadow logging starts once that store is current.
