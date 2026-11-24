@@ -8284,3 +8284,14 @@ in `frontend/` had changed.
 - Popular uses the same rows, with the crowd under the matchup.
 - The feed rows carry `hits.v10` (the last ten values) for the bars.
 - Deploys: backend `b39fb2ab`; website `baseline-do6j5zuhq`. Production feed: 0.6 s, bars on 311 of 400 NBA rows.
+
+**Tennis on the Board (operator 21:55).** His words: "tennis is having issues pulling in L10 szn averages on the surface for the match being projected".
+- **Cause.** Tennis windows came from the hit-rate board (`src/hitrate`), which covers only Aces, Total Games and Double Faults and matched no rows.
+- **Fix.** `feed._tennis_windows` reads the prop page's own source: `features.get_player_stats_by_surface` (cached by the pricer) with each match valued by `features._history_value`, the resolver's function.
+  - L5/L10/L20 on the match's surface, H2H against the opponent (`features._same_opponent`), SZN as this calendar year.
+  - Counted at our line.
+  - Every tennis prop the page scores: Aces, DF, BP Won, Total Games, Games Won, Fantasy (PrizePicks formula).
+  - Rows the pricer has not resolved carry no windows (no player id), the same rows that carry no projection.
+- Each row's windows now say the line they were counted at (`hits.at`). A best price names the consensus number when it differs from the row's.
+- **Deploys:** backend `614f8bd2`; website `baseline-81oha4kxk`.
+- **Production:** all 28 priced tennis rows with windows. Example: Samson Total Games 18.5, Clay: L5 60%, L10 60%, SZN 62% of 58.
