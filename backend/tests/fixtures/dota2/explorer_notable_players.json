@@ -1,0 +1,86 @@
+{
+ "rowCount": 9,
+ "rows": [
+  {
+   "account_id": 115651292,
+   "name": "Copy",
+   "team_id": 9895247,
+   "team_name": "Rune Eaters",
+   "team_tag": "RE",
+   "fantasy_role": 0,
+   "is_pro": true
+  },
+  {
+   "account_id": 217472313,
+   "name": "Xakoda",
+   "team_id": 0,
+   "team_name": "Yellow Submarine",
+   "team_tag": "YeS",
+   "fantasy_role": 2,
+   "is_pro": true
+  },
+  {
+   "account_id": 203351055,
+   "name": "Malik",
+   "team_id": 0,
+   "team_name": "Pipsqueak + 4",
+   "team_tag": "PIPS",
+   "fantasy_role": 0,
+   "is_pro": true
+  },
+  {
+   "account_id": 111030315,
+   "name": "KG_Zayac",
+   "team_id": 0,
+   "team_name": "Natus Vincere",
+   "team_tag": "NAVI",
+   "fantasy_role": 2,
+   "is_pro": true
+  },
+  {
+   "account_id": 333351042,
+   "name": "mrls",
+   "team_id": 0,
+   "team_name": "Zero Tenacity",
+   "team_tag": "z10",
+   "fantasy_role": 2,
+   "is_pro": null
+  },
+  {
+   "account_id": 860145568,
+   "name": "Rain",
+   "team_id": 2576071,
+   "team_name": "Yellow Submarine",
+   "team_tag": "YeS",
+   "fantasy_role": 1,
+   "is_pro": null
+  },
+  {
+   "account_id": 1202267677,
+   "name": "aik",
+   "team_id": 0,
+   "team_name": "Pipsqueak + 4",
+   "team_tag": "PIPS",
+   "fantasy_role": 2,
+   "is_pro": true
+  },
+  {
+   "account_id": 879017980,
+   "name": "Darklord,,`",
+   "team_id": 9895247,
+   "team_name": "Rune Eaters",
+   "team_tag": "RE",
+   "fantasy_role": 1,
+   "is_pro": true
+  },
+  {
+   "account_id": 418942836,
+   "name": "rincyq",
+   "team_id": 0,
+   "team_name": "Pipsqueak + 4",
+   "team_tag": "PIPS",
+   "fantasy_role": 1,
+   "is_pro": true
+  }
+ ]
+}

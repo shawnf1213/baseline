@@ -1,0 +1,53 @@
+[
+ {
+  "match_id": 9104260611,
+  "duration": 2245,
+  "start_time": 1795549713,
+  "radiant_team_id": 2586976,
+  "radiant_name": "OG",
+  "dire_team_id": 9467224,
+  "dire_name": "Aurora Gaming",
+  "leagueid": 20208,
+  "league_name": "BLAST SLAM IX",
+  "series_id": 1172336,
+  "series_type": 1,
+  "radiant_score": 13,
+  "dire_score": 33,
+  "radiant_win": false,
+  "version": null
+ },
+ {
+  "match_id": 9104215841,
+  "duration": 1767,
+  "start_time": 1795547521,
+  "radiant_team_id": 2163,
+  "radiant_name": "Team Liquid",
+  "dire_team_id": 8261500,
+  "dire_name": "Xtreme Gaming",
+  "leagueid": 20208,
+  "league_name": "BLAST SLAM IX",
+  "series_id": 1172317,
+  "series_type": 1,
+  "radiant_score": 31,
+  "dire_score": 13,
+  "radiant_win": true,
+  "version": 22
+ },
+ {
+  "match_id": 9104185540,
+  "duration": 1647,
+  "start_time": 1795546188,
+  "radiant_team_id": 2586976,
+  "radiant_name": "OG",
+  "dire_team_id": 9467224,
+  "dire_name": "Aurora Gaming",
+  "leagueid": 20208,
+  "league_name": "BLAST SLAM IX",
+  "series_id": 1172336,
+  "series_type": 1,
+  "radiant_score": 37,
+  "dire_score": 10,
+  "radiant_win": true,
+  "version": 22
+ }
+]
