@@ -1,0 +1,34 @@
+[
+ {
+  "page": "Swiss Esports Summit 2026",
+  "name": "Swiss Esports Summit 2026",
+  "league": "Swiss Esports Summit",
+  "region": "EMEA",
+  "year": "2026",
+  "level": "Secondary",
+  "official": "0",
+  "qualifier": "0",
+  "playoffs": "1",
+  "datestart": "2026-11-28",
+  "dateend": "2026-11-29",
+  "eventtype": "Offline",
+  "datestart__precision": "1",
+  "dateend__precision": "1"
+ },
+ {
+  "page": "2026 Season World Championship/Main Event",
+  "name": "Worlds 2026 Main Event",
+  "league": "World Championship",
+  "region": "International",
+  "year": "2026",
+  "level": "Primary",
+  "official": "1",
+  "qualifier": "0",
+  "playoffs": "0",
+  "datestart": "2026-10-23",
+  "dateend": "2026-11-14",
+  "eventtype": "Offline",
+  "datestart__precision": "1",
+  "dateend__precision": "1"
+ }
+]
