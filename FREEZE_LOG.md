@@ -8692,3 +8692,41 @@ Built and backtested by a worktree agent (`backend/esports/lol/`, `lol-2026.11.2
 - The data job: a one-time backfill of ~250 queries (~1 h), then 3 days every 6 h; never two at once.
 - The live-market choice: the strict two, or the season-line passes too.
 - Tests: 307 pass with LoL merged.
+
+## Entry 113 — Valorant model built, NOT shown: no market cleared the strict bar; real-line grading starts (2026-11-24)
+
+Built and backtested by a worktree agent (`backend/esports/val/`, `val-2026.11.24-v1`; report `analysis/val_backtest/report.md`).
+
+**Data:** bo3.gg's Valorant lives under `/vlr/` paths (`/vlr/stats/matches/{id}/players_stats`: every map, all ten players, kills/deaths/assists/ACS/ADR/agent/role; `/vlr/stats/matches/{id}/lineup`), not CS2's.
+- 3,273 matches, 7,896 maps and 68,876 player-maps (2025-11-15 → 2026-11-24).
+- About 4,700 calls with none blocked and no challenge.
+- The agent disclosed running two backfill processes over disjoint windows, each paced at 1.0 s.
+
+**The model:**
+- Valorant's own scorelines: first to 13, then win-by-two overtime with no cap.
+- Kills counted per won and lost round, by the agent role bo3 reports (duelist 1.14 / 0.38 per won / lost round … initiator 0.87 / 0.40).
+- Level shrunk toward the role's average.
+- Walk-forward map Elo; a series-strength draw (BO3s end 2-0 59.9% of the time against 53.3% if independent); a per-map closeness draw (without it, 15% stomps against 26% observed).
+- NB plus a shared player frailty.
+- CS2's opponent factor was dropped because it double-counted the opponent: the maps 1-2 raw calibration slope went from 0.54 to 0.87.
+
+**Backtest:** both markets beat the L10 average on MAE, the L10 lean on hit rate (+7 to +9 points over the full window; 4–14 points late) and the L10 rate on Brier, in every period at every line rule. Neither passes the calibration slope at all three line rules:
+
+| market | L10 line slope (full / split / holdout) | blend line | season line | result |
+|---|---|---|---|---|
+| Kills Maps 1-2 | 0.98 / 1.73 / 0.59 | 0.97 / 1.49 / 0.92 | 0.97 / 1.19 / 0.92 | passes at the season line only |
+| Kills Map 1 | — | — | — | passes at the L10 line only (not posted by any book) |
+
+- In the November holdout at the L10 line, Kills Maps 1-2 only tied always-OVER (53.7 vs 53.4).
+
+**Decision:**
+- **Held**, under the same strict rule as CS2's maps 1-2 and NCAAF's QB markets. Picking the passing line rule after the fact would be post hoc.
+- **The store stays current** (model data job: 400 days once, then 3 days every 6 h).
+- **Every Underdog Valorant line is projected and logged** to `val_shadow` every 30 minutes and graded after each refresh (`service.run_shadow` / `grade_pending`, now scheduled by `model_jobs`).
+- **Revisit at ~300 graded real lines:** ship Kills Maps 1-2 if it beats the L10 lean there with calibration in band.
+
+**Name join on 11/24's real Underdog board:**
+- 63 of 69 Kills Maps 1-2 names matched (91.3%), and 55 priced.
+- Unmatched: a new roster (apanthe), ZachKappa and Vorwenn.
+
+**Tests:** 355 pass.
