@@ -8644,3 +8644,5 @@ Built and backtested by a worktree agent (mirroring `esports/cs2`), reviewed, me
 - The model data job: `backfill.run(days=400)` once (~100 OpenDota calls; the package batches by match id and keeps its own daily cap under the free tier's 3,000/day), then 3 days every 6 h.
 - The `dota2_shadow` table exists but nothing logs or grades it yet. That is the follow-up for Dota 2's live record (the `esports/jobs.py` pattern).
 - **Tests:** 259 pass, including `test_esports_dota2` (41).
+- **16:33.** The NCAAB deep backfill finished in production: 7,572 games in 2,054 s, 0 failed. NCAAB turned ready and joined the catalog; the feed showed 400 of 400 NCAAB rows with our number.
+- **Backend `4eef7c0e` (16:33).** NCAAF (FREEZE_LOG 110) and Dota 2 (FREEZE_LOG 111) went out, and `BOOKS_POLL_SPORTS` (now including `cbb,cfb`) took effect. Their deep backfills run after boot; NHL and NCAAB, already current, only refresh.
