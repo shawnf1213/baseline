@@ -8247,3 +8247,27 @@ in `frontend/` had changed.
 - 1.4.0 build 20, EAS `9157fa66-3169-40ff-8a70-d05aadf2d8e7` (20:52 ET); uploaded by EAS submission `0af5cb4c`.
 - It goes to TestFlight's internal group once Apple's processing finishes.
 - **Not** submitted for App Review: no 1.4 App Store version and no new store screenshots yet. That waits for the operator's word after testing.
+
+**1.4 submitted for App Review (operator 11/23: "everything looks right").**
+- Version 1.4 created (scratchpad `launch/asc_release_14.py`, release AFTER_APPROVAL) with build 20 and What's New.
+- One line added to the review notes (3,998 of 4,000 characters): prices are shown for research only; no wagering, no funds, no links to place a bet.
+- New store screenshots, 6 + 6: raw captures of the 1.4 web export with live data (`launch/capture_store14.js`). `store_frames.mjs` now frames each shot in its sport's colours with no rainbow (commit `ed1359d` on `ios-1.4`).
+- Submission `64a9119f-6ca5-4edf-88bb-b58515e86757`, WAITING_FOR_REVIEW. On approval every app user gets the revamp, while the website still shows it only to named accounts.
+
+**Desktop, operator 21:00:** "everything is clumped together on the website for desktop, its rendering slow and a lot laggier than the current version present to users / more space should be taken up and render optimization should be considered".
+- **Space:**
+  - the desktop main runs to 2,400 px with 40 px gutters;
+  - cards at least 540 px wide (two roomy columns at 1920) with more padding and larger type;
+  - every book's chip visible (wrapping instead of a scroll row);
+  - full hit-rate bars.
+- **Render:**
+  - the sticky header and the nav no longer use backdrop blur (the classic site dropped it for the same reason);
+  - cards are flat, with a thin sport ring instead of a blurred glow;
+  - `content-visibility: auto`, so off-screen cards are skipped;
+  - PropCard is memoised, so typing in search or picking a prop no longer re-renders every card.
+- **Server:**
+  - `/api/books/*` and the feed are served stale-while-revalidate: a board up to 30 min old answers at once while it refreshes behind (it used to make the reader wait ~15 s once the 4-minute cache ran out);
+  - after the deploy, production answered the NBA feed in 0.64 s warm (4.6 s on the first read after the restart).
+- **Deploys:**
+  - backend `2321cfdd` (21:27, after the 21:20 wave);
+  - website `baseline-px7zoodml` on all three hostnames.
