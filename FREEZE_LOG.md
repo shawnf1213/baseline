@@ -8477,3 +8477,6 @@ The first model released under FREEZE_LOG 107 ("shown to members as backtests pa
   - `/api/models/cs2/project`: dev1ce Kills Map 1 at 15.5 → 16.27, OVER, 56, P(over) .557, 20 games.
 - **Backend `bd3be67d` (14:11).** The NFL store keeps `confidence` as a probability (0.7671); the Board reads 0–100. Fixed in `_priced_ours`.
 - **Website:** `baseline-dp3sfts2r` on all three hostnames (`index-CDBJuoZ9.js`).
+- **Backend `d1…` (14:18).** `/api/feed/props` became stale-while-revalidate. Past `FEED_CACHE_S`, a copy younger than `FEED_STALE_S` (30 min) answers at once and refreshes behind it; only the first read after a restart waits.
+  - An NFL feed's cold computation is 37–58 s, which is where hit windows are spent. Before 11/24 every reader paid it.
+  - After the rollover, the first (cold) reads were CS2 3.2 s, NBA 4.0 s and NFL 37 s. NFL confidence now reads 76.7, where it read 0.7671.
