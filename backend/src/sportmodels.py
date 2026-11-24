@@ -37,7 +37,7 @@ REGISTRY = {
     "nhl":   {"module": "nhl.model", "env": "NHL_MODEL_LIVE", "label": "NHL"},
     "cbb":   {"module": "ncaab.model", "env": "NCAAB_MODEL_LIVE", "label": "NCAAB"},
     "cfb":   {"module": "ncaaf.model", "env": "NCAAF_MODEL_LIVE", "label": "NCAAF"},
-    "dota2": {"module": "esports.dota2.model", "env": "DOTA2_MODEL_LIVE", "label": "Dota 2"},
+    "dota2": {"module": "esports.dota2.service", "env": "DOTA2_MODEL_LIVE", "label": "Dota 2"},
     "val":   {"module": "esports.val.model", "env": "VAL_MODEL_LIVE", "label": "Valorant"},
     "lol":   {"module": "esports.lol.model", "env": "LOL_MODEL_LIVE", "label": "LoL"},
 }
@@ -48,7 +48,8 @@ REGISTRY = {
 #   nhl  FREEZE_LOG 109 (11/24): nhl-2026.11.24-v1, Shots / Blocked Shots / Hits / Saves
 #   cbb  FREEZE_LOG 109 (11/24): ncaab-2026.11.24-v1, 10 markets (blocks failed)
 #   cfb  FREEZE_LOG 110 (11/24): ncaaf-2026.11.24-v1, Rush Yards + Rush+Rec Yards (the strict passes)
-LIVE_DEFAULT: dict = {"cs2": True, "nhl": True, "cbb": True, "cfb": True}
+#   dota2 FREEZE_LOG 111 (11/24): dota2-2026.11.24-v1, Kills Maps 1-2
+LIVE_DEFAULT: dict = {"cs2": True, "nhl": True, "cbb": True, "cfb": True, "dota2": True}
 
 _mods: dict = {}
 _fail: dict = {}          # sport -> (time, error) when the import failed; retried after 10 min

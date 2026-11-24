@@ -39,6 +39,11 @@ JOBS = {
     # then 4 days plus the coming boards (opponent, spread, total) every 6 hours
     "ncaaf": {"module": "ncaaf.backfill", "model": "ncaaf.model", "deep": {},
               "refresh": {"days": 4, "upcoming": True}, "every_h": 6.0},
+    # 13 months of tier-1/2 pro games from OpenDota (~100 calls: the package
+    # batches by match id and keeps its own daily cap, sharing the Board's
+    # pacing), then the last 3 days every 6 hours (3-5 calls)
+    "dota2": {"module": "esports.dota2.backfill", "model": "esports.dota2.service", "deep": {"days": 400},
+              "refresh": {"days": 3}, "every_h": 6.0},
 }
 
 _state = {"started": False, "sports": {}}
