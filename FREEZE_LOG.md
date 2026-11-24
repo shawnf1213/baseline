@@ -8366,3 +8366,39 @@ in `frontend/` had changed.
 - **Website:** `baseline-b1b1wt5tx` on all three hostnames (`index-BLCTdTsb.js`).
 - **iOS 1.4.1:** version bump only (build number remote), branch `ios-1.4.1` in worktree `E:\tmp\ios-1.4`, EAS build-and-submit to TestFlight. **No App Review submission without the operator's word.**
 - The 1.4 store-screenshot commit (`ed1359d`) was merged back into the working branch (store assets only).
+
+## Entry 107 — the revamp live for every member; projection models for every sport (operator 2026-11-24)
+
+**The operator's words (11/24, afternoon).**
+- First: "do all these new sports and esports have projection logic behind them, they have no projection tab, and the logic that provides the lean seems to only come from L5, L10, etc, projection logic used in tennis nfl and nba need to be used for every sport present catered to the given sport or esport".
+- Then, asked whether new models ship in shadow (NORTH_STAR rule 4) or to members: "they should be shown to members as backtests pass, also the new website can go out live to members as 1.4 has been approved".
+
+**The answer he was given.**
+- Only tennis, NBA and NFL have projection models.
+- CS2's model (`esports/cs2/model.py`, 11/23) logs in shadow only.
+- NHL, Dota 2, LoL, Valorant, NCAAB and NCAAF have none. Their Board lean is the no-vig price (sharp, else Bovada since FREEZE_LOG 106) or the L10 hit rate, and they have no Projections tab.
+- On NBA, `feed.ours` shows our projection only on the published board's plays (9 of 400 rows on the 11/24 page), not on every line the model prices.
+
+**The website revamp is live for every member.**
+- `_account_features(session, access)` gives "revamp" to any account whose access is active. That covers owner, premium role, Stripe or Apple subscription, last-known role, and the reviewer.
+- `REVAMP_MEMBERS=0` rolls back to the FREEZE_LOG 104 list: the owner + `REVAMP_ACCOUNTS`.
+- A free-preview visitor is not active and gets no features: the classic preview, unchanged (AuthGate passes `features` only for members).
+- Members can step back with "Classic".
+- **`/api/feed/props` is cached for everyone.** The feed is the same for every reader, so one computation per (sport, market, limit) serves all of them for `FEED_CACHE_S` (90 s). Concurrent cold readers wait for the one in flight. `FEED_CACHE_S=0` turns it off.
+  - Production after the deploy: CS2 5.0 s cold, then 0.54 s; NBA 2.2 s, then 0.69 s.
+- Tests: 68 books tests pass, among them `AccountFeatures`: every member; preview not; owner always; `REVAMP_MEMBERS=0` rolls back.
+- **Deploy:** backend `d82868b4` (12:43 ET). No website change was needed: the frontend already renders the revamp for any member the server names.
+
+**The projection program — his decision, recorded as a scoped override of NORTH_STAR rule 4.**
+- Every sport on the Board gets a model in the tennis/NBA/NFL mould, catered to the sport. It is shown to members (the Board's projection, lean and confidence, plus a Projections tab) **as each one passes its backtest**.
+- Discord posting for these sports was not asked for and is not part of this.
+- **Order:** CS2 → NHL → NCAAB → NCAAF → Dota 2 → Valorant → LoL.
+- **Each model mirrors an existing one:**
+  - NCAAB copies `nba/props.py` (minutes × per-minute rate × pace × opponent, fair line = median, calibrated confidence).
+  - NCAAF copies the NFL model.
+  - NHL: time on ice × per-60 rate × opponent.
+  - Esports copy `esports/cs2` (a scenario mixture over map scorelines / series length, rule 5).
+- **The release bar is the 11/03 rule** ("ships only if it's better (hit rate and projection error) and calibration isn't worse"), measured against what members saw on that sport before: the L10 lean and the L10 average.
+  - It runs walk-forward on the same historical games: each game is projected from earlier data only.
+  - Real captured lines are used where they exist (`book_line_moves` since 11/23); otherwise a proxy line.
+  - Null results are reported plainly. At most one model release per sport per week, with `model_version` on every row.
