@@ -1,16 +1,19 @@
 // One prop, every book (FREEZE_LOG 104): who and when, our number against the
 // line where the model priced it, each book's line and price for the side we
-// lead with, the best price, and L5 / L10 / L20 / H2H / SZN.
+// lead with, the best price, and L5 / L10 / L20 / H2H / SZN. In the sport's
+// own colours (sportTheme.js); OVER / UNDER in their plain lean colours.
 import { useState } from 'react'
-import { T, G, grad } from '../mobile/theme'
+import { T } from '../mobile/theme'
 import PlayerPhoto from '../mobile/PlayerPhoto'
 import { fmtAm, fmtLine, leadSide, pct, startLabel, bookMeta } from './data'
-import { BookChip, Glass, HitBars, Ring, SideTag } from './ui'
-import { orderedBooks, SIDE_G } from './logic'
+import { BookChip, Glass, HitBars, Ring, SideSwitch, SideTag } from './ui'
+import { orderedBooks } from './logic'
+import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
 
 export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
+  const th = useTheme()
   const [sideOverride, setSideOverride] = useState(null)
   const side = sideOverride || leadSide(row)
   const o = row.ours
@@ -25,14 +28,12 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
   const l10Side = l10 == null ? null : (side === 'under' ? 100 - l10 : l10) / 100
   const conf = o?.confidence != null ? o.confidence / 100 : (fairP ?? l10Side)
   const ringLabel = o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
-  const ringColors = SIDE_G[side] || G.over
 
   return (
-    <Glass style={{ padding: 14, position: 'relative', overflow: 'hidden' }}
-           glow={o?.lean ? (side === 'under' ? T.red : T.green) : null}>
-      {/* the lean's stripe down the left edge */}
-      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3,
-                    background: grad(ringColors, 180), opacity: o?.lean ? 0.95 : 0.35 }} />
+    <Glass style={{ padding: 14, position: 'relative', overflow: 'hidden' }} glow={th.primary}>
+      {/* the sport's stripe down the left edge, its second colour at the foot */}
+      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: th.primary }} />
+      <div style={{ position: 'absolute', left: 0, bottom: 0, height: 28, width: 3, background: th.secondary }} />
 
       {/* who, what, when */}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer' }} onClick={() => onOpen?.(row)}>
@@ -45,13 +46,13 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
           </div>
           <div style={{ fontSize: 12.5, color: T.muted, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden',
                         textOverflow: 'ellipsis' }}>
-            <span style={{ color: T.violetHi, fontWeight: 700 }}>{row.market_label}</span>
+            <span style={{ color: th.primary, fontWeight: 800 }}>{row.market_label}</span>
             {matchup ? <> · {matchup}</> : null}
             {row.start ? <> · {startLabel(row.start)}</> : null}
           </div>
         </div>
         {conf != null ? (
-          <Ring value={conf} colors={ringColors} size={52}>
+          <Ring value={conf} size={52}>
             <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 15, lineHeight: 1 }}>{Math.round(conf * 100)}</span>
             <span style={{ fontSize: 8.5, color: T.muted, letterSpacing: 0.6 }}>{ringLabel}</span>
           </Ring>
@@ -63,17 +64,7 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
         <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 26, letterSpacing: 0.3 }}>
           {fmtLine(row.line)}
         </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {['over', 'under'].map(s => (
-            <button key={s} onClick={() => setSideOverride(s)} style={{
-              padding: '4px 10px', borderRadius: 999, cursor: 'pointer', fontFamily: T.cond, fontWeight: 800,
-              fontSize: 12.5, letterSpacing: 0.6,
-              border: `1px solid ${s === side ? 'transparent' : T.glassLine}`,
-              background: s === side ? grad(SIDE_G[s], 100) : 'transparent',
-              color: s === side ? '#04110A' : T.muted,
-            }}>{s === 'over' ? 'OVER' : 'UNDER'}</button>
-          ))}
-        </div>
+        <SideSwitch side={side} onChange={setSideOverride} />
         {o?.projection != null ? (
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
             <div style={{ fontSize: 10, color: T.muted, letterSpacing: 1, fontWeight: 700 }}>BASELINE</div>
@@ -114,8 +105,8 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
               </div>
               {evBest != null ? (
                 <span style={{ padding: '1px 7px', borderRadius: 999, fontWeight: 800, fontSize: 11,
-                               color: evBest >= 0 ? '#04110A' : T.muted,
-                               background: evBest >= 0 ? grad(G.cta, 100) : 'rgba(255,255,255,0.05)' }}>
+                               color: evBest >= 0 ? LEAN.onOver : T.muted,
+                               background: evBest >= 0 ? LEAN.over : 'rgba(255,255,255,0.05)' }}>
                   EV {evBest >= 0 ? '+' : ''}{(evBest * 100).toFixed(1)}%
                 </span>
               ) : null}
@@ -124,12 +115,12 @@ export default function PropCard({ row, onOpen, onPick, picked, prefBooks }) {
         </div>
         <button onClick={() => onPick?.(row, side, best)} style={{
           padding: '8px 12px', borderRadius: 12, cursor: 'pointer', fontWeight: 800, fontSize: 12.5,
-          border: `1px solid ${picked ? 'transparent' : T.glassLineHi}`,
-          background: picked ? grad(G.cta, 110) : 'rgba(255,255,255,0.04)', color: picked ? '#04110A' : T.white,
+          border: `1px solid ${picked ? th.primary : T.glassLineHi}`,
+          background: picked ? tint(th.primary, 0.18) : 'rgba(255,255,255,0.03)', color: T.white,
         }}>{picked ? '✓ In My Picks' : 'My Picks +'}</button>
         <button onClick={() => onOpen?.(row)} style={{
-          padding: '8px 12px', borderRadius: 12, cursor: 'pointer', fontWeight: 800, fontSize: 12.5,
-          border: 'none', background: grad(G.violet, 110), color: T.white,
+          padding: '8px 12px', borderRadius: 12, cursor: 'pointer', fontWeight: 900, fontSize: 12.5,
+          border: 'none', background: th.primary, color: th.on,
         }}>Open</button>
       </div>
     </Glass>

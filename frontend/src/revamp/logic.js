@@ -1,10 +1,7 @@
 // Plain helpers the revamp's screens share (FREEZE_LOG 104) — kept out of the
 // component files so fast refresh stays whole.
-import { G, T } from '../mobile/theme'
 import { BOOK_ORDER, bookMeta, fmtLine, pct } from './data'
 
-export const SIDE_G = { over: G.over, under: G.under }
-export const sideColor = (s) => (s === 'under' ? T.red : T.green)
 
 // A prop's books, the reader's own first (onboarding), then the house order.
 export function orderedBooks(row, prefBooks) {

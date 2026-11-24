@@ -43,7 +43,7 @@ function ShellSwitch() {
           <button onClick={() => choose('new')} style={{
             position: 'fixed', right: 14, bottom: 96, zIndex: 60, padding: '9px 13px', borderRadius: 999,
             border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 12.5, color: '#04110A',
-            background: 'linear-gradient(110deg, #00E676, #22D3EE, #8B5CF6)' }}>New Baseline →</button>
+            background: '#00E676' }}>New Baseline →</button>
         ) : null}
       </>
     )

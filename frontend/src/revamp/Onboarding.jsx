@@ -2,9 +2,10 @@
 // order of the sports, the books shown first, the markets surfaced and how
 // much explanation the pages carry. Kept on this device; changeable any time.
 import { useState } from 'react'
-import { T, G, grad } from '../mobile/theme'
+import { T } from '../mobile/theme'
 import { BOOKS, SPORTS } from './data'
 import { BookDot } from './ui'
+import { BRAND, themeFor, tint } from './sportTheme'
 
 const BET_TYPES = ['Player props', 'DFS pick’ems', 'Straight bets', 'Parlays', 'Same-game parlays', 'Arbitrage / EV', 'Live / in-game']
 const LEVELS = [
@@ -14,17 +15,19 @@ const LEVELS = [
   { key: 'sharp', label: 'Sharp', sub: 'Just the numbers' },
 ]
 
-function Option({ on, onClick, children, wide }) {
+// Selected options light up in `color`: a sport in its own colours, the rest
+// in Baseline green.
+function Option({ on, onClick, children, wide, color = BRAND.primary }) {
   return (
     <button onClick={onClick} style={{
       display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', width: wide ? '100%' : 'auto',
       padding: '13px 14px', borderRadius: 14, cursor: 'pointer', color: T.white, fontFamily: T.font, fontSize: 14.5, fontWeight: 700,
-      border: `1px solid ${on ? T.cyan : T.glassLine}`,
-      background: on ? 'linear-gradient(160deg, rgba(34,211,238,0.16), rgba(139,92,246,0.10))' : 'rgba(255,255,255,0.03)',
-      boxShadow: on ? '0 0 0 1px rgba(34,211,238,0.35), 0 10px 30px -18px rgba(34,211,238,0.8)' : 'none',
+      border: `1px solid ${on ? color : T.glassLine}`,
+      background: on ? tint(color, 0.14) : 'rgba(255,255,255,0.03)',
+      boxShadow: on ? `0 0 0 1px ${tint(color, 0.35)}, 0 10px 30px -18px ${tint(color, 0.8)}` : 'none',
     }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left' }}>{children}</span>
-      <span style={{ color: on ? T.cyan : T.muted2, fontSize: 16 }}>{on ? '✓' : '+'}</span>
+      <span style={{ color: on ? color : T.muted2, fontSize: 16 }}>{on ? '✓' : '+'}</span>
     </button>
   )
 }
@@ -48,7 +51,7 @@ export default function Onboarding({ initial, onDone }) {
     <div style={{ maxWidth: 560, margin: '0 auto', padding: '28px 18px 120px' }}>
       <div style={{ display: 'flex', gap: 6, marginBottom: 22 }}>
         {steps.map((_, i) => (
-          <div key={i} style={{ flex: 1, height: 4, borderRadius: 3, background: i <= step ? grad(G.brand, 90) : 'rgba(255,255,255,0.08)' }} />
+          <div key={i} style={{ flex: 1, height: 4, borderRadius: 3, background: i <= step ? BRAND.primary : 'rgba(255,255,255,0.08)' }} />
         ))}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -61,8 +64,11 @@ export default function Onboarding({ initial, onDone }) {
       {step === 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {SPORTS.map(sp => (
-            <Option key={sp.key} on={sports.includes(sp.key)} onClick={() => toggle(sports, setSports, sp.key)} wide>
-              {sp.label}{sp.esports ? <span style={{ fontSize: 10, color: T.violetHi, fontWeight: 800 }}>ESPORTS</span> : null}
+            <Option key={sp.key} on={sports.includes(sp.key)} onClick={() => toggle(sports, setSports, sp.key)} wide
+                    color={themeFor(sp.key).primary}>
+              <span style={{ width: 9, height: 9, borderRadius: 5, flex: '0 0 9px',
+                             background: `linear-gradient(135deg, ${themeFor(sp.key).primary} 0 50%, ${themeFor(sp.key).secondary} 50% 100%)` }} />
+              {sp.label}{sp.esports ? <span style={{ fontSize: 10, color: T.muted, fontWeight: 800 }}>ESPORTS</span> : null}
             </Option>
           ))}
         </div>
@@ -100,7 +106,7 @@ export default function Onboarding({ initial, onDone }) {
           ) : null}
           <button disabled={!s.ok} onClick={() => (step < steps.length - 1 ? setStep(step + 1) : finish())} style={{
             flex: 1, padding: 15, borderRadius: 16, border: 'none', cursor: s.ok ? 'pointer' : 'default', fontWeight: 900, fontSize: 16,
-            background: s.ok ? grad(G.cta, 110) : 'rgba(255,255,255,0.06)', color: s.ok ? '#04110A' : T.muted2 }}>
+            background: s.ok ? BRAND.primary : 'rgba(255,255,255,0.06)', color: s.ok ? BRAND.on : T.muted2 }}>
             {step < steps.length - 1 ? 'Continue' : 'Let’s go'}
           </button>
         </div>

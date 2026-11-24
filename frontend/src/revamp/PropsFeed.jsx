@@ -23,9 +23,15 @@ function score(row, sort) {
   const side = leadSide(row)
   switch (sort) {
     case 'edge': {
+      // ours where the model priced it; elsewhere the best price's value
+      // against the sharp no-vig line (never mere lopsidedness)
       const o = row.ours
-      if (o?.edge != null && row.line) return Math.abs(o.edge) / Math.max(1, row.line) * 100 + (o.confidence || 0) / 10
-      return row.fair ? Math.abs(row.fair.over - 0.5) * 10 : -1
+      if (o?.edge != null && row.line) return 100 + Math.abs(o.edge) / Math.max(1, row.line) * 100 + (o.confidence || 0) / 10
+      const evs = ['over', 'under'].map(sd => {
+        const b = row.best?.[sd]
+        return b ? row.ev?.[b.book]?.[sd]?.ev : null
+      }).filter(v => v != null)
+      return evs.length ? Math.max(...evs) * 100 : -50
     }
     case 'chance': return row.ours?.confidence ?? (row.fair ? row.fair[side] * 100 : sideRate(row, 'l10') ?? -1)
     case 'ev': {

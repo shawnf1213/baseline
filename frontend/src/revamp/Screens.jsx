@@ -1,11 +1,12 @@
 // The revamp's other screens (FREEZE_LOG 104): Pro (EV+, arbitrage, middles),
 // Sheets, Insights, Players, My Picks, and the tabs still to come.
 import { useEffect, useMemo, useState } from 'react'
-import { T, G, grad } from '../mobile/theme'
+import { T } from '../mobile/theme'
 import PlayerPhoto from '../mobile/PlayerPhoto'
 import { bookMeta, decimal, fetchProFeed, fmtAm, fmtLine, implied, leadSide, pct, startLabel } from './data'
 import { BookDot, EmptyState, Glass, Loading, Pills, Section, SideTag } from './ui'
 import { insightsFor } from './logic'
+import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
 
@@ -25,6 +26,7 @@ function MiniRow({ row, right, sub, onOpen }) {
 
 // ── PRO ──────────────────────────────────────────────────────────────────────
 export function ProScreen({ sport, rows, onOpen }) {
+  const th = useTheme()
   const [kind, setKind] = useState('ev')
   const key = `${sport}|${kind}`
   const [res, setRes] = useState({ key: null, data: null, err: null })
@@ -43,8 +45,7 @@ export function ProScreen({ sport, rows, onOpen }) {
   return (
     <div>
       <Pills value={kind} onChange={setKind} options={[
-        { key: 'ev', label: '+EV', grad: G.cta }, { key: 'arb', label: 'Arbitrage', grad: G.violet },
-        { key: 'middle', label: 'Middles', grad: G.gold }]} />
+        { key: 'ev', label: '+EV' }, { key: 'arb', label: 'Arbitrage' }, { key: 'middle', label: 'Middles' }]} />
       {kind === 'ev' ? (
         <div style={{ marginTop: 10 }}>
           <Pills size="sm" value={who} onChange={setWho} options={[
@@ -65,18 +66,18 @@ export function ProScreen({ sport, rows, onOpen }) {
               if (kind === 'ev') {
                 return <MiniRow key={i} row={p} onOpen={() => open(p)}
                   sub={<>{p.market_label} · {r.side.toUpperCase()} {fmtLine(r.line)} · <span style={{ color: bookMeta(r.book).color }}>{bookMeta(r.book).label}</span> {fmtAm(r.price)}
-                    {r.kind === 'dfs' ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: T.violetHi }}>PICK'EM LEG</span>
+                    {r.kind === 'dfs' ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: th.secondary }}>PICK'EM LEG</span>
                       : r.kind === 'exchange' ? <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 800, color: T.amber }}>BEFORE FEES</span> : null}</>}
-                  right={<span style={{ padding: '5px 9px', borderRadius: 999, background: grad(G.cta, 100), color: '#04110A', fontWeight: 900, fontSize: 13 }}>+{(r.ev * 100).toFixed(1)}%</span>} />
+                  right={<span style={{ padding: '5px 9px', borderRadius: 999, background: LEAN.over, color: LEAN.onOver, fontWeight: 900, fontSize: 13 }}>+{(r.ev * 100).toFixed(1)}%</span>} />
               }
               if (kind === 'arb') {
                 return <MiniRow key={i} row={p} onOpen={() => open(p)}
                   sub={<>{p.market_label} {fmtLine(p.line)} · O {fmtAm(r.over.price)} {bookMeta(r.over.book).short} / U {fmtAm(r.under.price)} {bookMeta(r.under.book).short}</>}
-                  right={<span style={{ padding: '5px 9px', borderRadius: 999, background: grad(G.violet, 100), color: T.white, fontWeight: 900, fontSize: 13 }}>{(r.margin * 100).toFixed(1)}%</span>} />
+                  right={<span style={{ padding: '5px 9px', borderRadius: 999, background: th.primary, color: th.on, fontWeight: 900, fontSize: 13 }}>{(r.margin * 100).toFixed(1)}%</span>} />
               }
               return <MiniRow key={i} row={p} onOpen={() => open(p)}
                 sub={<>{p.market_label} · O {fmtLine(r.over.line)} {bookMeta(r.over.book).short} {fmtAm(r.over.price)} / U {fmtLine(r.under.line)} {bookMeta(r.under.book).short} {fmtAm(r.under.price)}</>}
-                right={<span style={{ padding: '5px 9px', borderRadius: 999, background: grad(G.gold, 100), color: '#1a0f00', fontWeight: 900, fontSize: 13 }}>{r.gap.toFixed(1)} gap</span>} />
+                right={<span style={{ padding: '5px 9px', borderRadius: 999, background: tint(th.primary, 0.18), border: `1px solid ${th.primary}`, color: T.white, fontWeight: 900, fontSize: 13 }}>{r.gap.toFixed(1)} gap</span>} />
             })}
           </Glass>
         )}
@@ -93,6 +94,7 @@ const SHEETS = [
 ]
 
 export function SheetsScreen({ rows, onOpen }) {
+  const th = useTheme()
   const [sheet, setSheet] = useState('gaps')
   const list = useMemo(() => {
     const rs = rows || []
@@ -140,11 +142,11 @@ export function SheetsScreen({ rows, onOpen }) {
               const es = Object.entries(r.books).filter(([, e]) => e.line != null).sort((a, c) => a[1].line - c[1].line)
               return <MiniRow key={i} row={r} onOpen={() => onOpen(r)}
                 sub={<>{r.market_label} · {es.map(([bk, e]) => `${bookMeta(bk).short} ${fmtLine(e.line)}`).join(' · ')}</>}
-                right={<span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 16, color: T.cyan }}>{v.toFixed(1)}</span>} />
+                right={<span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 16, color: th.primary }}>{v.toFixed(1)}</span>} />
             }
             return <MiniRow key={i} row={r} onOpen={() => onOpen(r)}
               sub={<>{r.market_label} · {side.toUpperCase()} {fmtLine(r.line)} · {bookMeta(b.book).label} {fmtAm(b.price)}</>}
-              right={<span style={{ fontWeight: 900, fontSize: 13, color: v >= 0 ? T.green : T.muted }}>{v >= 0 ? '+' : ''}{(v * 100).toFixed(1)}%</span>} />
+              right={<span style={{ fontWeight: 900, fontSize: 13, color: v >= 0 ? LEAN.over : T.muted }}>{v >= 0 ? '+' : ''}{(v * 100).toFixed(1)}%</span>} />
           })}
         </Glass>
       )}
@@ -154,6 +156,7 @@ export function SheetsScreen({ rows, onOpen }) {
 
 // ── INSIGHTS ─────────────────────────────────────────────────────────────────
 export function InsightsScreen({ rows, onOpen }) {
+  const th = useTheme()
   const items = useMemo(() => {
     const out = []
     for (const r of rows || []) {
@@ -174,11 +177,11 @@ export function InsightsScreen({ rows, onOpen }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <PlayerPhoto name={r.player} size={30} sport={PHOTO[r.sport] || 'nba'} />
             <div style={{ fontWeight: 800, fontSize: 14 }}>{r.player}</div>
-            <div style={{ fontSize: 12, color: T.violetHi, fontWeight: 700 }}>{r.market_label} {fmtLine(r.line)}</div>
+            <div style={{ fontSize: 12, color: th.primary, fontWeight: 700 }}>{r.market_label} {fmtLine(r.line)}</div>
           </div>
           <div style={{ fontSize: 14, marginTop: 8, lineHeight: 1.45, display: 'flex', gap: 8 }}>
             <span style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, flex: '0 0 8px',
-                           background: x.tone === 'good' ? T.green : x.tone === 'bad' ? T.red : T.violetHi }} />
+                           background: x.tone === 'good' ? LEAN.over : x.tone === 'bad' ? LEAN.under : th.primary }} />
             {x.text}
           </div>
         </Glass>
@@ -239,6 +242,7 @@ function slipText(slip) {
 }
 
 export function MyPicksScreen({ slip, setSlip, onOpenPick }) {
+  const th = useTheme()
   const [copied, setCopied] = useState(false)
   const priced = slip.filter(p => p.price != null)
   const parlay = priced.length >= 2 ? priced.reduce((a, p) => a * decimal(p.price), 1) : null
@@ -279,7 +283,7 @@ export function MyPicksScreen({ slip, setSlip, onOpenPick }) {
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button onClick={share} style={{ flex: 1, padding: 11, borderRadius: 12, border: 'none', cursor: 'pointer', fontWeight: 900,
-                                           background: grad(G.cta, 110), color: '#04110A' }}>{copied ? 'Copied' : 'Share'}</button>
+                                           background: th.primary, color: th.on }}>{copied ? 'Copied' : 'Share'}</button>
           <button onClick={exportCsv} style={{ flex: 1, padding: 11, borderRadius: 12, border: `1px solid ${T.glassLineHi}`, cursor: 'pointer',
                                                fontWeight: 800, background: 'rgba(255,255,255,0.04)', color: T.white }}>Export CSV</button>
           <button onClick={() => setSlip([])} style={{ padding: '11px 14px', borderRadius: 12, border: `1px solid ${T.glassLine}`, cursor: 'pointer',

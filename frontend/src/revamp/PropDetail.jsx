@@ -2,12 +2,13 @@
 // price, the alternates, the line's movement per book, the hit windows, what
 // stands out, and the game log.
 import { useEffect, useMemo, useState } from 'react'
-import { T, G, grad } from '../mobile/theme'
+import { T } from '../mobile/theme'
 import PlayerPhoto from '../mobile/PlayerPhoto'
 import HitChart from '../mobile/HitChart'
 import { bookMeta, fetchBooksProp, fmtAm, fmtLine, implied, leadSide, pct, startLabel } from './data'
-import { BookDot, Glass, HitBars, Pills, Ring, Section, SideTag } from './ui'
-import { insightsFor, orderedBooks, SIDE_G } from './logic'
+import { BookDot, Glass, HitBars, Pills, Ring, Section, SideSwitch, SideTag } from './ui'
+import { insightsFor, orderedBooks } from './logic'
+import { LEAN, tint, useTheme } from './sportTheme'
 
 const PHOTO_SPORTS = { nba: 'nba', nfl: 'nfl', tennis: 'tennis' }
 
@@ -61,6 +62,7 @@ function Movement({ history, now }) {
 export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwitch, onPick, picked, prefBooks }) {
   // Per-prop state is keyed on the prop, so switching props resets it without
   // an effect: a stale key reads as "not chosen / not loaded yet".
+  const th = useTheme()
   const propKey = `${feedRow.sport}|${feedRow.player_key}|${feedRow.market}`
   // The feed row draws the page at once; the prop's own read (/api/books/prop)
   // then adds the alternates, the last 20 games and the line's movement.
@@ -108,8 +110,8 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
       <button onClick={onBack} style={{ background: 'none', border: 'none', color: T.muted, fontWeight: 700,
                                         fontSize: 14, cursor: 'pointer', padding: '4px 0', marginBottom: 8 }}>‹ Back</button>
 
-      <Glass style={{ padding: 16, overflow: 'hidden', position: 'relative' }} glow={side === 'under' ? T.red : T.green}>
-        <div style={{ position: 'absolute', inset: 0, background: `radial-gradient(120% 80% at 100% 0%, ${(SIDE_G[side] || G.over)[1]}1f, transparent 60%)`, pointerEvents: 'none' }} />
+      <Glass style={{ padding: 16, overflow: 'hidden', position: 'relative' }} glow={th.primary}>
+        <div style={{ position: 'absolute', inset: 0, background: `radial-gradient(120% 80% at 100% 0%, ${tint(th.primary, 0.16)}, transparent 60%)`, pointerEvents: 'none' }} />
         <div style={{ display: 'flex', gap: 14, alignItems: 'center', position: 'relative' }}>
           <PlayerPhoto name={row.player} size={62} sport={PHOTO_SPORTS[row.sport] || 'nba'} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -118,7 +120,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
               {[row.team, matchup, startLabel(row.start)].filter(Boolean).join(' · ')}
             </div>
           </div>
-          <Ring value={conf} colors={SIDE_G[side]} size={70} stroke={6}>
+          <Ring value={conf} size={70} stroke={6}>
             <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 21, lineHeight: 1 }}>{conf == null ? '—' : Math.round(conf * 100)}</span>
             <span style={{ fontSize: 9, color: T.muted, letterSpacing: 0.8 }}>{o?.confidence != null ? 'CONF' : 'FAIR %'}</span>
           </Ring>
@@ -139,26 +141,17 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
               <div style={{ fontSize: 10.5, color: T.muted, letterSpacing: 1.2, fontWeight: 700 }}>BASELINE</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 30, lineHeight: 1,
-                               background: grad(SIDE_G[(o.lean || 'OVER').toLowerCase()] || G.over, 100),
-                               WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{fmtLine(o.projection)}</span>
+                               color: o.lean === 'UNDER' ? LEAN.under : LEAN.over }}>{fmtLine(o.projection)}</span>
                 {o.lean ? <SideTag side={o.lean.toLowerCase()} /> : null}
               </div>
             </div>
           ) : null}
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            {['over', 'under'].map(s => (
-              <button key={s} onClick={() => setSide(s)} style={{
-                padding: '7px 13px', borderRadius: 999, cursor: 'pointer', fontFamily: T.cond, fontWeight: 900, fontSize: 14,
-                border: `1px solid ${s === side ? 'transparent' : T.glassLine}`,
-                background: s === side ? grad(SIDE_G[s], 100) : 'transparent', color: s === side ? '#04110A' : T.muted,
-              }}>{s.toUpperCase()}</button>
-            ))}
-          </div>
+          <div style={{ marginLeft: 'auto' }}><SideSwitch side={side} onChange={setSide} size="lg" /></div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 16, position: 'relative' }}>
           <button onClick={() => onPick?.(row, side, row.best?.[side])} style={{
             flex: 1, padding: 12, borderRadius: 14, border: 'none', cursor: 'pointer', fontWeight: 900, fontSize: 14,
-            background: picked ? 'rgba(255,255,255,0.06)' : grad(G.cta, 110), color: picked ? T.white : '#04110A' }}>
+            background: picked ? 'rgba(255,255,255,0.06)' : th.primary, color: picked ? T.white : th.on }}>
             {picked ? '✓ In My Picks' : `Add ${side.toUpperCase()} ${fmtLine(row.line)} to My Picks`}
           </button>
         </div>
@@ -169,7 +162,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
                  options={[{ key: 'l5', label: 'L5' }, { key: 'l10', label: 'L10' }, { key: 'l20', label: 'L20' }]} />}>
           <Glass style={{ padding: 12 }}>
             <HitChart games={games} line={row.line} proj={o?.projection ?? null}
-                      projTone={side === 'under' ? T.red : T.green} bookName="Line" />
+                      projTone={side === 'under' ? LEAN.under : LEAN.over} bookName="Line" />
             <div style={{ display: 'flex', gap: 18, fontSize: 12.5, color: T.muted, margin: '6px 4px 14px' }}>
               <span>Avg L10 <b style={{ color: T.white }}>{fmtLine(row.hits.avg10)}</b></span>
               <span>Median L10 <b style={{ color: T.white }}>{fmtLine(row.hits.median10)}</b></span>
@@ -199,11 +192,11 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
                 </div>
                 <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 18, width: 52, textAlign: 'right' }}>{fmtLine(e.line)}</div>
                 <div style={{ width: 64, textAlign: 'right' }}>
-                  <div style={{ fontWeight: 800, fontSize: 14, color: isBest ? T.green : T.white }}>{fmtAm(e[side])}</div>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: isBest ? th.primary : T.white }}>{fmtAm(e[side])}</div>
                   <div style={{ fontSize: 11, color: T.muted }}>{e[side] == null ? '' : pct(implied(e[side]))}</div>
                 </div>
                 <div style={{ width: 62, textAlign: 'right', fontSize: 12, fontWeight: 800,
-                              color: ev == null ? T.muted2 : ev >= 0 ? T.green : T.muted }}>
+                              color: ev == null ? T.muted2 : ev >= 0 ? LEAN.over : T.muted }}>
                   {ev == null ? '' : `${ev >= 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}
                 </div>
               </div>
@@ -221,7 +214,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
             {alts.map(a => (
               <div key={a.line} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 1fr', gap: 8, padding: '8px 10px',
                                          borderBottom: `1px solid ${T.glassLine}`, alignItems: 'center',
-                                         background: a.line === row.line ? 'rgba(139,92,246,0.10)' : 'transparent' }}>
+                                         background: a.line === row.line ? tint(th.primary, 0.12) : 'transparent' }}>
                 <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 17 }}>{fmtLine(a.line)}</span>
                 <span style={{ fontSize: 13 }}>{a.over ? <>O <b>{fmtAm(a.over.price)}</b> <span style={{ color: bookMeta(a.over.book).color, fontSize: 11.5 }}>{bookMeta(a.over.book).short}</span></> : <span style={{ color: T.muted2 }}>—</span>}</span>
                 <span style={{ fontSize: 13 }}>{a.under ? <>U <b>{fmtAm(a.under.price)}</b> <span style={{ color: bookMeta(a.under.book).color, fontSize: 11.5 }}>{bookMeta(a.under.book).short}</span></> : <span style={{ color: T.muted2 }}>—</span>}</span>
@@ -243,7 +236,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
             {ins.map((x, i) => (
               <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, lineHeight: 1.45 }}>
                 <span style={{ width: 8, height: 8, borderRadius: 4, marginTop: 6, flex: '0 0 8px',
-                               background: x.tone === 'good' ? T.green : x.tone === 'bad' ? T.red : x.tone === 'brand' ? T.violetHi : T.muted2 }} />
+                               background: x.tone === 'good' ? LEAN.over : x.tone === 'bad' ? LEAN.under : x.tone === 'brand' ? th.primary : T.muted2 }} />
                 <span>{x.text}</span>
               </div>
             ))}
@@ -263,7 +256,7 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
                   <span style={{ flex: 1 }}>{g.home === false ? '@ ' : 'vs '}{g.opponent}</span>
                   <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 16 }}>{fmtLine(g.value)}</span>
                   <span style={{ width: 54, textAlign: 'right', fontSize: 11.5, fontWeight: 800,
-                                 color: hit === 'push' ? T.muted : hit === side ? T.green : T.red }}>
+                                 color: hit === 'push' ? T.muted : hit === side ? LEAN.over : LEAN.under }}>
                     {hit === 'push' ? 'PUSH' : hit === side ? 'HIT' : 'MISS'}
                   </span>
                 </div>

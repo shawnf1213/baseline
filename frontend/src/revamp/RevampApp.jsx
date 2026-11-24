@@ -5,7 +5,7 @@
 // bottom (down the left on a wide screen). Shown only to accounts the server
 // names (features: "revamp"); everyone else keeps the current site.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { T, G, grad, useIsWide, SAFE_BOTTOM, SAFE_TOP } from '../mobile/theme'
+import { T, useIsWide, SAFE_BOTTOM, SAFE_TOP } from '../mobile/theme'
 import { fetchFeed, leadSide, loadPrefs, loadSlip, pickId, savePrefs, saveSlip, SPORTS } from './data'
 import { Pills } from './ui'
 import PropsFeed from './PropsFeed'
@@ -14,6 +14,7 @@ import Onboarding from './Onboarding'
 import Games from './Games'
 import Popular from './Popular'
 import { InsightsScreen, MyPicksScreen, PlayersScreen, ProScreen, SheetsScreen } from './Screens'
+import { BRAND, ThemeCtx, themeFor, tint } from './sportTheme'
 
 const TABS = [
   { key: 'props', label: 'Props', icon: '▤' },
@@ -28,11 +29,14 @@ const SUBS = [
 ]
 const REFRESH_MS = 4 * 60 * 1000
 
-function Logo() {
+// The mark wears the sport's pair as a hard split (NBA blue | red, CS2 orange |
+// blue, tennis green | ball yellow), never a sweep.
+function Logo({ th = BRAND }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <div style={{ width: 26, height: 26, borderRadius: 8, background: grad(G.brand, 135),
-                    boxShadow: '0 0 22px rgba(34,211,238,0.45)' }} />
+      <div style={{ width: 26, height: 26, borderRadius: 8,
+                    background: `linear-gradient(135deg, ${th.primary} 0 50%, ${th.secondary} 50% 100%)`,
+                    boxShadow: `0 0 18px ${tint(th.primary, 0.4)}` }} />
       <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 21, letterSpacing: 1.2 }}>BASELINE</span>
     </div>
   )
@@ -84,16 +88,24 @@ export default function RevampApp({ onClassic }) {
 
   if (!prefs) {
     return (
-      <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font, paddingTop: SAFE_TOP }}>
-        <Onboarding onDone={(p) => { savePrefs(p); setPrefs(p); setSport((p.sports && p.sports[0]) || 'nba') }} />
-      </div>
+      <ThemeCtx.Provider value={BRAND}>
+        <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font, paddingTop: SAFE_TOP, background: '#05070D' }}>
+          <Onboarding onDone={(p) => { savePrefs(p); setPrefs(p); setSport((p.sports && p.sports[0]) || 'nba') }} />
+        </div>
+      </ThemeCtx.Provider>
     )
   }
 
   const siblings = open ? (rows || []).filter(r => r.player_key === open.player_key) : []
   const openRow = open ? ((rows || []).find(r => r.player_key === open.player_key && r.market === open.market) || open) : null
-  const sportPills = sportOrder.map(s => ({ key: s.key, label: s.label, badge: counts[s.key] ?? null,
-                                            grad: s.esports ? G.violet : G.brand }))
+  // every sport pill wears its own sport's colour; everything else wears the
+  // sport on screen (a prop page: the prop's sport)
+  const sportPills = sportOrder.map(s => {
+    const st = themeFor(s.key)
+    return { key: s.key, label: s.label, badge: counts[s.key] ?? null, color: st.primary, on: st.on, dot: st.primary }
+  })
+  const th = themeFor(openRow?.sport || sport)
+  const ground = `radial-gradient(120% 48% at 50% -8%, ${tint(th.primary, 0.13)}, transparent 62%), #05070D`
 
   let body
   if (openRow) {
@@ -123,7 +135,7 @@ export default function RevampApp({ onClassic }) {
     <div style={{ position: 'sticky', top: 0, zIndex: 20, background: 'rgba(5,7,13,0.86)', backdropFilter: 'blur(14px)',
                   WebkitBackdropFilter: 'blur(14px)', borderBottom: `1px solid ${T.glassLine}`, paddingTop: SAFE_TOP }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px' }}>
-        {wide ? <div /> : <Logo />}
+        {wide ? <div /> : <Logo th={th} />}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button onClick={() => setPrefs(null)} title="Your sports and books" style={{
             background: 'rgba(255,255,255,0.04)', border: `1px solid ${T.glassLine}`, color: T.muted, borderRadius: 10,
@@ -150,18 +162,19 @@ export default function RevampApp({ onClassic }) {
 
   if (wide) {
     return (
-      <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font, display: 'flex' }}>
+      <ThemeCtx.Provider value={th}>
+      <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font, display: 'flex', background: ground }}>
         <aside style={{ width: 210, flex: '0 0 210px', position: 'sticky', top: 0, height: '100vh', padding: '18px 12px',
                         borderRight: `1px solid ${T.glassLine}`, background: 'rgba(5,7,13,0.6)', boxSizing: 'border-box' }}>
-          <div style={{ padding: '0 6px 22px' }}><Logo /></div>
+          <div style={{ padding: '0 6px 22px' }}><Logo th={th} /></div>
           {TABS.map(t => (
             <button key={t.key} onClick={() => { setTab(t.key); setOpen(null) }} style={{
               display: 'flex', alignItems: 'center', gap: 12, width: '100%', padding: '11px 12px', marginBottom: 4,
               borderRadius: 12, border: 'none', cursor: 'pointer', fontSize: 15, fontWeight: 800, color: T.white, textAlign: 'left',
-              background: tab === t.key ? 'linear-gradient(100deg, rgba(0,230,118,0.16), rgba(139,92,246,0.14))' : 'transparent',
-              boxShadow: tab === t.key ? `inset 0 0 0 1px ${T.glassLineHi}` : 'none' }}>
-              <span style={{ width: 20, textAlign: 'center', color: tab === t.key ? T.cyan : T.muted }}>{t.icon}</span>{t.label}
-              {t.key === 'picks' && slip.length ? <span style={{ marginLeft: 'auto', fontSize: 12, color: T.cyan }}>{slip.length}</span> : null}
+              background: tab === t.key ? tint(th.primary, 0.14) : 'transparent',
+              boxShadow: tab === t.key ? `inset 0 0 0 1px ${tint(th.primary, 0.5)}` : 'none' }}>
+              <span style={{ width: 20, textAlign: 'center', color: tab === t.key ? th.primary : T.muted }}>{t.icon}</span>{t.label}
+              {t.key === 'picks' && slip.length ? <span style={{ marginLeft: 'auto', fontSize: 12, color: th.primary }}>{slip.length}</span> : null}
             </button>
           ))}
         </aside>
@@ -170,11 +183,13 @@ export default function RevampApp({ onClassic }) {
           <main style={{ padding: '18px 26px 60px', maxWidth: 1500 }}>{body}</main>
         </div>
       </div>
+      </ThemeCtx.Provider>
     )
   }
 
   return (
-    <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font }}>
+    <ThemeCtx.Provider value={th}>
+    <div style={{ minHeight: '100vh', color: T.white, fontFamily: T.font, background: ground }}>
       {header}
       <main style={{ padding: `14px 14px calc(96px + ${SAFE_BOTTOM})`, maxWidth: 680, margin: '0 auto' }}>{body}</main>
       <nav style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 30, paddingBottom: SAFE_BOTTOM,
@@ -187,11 +202,11 @@ export default function RevampApp({ onClassic }) {
               <button key={t.key} onClick={() => { setTab(t.key); setOpen(null) }} style={{
                 padding: '10px 0 9px', background: 'none', border: 'none', cursor: 'pointer', color: on ? T.white : T.muted2,
                 display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, position: 'relative' }}>
-                <span style={{ fontSize: 17, color: on ? T.cyan : T.muted2, textShadow: on ? '0 0 14px rgba(34,211,238,0.7)' : 'none' }}>{t.icon}</span>
+                <span style={{ fontSize: 17, color: on ? th.primary : T.muted2, textShadow: on ? `0 0 14px ${tint(th.primary, 0.7)}` : 'none' }}>{t.icon}</span>
                 <span style={{ fontSize: 11, fontWeight: 800 }}>{t.label}</span>
                 {t.key === 'picks' && slip.length ? (
                   <span style={{ position: 'absolute', top: 6, right: '26%', minWidth: 16, height: 16, borderRadius: 8, fontSize: 10,
-                                 fontWeight: 900, background: grad(G.cta, 100), color: '#04110A', display: 'flex',
+                                 fontWeight: 900, background: th.primary, color: th.on, display: 'flex',
                                  alignItems: 'center', justifyContent: 'center' }}>{slip.length}</span>
                 ) : null}
               </button>
@@ -200,5 +215,6 @@ export default function RevampApp({ onClassic }) {
         </div>
       </nav>
     </div>
+    </ThemeCtx.Provider>
   )
 }

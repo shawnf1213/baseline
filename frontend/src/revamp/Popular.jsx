@@ -5,6 +5,7 @@ import { T } from '../mobile/theme'
 import { fetchPopular, pickId, leadSide } from './data'
 import PropCard from './PropCard'
 import { EmptyState, Glass, Loading } from './ui'
+import { LEAN } from './sportTheme'
 
 function CrowdBar({ pop }) {
   const c = pop?.crowd
@@ -16,10 +17,10 @@ function CrowdBar({ pop }) {
         <span style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ whiteSpace: 'nowrap' }}>Sleeper crowd</span>
           <span style={{ flex: 1, height: 6, borderRadius: 4, overflow: 'hidden', display: 'flex', background: 'rgba(255,255,255,0.06)' }}>
-            <span style={{ width: `${c.over * 100}%`, background: T.green }} />
-            <span style={{ width: `${c.under * 100}%`, background: T.red }} />
+            <span style={{ width: `${c.over * 100}%`, background: LEAN.over }} />
+            <span style={{ width: `${c.under * 100}%`, background: LEAN.under }} />
           </span>
-          <span style={{ whiteSpace: 'nowrap' }}><b style={{ color: T.green }}>{Math.round(c.over * 100)}%</b> O · <b style={{ color: T.red }}>{Math.round(c.under * 100)}%</b> U</span>
+          <span style={{ whiteSpace: 'nowrap' }}><b style={{ color: LEAN.over }}>{Math.round(c.over * 100)}%</b> O · <b style={{ color: LEAN.under }}>{Math.round(c.under * 100)}%</b> U</span>
         </span>
       ) : null}
     </div>
