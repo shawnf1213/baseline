@@ -8567,3 +8567,41 @@ Both were built and backtested by worktree agents against `docs/models/INTERFACE
   - The direct projection: McDavid Shots at 2.5 vs VGK → 3.02, OVER, 61, with the curated inputs.
   - The feed after its background refresh: 178 of 400 NHL rows with our number (Shots 137, Blocked Shots 21, Hits 18, Saves 2).
   - The NCAAB deep backfill followed.
+
+## Entry 110 — NCAAF model live on Rush Yards and Rush+Rec Yards (operator 2026-11-24, FREEZE_LOG 107's program)
+
+Built and backtested by a worktree agent against `docs/models/INTERFACE.md`, then reviewed, merged and wired here. Full report: `analysis/ncaaf_backtest/report.md`.
+
+**The model (`ncaaf-2026.11.24-v1`), mirroring the NFL's:**
+- Volume × share × efficiency on ESPN box scores (1,780 games; 1,776 with a pre-game line).
+- **Team plays:** opponent-adjusted tempo, blended with the market total.
+- **Pass rate:** re-scripted with the spread (the `nfl/volume.py` scenario mixture, college parameters).
+- **Shares:** with a blowout curve.
+- **Efficiency:** shrunk, then scaled by defence and the implied team total. Pace and defence clamped separately.
+- **Combos:** sums of the components.
+- **Distribution:** a measured residual shape. The fair line is the median; confidence is calibrated.
+
+**Backtest:** held-out weeks 10/25–11/21 with parameters frozen before them, plus the 2025 window.
+- **Strict pass** (all three proxy-line rules, both windows): **Rush Yards** and **Rush+Rec Yards**.
+
+  | market | n | MAE (model / L10) | hit (model / L10 lean) | cal slope |
+  |---|---|---|---|---|
+  | Rush Yards | 1,329 | 27.96 / 29.82 | 62.1% / 57.0% | 0.94 |
+  | Rush+Rec Yards | 970 | 32.5 / 34.2 | 60.4% / 52.7% | 0.91 |
+
+- **Passed at the L10-average line only:** pass_yds, pass_rush_yds, pass_cmp, rush_att. Their slopes at the fairer lines ran 0.71–0.76 (±0.2 at n = 448). Held.
+- **Failed:** receptions, pass_att, pass_tds, and the receiving markets. ESPN omits a receiver with no stats, so his zero games vanish ("the invisible zero") and receiving OVERs are overstated.
+- **Disclosed by the agent:** 2025 was its development window (9 logged design changes), so 2025 is in-sample for design. The 2026 weeks were scored once after the design was fixed.
+
+**Today's real board (11/24, read here).**
+- 52 of 55 Rush Yards lines priced: 37 UNDER, 15 OVER; the projection sits a median 14.9% below the line.
+- Against the players' 2026 games, the books' lines sit +2.8% above their season mean and +7.3% above their median, while our projection sits −4.5% below the median.
+  - About 7 points of the gap is the right skew the backtest validated: a line near the mean favours the UNDER for a median model.
+  - About 4.5 points is the model's own matchup view, aggressive on some backs (J'Koby Williams: season average 109.5, projected 81.5 vs TCU).
+- **No real CFB lines exist to grade yet:** the books poller did not poll college. `BOOKS_POLL_SPORTS` now adds `cbb,cfb` so NCAAB and NCAAF lines are captured. **Re-read both against real lines at ≥ 300 graded each;** `NCAAF_MODEL_LIVE=0` / `NCAAB_MODEL_LIVE=0` if they trail the L10 lean.
+
+**Wiring:**
+- `LIVE_DEFAULT["cfb"]`.
+- **NCAAF data job:** two seasons (~2,900 requests, ~15 min), then 4 days plus the coming boards every 6 h. Out of season (after mid-January) `ready()` hides it.
+- **Model jobs now skip the deep pass when a sport's store is already current** (its `ready()`), so a redeploy only refreshes instead of re-walking seasons.
+- **Tests:** 218 pass, including `test_ncaaf` (33).
