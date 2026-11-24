@@ -8467,3 +8467,13 @@ The first model released under FREEZE_LOG 107 ("shown to members as backtests pa
   - Both website layouts and the 1.5 app export rendered with 0 page errors.
   - Backend: 116 tests pass (new: `ModelV1`, `Service`, `PricedOurs`).
 - **iOS 1.5** (version 1.5.0, branch `ios-1.5`) carries this and 1.4.1's sorts. It replaces 1.4.1, which was never submitted. It goes to TestFlight; App Review only on the operator's word.
+
+**Deploys (11/24).**
+- **Backend `3fb8511d` (14:08 ET).** Production after the rollover:
+  - `/api/models` lists CS2 (Kills Map 1, Headshots Map 1, `cs2-2026.11.24-v1`).
+  - The CS2 feed carries our number on 116 of 202 rows (Kills Map 1 75, Headshots Map 1 41). Example: Brollan Kills Map 1 at 14.5: 15.65, OVER, 58, +1.15.
+  - **NBA shows our number on 289 of 400 feed rows (it was 9).**
+  - NFL on 241 of 400.
+  - `/api/models/cs2/project`: dev1ce Kills Map 1 at 15.5 → 16.27, OVER, 56, P(over) .557, 20 games.
+- **Backend `bd3be67d` (14:11).** The NFL store keeps `confidence` as a probability (0.7671); the Board reads 0–100. Fixed in `_priced_ours`.
+- **Website:** `baseline-dp3sfts2r` on all three hostnames (`index-CDBJuoZ9.js`).
