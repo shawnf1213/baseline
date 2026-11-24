@@ -1,0 +1,50 @@
+{
+ "rowCount": 3,
+ "rows": [
+  {
+   "match_id": 9084111096,
+   "series_id": 1166714,
+   "series_type": 1,
+   "start_time": 1794304939,
+   "duration": 3197,
+   "radiant_win": false,
+   "radiant_team_id": 10291652,
+   "dire_team_id": 2576071,
+   "radiant_score": 26,
+   "dire_score": 49,
+   "leagueid": 20486,
+   "tier": "professional",
+   "league_name": "1win Essence III"
+  },
+  {
+   "match_id": 9084182133,
+   "series_id": 1166714,
+   "series_type": 1,
+   "start_time": 1794309859,
+   "duration": 2459,
+   "radiant_win": false,
+   "radiant_team_id": 2576071,
+   "dire_team_id": 10291652,
+   "radiant_score": 26,
+   "dire_score": 33,
+   "leagueid": 20486,
+   "tier": "professional",
+   "league_name": "1win Essence III"
+  },
+  {
+   "match_id": 9084256746,
+   "series_id": 1166714,
+   "series_type": 1,
+   "start_time": 1794314030,
+   "duration": 2681,
+   "radiant_win": false,
+   "radiant_team_id": 2576071,
+   "dire_team_id": 10291652,
+   "radiant_score": 19,
+   "dire_score": 34,
+   "leagueid": 20486,
+   "tier": "professional",
+   "league_name": "1win Essence III"
+  }
+ ]
+}
