@@ -488,10 +488,10 @@ class Service(unittest.TestCase):
             with mock.patch.dict(os.environ, {"CS2_MODEL_LIVE": "0"}):
                 self.assertFalse(sportmodels.live("cs2"))
                 self.assertEqual(sportmodels.project("cs2", "afro", "kills_m1", 16.5), {})
-                self.assertEqual(sportmodels.catalog(), [])
-            cat = sportmodels.catalog()
-            self.assertEqual([c["sport"] for c in cat], ["cs2"])
-            self.assertEqual([m["key"] for m in cat[0]["markets"]], ["kills_m1", "hs_m1"])
+                self.assertNotIn("cs2", [c["sport"] for c in sportmodels.catalog()])
+            cat = {c["sport"]: c for c in sportmodels.catalog()}
+            self.assertIn("cs2", cat)                                   # other sports may be live too
+            self.assertEqual([m["key"] for m in cat["cs2"]["markets"]], ["kills_m1", "hs_m1"])
 
 
 # ═════════════════════════════════════════════════════════════════════════════

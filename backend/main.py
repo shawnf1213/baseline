@@ -360,6 +360,13 @@ async def startup():
         _esports_jobs.start()
     except Exception:  # noqa: BLE001
         logger.exception("esports shadow job failed to start (ignored)")
+    # The new sports' model data (FREEZE_LOG 109): each package's store filled
+    # from its public source and refreshed every few hours. MODEL_JOBS=0 off.
+    try:
+        from src import model_jobs as _model_jobs
+        _model_jobs.start()
+    except Exception:  # noqa: BLE001
+        logger.exception("model data jobs failed to start (ignored)")
 
     logger.info("Backend ready.")
 

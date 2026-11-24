@@ -148,6 +148,44 @@ STAT = {"shots": "sog", "goals": "goals", "hockey_assists": "assists", "hockey_p
         "blocked_shots": "blocks", "hits": "hits", "saves": "saves"}
 LABEL = {"shots": "Shots on Goal", "goals": "Goals", "hockey_assists": "Assists",
          "hockey_points": "Points", "blocked_shots": "Blocked Shots", "hits": "Hits", "saves": "Saves"}
+
+# What members see (FREEZE_LOG 109; src/sportmodels.py reads this). All seven
+# markets passed the backtest's bar, but three are held:
+#   goals          the lean is "UNDER" for nearly every skater at 0.5 and hits
+#                  exactly what always-UNDER hits (85.0% vs 85.0%) — no skill
+#                  in the lean to show;
+#   hockey_assists / hockey_points
+#                  elite playmakers run ~8% above projection (no power-play
+#                  time in the data: MacKinnon projects 1.17 points against a
+#                  1.5 average) — the stars' props, the most played, would
+#                  carry the visible errors. Back on once PP time is modelled.
+LIVE_MARKETS = ("shots", "blocked_shots", "hits", "saves")
+
+# READY (FREEZE_LOG 109): production's first backfill walks the seasons oldest
+# first (~1,700 games, ~15 min). Until it reaches this week, a player's
+# "recent" games would be months old and every number wrong, so nothing is
+# shown until the store's newest finished game is at most READY_MAX_AGE_D old.
+# The same check hides the sport if the refresh job stops.
+READY_MAX_AGE_D = 10
+_ready_memo = {"at": 0.0, "ok": False}
+
+
+def ready() -> bool:
+    now = time.time()
+    if now - _ready_memo["at"] < 300:
+        return _ready_memo["ok"]
+    ok = False
+    try:
+        from . import store
+        if not store.ready():
+            store.init()
+        n, newest = store.stamp()
+        if n and newest:
+            ok = (_dt.date.today() - _dt.date.fromisoformat(str(newest)[:10])).days <= READY_MAX_AGE_D
+    except Exception:  # noqa: BLE001 — not ready is the safe answer
+        ok = False
+    _ready_memo.update(at=now, ok=ok)
+    return ok
 SKATER_MARKETS = MARKETS[:-1]
 
 # ── WHO IS PRICED ────────────────────────────────────────────────────────────

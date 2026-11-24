@@ -45,7 +45,8 @@ REGISTRY = {
 # The shipped state. A sport is added here, with its FREEZE_LOG entry, the day
 # its backtest passes. Nothing is live by default.
 #   cs2  FREEZE_LOG 108 (11/24): cs2-2026.11.24-v1, Kills Map 1 + Headshots Map 1
-LIVE_DEFAULT: dict = {"cs2": True}
+#   nhl  FREEZE_LOG 109 (11/24): nhl-2026.11.24-v1, Shots / Blocked Shots / Hits / Saves
+LIVE_DEFAULT: dict = {"cs2": True, "nhl": True}
 
 _mods: dict = {}
 _fail: dict = {}          # sport -> (time, error) when the import failed; retried after 10 min
@@ -64,6 +65,26 @@ def live(sport: str) -> bool:
         return False
     env = _flag(reg["env"])
     return bool(LIVE_DEFAULT.get(sport, False)) if env is None else env
+
+
+def ready(sport: str) -> bool:
+    """The package's own readiness (its store holds recent games). A package
+    without a ready() is always ready. Not ready = shown nowhere, never stale
+    numbers (FREEZE_LOG 109)."""
+    mod = module(sport)
+    if mod is None:
+        return False
+    fn = getattr(mod, "ready", None)
+    if not callable(fn):
+        return True
+    try:
+        return bool(fn())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def shown(sport: str) -> bool:
+    return live(sport) and ready(sport)
 
 
 def module(sport: str):
@@ -94,7 +115,7 @@ def live_markets(sport: str) -> tuple:
 
 def price_board(sport: str, groups: list, budget_s: float = 20.0) -> dict:
     """{(player_key, market): ours} for the Board — live sports and markets only."""
-    if not live(sport):
+    if not shown(sport):
         return {}
     mod = module(sport)
     keep = set(live_markets(sport))
@@ -110,7 +131,7 @@ def price_board(sport: str, groups: list, budget_s: float = 20.0) -> dict:
 
 
 def project(sport: str, player: str, market: str, line=None, **ctx) -> dict:
-    if not live(sport) or market not in live_markets(sport):
+    if not shown(sport) or market not in live_markets(sport):
         return {}
     mod = module(sport)
     if mod is None:
@@ -123,7 +144,7 @@ def project(sport: str, player: str, market: str, line=None, **ctx) -> dict:
 
 
 def search(sport: str, query: str, limit: int = 20) -> list:
-    if not live(sport):
+    if not shown(sport):
         return []
     mod = module(sport)
     try:
@@ -134,7 +155,7 @@ def search(sport: str, query: str, limit: int = 20) -> list:
 
 
 def player_log(sport: str, player: str, n: int = 20) -> list:
-    if not live(sport):
+    if not shown(sport):
         return []
     mod = module(sport)
     try:
@@ -150,12 +171,15 @@ def catalog() -> list:
     without an app release."""
     out = []
     for sport, reg in REGISTRY.items():
-        if not live(sport):
+        if not shown(sport):
             continue
         mod = module(sport)
         if mod is None:
             continue
-        labels = getattr(mod, "MARKETS", {}) or {}
+        labels = getattr(mod, "LABEL", None) or getattr(mod, "MARKETS", None) or {}
+        if not isinstance(labels, dict):                 # a package listing bare keys (the NHL)
+            from src.books.schema import MARKETS as _BOOK_LABELS
+            labels = {m: _BOOK_LABELS.get(m, m) for m in labels}
         mk = [{"key": m, "label": labels.get(m, m)} for m in live_markets(sport)]
         if mk:
             out.append({"sport": sport, "label": reg["label"], "markets": mk,
@@ -164,5 +188,11 @@ def catalog() -> list:
 
 
 def status() -> dict:
-    return {s: {"live": live(s), "loaded": s in _mods, "markets": list(live_markets(s)) if s in _mods else None,
-                "import_error": (_fail.get(s) or (None, None))[1]} for s in REGISTRY}
+    out = {s: {"live": live(s), "ready": ready(s) if live(s) else None, "loaded": s in _mods, "markets": list(live_markets(s)) if s in _mods else None,
+               "import_error": (_fail.get(s) or (None, None))[1]} for s in REGISTRY}
+    try:
+        from src import model_jobs
+        out["_jobs"] = model_jobs.status()
+    except Exception:  # noqa: BLE001
+        pass
+    return out

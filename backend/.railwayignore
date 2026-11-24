@@ -1,0 +1,6 @@
+# never upload local model stores (FREEZE_LOG 109): production fills its own tables
+nhl/_data/
+ncaab/_data/
+ncaaf/_data/
+esports/*/_data/
+*.sqlite

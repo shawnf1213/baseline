@@ -1,0 +1,82 @@
+"""
+The new sports' data jobs (FREEZE_LOG 107/109) — the esports/jobs.py pattern
+for every model package that keeps its own store.
+
+Each sport here has a `backfill.run(...)` that fills its tables from its public
+source and resumes where it stopped (finished games are skipped):
+  - a DEEP pass once, MODEL_JOBS_DELAY_S after boot, over the package's default
+    window (the NHL: every game since the 2025-26 season opened);
+  - then a short REFRESH every `every_h` hours (the last few days), so the
+    model reads last night's games the next morning.
+
+One thread for all sports, each step in its own try (NORTH_STAR rule 2): an
+NHL API outage costs that step and nothing else. MODEL_JOBS=0 turns it off;
+`<SPORT>_JOBS=0` turns one sport off. Nothing here posts anywhere; the
+models are read by the Board and the Projections tab (src/sportmodels.py).
+"""
+from __future__ import annotations
+
+import importlib
+import logging
+import os
+import threading
+import time
+
+log = logging.getLogger("baseline.model_jobs")
+
+ON = (os.getenv("MODEL_JOBS", "1") or "1").strip().lower() not in ("0", "false", "off", "no")
+DELAY_S = float(os.getenv("MODEL_JOBS_DELAY_S", "180") or 180)
+
+# sport -> the package's backfill module, the deep-pass and refresh arguments
+JOBS = {
+    "nhl": {"module": "nhl.backfill", "deep": {}, "refresh": {"days": 3}, "every_h": 6.0},
+}
+
+_state = {"started": False, "sports": {}}
+
+
+def _on(sport: str) -> bool:
+    v = os.getenv(f"{sport.upper()}_JOBS")
+    return True if v is None or not v.strip() else v.strip().lower() not in ("0", "false", "off", "no")
+
+
+def _run(sport: str, kind: str, kw: dict) -> None:
+    st = _state["sports"].setdefault(sport, {"errors": 0})
+    try:
+        mod = importlib.import_module(JOBS[sport]["module"])
+        rep = mod.run(**kw)
+        st[kind] = {"at": time.time(), "report": {k: rep.get(k) for k in (
+            "window", "listed", "fetched", "stored", "failed", "seconds", "error")} if isinstance(rep, dict) else rep}
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        st["errors"] += 1
+        st["last_error"] = f"{kind}: {str(exc)[:160]}"
+        log.warning("model jobs: %s %s failed: %s", sport, kind, exc)
+
+
+def status() -> dict:
+    return {"on": ON, "delay_s": DELAY_S, **_state}
+
+
+def start(enabled: bool = None) -> bool:
+    on = ON if enabled is None else bool(enabled)
+    if not on or _state["started"]:
+        return False
+    _state["started"] = True
+
+    def loop():
+        time.sleep(DELAY_S)                        # let the backend finish booting
+        sports = [s for s in JOBS if _on(s)]
+        for s in sports:
+            _run(s, "deep", JOBS[s]["deep"])
+        last = {s: time.time() for s in sports}
+        while True:
+            now = time.time()
+            for s in sports:
+                if now - last[s] >= JOBS[s]["every_h"] * 3600:
+                    _run(s, "refresh", JOBS[s]["refresh"])
+                    last[s] = now
+            time.sleep(60)
+
+    threading.Thread(target=loop, name="model-jobs", daemon=True).start()
+    log.info("model data jobs on: %s", ", ".join(s for s in JOBS if _on(s)))
+    return True
