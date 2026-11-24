@@ -43,7 +43,7 @@ function score(row, sort) {
   }
 }
 
-export default function PropsFeed({ sport, rows, total, loading, error, prefBooks, slip, onPick, onOpen, wide }) {
+export default function PropsFeed({ rows, total, loading, error, prefBooks, slip, onPick, onOpen, wide }) {
   const [sort, setSort] = useState('edge')
   const [market, setMarket] = useState('all')
   const [q, setQ] = useState('')
