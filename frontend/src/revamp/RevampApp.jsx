@@ -11,7 +11,7 @@ import PicksTab from '../mobile/PicksTab'
 import { fetchNbaBoard, fetchNbaRecord, fetchNflBoard, fetchNflRecord, fetchRecord, fetchSlate } from '../utils/api'
 import { fetchFeed, leadSide, loadPrefs, loadSlip, pickId, savePrefs, saveSlip, SPORTS } from './data'
 import { Pills } from './ui'
-import PropsFeed from './PropsFeed'
+import BoardTable from './BoardTable'
 import PropDetail from './PropDetail'
 import Onboarding from './Onboarding'
 import Games from './Games'
@@ -155,8 +155,8 @@ export default function RevampApp({ onClassic }) {
                        onPick={onPick} picked={pickedSet.has(pickId({ ...openRow, side: leadSide(openRow) }))} />
   } else if (tab === 'props') {
     body = sub === 'board' ? (
-      <PropsFeed sport={sport} rows={rows} total={feed.total} loading={feed.loading} error={feed.error} prefBooks={prefs.books}
-                 slip={slip} onPick={onPick} onOpen={setOpen} wide={wide} />
+      <BoardTable rows={rows} total={feed.total} loading={feed.loading} error={feed.error}
+                  slip={slip} onPick={onPick} onOpen={setOpen} wide={wide} />
     ) : sub === 'project' ? (
       <ProjectionsTab prefill={prefill} sport={classicSport}
                       setSport={(s) => { if (s !== sport) setSport(s) }} />

@@ -2,32 +2,25 @@
 // entries and Sleeper's pick split — each with every book's price.
 import { useEffect, useState } from 'react'
 import { T } from '../mobile/theme'
-import { fetchPopular, pickId, leadSide } from './data'
-import PropCard from './PropCard'
-import { EmptyState, Glass, Loading } from './ui'
+import { fetchPopular } from './data'
+import BoardTable from './BoardTable'
+import { EmptyState, Loading } from './ui'
 import { LEAN } from './sportTheme'
 
+// what the crowd is playing, compact enough for a board cell
 function CrowdBar({ pop }) {
   const c = pop?.crowd
   const pp = pop?.prizepicks
   return (
-    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px 10px', fontSize: 12.5, color: T.muted, margin: '0 4px 8px', minWidth: 0 }}>
-      {pp ? <span><b style={{ color: T.white }}>{pp.count.toLocaleString()}</b> PrizePicks entries</span> : null}
-      {c ? (
-        <span style={{ flex: '1 1 220px', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ whiteSpace: 'nowrap' }}>Sleeper crowd</span>
-          <span style={{ flex: 1, height: 6, borderRadius: 4, overflow: 'hidden', display: 'flex', background: 'rgba(255,255,255,0.06)' }}>
-            <span style={{ width: `${c.over * 100}%`, background: LEAN.over }} />
-            <span style={{ width: `${c.under * 100}%`, background: LEAN.under }} />
-          </span>
-          <span style={{ whiteSpace: 'nowrap' }}><b style={{ color: LEAN.over }}>{Math.round(c.over * 100)}%</b> O · <b style={{ color: LEAN.under }}>{Math.round(c.under * 100)}%</b> U</span>
-        </span>
-      ) : null}
-    </div>
+    <span style={{ display: 'block', fontSize: 11, color: T.muted2, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      {pp ? <><b style={{ color: T.white }}>{pp.count.toLocaleString()}</b> PP</> : null}
+      {pp && c ? ' · ' : null}
+      {c ? <>crowd <b style={{ color: c.over >= 0.5 ? LEAN.over : LEAN.under }}>{Math.round(Math.max(c.over, c.under) * 100)}% {c.over >= 0.5 ? 'O' : 'U'}</b></> : null}
+    </span>
   )
 }
 
-export default function Popular({ sport, slip, onPick, onOpen, prefBooks, wide }) {
+export default function Popular({ sport, slip, onPick, onOpen, wide }) {
   const [res, setRes] = useState({ key: null, data: null, err: null })
   const data = res.key === sport ? res.data : null
   const err = res.key === sport ? res.err : null
@@ -41,16 +34,9 @@ export default function Popular({ sport, slip, onPick, onOpen, prefBooks, wide }
   if (err) return <EmptyState title="Unavailable" hint={err} />
   const rows = data.rows || []
   if (!rows.length) return <EmptyState title="Nothing trending" hint="PrizePicks and Sleeper show what's being played as their boards fill." />
-  const picked = new Set((slip || []).map(pickId))
+  // the board's rows, each with what the crowd is playing under its matchup
   return (
-    <div style={{ display: 'grid', gap: 14, gridTemplateColumns: wide ? 'repeat(auto-fill, minmax(540px, 1fr))' : 'minmax(0, 1fr)' }}>
-      {rows.map(r => (
-        <Glass key={`${r.player_key}|${r.market}`} style={{ padding: '10px 0 6px', minWidth: 0, background: 'transparent', border: 'none', boxShadow: 'none' }}>
-          <CrowdBar pop={r.popular} />
-          <PropCard row={r} prefBooks={prefBooks} onPick={onPick} onOpen={onOpen} wide={wide}
-                    picked={picked.has(pickId({ ...r, side: leadSide(r) }))} />
-        </Glass>
-      ))}
-    </div>
+    <BoardTable rows={rows} total={rows.length} slip={slip} onPick={onPick} onOpen={onOpen} wide={wide}
+                extra={(r) => <CrowdBar pop={r.popular} />} />
   )
 }

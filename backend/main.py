@@ -658,7 +658,10 @@ def _books_row(g: dict, alts: int = 12) -> dict:
     /api/books/prop for the full row."""
     out = dict(g)
     if not alts and isinstance(out.get("hits"), dict):
-        out["hits"] = {k: v for k, v in out["hits"].items() if k != "games"}
+        h = out["hits"]
+        out["hits"] = {k: v for k, v in h.items() if k != "games"}
+        # the board's L10 bars: the last ten values only, newest first
+        out["hits"]["v10"] = [x.get("value") for x in (h.get("games") or [])[:10]]
     out["books"] = {b: {**{k: v for k, v in e.items() if k != "alts"},
                         "n_alts": len(e.get("alts") or []),
                         **({"alts": (e.get("alts") or [])[:alts]} if alts else {})}
