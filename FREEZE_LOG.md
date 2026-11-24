@@ -8103,7 +8103,9 @@ in `frontend/` had changed.
   - `jobs.py` holds the 4-minute single-flight cache and the `BOOKS_POLL` poller (**default off**).
   - `feed.py` joins:
     - our projection, read-only, from the NBA/NFL published boards and the tennis `board_pricer` prices;
-    - hit windows L5/L10/L20/H2H/SZN at the consensus line: NBA/NFL from `nba/nfl.hitrate` readers (nothing in nba/ or nfl/ edited, so the projshare fingerprint does not move), tennis from the hit-rate board (cache-only), CS2 from the bo3.gg store, NHL from the NHL's own API (`nhl_logs.py`).
+    - hit windows L5/L10/L20/H2H/SZN at the consensus line: NBA/NFL from `nba/nfl.hitrate` readers (nothing in nba/ or nfl/ edited, so the projshare fingerprint does not move), tennis from the hit-rate board (cache-only), CS2 from the bo3.gg store, NHL from the NHL's own API (`nhl_logs.py`), Dota 2 from OpenDota (`dota_logs.py`).
+      - Dota series are the player's tournament games back to back; maps 1+2 are the first two.
+      - 45 of the night's 53 Underdog Dota players matched a pro by name.
   - `popular.py` reads PrizePicks `trending_count` and Sleeper `pick_stats`.
 - **Routes** (member routes, gate PREMIUM):
   - `/api/books/props`, `/api/books/prop` (with line movement), `/api/books/feed` (EV / arbitrage / middles), `/api/books/games`, `/api/books/status`;
@@ -8140,6 +8142,26 @@ in `frontend/` had changed.
 - **DraftKings** answers only the house client. A plain request gets Akamai's "Access Denied". No challenge is solved; if one appears, the book drops out by itself (`IMPERSONATE` in `draftkings.py`).
 - **Ladder books.** A ladder-only book (Kalshi) shows its "N+" rung at the consensus line on the card.
 - **Lighter payloads.** Feed rows carry no alternates and no per-game list; the prop page reads its full row from `/api/books/prop`.
+
+**Every sport in its own colours (operator 11/23, mid-build).** His words: "everything should not be rainbow gradient, every sport and esport should have colors matching the sport so tennis has accents of green nba has accents of yellow and blue red and white because of the nba logo, nfl same thing accents of brown, cs2 accents of blue and orange because of the logo etc".
+- The revamp now takes its colours from one table, `frontend/src/revamp/sportTheme.js`:
+  - tennis: court green, ball yellow;
+  - NBA: blue, red, white, yellow;
+  - NFL: navy, football brown, red;
+  - NHL: ice, silver;
+  - CS2: orange, blue;
+  - Dota 2: red;
+  - LoL: gold, teal;
+  - Valorant: red, off-white;
+  - NCAA: blue.
+- How it is applied:
+  - The sport on screen leads: pills, card stripe, ring, buttons, market label.
+  - Its second colour marks the best price, the ★ for a better line, and the logo's split.
+  - A sport pill wears its own colour.
+  - OVER / UNDER are plain green / red on every sport.
+  - No gradient sweeps anywhere in the revamp.
+- The classic site and the 1.3 app keep the aurora until the revamp replaces them.
+- Review shots (rendered from the live pass) are in `docs/revamp/shots/`.
 
 **Live pass 11/23 ~18:15 ET (laptop):**
 

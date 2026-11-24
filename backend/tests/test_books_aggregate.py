@@ -384,5 +384,23 @@ class FantasyPerBook(unittest.TestCase):
         self.assertIsNone(cards["fantasy:underdog"]["ours"])
 
 
+class DotaSeries(unittest.TestCase):
+    """dota_logs: tournament games back to back form a series; maps 1+2 = the
+    first two games; a one-game series and pub games are left out."""
+
+    def test_series_and_maps_1_2(self):
+        from src.books import dota_logs as D
+        h = 3600
+        g = lambda t, k, lobby=1, mode=2: {"start_time": t, "kills": k, "lobby_type": lobby, "game_mode": mode}
+        matches = [g(0, 5), g(1 * h, 7), g(2 * h, 9),            # a three-game series: maps 1+2 = 12
+                   g(30 * h, 3), g(31 * h, 4),                   # a two-game series: 7
+                   g(60 * h, 10),                                # one game: no maps-1+2 value
+                   g(61 * h, 50, lobby=0, mode=22)]              # a pub game: ignored
+        with mock.patch.object(D, "_matches", return_value=matches),              mock.patch.object(D, "account_id", return_value=123):
+            vals = D.games("Yatoro", "kills_m12")
+        self.assertEqual([v["value"] for v in vals], [7, 12])   # newest first
+        self.assertEqual(vals[1]["games"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

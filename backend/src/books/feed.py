@@ -234,6 +234,36 @@ def _nhl_windows(player: str, market: str, line, team: str = None, opponent: str
         return None
 
 
+def _dota_windows(player: str, market: str, line, team: str = None):
+    """OpenDota series (src/books/dota_logs): maps 1+2 of each tournament
+    series, L5/L10/L20 and everything held as SZN. No H2H: the player's game
+    list carries no opponent."""
+    if line is None:
+        return None
+    key = ("dota2", player_key(player), market, float(line))
+    hit = _memo.get(key)
+    if hit is not None:
+        return hit or None
+    try:
+        from . import dota_logs
+        gs = dota_logs.games(player, market, team)
+        if not gs:
+            _memo.put(key, {})
+            return None
+        v = [g["value"] for g in gs]
+        out = {k: _window(v, line, n) for k, n in WINDOWS}
+        out["h2h"] = dict(_EMPTY_W)
+        out["szn"] = _window(v, line, len(v))
+        out["games"] = [{"label": g["label"], "opponent": "", "value": g["value"], "home": None} for g in gs[:20]]
+        out["avg10"], out["median10"], out["season_avg"] = H.mean(v[:10]), H.median(v[:10]), H.mean(v)
+        out["source"] = "OpenDota"
+        return _memo.put(key, out)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("feed: dota hits failed (%s %s): %s", player, market, str(exc)[:160])
+        _memo.put(key, {})
+        return None
+
+
 def windows(sport: str, player: str, market: str, line, opponent: str = None, team: str = None) -> dict:
     """L5/L10/L20/H2H/SZN over-rates at `line`, the last 20 games for the bars,
     the averages. None when the sport has no game-log source or no games."""
@@ -241,6 +271,8 @@ def windows(sport: str, player: str, market: str, line, opponent: str = None, te
         return _cs2_windows(player, market, line, team, opponent)
     if sport == "nhl":
         return _nhl_windows(player, market, line, team, opponent)
+    if sport == "dota2":
+        return _dota_windows(player, market, line, team)
     if sport == "tennis":
         vals = _tennis_values().get((player_key(player), market))
         if not vals or line is None:
