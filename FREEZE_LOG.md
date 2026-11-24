@@ -8224,3 +8224,26 @@ in `frontend/` had changed.
 - **Backend `f8d6c4bb`** (20:16 ET, after the Late Value): the ranked feed, the tennis ids, and game lines for tennis (Pinnacle Sets/Games pairs plus Bovada "Match") and every esport.
   - Live check: tennis 137 games, Dota 2 9, CS2 12; NBA feed 400 of 1,598 ranked; tennis feed with the pricer's ids on all 30 priced rows.
   - CS2 backfill: 1,432 matches and 30,087 player-map rows in the store by 20:25.
+
+## Entry 105 — iOS 1.4: the revamp on the app (operator 2026-11-23)
+
+**Operator words.** "the new website build needs to be pushed out to the app". At 20:09 the same evening he also reported that 1.3 had just been approved ("it just got approved"). 1.3 was set to release AFTER_APPROVAL, so it went live by itself.
+
+**What 1.4 is** (branch `ios-1.4`, worktree `E:\tmp\ios-1.4`, merged into the working branch as `b2f3446`): the revamp of Entry 104, in React Native, on the same routes.
+- Tabs: Props / Games / Popular / Pro / My Picks.
+- Header: the Baseline B in the sport's two colours (a vector trace of the app icon with an SVG gradient; no new native module), Preferences, and the existing account sheet.
+- Sport pills: only the selected one coloured. Sub-tabs: Board / Projections / Picks / Sheets / Insights / Players. Projections and Picks are the existing Project and Picks screens; Picks stays members-only (Entry 100).
+- The prop page has "Full projection →" into Project. Games, Popular, Pro, My Picks (stored on the phone, with the share sheet) and onboarding are all there.
+- Sport colours throughout; OVER/UNDER plain.
+  - The embedded classic screens are repainted while the shell shows. A few single-colour cyan/violet labels in Project keep their 1.3 colour; they are read once at load.
+  - The 1.3 multicolour glow on welcome, sign-in and locked is now one green glow.
+- **Book prices are on the app.** The operator's instruction lifts the old "FanDuel stays off the app" rule. That puts sportsbook prices in front of App Review at the next submission.
+
+**Checked.**
+- `npx tsc --noEmit` clean.
+- A headless render of the web export, with the API mocked from the 11/23 live pass, drew every screen with no page errors.
+
+**Build.**
+- 1.4.0 build 20, EAS `9157fa66-3169-40ff-8a70-d05aadf2d8e7` (20:52 ET); uploaded by EAS submission `0af5cb4c`.
+- It goes to TestFlight's internal group once Apple's processing finishes.
+- **Not** submitted for App Review: no 1.4 App Store version and no new store screenshots yet. That waits for the operator's word after testing.
