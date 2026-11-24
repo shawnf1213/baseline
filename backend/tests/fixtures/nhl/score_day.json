@@ -1,0 +1,69 @@
+{
+ "currentDate": "2026-11-22",
+ "games": [
+  {
+   "id": 2026020373,
+   "season": 20262027,
+   "gameType": 2,
+   "gameDate": "2026-11-22",
+   "gameState": "OFF",
+   "startTimeUTC": "2026-11-22T17:30:00Z",
+   "neutralSite": false,
+   "venue": {
+    "default": "Madison Square Garden"
+   },
+   "awayTeam": {
+    "id": 12,
+    "name": {
+     "default": "Hurricanes"
+    },
+    "abbrev": "CAR",
+    "score": 5,
+    "sog": 41,
+    "logo": "https://assets.nhle.com/logos/nhl/svg/CAR_light.svg"
+   },
+   "homeTeam": {
+    "id": 3,
+    "name": {
+     "default": "Rangers"
+    },
+    "abbrev": "NYR",
+    "score": 2,
+    "sog": 27,
+    "logo": "https://assets.nhle.com/logos/nhl/svg/NYR_light.svg"
+   }
+  },
+  {
+   "id": 2026020374,
+   "season": 20262027,
+   "gameType": 2,
+   "gameDate": "2026-11-22",
+   "gameState": "OFF",
+   "startTimeUTC": "2026-11-22T22:00:00Z",
+   "neutralSite": false,
+   "venue": {
+    "default": "Benchmark International Arena"
+   },
+   "awayTeam": {
+    "id": 7,
+    "name": {
+     "default": "Sabres"
+    },
+    "abbrev": "BUF",
+    "score": 6,
+    "sog": 28,
+    "logo": "https://assets.nhle.com/logos/nhl/svg/BUF_light.svg"
+   },
+   "homeTeam": {
+    "id": 14,
+    "name": {
+     "default": "Lightning"
+    },
+    "abbrev": "TBL",
+    "score": 2,
+    "sog": 31,
+    "logo": "https://assets.nhle.com/logos/nhl/svg/TBL_light.svg"
+   }
+  }
+ ]
+}

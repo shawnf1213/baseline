@@ -1,0 +1,12 @@
+{
+ "playerId": 8478427,
+ "firstName": {
+  "default": "Sebastian"
+ },
+ "lastName": {
+  "default": "Aho"
+ },
+ "position": "C",
+ "currentTeamAbbrev": "CAR",
+ "isActive": true
+}
