@@ -8184,3 +8184,29 @@ in `frontend/` had changed.
 - A headless render of the built site (mocked API from the live pass; phone 390×844 and desktop 1440×900) drew onboarding, the feed, the prop page, Sheets, Insights, Pro, Games, Popular, My Picks, CS2 and NHL.
   - No page errors.
   - It caught a Popular overflow, empty chips for ladder books, and an empty ring with no fair price. All three are fixed.
+
+**Deploy 11/23 (dark for everyone but the owner).**
+- **Backend:** Railway deploy `5f2e7dc5` at 19:25 ET, between the 19:20 and 19:50 NBA waves; SUCCESS at 19:28.
+  - Env set first with `--skip-deploys`: `BOOKS_POLL=1`, `BOOKS_POLL_S=600`, `BOOKS_POLL_SPORTS=nba,nfl,nhl,cs2,dota2`. The poller reads every book for those sports every 10 min and records line moves.
+  - `ESPORTS_JOBS` is on by code default: the CS2 backfill and the shadow log, never posting.
+- **Live check** (service token under `railway run`):
+  - `/api/books/status` reports the poller on.
+  - `/api/feed/props?sport=nba`: HTTP 200, 16.8 s cold, 400 rows; our projection joined, hit windows on 204.
+  - Eight books answered from Railway.
+  - **DraftKings refuses Railway's datacenter address** (Akamai "Access Denied", HTTP 403), though it answered the house client from a home connection. It is skipped in production; no workaround. Routing it through the paid residential proxy would cost Decodo bandwidth, so that is the operator's call.
+  - `/api/esports/status`: started.
+- **Website:** Vercel `baseline-20pya2hhw`, aliased to baselineev.com, www.baselineev.com and baselineev.vercel.app. All three serve `index-K7niHMYB.js`.
+  - The revamp chunk `RevampApp-jvQG-maU.js` is fetched only for a named account and is not in the service worker's precache.
+  - A normal member renders the classic site unchanged (headless check: no revamp chunk loaded, no "New Baseline" button, no page errors).
+- **Follow-up, 19:31:** the feed's first cut was "the first 400 by start time", which left most of the ~1,800-prop slate out of its sorts. It is now ranked before the cut: our priced props, then the best value, then the most books. It also reports `total`. This went out with the next backend deploy (below).
+
+**The operator on the live revamp (11/23 ~19:40).** First: "neither of my discord accounts show the updated website". Minutes later he sent a screenshot of the revamp working on his phone (the tennis prop page in tennis green) and said "full projection and projection subtab is now missing". The first message was most likely the PWA's first load after the deploy, still serving the old bundle; the new service worker then reloads the page. Restored the same evening:
+- **Sub-tabs are now Board | Projections | Picks | Sheets | Insights | Players.**
+  - Projections is the classic projection tool (`mobile/ProjectionsTab.jsx`, unchanged).
+  - Picks is the classic posted-picks tab (`mobile/PicksTab.jsx`, unchanged), with its record, slate and NBA/NFL boards read the first time it opens.
+- **"Full projection →" on every tennis/NBA/NFL prop page** hands the prop to the tool, the way the classic projection card did (`logic.toPrefill`).
+  - NBA and NFL auto-run on the player's name.
+  - Tennis auto-runs when the pricer's player ids came through: `feed._tennis_ours` now carries `player_id`, `opponent_id`, `tour`, `surface` and `court`.
+- **The embedded classic screens take the sport's colours too.** While the revamp is mounted, `theme.applyAccent()` repaints the 1.3 accent tokens in place: sweeps become one colour, OVER/UNDER plain green/red. `resetAccent()` restores them on "Classic". Nobody else's site calls either.
+- **Website:** Vercel `baseline-1zgoxhvjz` on all three hostnames (`index-Df1zR0d_.js`, `RevampApp-BQ0berGP.js`).
+- **Backend:** the tennis ids and the ranked feed went out with the next backend deploy, after the 20:00 Late Value.
