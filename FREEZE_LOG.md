@@ -8557,3 +8557,9 @@ Both were built and backtested by worktree agents against `docs/models/INTERFACE
   - NCAAB: two seasons (~7,500 games, ~35 min at ESPN's 3.8/s), then 3 days plus today's and tomorrow's boards (the DraftKings lines) every 6 h.
 - **`backend/.railwayignore`:** local model stores (`*/_data/`, `*.sqlite`) never upload. Nothing tracked matches.
 - **Tests:** 185 pass, including new `test_sportmodels`, `test_nhl` (34) and `test_ncaab` (30).
+
+**Deploy:** backend `0d3cf2e3` (15:31 ET, after the no-deploy window).
+- 15:37 production:
+  - CS2 live and ready (116 rows with our number).
+  - NHL and NCAAB live but not yet ready, correctly hidden: the NHL deep backfill was running (no errors) and NCAAB queued behind it.
+  - The catalog listed CS2 only, as designed.
