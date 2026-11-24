@@ -12,37 +12,28 @@ import { T } from '@/theme'
 let seq = 0
 const uid = (p: string) => `${p}${++seq}`
 
-// THE AURORA (1.3, operator: "colorway could also be much more interesting and
-// eyecatching"): green top-left, cyan top-right, violet down the right side
-// and a faint rose low on the left, over the blue-black ground. Static, one
-// SVG for the whole screen.
+// ONE COLOUR OF LIGHT (1.4). The 1.3 aurora (green, cyan, violet, rose) is
+// gone — operator 11/23: "everything should not be rainbow gradient". The
+// screens outside the revamp shell (welcome, sign-in, locked, the classic
+// routes) keep one soft bloom in the brand green; inside the shell the
+// ground carries the sport's own glow (revamp/chrome Ground).
 export function AmbientGlow({ height = 980 }: { height?: number }) {
-  const a = uid('ga'), b = uid('gb'), c = uid('gc'), d = uid('gd')
+  const a = uid('ga'), b = uid('gb')
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height }}>
       <Svg width="100%" height="100%">
         <Defs>
           <RadialGradient id={a} cx="4%" cy="0%" rx="90%" ry="40%" fx="4%" fy="0%">
-            <Stop offset="0" stopColor={T.green} stopOpacity={0.24} />
-            <Stop offset="1" stopColor={T.green} stopOpacity={0} />
+            <Stop offset="0" stopColor="#00E676" stopOpacity={0.2} />
+            <Stop offset="1" stopColor="#00E676" stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id={b} cx="100%" cy="3%" rx="75%" ry="32%" fx="100%" fy="3%">
-            <Stop offset="0" stopColor={T.cyan} stopOpacity={0.18} />
-            <Stop offset="1" stopColor={T.cyan} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id={c} cx="100%" cy="42%" rx="70%" ry="30%" fx="100%" fy="42%">
-            <Stop offset="0" stopColor={T.violet} stopOpacity={0.16} />
-            <Stop offset="1" stopColor={T.violet} stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id={d} cx="0%" cy="78%" rx="70%" ry="26%" fx="0%" fy="78%">
-            <Stop offset="0" stopColor={T.red} stopOpacity={0.07} />
-            <Stop offset="1" stopColor={T.red} stopOpacity={0} />
+            <Stop offset="0" stopColor="#00E676" stopOpacity={0.08} />
+            <Stop offset="1" stopColor="#00E676" stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${a})`} />
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${b})`} />
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${c})`} />
-        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${d})`} />
       </Svg>
     </View>
   )
