@@ -8295,3 +8295,74 @@ in `frontend/` had changed.
 - Each row's windows now say the line they were counted at (`hits.at`). A best price names the consensus number when it differs from the row's.
 - **Deploys:** backend `614f8bd2`; website `baseline-81oha4kxk`.
 - **Production:** all 28 priced tennis rows with windows. Example: Samson Total Games 18.5, Clay: L5 60%, L10 60%, SZN 62% of 58.
+
+## Entry 106 — PrizePicks on CS2, and Board sorts that each read their own number (operator 2026-11-24)
+
+**The report (10:31 ET, three screenshots of the CS2 Board on the 1.4 app):** "prizepicks isn't appearing as a book for cs2 on the app" and "edge chance ev etc all look the same as well". 1.4 has been on the App Store since 11/23 (READY_FOR_SALE, build 20).
+
+**PrizePicks on CS2 — cause and fix (backend; reaches 1.4 as it is).**
+- **Cause.** PrizePicks' full board (`projections?per_page=1000`, the ONE shared fetch, FREEZE_LOG 82) leaves CS2 out at times. At 10:35, `/leagues` listed CS2 (id 265) with 80 projections and the full board's 30,625 projections had none; `projections?league_id=265` returned all 80. An hour later the full board carried CS2 again. When it was missing, the CS2 Board had no PrizePicks book.
+- `core.prizepicks.league_board(id)` asks for one league:
+  - it uses the same lock as `board()`, so PrizePicks still gets one request at a time;
+  - it keeps its own 5-minute cache per league (`PP_LEAGUE_TTL`);
+  - it makes ONE attempt with a 15 s timeout (`PP_LEAGUE_TIMEOUT`), so it never sleeps on backoff while holding the lock the tennis poll waits on;
+  - on failure it serves the last good copy, up to `PP_STALE_MAX`.
+  - `board()` is unchanged; tennis never calls `league_board`.
+- `books.prizepicks` calls it only for an esports sport (`cs2` 265, `dota2` 174, `lol` 121, `val` 159) whose league is missing from the full board.
+- **Dota 2 was never mapped:** PrizePicks names the league "Dota2". It is now mapped, and single-map lines ("MAP 3 Kills") are their own markets (`kills_m2/m3`, `hs_m2/m3`).
+
+**Why the sorts looked the same.**
+- On CS2 no sharp book prices the props. The books there are Bovada and the pick'em apps, so every row had `fair` = null and `ev` = {}.
+- **Edge:** with no projection it fell back to EV. EV was empty, so every row scored -50.
+- **EV:** every row scored -1.
+- **Chance:** fell back to the L10 hit rate.
+- So Edge and EV kept the server's order, Chance was the L10 sort, and the app's ring said "L10" whatever was chosen.
+
+**What changed.**
+- **Backend `aggregate.group`:**
+  - **`fair_book`:** where no sharp book prices the line two-way, the other sportsbooks' proportional no-vig (Bovada; `SOFT` = SPORTSBOOKS − SHARP), with `from`.
+  - **`ev_book`:** EV against `fair_book`.
+  - `fair`, `ev` and the Pro +EV feed (`best_ev`) are unchanged and stay sharp-only.
+- **Sorts** (`frontend/src/revamp/logic.js` and `mobile/src/revamp/logic.ts`, the same code):
+  - **Edge:** our projection against our line. Where we don't price the prop, the last-10 average against the line the windows were read at (`hits.at`). Signed toward the side as a share of the line; ours first.
+  - **Chance:** our confidence (1 − conf for the other side). Otherwise the no-vig price (sharp, else `fair_book`). Otherwise the side's last-20 hit rate pulled toward 50% by ten games' weight, (k + 5) / (n + 10), labelled FORM: "a guide, not a model".
+  - **EV:** the best price for the side against that no-vig price.
+  - **L5 to SZN:** the side's hit rate. Ties go to the bigger sample, then to L10.
+  - Rows a sort can't answer go last, in their order. A sort no row can answer is not offered.
+- **Lead side:** our lean, then a no-vig price that leans at least 0.5 points, then L10 (not 50), then the L10 average against the line. A coin-flip price (Bovada's −120/−120) no longer picks the side.
+- **Website:**
+  - The Edge column shows the L10 average's gap, dimmed and labelled "L10 AVG", where we don't price the prop.
+  - The Conf column is now "Chance": our confidence as before, or the no-vig / FORM chance dimmed with its source.
+  - Fair shows Bovada's no-vig dimmed with a tooltip.
+  - The phone rows show the active sort's number where we have no projection.
+  - The prop page's ring and EV read the same chance and `ev_book`, and say whose no-vig it is.
+- **App 1.4.1:** the card's ring shows the active sort's number and label; Edge and EV in green/red; the sorted window highlighted in the hit bars.
+
+**Checks.**
+- Backend tests: 104 pass in `test_books_adapters`, `test_books_aggregate` and `test_esports_cs2`. New tests:
+  - the league fallback, including the board down and both down;
+  - "Dota2" and MAP 3;
+  - `league_board` cache, stale copy and none;
+  - `fair_book` / `ev_book`, with sharp-only `fair`, `ev` and `best_ev`.
+- Sort check on the saved live CS2 board (Underdog + Kills Map 1, the screenshots' filters): each sort leads with a different player.
+  - Edge: Brollan +25% AVG EDGE.
+  - Chance: s1n FORM.
+  - EV: MartinezSa.
+  - L20: susp.
+  - H2H: GIZMY.
+  - NBA: ours first on Edge.
+  - Dota 2: EV and H2H not offered.
+- **1.4.1 web export, rendered headless against the live CS2 feed:**
+  - no page errors;
+  - PrizePicks and Sleeper pills;
+  - Edge "+32% AVG EDGE / L10 AVG 8.6", EV "+1.9% / BOVADA NO-VIG 53.8%";
+  - every sort with a different leader.
+
+**Deploys.**
+- **Backend `24800f89`** (11:13 ET).
+  - Production CS2: 182 rows, with PrizePicks 160, Sleeper 151, Underdog 152 and Bovada 60; `fair_book` on 52.
+  - Dota 2: PrizePicks 20 (was 0).
+  - NBA unchanged (`fair` 376, `fair_book` 0).
+- **Website:** `baseline-b1b1wt5tx` on all three hostnames (`index-BLCTdTsb.js`).
+- **iOS 1.4.1:** version bump only (build number remote), branch `ios-1.4.1` in worktree `E:\tmp\ios-1.4`, EAS build-and-submit to TestFlight. **No App Review submission without the operator's word.**
+- The 1.4 store-screenshot commit (`ed1359d`) was merged back into the working branch (store assets only).
