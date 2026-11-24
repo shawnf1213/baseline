@@ -8480,3 +8480,80 @@ The first model released under FREEZE_LOG 107 ("shown to members as backtests pa
 - **Backend deploy at 14:18 ET.** `/api/feed/props` became stale-while-revalidate. Past `FEED_CACHE_S`, a copy younger than `FEED_STALE_S` (30 min) answers at once and refreshes behind it; only the first read after a restart waits.
   - An NFL feed's cold computation is 37–58 s, which is where hit windows are spent. Before 11/24 every reader paid it.
   - After the rollover, the first (cold) reads were CS2 3.2 s, NBA 4.0 s and NFL 37 s. NFL confidence now reads 76.7, where it read 0.7671.
+
+## Entry 109 — NHL and NCAAB models live (operator 2026-11-24, FREEZE_LOG 107's program)
+
+Both were built and backtested by worktree agents against `docs/models/INTERFACE.md`, then reviewed, merged, wired and sanity-checked here. Full reports: `analysis/nhl_backtest/report.md` and `analysis/ncaab_backtest/report.md` (with v1/v2 history).
+
+**NHL (`nhl-2026.11.24-v1`).**
+- **The model:** time on ice × per-60 rate × opponent × home, mirroring `nba/props.py`.
+  - Rates and shooting % are shrunk toward the player's ice-time band.
+  - Last season's rates are discounted at a new season.
+  - Goals = shots × shooting %; points = goals + assists.
+  - Saves = expected shots against × save %, with a 5.5% chance the start is cut short.
+  - NB distributions; the fair line is the median; confidence is calibrated.
+  - The home-rink scorer bias for hits and blocks was tested and rejected: it doesn't persist across halves of a season.
+- **Backtest** (1,696 games, walk-forward): all seven markets pass the bar on the full period and the held-out month.
+
+  | market | n | MAE (model / L10) | hit (model / L10) | cal slope |
+  |---|---|---|---|---|
+  | Shots | 48,136 | 1.008 / 1.057 | 62.8% / 59.4% | 0.98 |
+  | Hits | 48,136 | 0.834 / 0.871 | 65.3% / 63.0% | 0.92 |
+  | Blocked shots | 48,136 | 0.686 / 0.728 | 65.7% / 63.1% | 1.01 |
+  | Saves | 2,495 | 5.20 / 5.64 | 63.8% / 50.7% | 1.14 |
+  | Goals | 48,136 | — | 85.0% / 84.5% | — |
+  | Assists | 48,136 | — | 77.2% / 76.3% | — |
+  | Points | 48,136 | — | 71.0% / 69.5% | — |
+- **Real captured lines** (`book_line_moves`, the 11/23 slate onward; several books per player-game, so the effective n is smaller):
+
+  | market | n | model | L10 lean |
+  |---|---|---|---|
+  | Shots | 461 | 57.7% | 47.3% |
+  | Hits | 41 | 65.9% | 37.5% |
+  | Blocked shots | 83 | 59.0% | 37.9% |
+  | Saves | 40 | 42.5% | 54.8% |
+  | Points | 384 | 56.5% | 61.3% |
+  | Assists | 462 | 72.1% | 72.8% |
+  | Goals | 355 | 84.2% | 82.9% |
+- **Released:** `LIVE_MARKETS = shots, blocked_shots, hits, saves`.
+  - Saves ships despite its real-line read: about 10 goalie-games, against 2,495 in the backtest. Watched.
+- **Held:**
+  - **Goals:** the lean is UNDER for nearly every skater and hits exactly what always-UNDER hits (85.0 vs 85.0).
+  - **Assists and points:** elite playmakers run about 8% above projection, because there's no power-play time in the data (MacKinnon projects 1.17 points against a 1.5 average). Points also trailed the L10 lean on real lines. They come back once power-play time is modelled.
+- **Disclosed by the agent:**
+  - Three bias fixes (ice-time-band shrinkage, shooting-% band, season discount) were added after it first saw the held-out month. Each was fitted only on earlier data, and no verdict changed.
+  - Two duplicate-name pairs (two Elias Petterssons on VAN, two Matt Murrays) are left unpriced.
+- **Sanity:** today's real NHL board (morning page): 58 of 58 live-market rows priced in 2.6 s.
+
+**NCAAB (`ncaab-2026.11.24-v1`).**
+- **The model:** minutes × per-minute rate × pace × opponent × market, mirroring `nba/props.py`.
+  - A blowout minutes curve fitted on the DraftKings spread.
+  - Opponent-adjusted team ratings, measured against each player's own schedule.
+  - The game total and spread blended into pace and team points (rule 6).
+  - Points-type markets use their measured error shape; the NB was twice too skewed.
+  - Confidence calibrated per market and per experience bucket.
+- **Backtest** on ESPN box scores (7,572 games, 236,923 player lines; walk-forward from 12/1/2025, params refitted monthly):
+  - 10 of 11 markets pass in 2025-26 (n = 60,469 each) and in the 2026-27 held-out month (n = 1,363).
+  - 2025-26 margins: +2 to +6 points of hit rate, 1.5–3.5% on MAE.
+    - Points: 57.1% vs 52.4%; MAE 4.442 vs 4.536.
+    - PRA: 57.0% vs 51.6%.
+  - **Blocks fails** (calibration 0.70 on the held-out month) and is not shown.
+- **Disclosed by the agent:**
+  - The method changed twice after full results were seen (v1 → v3, all kept). The changes were diagnosed on 2025-26; nothing was fitted on the held-out month.
+  - The held-out margins are inflated because November's L10 reaches into last season.
+  - `params.json` is the final fit on all data.
+  - No real lines exist yet: the books poller doesn't poll NCAAB.
+- **Sanity:** today's real NCAAB board (400 rows of 1,485): 400 of 400 priced in 5.1 s, every name matched.
+
+**Wiring (both).**
+- **`src/sportmodels.py`:**
+  - `shown()` = live AND the package's `ready()`, which requires its store's newest finished game to be at most 10 days old. Production's first backfill walks the seasons oldest-first, so nothing stale is ever shown; the check also hides a sport out of season or if its job stops.
+  - Live markets come from a `LIVE_MARKETS` tuple or a `live_markets()` function.
+  - Labels come from `LABEL` / `LABELS` / the books layer.
+  - **Members see a curated, labelled, formatted list of each model's inputs** ("Time on ice (projected) 24 min", "Save % (shrunk) 88.8%", "Pace (possessions / 40) 73.5"). It is built server-side, so iOS 1.5 shows it without a release; the full set stays under `drivers_raw`.
+  - The Board's pricing budget rose to 25 s (the feed's `ours` timeout to 40 s): a full NCAAB slate is ~1,500 rows.
+- **`src/model_jobs.py`** (started from `main.py`, `MODEL_JOBS=0` off, `<SPORT>_JOBS=0` per sport):
+  - NHL: the deep backfill (~1,700 games, ~15 min), then the last 3 days every 6 h.
+  - NCAAB: two seasons (~7,500 games, ~35 min at ESPN's 3.8/s), then 3 days plus today's and tomorrow's boards (the DraftKings lines) every 6 h.
+- **`backend/.railwayignore`:** local model stores (`*/_data/`, `*.sqlite`) never upload. Nothing tracked matches.
+- **Tests:** 185 pass, including new `test_sportmodels`, `test_nhl` (34) and `test_ncaab` (30).
