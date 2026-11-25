@@ -479,6 +479,34 @@ class Service(unittest.TestCase):
             self.assertEqual(self.service.search("afr")[0]["name"], "afro")
             self.assertEqual(len(self.service.player_log("afro")), 14)
 
+    def test_v2_is_dark_and_selectable(self):
+        with mock.patch.object(self.service, "SINCE_DAYS", 10000):
+            self.assertEqual(self.service.STRUCTURE, "v1")
+            self.assertEqual(self.service.MODEL_VERSION, model.V1_MODEL_VERSION)
+            self.assertFalse(hasattr(self.service, "display_drivers"))         # the live output is untouched
+            v1 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR")
+            self.assertEqual(v1["model_version"], model.V1_MODEL_VERSION)
+            self.assertIn("win_ratio", v1["drivers"])
+            v2 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR", structure="v2")
+            self.assertEqual(v2["model_version"], model.V2_MODEL_VERSION)
+            self.assertEqual(v2["lean"] == "OVER", v2["projection"] > 16.5)
+            for k in ("kills_per_won_round", "kills_per_lost_round", "tau", "sigma_series", "exp_rounds_map"):
+                self.assertIn(k, v2["drivers"])
+            shown = self.service.display_drivers_v2("kills_m1", v2["drivers"])
+            self.assertIn("Kills per round won / lost", shown)
+            self.assertTrue(all(isinstance(x, str) for x in shown.values()))
+            self.assertEqual(self.service.display_drivers_v2("kills_m1", v1["drivers"]), v1["drivers"])
+            ctx = self.service.context()
+            self.assertTrue(0.3 <= ctx["tau"] <= 1.5)
+            offer = {"book": "underdog", "sport": "cs2", "market": "kills_m12", "player": "afro", "player_key": "afro",
+                     "line": 30.5, "team": "Luminosity", "opponent": "MIBR", "start": "2026-11-20T15:00:00Z"}
+            with mock.patch.object(lines, "fetch_lines", return_value=([offer], {"underdog": {"cs2_kept": 1}})):
+                rep = model.run_shadow_v2()
+                rep1 = model.run_shadow()
+            self.assertEqual((rep["projected"], rep["logged"], rep1["logged"]), (1, 1, 1))
+            versions = sorted(r["model_version"] for r in store.shadow_rows())
+            self.assertEqual(versions, sorted([model.V1_MODEL_VERSION, model.V2_MODEL_VERSION]))
+
     def test_registry_gates_live_markets(self):
         from src import sportmodels
         with mock.patch.object(self.service, "SINCE_DAYS", 10000):
@@ -492,6 +520,184 @@ class Service(unittest.TestCase):
             cat = {c["sport"]: c for c in sportmodels.catalog()}
             self.assertIn("cs2", cat)                                   # other sports may be live too
             self.assertEqual([m["key"] for m in cat["cs2"]["markets"]], ["kills_m1", "hs_m1"])
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+class ModelV2(unittest.TestCase):
+    """cs2-2026.11.25-v2 (dark): the scoreline set as vectors, the series and
+    closeness draws keeping the map chance, kills per won / lost round, the
+    fits recovering known values, and v1 still the default everywhere."""
+    REFS = Model.REFS
+
+    def prof(self, kpr=0.75, sw=0.5):
+        return dict(Model().profile(kpr), won_round_share=sw)
+
+    def test_scoreline_matrix_rows_and_win_share(self):
+        import numpy as np
+        P = model.scoreline_matrix([0.2, 0.5, 0.73])
+        self.assertTrue(np.allclose(P.sum(axis=1), 1.0))
+        tr, orr = model._scen_arrays()
+        for i, p in enumerate((0.2, 0.5, 0.73)):
+            self.assertAlmostEqual(float(P[i][tr > orr].sum()), p, places=3)
+        self.assertEqual(len(model.SCEN), len(model.map_scorelines(0.61)))
+
+    def test_draws_keep_the_map_chance_and_add_stomps(self):
+        import numpy as np
+        tr, orr = model._scen_arrays()
+        for p in (0.3, 0.5, 0.8):
+            W0, P0 = model.scenario_weights(p, 0.0, 0.0)
+            W, P = model.scenario_weights(p, 1.0, 1.75)
+            c0, c = W0 @ P0, W @ P
+            self.assertAlmostEqual(float(W.sum()), 1.0, places=9)
+            self.assertAlmostEqual(float(c[tr > orr].sum()), p, places=3)
+            self.assertGreater(float(c[np.abs(tr - orr) >= 8].sum()), float(c0[np.abs(tr - orr) >= 8].sum()))
+            self.assertLess(float((c * (tr + orr)).sum()), float((c0 * (tr + orr)).sum()))
+
+    def test_closeness_fit_finds_the_simulated_sd(self):
+        import random
+        rnd = random.Random(3)
+        sc = model.SCEN
+
+        def simulate(sd, n=1500):
+            out = []
+            for _ in range(n):
+                p = rnd.uniform(0.25, 0.75)
+                nodes = stats.logitnormal_nodes(p, sd)
+                pm = rnd.choices([x for x, _ in nodes], weights=[w for _, w in nodes])[0]
+                probs = model.scoreline_matrix([pm])[0]
+                a, b = rnd.choices(sc, weights=list(probs))[0]
+                out.append((p, a, b))
+            return out
+        self.assertIn(stats.fit_sigma_map(simulate(1.5), 0.0, model.scoreline_loglik), (1.25, 1.5, 1.75))
+        self.assertLessEqual(stats.fit_sigma_map(simulate(0.0), 0.0, model.scoreline_loglik), 0.5)
+        self.assertEqual(stats.fit_sigma_map(simulate(1.0, 100), 0.0, model.scoreline_loglik), 0.0)  # too few maps
+
+    def test_sweep_sigma_and_tau_fits(self):
+        import math
+        import random
+        rnd = random.Random(5)
+        pairs = []
+        for _ in range(2500):
+            p = rnd.uniform(0.3, 0.7)
+            nodes = stats.logitnormal_nodes(p, 1.0)
+            pj = rnd.choices([x for x, _ in nodes], weights=[w for _, w in nodes])[0]
+            a, b = rnd.random() < pj, rnd.random() < pj
+            pairs.append((p, a == b))
+        self.assertAlmostEqual(stats.fit_sweep_sigma(pairs), 1.0, delta=0.35)
+        self.assertEqual(stats.fit_sweep_sigma([(0.5, True)] * 10), 0.0)
+        log_rows = []
+        for i in range(3000):
+            pe = rnd.uniform(0.15, 0.85)                       # the Elo's (over-confident) chance
+            true = 1 / (1 + math.exp(-0.5 * math.log(pe / (1 - pe))))
+            log_rows.append((f"2026-10-{1 + i % 28:02d}T00:00:00Z", 1, 2, pe, 1.0 if rnd.random() < true else 0.0))
+        self.assertAlmostEqual(stats.fit_tau(log_rows, "2026-10-01", "2026-11-01"), 0.5, delta=0.1)
+        self.assertEqual(stats.fit_tau(log_rows[:50], "2026-10-01", "2026-11-01"), 1.0)
+
+    def test_dispersion_fit_recovers_the_shared_form(self):
+        import math
+        import random
+        rnd = random.Random(11)
+        resid = []
+        s2 = 0.04
+        sig = math.sqrt(math.log1p(s2))
+        for k in range(4000):
+            u = math.exp(-0.5 * sig * sig + sig * rnd.gauss(0, 1))
+            for _ in range(2):
+                mu = rnd.uniform(10, 22)
+                lam = u * mu
+                y, L, p_ = 0, math.exp(-lam), 1.0
+                while True:
+                    p_ *= rnd.random()
+                    if p_ <= L:
+                        break
+                    y += 1
+                resid.append((k, y, mu))
+        fd = stats.fit_dispersion(resid)
+        self.assertAlmostEqual(fd["s2"], s2, delta=0.012)
+        self.assertAlmostEqual(fd["d"], 1.0, delta=0.12)
+        self.assertAlmostEqual(fd["bias"], 1.0, delta=0.02)
+
+    def test_kill_pmfs_mass_means_and_widening(self):
+        import numpy as np
+        flat = model.kill_pmfs(1.07, 0.43, p_map=0.6, dispersion=1.1, frailty=0.0)
+        wide = model.kill_pmfs(1.07, 0.43, p_map=0.6, sigma_series=1.0, sigma_map=1.75, dispersion=1.1,
+                               frailty=0.03, map_mix=[(0.5, 1.05), (0.5, 0.95)])
+        for pm in (flat, wide):
+            k1, k2 = np.arange(len(pm["m1"])), np.arange(len(pm["m12"]))
+            self.assertAlmostEqual(float(pm["m1"].sum()), 1.0, places=6)
+            self.assertAlmostEqual(float(pm["m12"].sum()), 1.0, places=6)
+            self.assertAlmostEqual(float((k2 * pm["m12"]).sum()), 2 * float((k1 * pm["m1"]).sum()), places=4)
+
+        def var(p):
+            k = np.arange(len(p))
+            m = float((k * p).sum())
+            return float((k * k * p).sum()) - m * m
+        self.assertGreater(var(wide["m12"]), var(flat["m12"]))
+
+    def test_round_rates_return_his_kpr(self):
+        refs = dict(self.REFS, round={"_all": {"a": 1.4, "b": 0.6}, "entry": {"a": 1.5, "b": 0.5}})
+        for sw in (0.35, 0.5, 0.65):
+            A, B, a, b, s = model.round_rates(self.prof(sw=sw), refs, 0.7)
+            self.assertAlmostEqual(A * s + B * (1 - s), 0.7, places=9)
+            self.assertAlmostEqual(A / B, 1.4 / 0.6, places=9)
+        ent = dict(self.prof(), role={"label": "entry"})
+        A, B, a, b, _ = model.round_rates(ent, refs, 0.7)
+        self.assertAlmostEqual(A / B, 3.0, places=9)
+
+    def test_project_v2_and_v1_stays_the_default(self):
+        prof = self.prof()
+        self.assertEqual(model.STRUCTURE, "v1")
+        self.assertEqual(model.MODEL_VERSION, model.V1_MODEL_VERSION)
+        base = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.5, opp_factor=1.0)
+        self.assertEqual(base["model_version"], model.V1_MODEL_VERSION)
+        self.assertIn("win_ratio", base["inputs"])
+        for mk, lines_ in (("kills_m1", (12.5, 14.5, 16.5)), ("kills_m12", (27.5, 29.5, 31.5)), ("hs_m12", (13.5, 15.5))):
+            for ln in lines_:
+                p = model.project(prof, mk, ln, refs=self.REFS, p_map=0.55, opp_factor=1.0, structure="v2")
+                self.assertEqual(p["model_version"], model.V2_MODEL_VERSION)
+                self.assertEqual(p["lean"] == "OVER", p["projection"] > ln)
+                self.assertEqual(p["lean"] == "OVER", p["p_over_settled"] >= 0.5)
+                cal = model.CALIB_V2.get(mk)
+                self.assertEqual(p["confidence"], int(round(100 * model.calibrated(p["p_lean"], cal))))
+        p = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.55, opp_factor=1.0, structure="v2")
+        for k in ("kills_per_won_round", "kills_per_lost_round", "kills_map_win", "kills_map_loss", "exp_rounds_map",
+                  "sigma_series", "sigma_map", "frailty_var", "dispersion"):
+            self.assertIn(k, p["inputs"])
+        self.assertGreater(p["inputs"]["kills_map_win"], p["inputs"]["kills_map_loss"])
+        fav = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.8, opp_factor=1.0, structure="v2")
+        dog = model.project(prof, "kills_m1", 15.5, refs=self.REFS, p_map=0.2, opp_factor=1.0, structure="v2")
+        self.assertGreater(fav["mean"], dog["mean"])                         # more won rounds, more kills
+        with self.assertRaises(ValueError):
+            model.project(prof, "kills_m123", 40.5, refs=self.REFS, p_map=0.5, structure="v2")
+
+    def test_backtest_strict_verdict_and_calibration_walk(self):
+        from esports.cs2 import backtest
+        self.assertEqual((backtest.proxy_line(14.2, 16.0, "l10"), backtest.proxy_line(14.2, 16.0, "blend"),
+                          backtest.proxy_line(14.2, 16.0, "szn")), (14.5, 15.5, 16.5))
+        self.assertEqual(backtest._norm_iso("2026-11-24T14:38:23.000+00:00"), "2026-11-24T14:38:23Z")
+        import random
+        rnd = random.Random(2)
+        rows = []
+        for i in range(6000):
+            day = 1 + i % 60
+            start = (f"2026-09-{day:02d}" if day <= 30 else f"2026-10-{day - 30:02d}") + "T12:00:00Z"
+            p = rnd.uniform(0.52, 0.85)
+            hit = rnd.random() < 0.5 + (p - 0.5) / 2                     # over-confident by half
+            for rule in backtest.RULES:
+                rows.append({"start": start, "match_id": i, "market": "kills_m1", "rule": rule, "line": 14.5,
+                             "lean": "OVER", "p_lean": p, "p_over": p, "actual": 16 if hit else 13,
+                             "proj": 15.2, "mean": 15.4, "l10avg": 14.9, "szn": 15.0, "l10_over": 6,
+                             "l10_under": 4, "l10_n": 10})
+        cal = backtest.calibrate_walk([r for r in rows if r["rule"] == "l10"], 28)
+        first = [r for r in cal if r["start"] < "2026-09-07"]
+        self.assertTrue(all(r["p_lean"] == r["p_lean_raw"] for r in first))        # nothing earlier: raw
+        late = [r for r in cal if r.get("cal_b") is not None]
+        self.assertTrue(late and all(r["cal_b"] < 1.0 for r in late))
+        res = backtest.report(rows, holdout_from="2026-10-15", split2_from="2026-09-25", markets=("kills_m1",))
+        e = res["markets"]["kills_m1"]["l10"]
+        self.assertEqual(e["verdict"], bool(e["all"]["pass"] and e["split2"]["pass"] and e["holdout"]["pass"]))
+        self.assertEqual(res["markets"]["kills_m1"]["strict"],
+                         all(res["markets"]["kills_m1"][r]["verdict"] for r in backtest.RULES))
 
 
 # ═════════════════════════════════════════════════════════════════════════════

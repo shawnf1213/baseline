@@ -679,9 +679,10 @@ def shadow_rows(slate_date: str = None, result: str = None) -> list:
     return rows("shadow", where, order_by="id")
 
 
-def grade_shadow(shadow_id: int, actual: float, void: bool = False) -> bool:
+def grade_shadow(shadow_id: int, actual: float, void: bool = False, series_id: int = None) -> bool:
     """Grade one shadow row from the lean's side. W/L/PUSH, or VOID (a map 3
-    that was not played); no posting."""
+    that was not played); no posting. `series_id` (optional) records the
+    series the grade was read from."""
     if _Session is None:
         return False
     try:
@@ -689,6 +690,8 @@ def grade_shadow(shadow_id: int, actual: float, void: bool = False) -> bool:
             o = s.get(TABLES["shadow"], int(shadow_id))
             if o is None or o.line is None:
                 return False
+            if series_id is not None:
+                o.series_id = int(series_id)
             if void:
                 o.result, o.graded_at = "VOID", _now()
                 s.commit()

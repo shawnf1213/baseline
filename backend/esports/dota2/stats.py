@@ -733,6 +733,53 @@ def fit_dispersion(resid: list, min_pairs: int = 300) -> dict:
             "bias": round(sum(y for gs in by.values() for y, _ in gs) / sm, 4)}
 
 
+# ── the league level correction (meta shifts) ────────────────────────────────
+# The position curves are recency-weighted (REF_HL_DAYS 45) and so lag a
+# league-wide shift: a patch that makes games bloodier or calmer moves every
+# player's output for weeks before the curves catch up (early October 2026 ran
+# ~5% under on assists, report.md). The correction is the league's recent
+# output over what the model expected given the real results and lengths (the
+# walk-forward residuals), shrunk on the log scale:
+#     m(stat) = (sum y / sum mu over [t - window, t - settle)) ** alpha(stat)
+# Chosen on the development period only (analysis/dota2_backtest/report.md):
+# the trailing bias does NOT predict the next week's for kills (alpha 0 beat
+# every alpha > 0 at every window), modestly for assists (28 days, alpha 0.5:
+# the next week's squared log bias 19.4 -> 17.7 e-4) and deaths (alpha 0.25).
+LEVEL_MIN_GAMES = 500
+
+
+def level_multipliers(resid: dict, at_iso: str, window_days: float, alpha: dict, settle_days: float = 0.25,
+                      min_games: int = LEVEL_MIN_GAMES) -> dict:
+    """{stat: m} from resid = {stat: [(key, y, mu, game_iso)]} (appended in
+    roughly time order: series by start, their games a few hours apart). 1.0
+    for a stat with alpha 0, without a window, or with fewer than min_games
+    residuals in the window."""
+    out = {s: 1.0 for s in STATS}
+    if not window_days or not resid:
+        return out
+    import datetime as _dt
+    at = _dt.datetime.fromisoformat(at_iso.replace("Z", "+00:00"))
+    hi = (at - _dt.timedelta(days=settle_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lo = (at - _dt.timedelta(days=window_days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stop = (at - _dt.timedelta(days=window_days + 2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for s in STATS:
+        a = float((alpha or {}).get(s) or 0.0)
+        if not a:
+            continue
+        sy = sm = 0.0
+        n = 0
+        for _key, y, mu, d in reversed(resid.get(s) or []):
+            if d < stop:
+                break
+            if lo <= d < hi and mu and mu > 0:
+                sy += y
+                sm += mu
+                n += 1
+        if n >= min_games and sm > 0 and sy > 0:
+            out[s] = (sy / sm) ** a
+    return out
+
+
 # ── series values (hit rates, the L10 baseline) ──────────────────────────────
 def series_values(rows, market: str) -> list:
     """Per series, the market's value: maps 1-2 summed (kills_m12 / assists_m12

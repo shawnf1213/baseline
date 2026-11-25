@@ -339,6 +339,314 @@ def role_proxy(rows, totals: dict = None, league: dict = None) -> dict:
             "awp_note": "TODO: bo3 has no weapon split (11/23); AWP role not in the data"}
 
 
+# ── v2: strength calibration, series / map draws, round-level rates ─────────
+# The Valorant / Dota 2 structure (esports/val, esports/dota2), catered to CS2.
+# Every number below was diagnosed on the development period only (maps before
+# 2026-10-13; analysis/cs2_backtest/report.md "Development, disclosed"):
+#   - the map Elo is over-confident: the logistic slope of results on its logit
+#     is ~0.56 (next-map log-loss 0.6901 -> 0.6859 with it), so p is
+#     tau-scaled (fit_tau, refitted walk-forward);
+#   - best-of-threes end 2-0 59.1% of the time against 50.5% from independent
+#     maps at that chance -> a series strength draw (fit_sweep_sigma, ~1.0);
+#   - one round chance per matchup gives 13.5% stomps (won by 8+) against
+#     24.2% observed, 14.0% overtimes against 11.1%, 22.6 rounds against 21.5
+#     -> each map's own closeness draw (fit_sigma_map, by the likelihood of
+#     the observed scorelines: sd 1.75 matches all three);
+#   - a player's kills follow his team's WON and LOST rounds, not the rounds x
+#     a won-map / lost-map rate: per won round 1.41x his KPR, per lost round
+#     0.57x; actual / expected is 0.99-1.02 in every scoreline bucket (close,
+#     middling, stomp, overtime; won or lost) against 0.86-1.14 for the v1
+#     map-level form (round_refs).
+_GH5 = [(-2.0201828704560856, 0.019953242059045913), (-0.9585724646138185, 0.39361932315223950),
+        (0.0, 0.94530872048294190), (0.9585724646138185, 0.39361932315223950),
+        (2.0201828704560856, 0.019953242059045913)]
+_ZS = [(math.sqrt(2.0) * x, w / math.sqrt(math.pi)) for x, w in _GH5]
+GH5 = _GH5
+
+
+def p_map_tau(r_team: float, r_opp: float, tau: float = 1.0) -> float:
+    """P(team wins a map) from the two ratings, the logit scaled by tau
+    (fit_tau: tau < 1 when the ratings are over-confident)."""
+    x = math.log(10.0) * (float(r_team) - float(r_opp)) / 400.0 * float(tau)
+    return 1.0 / (1.0 + math.exp(-x))
+
+
+def elo_log(maps, elo: "EloBook") -> list:
+    """[(iso, team1, team2, p_team1_before, team1_won)] for finished maps, the
+    ratings each team had BEFORE the map (the record fit_tau reads)."""
+    out = []
+    for g in maps:
+        t = g.get("begin_at") or g.get("date")
+        a, b, w = g.get("team1_id"), g.get("team2_id"), g.get("winner_team_id")
+        if not t or not a or not b or not w or a == b:
+            continue
+        out.append((t, a, b, p_map_elo(elo.at(a, t), elo.at(b, t)), 1.0 if w == a else 0.0))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def fit_tau(log_rows, lo_iso: str, hi_iso: str, min_maps: int = 200, elo: "EloBook" = None,
+            min_prior: int = 5) -> float:
+    """Logistic slope (no intercept: the team1 / team2 labelling is
+    arbitrary) of map results on the Elo logit over maps in [lo, hi); 1.0
+    with too few. With `elo`, only maps where both teams had min_prior maps
+    before count (a team's first maps carry no rating)."""
+    xs, ys = [], []
+    for t, a, b, ea, sa in log_rows:
+        if not (lo_iso <= t < hi_iso):
+            continue
+        if elo is not None and (elo.maps_before(a, t) < min_prior or elo.maps_before(b, t) < min_prior):
+            continue
+        ea = min(0.999, max(0.001, ea))
+        xs.append(math.log(ea / (1 - ea)))
+        ys.append(sa)
+    if len(xs) < min_maps:
+        return 1.0
+    tau = 1.0
+    for _ in range(30):
+        g = h = 0.0
+        for x, y in zip(xs, ys):
+            p = 1.0 / (1.0 + math.exp(-tau * x))
+            g += (y - p) * x
+            h += p * (1 - p) * x * x
+        if h <= 1e-9:
+            break
+        step = g / h
+        tau += step
+        if abs(step) < 1e-7:
+            break
+    return max(0.3, min(1.5, tau))
+
+
+def logitnormal_nodes(p_marg: float, sigma: float):
+    """[(p_j, w_j)]: a win chance drawn logit-normally with sd `sigma`,
+    centred so the MARGINAL chance stays p_marg (Gauss-Hermite, 5 nodes);
+    sigma 0 -> [(p_marg, 1)]. The Dota 2 / Valorant construction."""
+    p_marg = min(0.995, max(0.005, float(p_marg)))
+    if not sigma or sigma <= 1e-6:
+        return [(p_marg, 1.0)]
+    lp = math.log(p_marg / (1.0 - p_marg))
+    m = lp * math.sqrt(1.0 + 0.346 * sigma * sigma)
+    for _ in range(8):
+        f = d = 0.0
+        for z, w in _ZS:
+            p = 1.0 / (1.0 + math.exp(-(m + sigma * z)))
+            f += w * p
+            d += w * p * (1.0 - p)
+        if d <= 1e-12:
+            break
+        step = (f - p_marg) / d
+        m -= step
+        if abs(step) < 1e-10:
+            break
+    return [(1.0 / (1.0 + math.exp(-(m + sigma * z))), w) for z, w in _ZS]
+
+
+def sweep_prob(p_marg: float, sigma: float) -> float:
+    return sum(w * (p * p + (1 - p) * (1 - p)) for p, w in logitnormal_nodes(p_marg, sigma))
+
+
+def fit_sweep_sigma(pairs, min_series: int = 150) -> float:
+    """pairs = [(p_map, swept)] for complete best-of-threes: the sd of the
+    series strength that makes the predicted 2-0 rate match the observed
+    one; 0 when sweeps are no more common than independent maps predict."""
+    pairs = [(p, s) for p, s in pairs if p is not None]
+    if len(pairs) < min_series:
+        return 0.0
+    obs = sum(1.0 for _, s in pairs if s) / len(pairs)
+
+    def pred(sig):
+        return sum(sweep_prob(p, sig) for p, _ in pairs) / len(pairs)
+    if pred(0.0) >= obs:
+        return 0.0
+    lo, hi = 0.0, 3.0
+    if pred(hi) < obs:
+        return hi
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if pred(mid) < obs:
+            lo = mid
+        else:
+            hi = mid
+    return round(0.5 * (lo + hi), 4)
+
+
+SIGMA_MAP_GRID = (0.0, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0)
+
+
+def fit_sigma_map(maps_p, sigma_series: float, loglik, grid=SIGMA_MAP_GRID, min_maps: int = 300) -> float:
+    """The sd of each map's own closeness draw: the grid value maximising the
+    likelihood of the observed scorelines given each map's chance and the
+    series draw. maps_p = [(p_map, team1_rounds, team2_rounds)];
+    loglik(maps_p, sigma_series, sigma_map) -> the sample's log-likelihood
+    (model.scoreline_loglik)."""
+    maps_p = [x for x in maps_p if x[0] is not None]
+    if len(maps_p) < min_maps:
+        return 0.0
+    best, best_ll = 0.0, -1e300
+    for s in grid:
+        ll = loglik(maps_p, sigma_series, s)
+        if ll > best_ll:
+            best, best_ll = s, ll
+    return best
+
+
+def fit_poisson2(xs, ys, iters: int = 30):
+    """y ~ Poisson(a x1 + b x2), no intercept, a, b > 0 (Newton).
+    xs = [(x1, x2)]. (esports/val/stats.fit_poisson2.)"""
+    s1 = sum(x1 for x1, _ in xs) or 1.0
+    s2 = sum(x2 for _, x2 in xs) or 1.0
+    sy = sum(ys) or 1.0
+    a = b = sy / (s1 + s2)
+    for _ in range(iters):
+        g1 = g2 = h11 = h12 = h22 = 0.0
+        for (x1, x2), y in zip(xs, ys):
+            mu = a * x1 + b * x2
+            if mu <= 0:
+                continue
+            r = y / mu
+            g1 += x1 * (r - 1.0)
+            g2 += x2 * (r - 1.0)
+            w = y / (mu * mu)
+            h11 += w * x1 * x1
+            h12 += w * x1 * x2
+            h22 += w * x2 * x2
+        det = h11 * h22 - h12 * h12
+        if det <= 1e-12:
+            break
+        da = (h22 * g1 - h12 * g2) / det
+        db = (h11 * g2 - h12 * g1) / det
+        a, b = max(1e-3, a + da), max(1e-3, b + db)
+        if abs(da) + abs(db) < 1e-9:
+            break
+    return a, b
+
+
+def _fit_poisson2_np(xs, ys, iters: int = 40):
+    """fit_poisson2 in numpy (the same Newton steps), for the tens of
+    thousands of player-maps a league fit reads."""
+    import numpy as np
+    x = np.asarray(xs, dtype=float)
+    y = np.asarray(ys, dtype=float)
+    if not len(x):
+        return DEFAULT_ROUND["a"], DEFAULT_ROUND["b"]
+    x1, x2 = x[:, 0], x[:, 1]
+    a = b = (y.sum() or 1.0) / ((x1.sum() + x2.sum()) or 1.0)
+    for _ in range(iters):
+        mu = a * x1 + b * x2
+        ok = mu > 0
+        r = np.where(ok, y / np.where(ok, mu, 1.0), 1.0)
+        g1, g2 = float((x1 * (r - 1.0))[ok].sum()), float((x2 * (r - 1.0))[ok].sum())
+        w = np.where(ok, y / np.where(ok, mu * mu, 1.0), 0.0)
+        h11, h12, h22 = float((w * x1 * x1).sum()), float((w * x1 * x2).sum()), float((w * x2 * x2).sum())
+        det = h11 * h22 - h12 * h12
+        if det <= 1e-12:
+            break
+        da = (h22 * g1 - h12 * g2) / det
+        db = (h11 * g2 - h12 * g1) / det
+        a, b = max(1e-3, a + da), max(1e-3, b + db)
+        if abs(da) + abs(db) < 1e-9:
+            break
+    return float(a), float(b)
+
+
+def _round_ok(r) -> bool:
+    tr, orr = r.get("team_rounds"), r.get("opp_rounds")
+    return (isinstance(tr, (int, float)) and isinstance(orr, (int, float)) and isinstance(r.get("kills"), (int, float))
+            and tr + orr >= 13 and max(tr, orr) >= 13)
+
+
+def won_round_share(rows):
+    """His team's share of the rounds in his maps — the mix his KPR was earned
+    at (None without round counts)."""
+    rr = [r for r in rows if _round_ok(r)]
+    tot = sum(r["team_rounds"] + r["opp_rounds"] for r in rr)
+    return (sum(r["team_rounds"] for r in rr) / tot) if tot else None
+
+
+# development period: per won round 1.41x his KPR, per lost round 0.57x
+DEFAULT_ROUND = {"a": 1.41, "b": 0.57}
+
+
+def round_refs(rows, league: dict, totals: dict = None, min_maps: int = 5, min_rows: int = 300) -> dict:
+    """Kills per WON round and per LOST round, relative to the player's own
+    KPR: y ~ Poisson(KPR_p x (a x team rounds + b x opp rounds)), pooled
+    ("_all") and per role label (role_proxy), where a role has min_rows rows.
+    Only the ratio a / b enters a projection (model._round_rates normalises
+    by his own won-round share)."""
+    by_p = defaultdict(list)
+    for r in rows:
+        if _round_ok(r):
+            by_p[r.get("player_id")].append(r)
+    totals = totals if totals is not None else team_game_totals(rows)
+    xs_all, ys_all = [], []
+    by_lab = defaultdict(lambda: ([], []))
+    for prs in by_p.values():
+        if len(prs) < min_maps:
+            continue
+        k = kpr(prs)
+        if not k:
+            continue
+        lab = role_proxy(prs, totals, league)["label"]
+        for r in prs:
+            x = (k * r["team_rounds"], k * r["opp_rounds"])
+            xs_all.append(x)
+            ys_all.append(r["kills"])
+            by_lab[lab][0].append(x)
+            by_lab[lab][1].append(r["kills"])
+    out = {"_all": dict(DEFAULT_ROUND, rows=0)}
+    if len(xs_all) >= min_rows:
+        a, b = _fit_poisson2_np(xs_all, ys_all)
+        out["_all"] = {"a": round(a, 5), "b": round(b, 5), "rows": len(xs_all)}
+    for lab, (xs, ys) in by_lab.items():
+        if len(xs) >= min_rows:
+            a, b = _fit_poisson2_np(xs, ys)
+            out[lab] = {"a": round(a, 5), "b": round(b, 5), "rows": len(xs)}
+    return out
+
+
+# ── dispersion and the shared series frailty ────────────────────────────────
+DEFAULT_DISPERSION_V2 = 1.10
+DEFAULT_FRAILTY = 0.02
+
+
+def fit_dispersion(resid: list, min_pairs: int = 300) -> dict:
+    """Method of moments on per-map residuals given the real scoreline:
+    resid = [(series_key, y, mu)]. With a shared multiplicative frailty u
+    (mean 1, variance s2) across a series' maps and NB1 noise (variance d x
+    mean) inside a map:
+        Cov(y1, y2) = s2 mu1 mu2,    Var(y) = d mu + s2 mu^2.
+    (esports/val/stats.fit_dispersion.)"""
+    by = defaultdict(list)
+    for key, y, mu in resid:
+        if mu and mu > 0:
+            by[key].append((y, mu))
+    num = den = 0.0
+    npairs = 0
+    for gs in by.values():
+        for i in range(len(gs)):
+            for j in range(i + 1, len(gs)):
+                (y1, m1), (y2, m2) = gs[i], gs[j]
+                num += (y1 - m1) * (y2 - m2)
+                den += m1 * m2
+                npairs += 1
+    s2 = max(0.0, num / den) if (den > 0 and npairs >= min_pairs) else None
+    sq = sm = smm = sy = 0.0
+    n = 0
+    for gs in by.values():
+        for y, mu in gs:
+            sq += (y - mu) ** 2
+            sm += mu
+            smm += mu * mu
+            sy += y
+            n += 1
+    if not n or sm <= 0:
+        return {"d": None, "s2": s2, "n": n, "pairs": npairs}
+    d = (sq - (s2 or 0.0) * smm) / sm
+    return {"d": round(max(1.0, d), 4), "s2": None if s2 is None else round(s2, 5), "n": n, "pairs": npairs,
+            "d_nofrailty": round(max(1.0, sq / sm), 4), "bias": round(sy / sm, 4)}
+
+
 # ── league reference ─────────────────────────────────────────────────────────
 def league_refs(all_rows, min_maps_disp: int = 5) -> dict:
     """Population rates every player is measured against, from the store."""
@@ -372,17 +680,19 @@ def league_refs(all_rows, min_maps_disp: int = 5) -> dict:
             num += (r["kills"] - mu) ** 2
             den += mu
     out["dispersion"] = (num / den) if den else 1.25
-    out["by_role"] = role_refs(rr, out)
+    totals = team_game_totals(rr)
+    out["by_role"] = role_refs(rr, out, totals=totals)
+    out["round"] = round_refs(rr, out, totals=totals)          # v2: per won / lost round
     return out
 
 
-def role_refs(rows, league: dict, min_maps: int = 5, min_rows: int = 40) -> dict:
+def role_refs(rows, league: dict, min_maps: int = 5, min_rows: int = 40, totals: dict = None) -> dict:
     """Won-map / lost-map KPR ratios per role label, where a role has enough
     rows — the way role enters the kills model beyond the player's own rate
     (an entry player's output may swing with the result differently from a
     support's). Roles with fewer than `min_rows` rows are left out and the
     model falls back to the league ratios."""
-    totals = team_game_totals(rows)
+    totals = totals if totals is not None else team_game_totals(rows)
     by_p = defaultdict(list)
     for r in rows:
         by_p[r.get("player_id")].append(r)
@@ -468,6 +778,7 @@ def player_profile(rows, all_rows=None, teams: dict = None, league: dict = None,
     return {
         "maps": n,
         "win_share": (sum(1 for r in rows if r.get("won")) / len(rows)) if rows else None,
+        "won_round_share": won_round_share(rows),
         "kpr_raw": overall,
         "kpr": shrink(overall, n, league.get("kpr")),       # toward the league for thin samples
         "kpr_by_map": kpr_by_map(rows),

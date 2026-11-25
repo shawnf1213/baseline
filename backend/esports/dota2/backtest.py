@@ -182,7 +182,9 @@ DEFAULT_OPTS = {"half_life": stats.HALF_LIFE, "k_level": stats.K_LEVEL, "k_split
                 "gamma": dict(stats.OPP_GAMMA),
                 "use_sigma_p": True, "use_frailty": True, "use_tau": True, "use_tempo": True,
                 "use_mr": True, "tiered": False, "ref_hl": stats.REF_HL_DAYS, "dur_hl": stats.DUR_HL_DAYS,
-                "decider": True}
+                "decider": True,
+                # the league level correction (stats.level_multipliers): off in v1
+                "level_window": None, "level_alpha": {s: 0.0 for s in stats.STATS}}
 
 
 def refit(P: Prepared, at_iso: str, resid: dict, opts: dict) -> dict:
@@ -226,6 +228,7 @@ def walk(P: Prepared, opts: dict = None, start: str = EVAL_FROM, end: str = None
     next_refit = None
     t0 = time.time()
     tempo_cache = {}
+    level_cache = {}
     warm = [s for s in P.series if _iso_shift(start, -150) <= s["start"] < start and s.get("complete")
             and (s.get("games") or 0) >= 2 and s.get("leagueid") not in P.junk
             and P.tier.get(s.get("leagueid")) in EVAL_TIERS and s.get("team1_id") and s.get("team2_id")]
@@ -243,20 +246,30 @@ def walk(P: Prepared, opts: dict = None, start: str = EVAL_FROM, end: str = None
                                                     for side in ("W", "L")}
                                               for st in stats.STATS} for pp in stats.POSITIONS},
                         "refs_rows": {g: cur["refs"].get(g + "_rows") for g in ("pro", "t3")}})
-            _score_series(P, s, cur, opts, resid, rows_out if phase == "eval" else None, tempo_cache)
+            _score_series(P, s, cur, opts, resid, rows_out if phase == "eval" else None, tempo_cache, level_cache)
             if log_every and phase == "eval" and i % log_every == 0:
                 print(f"  series {i}/{len(todo)} {s['start'][:10]} rows={len(rows_out)} {time.time() - t0:.0f}s",
                       flush=True)
     return {"rows": rows_out, "fits": fits, "opts": opts}
 
 
-def _score_series(P: Prepared, s: dict, fit: dict, opts: dict, resid: dict, out, tempo_cache: dict):
+def _score_series(P: Prepared, s: dict, fit: dict, opts: dict, resid: dict, out, tempo_cache: dict,
+                  level_cache: dict = None):
     sid = s["id"]
     cut_iso = s["start"]
     cut_t = _epoch(cut_iso)
     rows_s = P.by_series.get(sid) or []
     if not rows_s:
         return
+    # the league level correction, once a day from residuals that had settled
+    # before that day (stats.level_multipliers); 1.0 everywhere when off
+    mult = {st_: 1.0 for st_ in stats.STATS}
+    if opts.get("level_window"):
+        day = cut_iso[:10] + "T00:00:00Z"
+        cache = level_cache if level_cache is not None else {}
+        if day not in cache:
+            cache[day] = stats.level_multipliers(resid, day, opts["level_window"], opts.get("level_alpha") or {})
+        mult = cache[day]
     by_pg = defaultdict(dict)
     for r in rows_s:
         by_pg[r["account_id"]][r.get("game_number")] = r
@@ -298,7 +311,7 @@ def _score_series(P: Prepared, s: dict, fit: dict, opts: dict, resid: dict, out,
             pm = None
             if out is not None:                     # the warm-up only needs residuals
                 pm = model.stat_pmfs(prof, p_game=p, edge=edge, duration=fit["dur"], sigma_p=fit["sigma_p"],
-                                     factor=f, dispersion=dd["d"], frailty=dd["s2"], series_type=st,
+                                     factor=f * mult[stat], dispersion=dd["d"], frailty=dd["s2"], series_type=st,
                                      max_k=model.MAX_K_GAME[stat],
                                      mean_rating=mean_rating if opts.get("use_mr", True) else 0.0, tempo=tempo)
             profs[stat], pmfs[stat], factors[stat] = prof, pm, f
@@ -348,7 +361,8 @@ def _score_series(P: Prepared, s: dict, fit: dict, opts: dict, resid: dict, out,
                     "won_games": sum(1 for n in nums if gs[n]["won"]),
                     "pro_share": round(sum(1 for r in prior[:100] if r.get("tier") in stats.PRO_TIERS)
                                        / max(1, len(prior[:100])), 3),
-                    "mean_rating": round(mean_rating, 3), "tempo": round(tempo, 4)}
+                    "mean_rating": round(mean_rating, 3), "tempo": round(tempo, 4),
+                    "level_mult": round(mult[stat], 4)}
             seen = {}
             for rule in RULES:
                 line = proxy_line(l10avg, szn, rule)
@@ -501,9 +515,14 @@ def report(rows, cal_window, holdout_from: str = HOLDOUT_FROM, split2_from: str 
             ent = {"all": summarize(cal), "dev": summarize(period(cal, None, split2_from)),
                    "split2": summarize(period(cal, split2_from, holdout_from)),
                    "holdout": summarize(period(cal, holdout_from, None)),
-                   "all_raw": summarize(rr), "holdout_raw": summarize(period(rr, holdout_from, None))}
-            ent["verdict"] = bool(ent["all"].get("pass") and ent["holdout"].get("pass"))
+                   "all_raw": summarize(rr), "holdout_raw": summarize(period(rr, holdout_from, None)),
+                   "split2_raw": summarize(period(rr, split2_from, holdout_from)),
+                   "dev_raw": summarize(period(rr, None, split2_from))}
+            # the strict bar (11/24): the full window AND the earlier split AND
+            # the held-out weeks (v1's report read all + holdout only)
+            ent["verdict"] = bool(ent["all"].get("pass") and ent["split2"].get("pass") and ent["holdout"].get("pass"))
             res["markets"][mk][rule] = ent
+        res["markets"][mk]["strict"] = all((res["markets"][mk].get(rule) or {}).get("verdict") for rule in RULES)
     return res
 
 
@@ -592,20 +611,26 @@ def render_report(res: dict, extra: str = "") -> str:
               f"Evaluated window {res['window'][0][:10]} → {res['window'][1][:10]}; development period to "
               f"{per.get('split2_from')}, the earlier out-of-sample split {per.get('split2_from')} → "
               f"{per.get('holdout_from')}, the held-out last four weeks from {per.get('holdout_from')}.", ""]
-    lines_ += ["## Verdict per market (the INTERFACE bar, each market on its own)", "",
-               "PASS = MAE below the L10 average's, hit rate above the L10 lean's on the rows where the L10 leans, "
-               "calibration slope of P(lean) in 0.8–1.25 and Brier no worse than the L10 rate — on the full "
-               "walk-forward window AND on the held-out four weeks.", "",
-               "| market | L10 line (INTERFACE rule) | blend line | season line |", "|---|---|---|---|"]
+    lines_ += ["## Verdict per market (the strict bar, each market on its own)", "",
+               "PASS at a line rule = MAE below the L10 average's, hit rate above the L10 lean's on the rows where "
+               "the L10 leans, calibration slope of P(lean) in 0.8–1.25 and Brier no worse than the L10 rate — on "
+               "the full walk-forward window AND the earlier split AND the held-out four weeks. A market ships only "
+               "when it passes at all three line rules.", "",
+               "| market | L10 line (INTERFACE rule) | blend line | season line | strict |", "|---|---|---|---|---|"]
     for mk in MARKETS:
         v = res["markets"].get(mk) or {}
         cells = []
         for rule in RULES:
             e = v.get(rule) or {}
-            cells.append(("**PASS**" if e.get("verdict") else "FAIL") +
-                         f" (all {'✓' if (e.get('all') or {}).get('pass') else '✗'}, holdout "
+            ok = bool((e.get("all") or {}).get("pass") and (e.get("split2") or {}).get("pass")
+                      and (e.get("holdout") or {}).get("pass"))
+            cells.append(("**PASS**" if ok else "FAIL") +
+                         f" (all {'✓' if (e.get('all') or {}).get('pass') else '✗'}, split2 "
+                         f"{'✓' if (e.get('split2') or {}).get('pass') else '✗'}, holdout "
                          f"{'✓' if (e.get('holdout') or {}).get('pass') else '✗'}, n {((e.get('holdout') or {}).get('n') or 0):,})")
-        lines_.append(f"| {LABELS[mk]} | " + " | ".join(cells) + " |")
+        strict = all(((v.get(rule) or {}).get("all") or {}).get("pass") and ((v.get(rule) or {}).get("split2") or {}).get("pass")
+                     and ((v.get(rule) or {}).get("holdout") or {}).get("pass") for rule in RULES)
+        lines_.append(f"| {LABELS[mk]} | " + " | ".join(cells) + f" | {'**PASS**' if strict else 'FAIL'} |")
     lines_ += ["", extra.strip(), ""] if extra else [""]
     for title, key in (("Full walk-forward window", "all"), ("Held-out last four weeks", "holdout"),
                        ("Earlier out-of-sample split", "split2"), ("Development period", "dev")):
