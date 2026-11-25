@@ -41,9 +41,13 @@ JOBS = {
               "refresh": {"days": 4, "upcoming": True}, "every_h": 6.0},
     # 13 months of tier-1/2 pro games from OpenDota (~100 calls: the package
     # batches by match id and keeps its own daily cap, sharing the Board's
-    # pacing), then the last 3 days every 6 hours (3-5 calls)
+    # pacing), then the last 3 days every 6 hours (3-5 calls). Its real-line
+    # record (FREEZE_LOG 115): every book line logged to dota2_shadow every 30
+    # minutes, graded from the store after each refresh (live and held markets).
     "dota2": {"module": "esports.dota2.backfill", "model": "esports.dota2.service", "deep": {"days": 400},
-              "refresh": {"days": 3}, "every_h": 6.0},
+              "refresh": {"days": 3}, "every_h": 6.0,
+              "shadow": "esports.dota2.service:run_shadow", "grade": "esports.dota2.service:grade_pending",
+              "shadow_min": 30.0},
     # Valorant (FREEZE_LOG 113): built, NOT shown — no market cleared the strict
     # bar. The store stays current and every Board line is projected and logged
     # to val_shadow (`shadow`, every 30 min) and graded after each refresh

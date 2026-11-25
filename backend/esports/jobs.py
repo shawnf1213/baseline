@@ -121,6 +121,13 @@ def start(enabled: bool = None) -> bool:
                 except Exception as exc:  # noqa: BLE001
                     _state["errors"] += 1
                     _state["last_error"] = f"shadow: {str(exc)[:160]}"
+                # FREEZE_LOG 115: the dark v2's real-line record beside v1's
+                # (cs2_shadow rows are keyed by model version, never pooled)
+                try:
+                    _note("shadow_v2", model.run_shadow_v2())
+                except Exception as exc:  # noqa: BLE001
+                    _state["errors"] += 1
+                    _state["last_error"] = f"shadow_v2: {str(exc)[:160]}"
                 last_shadow = now
             time.sleep(60)
 

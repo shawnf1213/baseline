@@ -8820,3 +8820,48 @@ Built and backtested by a worktree agent (`backend/esports/val/`, `val-2026.11.2
 - Production's `Replay` reproduces the backtest's calibration sums exactly per band (analysis 1.0448 / 1.03383 / 0.98817 / 0.93482 = production).
 - 11 new tests (`tests/test_bp_level.py`); the backend suite is 663 tests, OK.
 - Study scripts: `analysis/bp_level/` (README there).
+
+## Entry 115 — Esports lock-in: CS2 v2 built and held DARK; Dota 2's real-line record wired; Dota 2 level correction not adopted (2026-11-24)
+
+**Operator words (2026-11-24).** "its time to lock in on esports and challenger data for tennis". Built by a worktree agent (commit 04e570d, merged 62e16cf); reviewed, verified and wired here. Nothing members see changes.
+
+**CS2 v2 (`cs2-2026.11.25-v2`) — DARK (`CS2_STRUCTURE` defaults to `v1`).**
+- **What changed** (each on development-period evidence only, maps before 10-13):
+  - kills per WON and per LOST round by role, normalised to the player's own won-round share (actual / expected 0.99-1.02 in every scoreline bucket; v1's map-level form 0.86-1.14);
+  - the Elo map chance tau-scaled (over-confident Elo, tau ≈ 0.56-0.74; next-map log loss 0.6901 → 0.6859);
+  - a series-strength draw (best-of-threes end 2-0 59.1% against 50.5% if independent);
+  - a per-map closeness draw (stomps 24.2% modelled = 24.2% observed; v1 10%. v1's single round chance gave 23.0 rounds a map against 21.6, why v1 runs +6.8% high on Kills Map 1);
+  - a tiny shared form term (variance 0.003);
+  - no per-round opponent penalty (with it the Kills Maps 1-2 raw slope was 0.60, without 0.99).
+- **The strict bar, calibrated slope, all / split2 / holdout.** MAE, hit and Brier beat the L10 baselines in every cell; only slopes fail:
+
+| market | v2 | v1 (same harness) |
+|---|---|---|
+| Kills Map 1 | FAIL (L10 holdout 0.798) | PASS |
+| Headshots Map 1 | PASS | PASS |
+| Kills Maps 1-2 | FAIL (season 0.65 / 1.48) | FAIL |
+| Headshots Maps 1-2 | FAIL (blend 0.76; season 0.67 / 1.26) | FAIL |
+
+- Maps 1-2 now pass at the L10 line (Kills also at blend): raw full-window slope Kills 0.59 → 0.93, HS 0.64 → 0.83.
+- v2 is better than v1 on MAE, Brier and log loss in all 36 cells and on hit in 31 (0.6-1.4 points worse in five holdout cells). On real lines (108 graded from 11/23, one day) both hit 65/108; the L10 lean hit 62/89.
+- Under the bar v2 cannot replace v1 (one Kills Map 1 cell short by 0.002), so it is held. Switching is `CS2_STRUCTURE=v2`: it removes v1's +6.8% / +5.4% high bias, OVER leans fall from 53-59% to 33-38% of rows, and confidence goes through CALIB_V2.
+- **Live v1 verified unchanged:** 160 projections (40 players × 4 markets) from f3c03eb's and 04e570d's code on the same store copy, 0 differences. The context build costs +0.8 s (1.7 → 2.5 s, once per 10 minutes) for v2's tau / series-sd refit.
+- **Its real-line record starts now:** the esports job logs v2 beside v1 on every book line every 30 minutes (`model.run_shadow_v2`; cs2_shadow is unique per model version, never pooled). Shown nowhere.
+
+**Dota 2 real-line record (wired).** `service.run_shadow` logs every Dota line (live and held markets) to `dota2_shadow` every 30 minutes, and `service.grade_pending` grades from the store after each refresh:
+- the series nearest the book's start (−3 h / +12 h);
+- Maps 1-2 once games 1-2 are stored;
+- Map 3 off game 3, or VOID once a 2-0 series is complete;
+- unknown series stay pending.
+
+Both run from `src/model_jobs.py` (the Valorant pattern).
+
+**Dota 2 level correction — tried, NOT adopted.** A league-wide trailing-28-day level multiplier: the past week's bias did not predict the next week's for kills, and on assists / deaths it brought no gain (assists MAE 7.873 → 7.886). Dota stays on v1. Kills Maps 1-2 still passes everywhere; Assists, Deaths and Kills Map 3 still fail. The failures are not level drift: single months already fail the slope range in development, the live market included (6 of 9 months at the L10 line).
+
+**For the operator — the bar itself.** Single-period slope checks on ~150-230 matches are largely luck. Resampling whole matches:
+- CS2 v2's failing 0.798 has a 5-95% range of 0.59-1.03; v1's passing 0.906 on the same cell has 0.64-1.21;
+- the live Dota market's holdout cells land inside the bar only 55-60% of the time.
+
+A pooled or interval-based test is the operator's call; the bar is unchanged.
+
+**Tests:** 677 pass (CS2 57, Dota 2 46 among them).
