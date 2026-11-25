@@ -367,6 +367,14 @@ async def startup():
         _model_jobs.start()
     except Exception:  # noqa: BLE001
         logger.exception("model data jobs failed to start (ignored)")
+    # Total Games against the sharp books (FREEZE_LOG 118): a forward test,
+    # logged only — every pending TG priced play's sharp read under tgsharp:.
+    # TG_SHARP_LOG=0 turns it off.
+    try:
+        from src import tg_market as _tg_market
+        _tg_market.start()
+    except Exception:  # noqa: BLE001
+        logger.exception("tg market logger failed to start (ignored)")
 
     logger.info("Backend ready.")
 
@@ -1659,6 +1667,16 @@ async def bp_points_status(req: Request, returner_id: str = "", server_id: str =
     if returner_id and server_id:
         out["matchup"] = _bpp.matchup(returner_id, server_id, surface, tour, indoor=indoor, best_of_5=bo5)
     return out
+
+
+@app.get("/api/admin/tg_market")
+async def tg_market_status(req: Request):
+    """Total Games v the sharp books, the forward test's logger (FREEZE_LOG 118)."""
+    from src import gate as _gate
+    if not (is_service_request(req) or _gate.is_admin(req)):
+        raise HTTPException(status_code=401, detail="service or admin token required")
+    from src import tg_market as _tgm
+    return _tgm.status()
 
 
 @app.get("/api/admin/elo_levels")

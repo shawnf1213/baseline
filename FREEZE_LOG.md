@@ -8936,3 +8936,40 @@ Walk-forward 2026 replay, ATP best of three, calibrated win probability, trailin
 - CS2 v2 (this entry).
 
 Its verification is recorded below once it is checked.
+
+**Deploy verified (FREEZE_LOG 114-117), 2026-11-24 23:35 ET.**
+- Railway deployment `d9c59f7e` SUCCESS.
+- `bp_points` v2 built in production: 237,677 ATP results (levels), 65,327 with statistics, 6,634 players with a level.
+- Calibration factors at the build: Challenger v Challenger 1.051; tour v sub-tour (mean band 0.75-1.25) 1.088; ITF-heavy band 1.060; band 1.25-1.75 0.988; tour v tour 0.953.
+- Schoolkate v Ellis and Dellavedova v Moriya are both detected Challenger v Challenger; their levels move 1.64 → 1.73 and 2.47 → 2.60.
+- CS2 serves `cs2-2026.11.25-v2`.
+- iOS 1.5 (build 22) submitted for App Review: submission `82ad5d8d-1668-4959-a8da-96fd8a346dff`, WAITING_FOR_REVIEW, release AFTER_APPROVAL. Version 1.5 created with What's New; 1.4's 6 + 6 screenshots carried over; review notes unchanged.
+
+## Entry 118 — Total Games stays on the Board; the market is its only edge, so it is logged against the sharp books (forward test, operator 2026-11-24)
+
+**Operator words (2026-11-24).** "find a different fix for step 3 that keeps total games on the board".
+
+**Where Total Games is.**
+- It is on the website / app Board: every line with our projection, lean and confidence (board_pricer → feed `_tennis_ours`).
+- It has NOT been a posted pick since 2026-09-11 (`pick_of_day._POD_EXCLUDE_PROPS`: "the BOOK's line is a closer predictor than ours", out of sample 33-41).
+- Underdog's TG picks ended in October with the Underdog tennis board. The Challenger 9-18 in the study above is those older posts.
+
+**Every fix tested on the live version's 953 graded TG lines (walk-forward, per version): all 49-51%.**
+- The mean-v-line lean (50.0%, OVER on 89%).
+- No bias correction (49.4%).
+- A median-aware P(over) from the model's own error distribution: 49.8% overall, per tour 48.8%, per tour × Challenger-v-Challenger 49.2%. Its P(side) ≥ 0.60 subset hits 50.8% (n=313), so its probabilities are overconfident (Brier 0.2579, worse than a coin).
+- The players' recent match lengths (lean 50.3%), three-set shares and tiebreak rates: no pattern.
+- Previous versions agree within noise.
+
+**Why.** PrizePicks' Total Games line IS the sharp total. On 11/24's pending TG lines, 15 of 30 matched a Pinnacle match total (games board); on all 15 PrizePicks posted Pinnacle's number or half a game off it, at a Pinnacle no-vig P(over) of 0.47-0.52. Our projection sat above the line on every one: the three-set tail lifts a mean over the median line.
+
+**The fix that keeps it on the Board: measure the market, not the mean.** `src/tg_market.py` (forward test, shown nowhere, nothing posted moves):
+- Every 20 minutes it refreshes the tennis game lines (Pinnacle double-weighted, DraftKings, FanDuel, BetRivers no-vig at the consensus total).
+- It stores, for every pending TG priced play starting within 36 h, the sharp total and the no-vig P(over) moved to PrizePicks' line (normal law, sd 4.5 games) under `tgsharp:{event}:{player}`. It is never written onto the priced-play row.
+- Graded with the priced plays. The question it answers: when PrizePicks' line lags the sharp total, does the sharp side clear the 57.74% two-pick break-even?
+- If it does at a usable volume, TG returns to the pick board on the sharp side, and the Board's TG chance becomes the sharp read beside our projection.
+- `TG_SHARP_LOG=0` turns it off. Status: `GET /api/admin/tg_market`.
+
+**Not changed (operator's call).** The Board's TG lean and confidence still come from the mean-v-line framework: OVER on ~89% of lines, shown at 60-80 against a 50% record. An honest display (~50%, balanced leans) is the open choice. It does not pass "hit rate better" (it ties), so it was not shipped without his word.
+
+**Tests:** 3 (`tests/test_tg_market.py`); the backend suite passes. Probes: `analysis/bp_level/` (tg_fix_test.py, tg_feature_scan.py).
