@@ -8865,3 +8865,46 @@ Both run from `src/model_jobs.py` (the Valorant pattern).
 A pooled or interval-based test is the operator's call; the bar is unchanged.
 
 **Tests:** 677 pass (CS2 57, Dota 2 46 among them).
+
+## Entry 116 — Challenger v Challenger, detected by the players: its own Break Points Won calibration, in qualifying rounds too (`2026.11.24-bp-level`, same release as 114; operator 2026-11-24)
+
+**Operator words (2026-11-24).** "i want challenger vs challenger matches for end of the year to be calibrated specifically for challenger vs challenger matchups when detected even during qualifying rounds for main tour tournaments".
+
+**Detection (by the players, never the event).** A match is CHALLENGER v CHALLENGER when both players' 365-day level is below 1.5 with at least 5 matches each.
+- The level is tour 2 / Challenger 1 / ITF 0, read from EVERY completed result (the level-calibrated Elo's source; 114's build read only matches with statistics).
+- A qualifying round at a tour event between two Challenger-level players is one; a tour player against a local wildcard is not.
+- On the graded priced plays since 10/18, 1,270 of 2,885 lines are C-v-C. Of those, 179 were at tour events (qualifying and the like); 193 lines at Challenger / 125 events were not C-v-C.
+- The request cannot tell a tour event from a Challenger: it carries only the court string, and Challengers have qualifying rounds too. The players are the robust signal.
+
+**ATP Break Points Won (changed, refining 114 before it ships).** The rolling 60-day calibration's cells are now:
+- "cvc" for every C-v-C match;
+- the mean-level band for every other match.
+
+Walk-forward 2026 replay, ATP best of three, calibrated win probability, trailing-10 lines (live → this):
+
+| cell | n | hit | Brier |
+|---|---|---|---|
+| all | 23,315 | 64.7 → 65.1% | 0.2175 → 0.2157 |
+| C-v-C (by the players) | 17,050 | 63.7 → 64.3% | 0.2213 → 0.2194 |
+| C-v-C at Challenger events | 15,536 | 63.6 → 64.2% | 0.2218 → 0.2197 |
+| C-v-C at tour events (qualifying etc.) | 1,514 | 65.0 → 65.4% | 0.2161 → 0.2163 |
+| not C-v-C at Challenger events | 1,925 | 65.7 → 66.3% | 0.2131 → 0.2118 |
+| not C-v-C at tour events | 4,340 | 67.9 → 67.9% | 0.2044 → 0.2030 |
+| C-v-C Aug-Oct (end of year) | 4,823 | 63.4 → 64.1% | 0.2233 → 0.2200 |
+
+- Against 114's bands: equal or better everywhere (all 0.2159 → 0.2157; C-v-C 0.2196 → 0.2194), except C-v-C at tour events (0.2159 → 0.2163), which is within noise.
+- **Known limit:** C-v-C at tour events still projects ~7% short in every variant (actual 2.49 v mixture 2.32). Their matches break like Challenger ones; the cause is not found. It needs an event flag the request does not carry.
+- Factors at the first build (60 days to 11/24): C-v-C 1.037; tour player v sub-tour player (mean band 0.75-1.25) 1.077; band 1.25-1.75 0.968; tour v tour 0.935.
+- Production's Replay reproduces the study's sums exactly per cell (C-v-C: 10,739 breaks / 10,353.21 predicted / 3,966 records).
+- Today's posted plays are both detected C-v-C: Schoolkate v Ellis P(over 2.5) 0.378 → 0.406; Dellavedova v Moriya P(over 3.5) 0.384 → 0.415.
+
+**Tried and NOT changed.**
+- **An outcome-based C-v-C calibration for the other props** (Platt on P(over) for the mixture props, a gap-logistic for Total Games; fitted walk-forward on C-v-C priced plays of the same version, trailing 45 days, the calibration.py priors). On the live version:
+  - Total Games n=639: lean hit 49.0 → 44.0%.
+  - Fantasy Score n=75: 52.0 → 49.3%, Brier 0.2461 → 0.2503.
+  - Games won n=34: 41.2 → 47.1%.
+  - Women's BP n=6.
+  It fails the bar. Total Games at C-v-C has no edge to calibrate into: its lean is a coin (49% on 639 lines) and the posted C-v-C TG OVERs went 9-18. The honest options are the open TG decisions (lean by P(over); the +0.55 bias) or keeping C-v-C TG off the board — a population filter, the operator's word.
+- **Women's Break Points Won, C-v-C only** (the opponent-adjusted rate × a WTA C-v-C cell, the live elastic mixture). On the live version (n=27, over-rate 0.296): chain hit 48.1% / Brier 0.2435 → 51.9% / 0.2572 (worse Brier). On 10.26 (n=8) it was better. Both bases say P(over) ≈ 0.51-0.53 against 0.30. Too few lines and inconsistent, so the chain stays. The WTA 125 guard remains the operator's call.
+
+**Tests:** 14 in `tests/test_bp_level.py` (C-v-C cell rules, a tour-event qualifier detected as C-v-C, results without statistics counting for levels only); the backend suite is 680, OK. Scripts: `analysis/bp_level/` (bp_cvc_test.py, cvc_cal_test.py, realline_wta_cvc.py, verify_cvc.py).

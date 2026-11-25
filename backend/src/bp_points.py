@@ -58,6 +58,18 @@ factor (best of three only — the fit and the test were best of three) and
 returns the match level for the mixture's level split (props.bp_scenario_mixture).
 Walk-forward 2026 replay and every graded ATP priced play: see FREEZE_LOG 114.
 BP_LEVEL_CAL=0 restores the uncalibrated rate.
+
+CHALLENGER v CHALLENGER (2026-11-24, FREEZE_LOG 116; operator: "challenger vs
+challenger matches for end of the year to be calibrated specifically for
+challenger vs challenger matchups when detected even during qualifying rounds
+for main tour tournaments"). The levels come from EVERY completed result (the
+level-calibrated Elo's source), not only matches with statistics, and a match
+is CHALLENGER v CHALLENGER when both players' 365-day level is below 1.5 with
+at least 5 matches each — read off the PLAYERS, so a qualifying round at a
+tour event between two Challenger-level players is one. Those matches have a
+calibration cell of their own ("cvc"); every other match keeps its mean-level
+band, so a tour player against a local wildcard is no longer averaged into the
+Challenger band.
 """
 from __future__ import annotations
 
@@ -81,6 +93,8 @@ LEVEL_CAL = (os.getenv("BP_LEVEL_CAL", "1") or "1").strip().lower() not in ("0",
 CAL_DAYS = 60.0                               # trailing window of the level calibration
 CAL_K = 200.0                                 # pseudo-breaks the calibration is shrunk with
 CAL_BANDS = (0.75, 1.25, 1.75)                # match-level band edges (mean of the two 365-day levels)
+CVC_LEVEL_MAX = 1.5                           # FREEZE_LOG 116: both players below this = Challenger v Challenger
+LEVEL_MIN_N = 5                               # matches in the 365 days before a player's level counts
 LEVEL_WINDOW_S = 365 * 86400
 SET_RE = re.compile(r"(\d+)-(\d+)")
 GS = ("australian open", "roland garros", "french open", "wimbledon", "us open")
@@ -105,13 +119,30 @@ def _io(surf, indoor) -> str | None:
 
 
 def _lvl(c, default=None):
-    """A 365-day level from [ITF, Challenger, tour] counts (tour 2, Challenger 1, ITF 0)."""
+    """A 365-day level from [ITF, Challenger, tour] counts (tour 2, Challenger 1,
+    ITF 0); `default` with fewer than LEVEL_MIN_N matches."""
     n = sum(c) if c else 0
-    return (2.0 * c[2] + c[1]) / n if n else default
+    return (2.0 * c[2] + c[1]) / n if n >= LEVEL_MIN_N else default
 
 
 def _band(la: float) -> int:
     return bisect.bisect(CAL_BANDS, la)
+
+
+def _cell(c_r, c_s, fallback=None):
+    """(calibration cell, match level) for a returner's and a server's level
+    counts (FREEZE_LOG 116): "cvc" when both players are known and below
+    CVC_LEVEL_MAX — Challenger v Challenger, whatever the event — else the
+    band of the mean of the known levels (`fallback`, the event's level, when
+    neither is known; then the level is None for the mixture's split)."""
+    lr, ls = _lvl(c_r), _lvl(c_s)
+    known = [x for x in (lr, ls) if x is not None]
+    la = (sum(known) / len(known)) if known else None
+    if lr is not None and ls is not None and lr < CVC_LEVEL_MAX and ls < CVC_LEVEL_MAX:
+        return "cvc", la
+    if la is None:
+        return (str(_band(float(fallback))) if fallback is not None else None), None
+    return str(_band(la)), la
 
 
 def _bo5(x: dict) -> bool:
@@ -218,11 +249,12 @@ class Replay:
             if faced is None or saved is None or not rg or rg < 4:
                 return
             sides.append((R, S, float(faced - saved), float(rg)))
-        # ── the level calibration's sums: the rate's PRE-MATCH prediction ──
+        # ── the level calibration's sums: the rate's PRE-MATCH prediction, in the
+        # match's cell (Challenger v Challenger, or its mean-level band) ──
         if (self.cal_since is not None and ts >= self.cal_since and SET_RE.search(x.get("score") or "")
                 and not _bo5(x)):
-            la = 0.5 * (_lvl(pre[0], float(lv_ev)) + _lvl(pre[1], float(lv_ev)))
-            cell = self.CAL.setdefault(_band(la), [0.0, 0.0, 0])
+            key, _ = _cell(pre[0], pre[1], fallback=lv_ev)
+            cell = self.CAL.setdefault(key, [0.0, 0.0, 0])
             for R, S, B, RG in sides:
                 rt = self.predicted_rate(R, S, tour, surf, io, ts)
                 if rt is not None:
@@ -262,8 +294,10 @@ class Replay:
 
 
 def _db_rows():
-    """Every result with cached statistics, in DATE order (src/ace_points._db_rows
-    plus the category and winner the break replay needs)."""
+    """Every completed result in DATE order (src/ace_points._db_rows plus the
+    category and winner the break replay needs). Rows without cached
+    statistics carry st=None: they count toward the players' levels only
+    (FREEZE_LOG 116), never toward the break sums."""
     from . import database as db
     from .stat_corpus import compact_stats
     last_ts, last_e, batch = -1, -1, 3000
@@ -293,8 +327,7 @@ def _db_rows():
                      "t": m.tournament, "rnd": m.round_name, "score": m.score}
                     for m in keep]
         for r in rows:
-            if r["st"]:
-                yield r
+            yield r                     # st None: the levels only (FREEZE_LOG 116)
         if len(ms) < batch:
             return
 
@@ -305,12 +338,14 @@ def build() -> dict:
         return {"ok": False, "error": "database not ready"}
     t0 = time.time()
     rp = Replay(cal_since=t0 - CAL_DAYS * 86400)
-    n = 0
+    n = n_all = 0
     for r in _db_rows():
         rp.update(r)
-        n += 1
+        n_all += 1
+        n += 1 if r.get("st") else 0
     pkg = rp.package(time.time())
-    pkg["matches"] = n
+    pkg["matches"] = n                       # with statistics (the break sums)
+    pkg["results"] = n_all                   # every completed result (the levels)
     try:
         db.cache_set(CACHE_KEY, pkg, ttl_seconds=None)
     except Exception as exc:  # noqa: BLE001
@@ -342,17 +377,12 @@ def _pkg():
         return _state.get("pkg")
 
 
-def _level_avg(pk, returner_id, server_id):
-    """The match level for the calibration band and the mixture's level split:
-    the mean of the two players' 365-day levels at the last build (one side
-    missing: the other's; neither: None)."""
+def _match_cell(pk, returner_id, server_id):
+    """(calibration cell, match level) from the two players' 365-day level
+    counts at the last build — Challenger v Challenger detected by the
+    players (FREEZE_LOG 116); (None, None) when neither player is known."""
     lvs = pk.get("LV") or {}
-    lr, ls = _lvl(lvs.get(str(returner_id))), _lvl(lvs.get(str(server_id)))
-    if lr is None and ls is None:
-        return None
-    if lr is None or ls is None:
-        return lr if lr is not None else ls
-    return 0.5 * (lr + ls)
+    return _cell(lvs.get(str(returner_id)), lvs.get(str(server_id)))
 
 
 def _read(pk, side: str, pid, lvl, now):
@@ -403,10 +433,9 @@ def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=Fa
                     + W[3] * math.log(mu_io) + W[4] * (t == "WTA"))
     # FREEZE_LOG 114: the rolling level calibration (best of three only) and the
     # match level handed on to the mixture's level split.
-    la = _level_avg(pk, returner_id, server_id)
-    cal, band = 1.0, None
-    if LEVEL_CAL and not best_of_5 and la is not None and pk.get("CAL"):
-        band = _band(la)
+    band, la = _match_cell(pk, returner_id, server_id)
+    cal = 1.0
+    if LEVEL_CAL and not best_of_5 and band is not None and pk.get("CAL"):
         cal = float(pk["CAL"].get(str(band), 1.0))
     rate_c = rate * cal
     from .calculations import props as P
@@ -415,13 +444,14 @@ def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=Fa
     return {"base": base_pop * rate_c / mu_ref, "rate_per_return_game": rate_c, "tour_level_rate": mu_ref,
             "returner_factor": fr, "server_factor": fs, "returner_games": round(n_r, 1),
             "server_games": round(n_s, 1), "built_at": pk.get("built_at"),
-            "rate_uncalibrated": rate, "level_cal": cal, "level_band": band, "level_avg": la}
+            "rate_uncalibrated": rate, "level_cal": cal, "level_band": band, "level_avg": la,
+            "challenger_v_challenger": band == "cvc"}
 
 
 def status() -> dict:
     pk = _pkg() or {}
     return {"enabled": ENABLED, "tours": list(TOURS), "built_at": pk.get("built_at"),
-            "version": pk.get("version", 1), "matches": pk.get("matches"),
+            "version": pk.get("version", 1), "matches": pk.get("matches"), "results": pk.get("results"),
             "returners": len(pk.get("JR") or {}), "levels": len(pk.get("LV") or {}),
             "level_cal_on": LEVEL_CAL, "level_cal": pk.get("CAL"), "level_cal_sums": pk.get("CAL_SUMS"),
             "building": _state["building"], "last_build": _state["last_build"],

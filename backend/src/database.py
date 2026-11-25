@@ -95,7 +95,10 @@ DATABASE_URL = _RAW_URL
 # adjusted rate x a rolling 60-day calibration per match-level band (refitted at
 # each daily build), and the ATP table's loser keeps the match level (only the
 # matchup is damped). WTA, best of five and every other prop unchanged; the
-# bias correction carries per prop as before.
+# bias correction carries per prop as before. FREEZE_LOG 116 (same release):
+# CHALLENGER v CHALLENGER — both players' 365-day level (every result) below
+# 1.5, detected by the players, so tour-event qualifying counts — has its own
+# calibration cell.
 MODEL_VERSION = "2026.11.24-bp-level"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,

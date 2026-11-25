@@ -81,6 +81,42 @@ def _row(e, ts, h, a, cat="Challenger", bh=2, ba=3, rg=10, score="6-4 6-4", t="S
             "w": 1, "sc": 100, "st": st, "t": t, "rnd": "Round of 32", "score": score}
 
 
+class ChallengerVChallenger(unittest.TestCase):
+    """FREEZE_LOG 116: detected by the players, whatever the event."""
+
+    def test_cell_rules(self):
+        chall, itf, tour, thin = [0, 20, 0], [20, 0, 0], [0, 2, 30], [0, 4, 0]
+        self.assertEqual(BP._cell(chall, itf)[0], "cvc")           # a Challenger regular v an ITF player
+        self.assertEqual(BP._cell(chall, chall), ("cvc", 1.0))
+        self.assertEqual(BP._cell(tour, itf)[0], "1")               # tour v wildcard: NOT averaged into C-v-C
+        self.assertEqual(BP._cell(tour, tour)[0], "3")
+        self.assertEqual(BP._cell(chall, thin)[0], "1")             # one level unknown: the known one's band
+        self.assertEqual(BP._cell(thin, thin, fallback=2), ("3", None))
+        self.assertEqual(BP._cell(None, None), (None, None))
+
+    def test_qualifying_at_a_tour_event_is_cvc(self):
+        now = 1_800_000_000
+        rp = BP.Replay(cal_since=now - BP.CAL_DAYS * 86400)
+        for i in range(30):                                  # two Challenger regulars...
+            rp.update(_row(i, now - 200 * 86400 + i * 86400, 1, 2, cat="Challenger"))
+        rp.update(_row(500, now - 3 * 86400, 1, 2, cat="ATP", t="Brisbane, Australia"))   # ...meet in a tour qualifier
+        pk = rp.package(now)
+        self.assertEqual(list(pk["CAL_SUMS"]), ["cvc"])
+        self.assertEqual(pk["CAL_SUMS"]["cvc"][2], 2)
+
+    def test_results_without_statistics_count_for_levels_only(self):
+        now = 1_800_000_000
+        rp = BP.Replay(cal_since=now - BP.CAL_DAYS * 86400)
+        for i in range(8):
+            r = _row(i, now - 30 * 86400 + i * 86400, 1, 2, cat="ITF Men")
+            r["st"] = None
+            rp.update(r)
+        pk = rp.package(now)
+        self.assertEqual(pk["LV"]["1"], [8, 0, 0])
+        self.assertEqual(pk["JR"], {})
+        self.assertEqual(pk["CAL_SUMS"], {})
+
+
 class LevelCalibration(unittest.TestCase):
 
     def test_levels_and_band_sums(self):
@@ -95,11 +131,11 @@ class LevelCalibration(unittest.TestCase):
         pk = rp.package(now)
         self.assertEqual(pk["version"], 2)
         self.assertEqual(pk["LV"]["1"], [50, 0, 0])            # every match counts toward the level
-        self.assertIn("0", pk["CAL"])                          # ITF-level band
-        b, pred, n = pk["CAL_SUMS"]["0"]
+        self.assertIn("cvc", pk["CAL"])                        # two sub-tour players: Challenger v Challenger
+        b, pred, n = pk["CAL_SUMS"]["cvc"]
         self.assertEqual(n, 20)                                # 10 recent matches x 2 sides
         self.assertEqual(b, 10 * (2 + 3))
-        self.assertAlmostEqual(pk["CAL"]["0"], (b + BP.CAL_K) / (pred + BP.CAL_K), places=4)
+        self.assertAlmostEqual(pk["CAL"]["cvc"], (b + BP.CAL_K) / (pred + BP.CAL_K), places=4)
 
     def test_bo5_and_old_matches_stay_out(self):
         now = 1_800_000_000
@@ -116,12 +152,13 @@ class LevelCalibration(unittest.TestCase):
         for i in range(60):
             rp.update(_row(i, now - 120 * 86400 + i * 2 * 86400, 1, 2))
         pk = rp.package(now)
-        pk["CAL"] = {"1": 1.10}
+        pk["CAL"] = {"cvc": 1.10, "1": 1.30}
         saved = BP._state["pkg"]
         try:
             BP._state["pkg"] = pk
             m = BP.matchup("1", "2", "Hard", "ATP", now=now)
-            self.assertEqual(m["level_band"], 1)
+            self.assertEqual(m["level_band"], "cvc")
+            self.assertTrue(m["challenger_v_challenger"])
             self.assertAlmostEqual(m["level_avg"], 1.0)
             self.assertAlmostEqual(m["rate_per_return_game"], m["rate_uncalibrated"] * 1.10, places=10)
             m5 = BP.matchup("1", "2", "Hard", "ATP", best_of_5=True, now=now)
