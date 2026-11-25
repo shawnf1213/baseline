@@ -8734,3 +8734,89 @@ Built and backtested by a worktree agent (`backend/esports/val/`, `val-2026.11.2
   - Feed rows with our number: NHL 206/400, NCAAB 400/400, CS2 116/202, NCAAF 126/400, Dota 2 8/18.
   - Valorant and LoL are not live (0 Valorant rows priced, as designed).
   - The Valorant data job's 400-day backfill runs behind them; its shadow logging starts once that store is current.
+
+## Entry 114 — ATP Break Points Won by level: a rolling level calibration and the loser keeps the match level (`2026.11.24-bp-level`; operator 2026-11-24)
+
+**Operator words (2026-11-24).** "its time to lock in on esports and challenger data for tennis / the last few boards for challenger seem to be cutting it close or completely wrong projections ... the main one being low challenger ranked players being compared to higher rasnked challenger players / its end of the year tennis so of course more volitile but we need to excel in this area to stand out when main tour is over for the year"; "use the 11/24 posted prizepick tennis plays as examples from today for testing". Standing rule for level work (Entry 50/51): "ship what wins live (no shadow) and report where it loses".
+
+**What the boards showed.** Posted picks with both players ranked over 100 (ranks stored since 9/25): 31-43.
+- Total Games 9-18 (OVERs).
+- Break Points Won 16-16 (OVERs 8-13, of which underdog OVERs 2-7; UNDERs 8-3).
+- Fantasy Score 2-4, Double Faults 0-3.
+- Most of the "Challenger-level" BP picks were WTA 125s, not men's Challengers.
+
+**What is wrong, measured (unselected).**
+1. **Break Points Won, the ATP rate (src/bp_points), level gap.** On the walk-forward replay (2026, 36,120 returner records), actual / predicted breaks ran:
+   - 0.83 when the returner's 365-day level is 0.6+ below the server's;
+   - 0.97 at similar levels;
+   - 1.10 when it is 0.6+ above (the same at Challenger and tour events);
+   - 1.23 for servers with fewer than 60 return games of data.
+   The factors are shrunk toward the all-level average, so a thin-data low-level opponent reads as average. This is the operator's hypothesis, at the rate.
+2. **The mixture over-turns it.** After `bp_scenario_mixture` conditions on the (level-calibrated) win probability, at men's Challengers:
+   - favourites came out slightly HIGH (actual / mixture 0.97-0.98);
+   - underdogs ~12% LOW (1.12; n ≈ 5,200).
+   The ATP table damps a loser's scale to 35% of its distance from 1. That damping is meant for matchup quality, but at Challengers most of the distance is the LEVEL (Challenger matches break ~16% more than tour matches for both players).
+3. **The season.** At men's Challengers, actual / predicted breaks were 1.07-1.14 every September-January (2025-09 1.144, 10 1.103, 11 1.097, 2026-01 1.084; 2026-07..10 1.043-1.071) and 0.86-0.92 every February-June. The rate's population scale is all-time, so it cannot follow the end-of-year Challenger environment.
+4. **Total Games is NOT a level problem.**
+   - The raw combined hold Total Games feeds was 77.4% at men's Challengers against 76.9% actual (opponent-adjusted: 76.9%). That is ≤ 0.7 pp in any level-gap cell, about 0.1 games.
+   - Its lean hits ~50% on every priced line at every level (tour 49.5%, Challenger 50.7%; 88% of Challenger leans OVER). It is the mean-against-the-median issue already open (the TG P(over) lean and dropping the +0.55 bias are separate operator decisions).
+   - Not changed here.
+5. **WTA 125 Break Points Won is miscalibrated on real lines.** On the live version's graded priced plays at 125 events (n=26) it said P(over) 0.486; the over-rate was 0.192. WTA tour is calibrated (0.494 v 0.487 across versions). See "Not changed".
+
+**The change (ATP Break Points Won only).**
+- **Rolling level calibration (`src/bp_points`).**
+  - Each daily build also keeps every player's 365-day level (tour 2 / Challenger 1 / ITF 0, from the same matches the replay reads).
+  - Per match-level band (the mean of the two players' levels: < 0.75, 0.75-1.25, 1.25-1.75, ≥ 1.75), it keeps breaks over the rate's own PRE-MATCH prediction for the 60 days before the build, shrunk with 200 pseudo-breaks.
+  - `matchup()` multiplies the rate by its band's factor (best of three only) and returns the match level.
+  - At the first v2 build (local corpus to 11/24) the factors are: ITF-heavy 1.045, Challenger 1.034, upper Challenger 0.988, tour 0.935.
+- **Level split (`props.bp_scenario_mixture`, ATP table, best of three).**
+  - The scale splits into the match level `ls = exp(0.1519 (2 − L))` (Poisson, 2024-07..2025-12 ATP replay records) and the matchup `m = scale / ls`.
+  - win × scale; loss × ls (1 + 0.35 (m − 1)).
+  - At level 2, ls = 1 and nothing moves.
+- **Switches:** `BP_LEVEL_CAL=0` and `BP_LEVEL_SPLIT=0` restore each half. WTA, best of five and every other prop are byte-unchanged (tests). The cache key moves to `bp_points_v2`; v1 is read (uncalibrated, no split) until the first v2 build.
+
+**Backtest — walk-forward replay, 2026 ATP best-of-three, calibrated win probability, trailing-10 lines** (live → this):
+
+| cell | n | hit | Brier | log loss | mixture mean (actual) |
+|---|---|---|---|---|---|
+| all | 23,621 | 64.8 → 65.3% | 0.2173 → 0.2157 | 0.6232 → 0.6194 | 2.39 → 2.38 (2.43) |
+| Challenger events | 17,753 | 64.0 → 64.6% | 0.2206 → 0.2188 | 0.6309 → 0.6267 | 2.47 → 2.48 (2.54) |
+| tour events | 5,868 | 67.2 → 67.3% | 0.2074 → 0.2062 | 0.5999 → 0.5972 | 2.13 → 2.07 (2.12) |
+| Challenger underdogs (p < 0.40) | 5,488 | 66.5 → 67.2% | 0.2117 → 0.2100 | 0.6121 → 0.6079 | 1.64 → 1.69 (1.93) |
+| Challenger favourites (p > 0.60) | 6,175 | 64.9 → 65.6% | 0.2168 → 0.2144 | 0.6226 → 0.6170 | 3.28 → 3.23 (3.11) |
+
+- Challengers improve in every month from July to October (Brier 0.2280 → 0.2267, 0.2250 → 0.2223, 0.2271 → 0.2225, 0.2131 → 0.2100).
+- Robust: windows of 30 / 60 / 90 days and shrinkage of 100 / 200 / 400 all beat live in every cell above. 60 / 200 was chosen up front, not the best (30 days was marginally better).
+- Each half alone was weaker: the calibration alone (Challenger Brier 0.2199), the split alone (0.2197).
+- Rejected: the unused ATP elastic constants (Challenger Brier 0.2260 — fitted at tour level, they under-read Challenger favourites 2.66 v 3.11), and a refit of the scenario means on all levels with the level split (trained 2026 H1, it lost on H2: H1's breaks ran 17-20% below H2's, the season again).
+
+**Real lines, split by model version** (every graded ATP BP priced play, selection-free, the live level rebuilt walk-forward through 11/24; same p, line and outcome; live → this):
+- **Live `2026.11.03-bp-elastic`, n=36:** hit 69.4 → 75.0%, Brier 0.2169 → 0.2105, log loss 0.6249 → 0.6115, fair-line error −0.17 → −0.11, MAE 0.83 → 0.78.
+- **`2026.10.26-fs-scenario`, n=23:** hit 60.9 → 69.6%, Brier 0.2330 → 0.2241, MAE 0.91 → 0.83.
+- **Posted ATP BP on the live version, n=12:** hit 66.7 → 66.7%, Brier 0.2118 → 0.2000.
+- Across every version (79 priced plays) the mean P(over) is 0.443 → 0.422, against an over-rate of 0.329.
+- Three posted leans flip, all of them losses: Medvedev OVER 2.5, Berrettini OVER 1.5, Kukushkin OVER 0.5.
+
+**Where it does not win / what is thin.**
+- Only 2 graded priced plays were men's Challengers: PrizePicks rarely prices ATP Challenger BP before the Australian swing. The Challenger evidence is the 17,753-record replay.
+- Tour-level BP moves DOWN (band ≥ 1.75 factor 0.935 at build). That matches the real lines (live P(over) 0.445 against a tour over-rate of 0.325) but means fewer tour BP OVERs.
+- In the replay, Challenger favourites are still ~4% high and underdogs ~12% low after the change: the mixture's favourite/underdog spread remains too wide.
+
+**Today's posted plays (examples, the live inputs read back).**
+- **Schoolkate (#145) v Ellis (#408), BP UNDER 2.5, the ⭐ (lost, 3 breaks).**
+  - Ellis's server factor was 0.69, an "elite server" read built largely on ITF M25 matches (Ellis: 21 ITF / 35 Challenger since 10/2025).
+  - Live level 1.64, P(under) 64.2% → this change 60.2% (level 1.74, ×1.06 calibration; match level 0.96, loser scale ×1.171). Still an UNDER, less confident.
+- **Dellavedova (#227) v Moriya (#440), BP UNDER 3.5.**
+  - Dellavedova's ranking is mostly ITF: 102-24 at ITF against 10-17 at Challengers; his 365-day level is 0.18 against Moriya's 0.84.
+  - P(under) 64.0% → 59.6%.
+- **Shepp v Bouzige, Fantasy Score OVER 16.0** (FS is not touched by this change).
+
+**Not changed (the operator's call).**
+- **WTA Break Points Won** stays on the C1-C6 chain. The opponent-adjusted rate × the same calibration beat the chain on WTA 125 priced plays (live version, n=26: hit 53.8 → 61.5%, Brier 0.2448 → 0.2290), but it LOST on WTA's live version overall (n=66: hit 56.1 → 54.5%, Brier 0.2423 → 0.2499) and on tour-level WTA. A 125-only switch on 26 plays would not clear the bar. The level split inside the WTA elastic mixture tested worse everywhere.
+- **The WTA 125 BP miscalibration** (P(over) 0.486 v 0.192) argues for keeping WTA 125 BP OVERs off the board. That is a population filter, so it needs the operator's word.
+- **Total Games at Challengers:** the TG P(over) lean and the +0.55 bias are the open items; level is not the cause.
+
+**Verification.**
+- Production's `Replay` reproduces the backtest's calibration sums exactly per band (analysis 1.0448 / 1.03383 / 0.98817 / 0.93482 = production).
+- 11 new tests (`tests/test_bp_level.py`); the backend suite is 663 tests, OK.
+- Study scripts: `analysis/bp_level/` (README there).

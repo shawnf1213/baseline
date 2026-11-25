@@ -91,7 +91,12 @@ DATABASE_URL = _RAW_URL
 # and every other prop unchanged. The bias correction carries the previous
 # version's per-prop value until this one has its own (priced_plays.BIAS_CARRY),
 # so Total Games keeps its +0.766.
-MODEL_VERSION = "2026.11.03-bp-elastic"
+# 2026-11-24 (FREEZE_LOG 114): ATP Break Points Won by level — the opponent-
+# adjusted rate x a rolling 60-day calibration per match-level band (refitted at
+# each daily build), and the ATP table's loser keeps the match level (only the
+# matchup is damped). WTA, best of five and every other prop unchanged; the
+# bias correction carries per prop as before.
+MODEL_VERSION = "2026.11.24-bp-level"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

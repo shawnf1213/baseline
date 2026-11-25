@@ -40,21 +40,50 @@ the (level-calibrated) win probability, and the terms counted the gap twice.
 Built at startup when missing or older than 36 h, then daily 06:30 ET. Until
 built (or for a player with no statistics), the chain's number stands.
 BP_POINTS=0 is the escape hatch.
+
+THE ROLLING LEVEL CALIBRATION (2026-11-24, FREEZE_LOG 114; operator: "lock in
+on ... challenger data for tennis"). The rate above reads the population on an
+all-time scale, so it cannot follow the break environment of the season at a
+level: at men's Challengers, breaks ran 7-14% ABOVE the rate every September
+to January (2025 and 2026 alike) and 9-14% below it February to June, and the
+rate's level-gap error pointed the same way (a higher-level returner's breaks
+under-read by 10%, a lower-level one's over-read by 17%: thin-data low-level
+opponents are shrunk toward the all-level average). Each daily build now also
+keeps every player's 365-day level (tour 2 / Challenger 1 / ITF 0, from the
+same matches the replay reads) and, per LEVEL BAND of a match (the mean of the
+two players' levels: < 0.75, 0.75-1.25, 1.25-1.75, >= 1.75), the breaks over
+the rate's own pre-match prediction across the 60 days before the build,
+shrunk with 200 pseudo-breaks. matchup() multiplies the rate by its band's
+factor (best of three only — the fit and the test were best of three) and
+returns the match level for the mixture's level split (props.bp_scenario_mixture).
+Walk-forward 2026 replay and every graded ATP priced play: see FREEZE_LOG 114.
+BP_LEVEL_CAL=0 restores the uncalibrated rate.
 """
 from __future__ import annotations
 
+import bisect
+import collections
 import json
 import logging
 import math
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
 logger = logging.getLogger("baseline.bp_points")
 
-CACHE_KEY = "bp_points_v1"
+CACHE_KEY = "bp_points_v2"
+CACHE_KEY_V1 = "bp_points_v1"                 # read while v2 has not been built yet (no calibration)
 ENABLED = (os.getenv("BP_POINTS", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+LEVEL_CAL = (os.getenv("BP_LEVEL_CAL", "1") or "1").strip().lower() not in ("0", "false", "no", "off")
+CAL_DAYS = 60.0                               # trailing window of the level calibration
+CAL_K = 200.0                                 # pseudo-breaks the calibration is shrunk with
+CAL_BANDS = (0.75, 1.25, 1.75)                # match-level band edges (mean of the two 365-day levels)
+LEVEL_WINDOW_S = 365 * 86400
+SET_RE = re.compile(r"(\d+)-(\d+)")
+GS = ("australian open", "roland garros", "french open", "wimbledon", "us open")
 TOURS = ("ATP",)                              # shipped where it won
 H_DAYS = 365.0
 LAM = math.log(2) / (H_DAYS * 86400.0)
@@ -75,11 +104,64 @@ def _io(surf, indoor) -> str | None:
     return surf if surf in SURFS else None
 
 
-class Replay:
-    """analysis/bp_points/replay.py's joint accumulators, line for line."""
+def _lvl(c, default=None):
+    """A 365-day level from [ITF, Challenger, tour] counts (tour 2, Challenger 1, ITF 0)."""
+    n = sum(c) if c else 0
+    return (2.0 * c[2] + c[1]) / n if n else default
 
-    def __init__(self):
+
+def _band(la: float) -> int:
+    return bisect.bisect(CAL_BANDS, la)
+
+
+def _bo5(x: dict) -> bool:
+    """analysis/bp_points/replay.py's best-of-five read: four or more sets, or an
+    ATP slam main draw."""
+    sets = SET_RE.findall(x.get("score") or "")
+    tname = (x.get("t") or "").lower()
+    return len(sets) >= 4 or (x.get("tour") == "ATP" and any(g in tname for g in GS)
+                              and "qualif" not in (x.get("rnd") or "").lower() and "qualif" not in tname)
+
+
+class Replay:
+    """analysis/bp_points/replay.py's joint accumulators, line for line — plus
+    (FREEZE_LOG 114) every player's 365-day level and the level calibration's
+    sums: per match-level band, the breaks and the rate's own pre-match
+    prediction for best-of-three matches since `cal_since`."""
+
+    def __init__(self, cal_since: float = None):
         self.JR, self.JS, self.POP = {}, {}, {}
+        self.LVQ = collections.defaultdict(collections.deque)
+        self.LVC = collections.defaultdict(lambda: [0, 0, 0])
+        self.cal_since = cal_since
+        self.CAL = {}                      # band -> [breaks, predicted breaks, records]
+
+    def levels(self, pid, ts) -> list:
+        q, c = self.LVQ[pid], self.LVC[pid]
+        while q and q[0][0] < ts - LEVEL_WINDOW_S:
+            _, lv = q.popleft()
+            c[lv] -= 1
+        return list(c)
+
+    def _read_factor(self, d, pid, surf, io, ts):
+        """bp_points._factor on the live accumulators at `ts` (the same shrinkage)."""
+        bA, eA, nA = self._get(d, (pid, "All"), ts, 3)
+        bS, eS, _ = self._get(d, (pid, surf), ts, 3) if surf else (0.0, 0.0, 0.0)
+        bI, eI, _ = self._get(d, (pid, io), ts, 3) if io else (0.0, 0.0, 0.0)
+        fA = (bA + K1) / (eA + K1)
+        fS = (bS + K2 * fA) / (eS + K2)
+        return ((bI + K3 * fS) / (eI + K3) if surf == "Hard" else fS), nA
+
+    def predicted_rate(self, R, S, tour, surf, io, ts):
+        """The rate matchup() would have read for this returner v server at `ts`."""
+        surf = surf if surf in SURFS else None
+        fr, nr = self._read_factor(self.JR, R, surf, io, ts)
+        fs, ns = self._read_factor(self.JS, S, surf, io, ts)
+        if nr <= 0 or ns <= 0:
+            return None
+        mu_io = self.mu(tour, io or surf or "All")
+        return math.exp(W[0] + W[1] * math.log(max(fr, 0.05)) + W[2] * math.log(max(fs, 0.05))
+                        + W[3] * math.log(mu_io) + W[4] * (tour == "WTA"))
 
     @staticmethod
     def _get(d, k, now, width):
@@ -107,6 +189,17 @@ class Replay:
     def update(self, x: dict) -> None:
         if x.get("sc") != 100 or x.get("tour") not in TOURS or x.get("w") not in (1, 2):
             return
+        h, a, ts = x["h"], x["a"], x["ts"]
+        lv_ev = LV.get(x.get("cat") or x["tour"], 2)
+        pre = (self.levels(h, ts), self.levels(a, ts))        # 365-day levels BEFORE this match
+        try:
+            self._update(x, pre, lv_ev)
+        finally:                                              # every match counts toward the levels
+            for pid in (h, a):
+                self.LVQ[pid].append((ts, lv_ev))
+                self.LVC[pid][lv_ev] += 1
+
+    def _update(self, x: dict, pre, lv_ev) -> None:
         st = x.get("st") or {}
         ts, tour, surf = x["ts"], x["tour"], x.get("surf")
         io = _io(surf, x.get("ind"))
@@ -125,6 +218,17 @@ class Replay:
             if faced is None or saved is None or not rg or rg < 4:
                 return
             sides.append((R, S, float(faced - saved), float(rg)))
+        # ── the level calibration's sums: the rate's PRE-MATCH prediction ──
+        if (self.cal_since is not None and ts >= self.cal_since and SET_RE.search(x.get("score") or "")
+                and not _bo5(x)):
+            la = 0.5 * (_lvl(pre[0], float(lv_ev)) + _lvl(pre[1], float(lv_ev)))
+            cell = self.CAL.setdefault(_band(la), [0.0, 0.0, 0])
+            for R, S, B, RG in sides:
+                rt = self.predicted_rate(R, S, tour, surf, io, ts)
+                if rt is not None:
+                    cell[0] += B
+                    cell[1] += rt * RG
+                    cell[2] += 1
         keys = ["All"] + ([surf] if surf in SURFS else []) + ([io] if surf == "Hard" else [])
         for R, S, B, RG in sides:
             for k in keys:
@@ -144,8 +248,17 @@ class Replay:
     def package(self, now: float) -> dict:
         def enc(d):
             return {f"{pid}|{lvl}": [round(v, 5) for v in vals[:-1]] + [vals[-1]] for (pid, lvl), vals in d.items()}
-        return {"version": 1, "built_at": now, "JR": enc(self.JR), "JS": enc(self.JS),
-                "POP": {f"{t}|{k}": v for (t, k), v in self.POP.items()}}
+        lv = {}
+        for pid in list(self.LVC):
+            c = self.levels(pid, now)
+            if sum(c) > 0:
+                lv[str(pid)] = c
+        return {"version": 2, "built_at": now, "JR": enc(self.JR), "JS": enc(self.JS),
+                "POP": {f"{t}|{k}": v for (t, k), v in self.POP.items()},
+                "LV": lv,
+                "CAL": {str(b): round((v[0] + CAL_K) / (v[1] + CAL_K), 5) for b, v in self.CAL.items()},
+                "CAL_SUMS": {str(b): [round(v[0], 2), round(v[1], 2), v[2]] for b, v in self.CAL.items()},
+                "cal_since": self.cal_since}
 
 
 def _db_rows():
@@ -176,7 +289,8 @@ def _db_rows():
                         continue
             rows = [{"e": m.event_id, "ts": m.start_timestamp or 0, "tour": m.tour, "cat": m.category,
                      "surf": m.surface, "ind": 1 if m.indoor else 0, "h": m.home_id, "a": m.away_id,
-                     "w": m.winner, "sc": m.status_code, "st": cached.get(f"ss_stats_{m.event_id}")}
+                     "w": m.winner, "sc": m.status_code, "st": cached.get(f"ss_stats_{m.event_id}"),
+                     "t": m.tournament, "rnd": m.round_name, "score": m.score}
                     for m in keep]
         for r in rows:
             if r["st"]:
@@ -190,7 +304,7 @@ def build() -> dict:
     if not getattr(db, "_READY", False) or db.TennisMatch is None:
         return {"ok": False, "error": "database not ready"}
     t0 = time.time()
-    rp = Replay()
+    rp = Replay(cal_since=t0 - CAL_DAYS * 86400)
     n = 0
     for r in _db_rows():
         rp.update(r)
@@ -203,7 +317,8 @@ def build() -> dict:
         logger.warning("bp points persist failed: %s", str(exc)[:160])
     with _lock:
         _state["pkg"] = pkg
-    out = {"ok": True, "matches": n, "returners": len(pkg["JR"]), "seconds": round(time.time() - t0, 1)}
+    out = {"ok": True, "matches": n, "returners": len(pkg["JR"]), "levels": len(pkg["LV"]),
+           "level_cal": pkg["CAL"], "level_cal_sums": pkg["CAL_SUMS"], "seconds": round(time.time() - t0, 1)}
     logger.info("BP_POINTS | built | %s", out)
     return out
 
@@ -215,14 +330,29 @@ def _pkg():
     with _lock:
         if _state.get("pkg") is not None:
             return _state["pkg"]
-        try:
-            from . import database as db
-            pk = db.cache_get(CACHE_KEY)
-        except Exception:  # noqa: BLE001
-            pk = None
-        if isinstance(pk, dict) and pk.get("JR"):
-            _state["pkg"] = pk
+        for key in (CACHE_KEY, CACHE_KEY_V1):          # v1 (no levels) until v2 is built
+            try:
+                from . import database as db
+                pk = db.cache_get(key)
+            except Exception:  # noqa: BLE001
+                pk = None
+            if isinstance(pk, dict) and pk.get("JR"):
+                _state["pkg"] = pk
+                break
         return _state.get("pkg")
+
+
+def _level_avg(pk, returner_id, server_id):
+    """The match level for the calibration band and the mixture's level split:
+    the mean of the two players' 365-day levels at the last build (one side
+    missing: the other's; neither: None)."""
+    lvs = pk.get("LV") or {}
+    lr, ls = _lvl(lvs.get(str(returner_id))), _lvl(lvs.get(str(server_id)))
+    if lr is None and ls is None:
+        return None
+    if lr is None or ls is None:
+        return lr if lr is not None else ls
+    return 0.5 * (lr + ls)
 
 
 def _read(pk, side: str, pid, lvl, now):
@@ -271,18 +401,29 @@ def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=Fa
     mu_io = _mu(pk, t, io or surf or "All")
     rate = math.exp(W[0] + W[1] * math.log(max(fr, 0.05)) + W[2] * math.log(max(fs, 0.05))
                     + W[3] * math.log(mu_io) + W[4] * (t == "WTA"))
+    # FREEZE_LOG 114: the rolling level calibration (best of three only) and the
+    # match level handed on to the mixture's level split.
+    la = _level_avg(pk, returner_id, server_id)
+    cal, band = 1.0, None
+    if LEVEL_CAL and not best_of_5 and la is not None and pk.get("CAL"):
+        band = _band(la)
+        cal = float(pk["CAL"].get(str(band), 1.0))
+    rate_c = rate * cal
     from .calculations import props as P
     base_pop = P._BP_BASE_POP_BO5 if best_of_5 else P._BP_BASE_POP.get(t, P._BP_BASE_POP["ATP"])
     mu_ref = _mu(pk, t, "lvl2")
-    return {"base": base_pop * rate / mu_ref, "rate_per_return_game": rate, "tour_level_rate": mu_ref,
+    return {"base": base_pop * rate_c / mu_ref, "rate_per_return_game": rate_c, "tour_level_rate": mu_ref,
             "returner_factor": fr, "server_factor": fs, "returner_games": round(n_r, 1),
-            "server_games": round(n_s, 1), "built_at": pk.get("built_at")}
+            "server_games": round(n_s, 1), "built_at": pk.get("built_at"),
+            "rate_uncalibrated": rate, "level_cal": cal, "level_band": band, "level_avg": la}
 
 
 def status() -> dict:
     pk = _pkg() or {}
     return {"enabled": ENABLED, "tours": list(TOURS), "built_at": pk.get("built_at"),
-            "matches": pk.get("matches"), "returners": len(pk.get("JR") or {}),
+            "version": pk.get("version", 1), "matches": pk.get("matches"),
+            "returners": len(pk.get("JR") or {}), "levels": len(pk.get("LV") or {}),
+            "level_cal_on": LEVEL_CAL, "level_cal": pk.get("CAL"), "level_cal_sums": pk.get("CAL_SUMS"),
             "building": _state["building"], "last_build": _state["last_build"],
             "last_error": _state["last_error"], "daily": _state["daily"]}
 
@@ -317,7 +458,8 @@ def start_daily() -> None:
 
     def _loop():
         pk = _pkg()
-        if not pk or (time.time() - float(pk.get("built_at") or 0)) > 36 * 3600:
+        if (not pk or int(pk.get("version") or 1) < 2
+                or (time.time() - float(pk.get("built_at") or 0)) > 36 * 3600):
             time.sleep(70)                 # after the ace-points / level builds have begun
             _once()
         while True:

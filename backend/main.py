@@ -7616,6 +7616,7 @@ async def prop_calculate(req: PropRequest, request: Request):
                 # logged (bp_chain_base) and stands whenever a side has no
                 # statistics. BP_POINTS=0 restores the chain everywhere.
                 _bp_joint = None
+                _bp_level = None          # FREEZE_LOG 114: the match level for the mixture's split
                 try:
                     from src import bp_points as _bpp
                     _bp_joint = _bpp.matchup(req.player_id, req.opponent_id, req.surface, req.tour,
@@ -7630,6 +7631,8 @@ async def prop_calculate(req: PropRequest, request: Request):
                     result["bp_points"] = {k: (round(v, 4) if isinstance(v, float) else v)
                                            for k, v in _bp_joint.items()}
                     _bp_base = float(_bp_joint["base"])
+                    if isinstance(_bp_joint.get("level_avg"), (int, float)):
+                        _bp_level = float(_bp_joint["level_avg"])
                     logger.info("BP_POINTS | %s v %s | chain base %s -> opponent-adjusted %.3f "
                                 "(returner %.2f, server %.2f, %.3f breaks/return game)",
                                 req.player_name or "player", req.opponent_name or "opp",
@@ -7687,10 +7690,12 @@ async def prop_calculate(req: PropRequest, request: Request):
                                     else None)
                     _bp_mix = bp_scenario_mixture(
                         _bp_pw, req.prop_line, _bp_base, req.tour, match_fmt,
-                        mean_hold=_bp_mean_hold, hold_gap=_bp_hold_gap)
+                        mean_hold=_bp_mean_hold, hold_gap=_bp_hold_gap, level=_bp_level)
                     _bp_fair = bp_fair_line(_bp_pw, _bp_base, req.tour, match_fmt,
                                             mean_hold=_bp_mean_hold,
-                                            hold_gap=_bp_hold_gap)
+                                            hold_gap=_bp_hold_gap, level=_bp_level)
+                    result["bp_level_avg"] = round(_bp_level, 3) if _bp_level is not None else None
+                    result["bp_level_part"] = _bp_mix.get("level_part")
                     result["projection"] = round(_bp_fair, 1)
                     result["bp_p_over"] = round(_bp_mix["p_over"], 4)
                     result["bp_scenario_probs"] = _bp_mix["scenario_probs"]
@@ -9049,10 +9054,12 @@ async def prop_calculate(req: PropRequest, request: Request):
                                 if isinstance(_L.get("_bp_base"), (int, float)) else _L.get("_bp_base"))
                         out.update(
                             raw=bp_fair_line(wpc, _bpb, req.tour, match_fmt,
-                                             mean_hold=_L.get("_bp_mean_hold"), hold_gap=_L.get("_bp_hold_gap")),
+                                             mean_hold=_L.get("_bp_mean_hold"), hold_gap=_L.get("_bp_hold_gap"),
+                                             level=_L.get("_bp_level")),
                             p_over=bp_scenario_mixture(wpc, req.prop_line, _bpb, req.tour, match_fmt,
                                                        mean_hold=_L.get("_bp_mean_hold"),
-                                                       hold_gap=_L.get("_bp_hold_gap"))["p_over"],
+                                                       hold_gap=_L.get("_bp_hold_gap"),
+                                                       level=_L.get("_bp_level"))["p_over"],
                             note="set betting cannot enter the BP mixture; win probability only")
                     elif req.prop_type == "Aces":
                         # project_aces blends market_wp with ITS OWN internal win

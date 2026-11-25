@@ -3295,6 +3295,39 @@ _BP_ELASTIC = {
 _BP_ELASTIC_Z = 2.0     # logit(p) clamp: the fit saw |logit| <= 1.3 (99%); 2.0 = p 0.12-0.88
 
 
+# ── THE MATCH LEVEL, SPLIT FROM THE MATCHUP (2026-11-24, FREEZE_LOG 114) ─────
+# The ATP table scales a winner's breaks by the whole level/base_pop and a
+# loser's by only 35% of its distance from 1 — a damping meant for MATCHUP
+# quality ("losers' breaks are floor-compressed"). Below tour level most of
+# that distance is not matchup but LEVEL: men's Challenger matches break ~16%
+# more than tour matches for everyone, loser included. Damping it as if it
+# were matchup under-read the underdog's breaks at Challengers by ~12% (2026
+# walk-forward replay). The scale now splits into the match's level
+#     ls = exp(a (2 - L)),  L = the mean of the two players' 365-day levels
+# (a = 0.1519, Poisson on 2024-07..2025-12 ATP replay records), applied in
+# every scenario, and the matchup m = scale / ls, damped in a loss as before:
+#     win  x scale        loss  x ls (1 + 0.35 (m - 1))
+# At tour level (L = 2) ls = 1 and nothing moves. ATP table only (the WTA
+# elastic split tested worse on WTA's live version), best of three only.
+# BP_LEVEL_SPLIT=0 restores the old scale; no level passed = the old scale.
+BP_LEVEL_SPLIT = (os.getenv("BP_LEVEL_SPLIT", "1") or "1").strip().lower() in (
+    "1", "true", "yes", "on")
+_BP_LEVEL_A = {"ATP": 0.1519}
+
+
+def _bp_level_part(level, tour, match_format):
+    """The match-level part of the ATP scale (FREEZE_LOG 114), or None when the
+    split does not apply."""
+    t = str(tour or "").upper()
+    if not BP_LEVEL_SPLIT or level is None or match_format == "best_of_5" or t not in _BP_LEVEL_A:
+        return None
+    try:
+        lv = max(0.0, min(2.0, float(level)))
+    except (TypeError, ValueError):
+        return None
+    return math.exp(_BP_LEVEL_A[t] * (2.0 - lv))
+
+
 def _bp_elastic_on(tour, match_format) -> bool:
     return (BP_SCEN_ELASTIC and match_format != "best_of_5"
             and str(tour or "").upper() in BP_SCEN_ELASTIC_TOURS
@@ -3303,7 +3336,7 @@ def _bp_elastic_on(tour, match_format) -> bool:
 
 def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
                         match_format="best_of_3", loss_weight=None, mean_hold=None,
-                        hold_gap=None):
+                        hold_gap=None, level=None):
     """Break Points Won scenario mixture for the SELECTED player.
 
     p_sel      market-anchored match-win probability (0-1)
@@ -3311,6 +3344,8 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
     base_proj  the C1–C7 outcome-blind breaks/match (the matchup LEVEL)
     loss_weight override for BP_LOSS_MATCHUP_WEIGHT (backtest sweep); None = default.
     mean_hold  average service-hold fraction (breakability 3-set overlay, shared).
+    level      the mean of the two players' 365-day levels (tour 2 / Challenger 1 /
+               ITF 0) — the ATP table's level split (FREEZE_LOG 114); None = off.
     Returns p_over, mixture_mean, scenario probabilities + per-scenario scaled means.
     """
     p_sel = max(0.02, min(0.98, float(p_sel)))
@@ -3337,6 +3372,11 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
     # old backtest sweep) means the caller wants the old construction.
     elastic = _BP_ELASTIC[str(tour).upper()] if (
         loss_weight is None and _bp_elastic_on(tour, match_format)) else None
+    # FREEZE_LOG 114: the table's loser keeps the match LEVEL; only the matchup is damped.
+    level_part = (_bp_level_part(level, tour, match_format)
+                  if (elastic is None and loss_weight is None) else None)
+    if level_part is not None:
+        loss_scale = level_part * (1.0 + (base_scale / level_part - 1.0) * lw)
     if elastic is not None:
         _z = max(-_BP_ELASTIC_Z, min(_BP_ELASTIC_Z, math.log(p_sel / (1.0 - p_sel))))
     p_over = 0.0
@@ -3381,16 +3421,17 @@ def bp_scenario_mixture(p_sel, prop_line, base_proj, tour="ATP",
         "p3_lose": round(p3_lose, 3),
         "p_win_match": round(p_sel, 4),
         "scenario_model": "bp-elastic-1" if elastic is not None else "table",
+        "level_part": round(level_part, 4) if level_part is not None else None,
     }
 
 
 def bp_fair_line(p_sel, base_proj, tour="ATP", match_format="best_of_3", loss_weight=None,
-                 mean_hold=None, hold_gap=None):
+                 mean_hold=None, hold_gap=None, level=None):
     """Median (fair line) of the BP scenario mixture — the displayed projection."""
     return _mixture_median(
         lambda x: bp_scenario_mixture(p_sel, x, base_proj, tour, match_format,
                                       loss_weight, mean_hold=mean_hold,
-                                      hold_gap=hold_gap)["p_over"],
+                                      hold_gap=hold_gap, level=level)["p_over"],
         0.0, 15.0)
 
 
