@@ -680,6 +680,147 @@ class Interface(unittest.TestCase):
 
 
 # ═════════════════════════════════════════════════════════════════════════════
+class ShadowRecord(unittest.TestCase):
+    """The live record (run_shadow / grade_pending): every book line priced by
+    the Board's path and logged under the model version; graded from the
+    store once the series is in it; Map 3 VOID after a 2-0; a series not yet
+    stored, or a map 3 whose series is still open, stays PENDING."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = synthetic_league()
+        cls.ctx = service.build_context(*cls.data, now=NOW)
+
+    def setUp(self):
+        pg, games, series, leagues, teams, players = self.data
+        self.assertIsNotNone(store.init("sqlite://"))
+        for cls_ in store.TABLES.values():
+            with store._Session() as s:
+                s.query(cls_).delete()
+                s.commit()
+        store.upsert("games", games)
+        store.upsert("player_games", pg)
+        store.upsert("series", series)
+        store.upsert("leagues", list(leagues.values()))
+        store.upsert("teams", list(teams.values()))
+        store.upsert("players", players)
+        service._ctx.update(at=1e18, data=self.ctx)                 # the cached context, never rebuilt here
+        self.addCleanup(lambda: service._ctx.update(at=0.0, data=None))
+        alpha = [s for s in series if 101 in (s["team1_id"], s["team2_id"]) and s["complete"]]
+        self.sweep = max((s for s in alpha if s["games"] == 2), key=lambda s: s["start"])
+        self.decider = max((s for s in alpha if s["games"] == 3), key=lambda s: s["start"])
+
+    def offer(self, market, line, s, player="P1011"):
+        return {"book": "underdog", "sport": "dota2", "market": market, "player": player,
+                "player_key": player.lower(), "line": line, "team": "Alpha Esports", "opponent": "Bravo",
+                "start": s["start"]}
+
+    def _now(self, when=None):
+        fixed = when or NOW
+
+        class _D(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed
+        return mock.patch.object(service._dt, "datetime", _D)
+
+    def test_log_then_grade(self):
+        offers = [self.offer("kills_m12", 15.5, self.decider), self.offer("kills_m3", 5.5, self.decider),
+                  self.offer("kills_m3", 5.5, self.sweep), self.offer("assists_m12", 20.5, self.sweep),
+                  self.offer("kills_m12", 15.5, self.sweep, player="Nobody")]
+        with mock.patch.object(lines, "fetch_lines", return_value=(offers, {"underdog": {"dota2_kept": 5}})):
+            rep = service.run_shadow()
+        self.assertEqual((rep["offers"], rep["projected"], rep["unpriced"], rep["logged"]), (5, 4, 1, 4))
+        rows = store.shadow_rows()
+        self.assertTrue(all(r["sport"] == "dota2" and r["result"] == "PENDING" and r["player_id"] == 1011
+                            and r["model_version"] == model.MODEL_VERSION for r in rows))
+        self.assertTrue(all(json.loads(r["inputs"]).get("projection") is not None for r in rows))
+        with mock.patch.object(lines, "fetch_lines", return_value=(offers, {})):
+            self.assertEqual(service.run_shadow()["logged"], 0)               # the same lines are not re-logged
+        with self._now():
+            g = service.grade_pending(days_back=120)
+        self.assertEqual((g["checked"], g["graded"], g["void"]), (4, 3, 1))
+        by = {(r["market"], r["series_id"]): r for r in store.shadow_rows()}
+        own = {(r["series_id"], r["game_number"]): r for r in self.data[0] if r["account_id"] == 1011}
+        m12 = by[("kills_m12", self.decider["id"])]
+        self.assertEqual(m12["actual"], own[(self.decider["id"], 1)]["kills"] + own[(self.decider["id"], 2)]["kills"])
+        self.assertEqual(m12["result"], "PUSH" if m12["actual"] == 15.5 else
+                         ("W" if (m12["actual"] > 15.5) == (m12["lean"] == "OVER") else "L"))
+        self.assertEqual(by[("kills_m3", self.decider["id"])]["actual"], own[(self.decider["id"], 3)]["kills"])
+        self.assertEqual(by[("kills_m3", self.sweep["id"])]["result"], "VOID")
+        a12 = by[("assists_m12", self.sweep["id"])]
+        self.assertEqual(a12["actual"], own[(self.sweep["id"], 1)]["assists"] + own[(self.sweep["id"], 2)]["assists"])
+
+    def test_pending_until_the_series_is_known(self):
+        # a listed start 6 h after a series began and 18 h before the next one:
+        # outside the -3 h / +12 h window of both, so nothing to settle on
+        later = dict(self.decider, start=client.iso(int(_dt.datetime.fromisoformat(
+            self.decider["start"].replace("Z", "+00:00")).timestamp()) + 6 * 3600))
+        with mock.patch.object(lines, "fetch_lines", return_value=([self.offer("kills_m12", 15.5, later)], {})):
+            self.assertEqual(service.run_shadow()["logged"], 1)
+        # an open BO3 (1-1, game 3 not stored yet): map 3 waits
+        open_s = dict(self.decider)
+        with store._Session() as s:
+            o = s.get(store.TABLES["series"], int(open_s["id"]))
+            o.complete, o.games = 0, 2
+            s.commit()
+        third = [r for r in self.data[0] if r["series_id"] == open_s["id"] and r["game_number"] == 3]
+        with store._Session() as s:
+            for r in third:
+                s.delete(s.get(store.TABLES["player_games"], (r["match_id"], r["account_id"])))
+            s.commit()
+        with mock.patch.object(lines, "fetch_lines", return_value=([self.offer("kills_m3", 5.5, open_s)], {})):
+            self.assertEqual(service.run_shadow()["logged"], 1)
+        with self._now():
+            g = service.grade_pending(days_back=120)
+        self.assertEqual((g["graded"], g["void"], g["unmatched"], g["waiting"]), (0, 0, 1, 1))
+        self.assertTrue(all(r["result"] == "PENDING" for r in store.shadow_rows()))
+        with self._now(NOW + _dt.timedelta(days=60)):
+            self.assertEqual(service.grade_pending(days_back=10)["checked"], 0)    # too old to chase
+
+    def test_pick_series_and_never_raises(self):
+        games = [{"series_id": 7, "game_number": 1, "date": "2026-11-20T15:10:00Z"},
+                 {"series_id": 7, "game_number": 2, "date": "2026-11-20T16:00:00Z"},
+                 {"series_id": 8, "game_number": 1, "date": "2026-11-20T21:00:00Z"}]
+        self.assertEqual(service.pick_series(games, "2026-11-20", "2026-11-20T15:00:00Z")[0], 7)
+        self.assertEqual(service.pick_series(games, "2026-11-20", "2026-11-20T20:30:00Z")[0], 8)
+        self.assertEqual(service.pick_series(games, "2026-11-20", "2026-11-22T20:30:00Z"), (None, None))
+        self.assertEqual(service.pick_series(games, "2026-11-20", None)[0], 7)          # the slate's earliest
+        self.assertEqual(service.pick_series([], "2026-11-20", None), (None, None))
+        with mock.patch.object(store, "shadow_rows", mock.MagicMock(side_effect=RuntimeError("db down"))):
+            self.assertIn("error", service.grade_pending())
+        with mock.patch.object(lines, "fetch_lines", mock.MagicMock(side_effect=RuntimeError("books down"))):
+            self.assertIn("error", service.run_shadow())
+
+
+class LevelCorrection(unittest.TestCase):
+    """stats.level_multipliers: the league's recent output over the model's
+    mean, from residuals that settled inside the window only."""
+
+    def test_window_alpha_and_minimum(self):
+        at = "2026-10-15T00:00:00Z"
+        resid = {"kills": [], "assists": [], "deaths": []}
+        for i in range(40):
+            day = _dt.datetime(2026, 9, 1, tzinfo=_dt.timezone.utc) + _dt.timedelta(days=i, hours=12)
+            iso = day.strftime("%Y-%m-%dT%H:%M:%SZ")
+            ratio = 1.10 if day >= _dt.datetime(2026, 9, 17, tzinfo=_dt.timezone.utc) else 0.5   # older: outside
+            for s in resid:
+                for _ in range(40):
+                    resid[s].append(((i, 0), 10.0 * ratio, 10.0, iso))
+        m = stats.level_multipliers(resid, at, 28, {"kills": 0.0, "assists": 0.5, "deaths": 1.0})
+        self.assertEqual(m["kills"], 1.0)
+        self.assertAlmostEqual(m["assists"], 1.10 ** 0.5, places=9)
+        self.assertAlmostEqual(m["deaths"], 1.10, places=9)
+        self.assertEqual(stats.level_multipliers(resid, at, None, {"assists": 0.5})["assists"], 1.0)
+        self.assertEqual(stats.level_multipliers(resid, at, 28, {"assists": 0.5}, min_games=10 ** 6)["assists"], 1.0)
+        # what settled after the cut never counts
+        late = dict(resid, assists=resid["assists"] + [((99, 0), 1000.0, 10.0, "2026-10-14T23:00:00Z")] * 50)
+        self.assertAlmostEqual(stats.level_multipliers(late, at, 28, {"assists": 0.5})["assists"], 1.10 ** 0.5,
+                               places=9)
+        self.assertIsNone(backtest.DEFAULT_OPTS["level_window"])               # off in v1
+
+
+# ═════════════════════════════════════════════════════════════════════════════
 class BacktestHelpers(unittest.TestCase):
     def test_proxy_lines(self):
         self.assertEqual(backtest.half(10.0), 10.5)

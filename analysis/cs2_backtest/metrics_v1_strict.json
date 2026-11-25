@@ -1,0 +1,9690 @@
+{
+ "markets": {
+  "kills_m1": {
+   "l10": {
+    "all": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5953,
+     "hit_same": 0.5984,
+     "l10_hit": 0.5318,
+     "l10_n": 6049,
+     "brier": 0.2366,
+     "brier_l10": 0.2542,
+     "cal_slope": 0.8419,
+     "cal_int": 0.0553,
+     "cal_slope_over": 0.9796,
+     "over_rate": 0.4662,
+     "always_under": 0.5338,
+     "always_over": 0.4662,
+     "model_over_share": 0.5458,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6657,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "40-45": {
+       "n": 22,
+       "stated": 0.448,
+       "hit": 0.545
+      },
+      "45-50": {
+       "n": 519,
+       "stated": 0.481,
+       "hit": 0.538
+      },
+      "50-55": {
+       "n": 2371,
+       "stated": 0.528,
+       "hit": 0.526
+      },
+      "55-60": {
+       "n": 2320,
+       "stated": 0.574,
+       "hit": 0.57
+      },
+      "60-65": {
+       "n": 1674,
+       "stated": 0.623,
+       "hit": 0.621
+      },
+      "65-70": {
+       "n": 1052,
+       "stated": 0.672,
+       "hit": 0.673
+      },
+      "70-75": {
+       "n": 573,
+       "stated": 0.721,
+       "hit": 0.698
+      },
+      "75-80": {
+       "n": 266,
+       "stated": 0.774,
+       "hit": 0.759
+      },
+      "80-85": {
+       "n": 111,
+       "stated": 0.82,
+       "hit": 0.739
+      },
+      "85-90": {
+       "n": 23,
+       "stated": 0.866,
+       "hit": 0.87
+      },
+      "90-95": {
+       "n": 7,
+       "stated": 0.924,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.957,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5941,
+     "hit_same": 0.5948,
+     "l10_hit": 0.5279,
+     "l10_n": 2273,
+     "brier": 0.2356,
+     "brier_l10": 0.2544,
+     "cal_slope": 0.8225,
+     "cal_int": 0.0659,
+     "cal_slope_over": 0.9663,
+     "over_rate": 0.4526,
+     "always_under": 0.5474,
+     "always_over": 0.4526,
+     "model_over_share": 0.5431,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6632,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "40-45": {
+       "n": 22,
+       "stated": 0.448,
+       "hit": 0.545
+      },
+      "45-50": {
+       "n": 414,
+       "stated": 0.477,
+       "hit": 0.541
+      },
+      "50-55": {
+       "n": 792,
+       "stated": 0.526,
+       "hit": 0.508
+      },
+      "55-60": {
+       "n": 671,
+       "stated": 0.574,
+       "hit": 0.578
+      },
+      "60-65": {
+       "n": 517,
+       "stated": 0.622,
+       "hit": 0.629
+      },
+      "65-70": {
+       "n": 341,
+       "stated": 0.673,
+       "hit": 0.642
+      },
+      "70-75": {
+       "n": 224,
+       "stated": 0.722,
+       "hit": 0.692
+      },
+      "75-80": {
+       "n": 142,
+       "stated": 0.774,
+       "hit": 0.768
+      },
+      "80-85": {
+       "n": 72,
+       "stated": 0.82,
+       "hit": 0.778
+      },
+      "85-90": {
+       "n": 16,
+       "stated": 0.868,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.924,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.957,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5926,
+     "hit_same": 0.6014,
+     "l10_hit": 0.5358,
+     "l10_n": 2361,
+     "brier": 0.2378,
+     "brier_l10": 0.2542,
+     "cal_slope": 0.8369,
+     "cal_int": 0.0443,
+     "cal_slope_over": 0.9614,
+     "over_rate": 0.4698,
+     "always_under": 0.5302,
+     "always_over": 0.4698,
+     "model_over_share": 0.5437,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6685,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 105,
+       "stated": 0.496,
+       "hit": 0.524
+      },
+      "50-55": {
+       "n": 981,
+       "stated": 0.527,
+       "hit": 0.538
+      },
+      "55-60": {
+       "n": 985,
+       "stated": 0.574,
+       "hit": 0.55
+      },
+      "60-65": {
+       "n": 708,
+       "stated": 0.624,
+       "hit": 0.61
+      },
+      "65-70": {
+       "n": 442,
+       "stated": 0.672,
+       "hit": 0.717
+      },
+      "70-75": {
+       "n": 226,
+       "stated": 0.72,
+       "hit": 0.704
+      },
+      "75-80": {
+       "n": 81,
+       "stated": 0.773,
+       "hit": 0.716
+      },
+      "80-85": {
+       "n": 20,
+       "stated": 0.818,
+       "hit": 0.55
+      },
+      "85-90": {
+       "n": 5,
+       "stated": 0.865,
+       "hit": 0.4
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.923,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.6013,
+     "hit_same": 0.5993,
+     "l10_hit": 0.5314,
+     "l10_n": 1415,
+     "brier": 0.2362,
+     "brier_l10": 0.2537,
+     "cal_slope": 0.9062,
+     "cal_int": 0.0461,
+     "cal_slope_over": 1.0325,
+     "over_rate": 0.4804,
+     "always_under": 0.5196,
+     "always_over": 0.4804,
+     "model_over_share": 0.5533,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6648,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "50-55": {
+       "n": 598,
+       "stated": 0.531,
+       "hit": 0.532
+      },
+      "55-60": {
+       "n": 664,
+       "stated": 0.574,
+       "hit": 0.592
+      },
+      "60-65": {
+       "n": 449,
+       "stated": 0.623,
+       "hit": 0.628
+      },
+      "65-70": {
+       "n": 269,
+       "stated": 0.67,
+       "hit": 0.639
+      },
+      "70-75": {
+       "n": 123,
+       "stated": 0.722,
+       "hit": 0.699
+      },
+      "75-80": {
+       "n": 43,
+       "stated": 0.773,
+       "hit": 0.814
+      },
+      "80-85": {
+       "n": 19,
+       "stated": 0.818,
+       "hit": 0.789
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.853,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5953,
+     "hit_same": 0.5984,
+     "l10_hit": 0.5318,
+     "l10_n": 6049,
+     "brier": 0.2366,
+     "brier_l10": 0.2542,
+     "cal_slope": 0.8133,
+     "cal_int": 0.0173,
+     "cal_slope_over": 0.8861,
+     "over_rate": 0.4662,
+     "always_under": 0.5338,
+     "always_over": 0.4662,
+     "model_over_share": 0.5458,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6658,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "50-55": {
+       "n": 2507,
+       "stated": 0.525,
+       "hit": 0.526
+      },
+      "55-60": {
+       "n": 2190,
+       "stated": 0.574,
+       "hit": 0.554
+      },
+      "60-65": {
+       "n": 1703,
+       "stated": 0.623,
+       "hit": 0.611
+      },
+      "65-70": {
+       "n": 1187,
+       "stated": 0.674,
+       "hit": 0.65
+      },
+      "70-75": {
+       "n": 747,
+       "stated": 0.721,
+       "hit": 0.701
+      },
+      "75-80": {
+       "n": 382,
+       "stated": 0.773,
+       "hit": 0.728
+      },
+      "80-85": {
+       "n": 164,
+       "stated": 0.818,
+       "hit": 0.762
+      },
+      "85-90": {
+       "n": 49,
+       "stated": 0.869,
+       "hit": 0.816
+      },
+      "90-95": {
+       "n": 9,
+       "stated": 0.922,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5941,
+     "hit_same": 0.5948,
+     "l10_hit": 0.5279,
+     "l10_n": 2273,
+     "brier": 0.2351,
+     "brier_l10": 0.2544,
+     "cal_slope": 0.9582,
+     "cal_int": -0.0432,
+     "cal_slope_over": 0.9537,
+     "over_rate": 0.4526,
+     "always_under": 0.5474,
+     "always_over": 0.4526,
+     "model_over_share": 0.5431,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6622,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "50-55": {
+       "n": 929,
+       "stated": 0.524,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 784,
+       "stated": 0.574,
+       "hit": 0.546
+      },
+      "60-65": {
+       "n": 642,
+       "stated": 0.623,
+       "hit": 0.632
+      },
+      "65-70": {
+       "n": 376,
+       "stated": 0.673,
+       "hit": 0.628
+      },
+      "70-75": {
+       "n": 254,
+       "stated": 0.721,
+       "hit": 0.705
+      },
+      "75-80": {
+       "n": 150,
+       "stated": 0.774,
+       "hit": 0.747
+      },
+      "80-85": {
+       "n": 64,
+       "stated": 0.818,
+       "hit": 0.828
+      },
+      "85-90": {
+       "n": 13,
+       "stated": 0.866,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.927,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5926,
+     "hit_same": 0.6014,
+     "l10_hit": 0.5358,
+     "l10_n": 2361,
+     "brier": 0.2379,
+     "brier_l10": 0.2542,
+     "cal_slope": 0.7653,
+     "cal_int": 0.0321,
+     "cal_slope_over": 0.857,
+     "over_rate": 0.4698,
+     "always_under": 0.5302,
+     "always_over": 0.4698,
+     "model_over_share": 0.5437,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6689,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "50-55": {
+       "n": 986,
+       "stated": 0.525,
+       "hit": 0.53
+      },
+      "55-60": {
+       "n": 885,
+       "stated": 0.574,
+       "hit": 0.556
+      },
+      "60-65": {
+       "n": 681,
+       "stated": 0.624,
+       "hit": 0.576
+      },
+      "65-70": {
+       "n": 493,
+       "stated": 0.673,
+       "hit": 0.682
+      },
+      "70-75": {
+       "n": 316,
+       "stated": 0.721,
+       "hit": 0.722
+      },
+      "75-80": {
+       "n": 127,
+       "stated": 0.773,
+       "hit": 0.701
+      },
+      "80-85": {
+       "n": 54,
+       "stated": 0.816,
+       "hit": 0.685
+      },
+      "85-90": {
+       "n": 11,
+       "stated": 0.867,
+       "hit": 0.636
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.93,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.6013,
+     "hit_same": 0.5993,
+     "l10_hit": 0.5314,
+     "l10_n": 1415,
+     "brier": 0.2367,
+     "brier_l10": 0.2537,
+     "cal_slope": 0.6905,
+     "cal_int": 0.0816,
+     "cal_slope_over": 0.8369,
+     "over_rate": 0.4804,
+     "always_under": 0.5196,
+     "always_over": 0.4804,
+     "model_over_share": 0.5533,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6661,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "50-55": {
+       "n": 592,
+       "stated": 0.525,
+       "hit": 0.532
+      },
+      "55-60": {
+       "n": 521,
+       "stated": 0.575,
+       "hit": 0.564
+      },
+      "60-65": {
+       "n": 380,
+       "stated": 0.623,
+       "hit": 0.637
+      },
+      "65-70": {
+       "n": 318,
+       "stated": 0.674,
+       "hit": 0.629
+      },
+      "70-75": {
+       "n": 177,
+       "stated": 0.722,
+       "hit": 0.661
+      },
+      "75-80": {
+       "n": 105,
+       "stated": 0.772,
+       "hit": 0.733
+      },
+      "80-85": {
+       "n": 46,
+       "stated": 0.821,
+       "hit": 0.761
+      },
+      "85-90": {
+       "n": 25,
+       "stated": 0.872,
+       "hit": 0.8
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.909,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5926,
+     "hit_same": 0.6014,
+     "l10_hit": 0.5358,
+     "l10_n": 2361,
+     "brier": 0.2376,
+     "brier_l10": 0.2542,
+     "cal_slope": 0.7987,
+     "cal_int": 0.0666,
+     "cal_slope_over": 0.952,
+     "over_rate": 0.4698,
+     "always_under": 0.5302,
+     "always_over": 0.4698,
+     "model_over_share": 0.5437,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6681,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 234,
+       "stated": 0.494,
+       "hit": 0.496
+      },
+      "50-55": {
+       "n": 1009,
+       "stated": 0.525,
+       "hit": 0.545
+      },
+      "55-60": {
+       "n": 851,
+       "stated": 0.574,
+       "hit": 0.552
+      },
+      "60-65": {
+       "n": 642,
+       "stated": 0.624,
+       "hit": 0.615
+      },
+      "65-70": {
+       "n": 438,
+       "stated": 0.673,
+       "hit": 0.705
+      },
+      "70-75": {
+       "n": 244,
+       "stated": 0.72,
+       "hit": 0.705
+      },
+      "75-80": {
+       "n": 103,
+       "stated": 0.775,
+       "hit": 0.689
+      },
+      "80-85": {
+       "n": 27,
+       "stated": 0.821,
+       "hit": 0.704
+      },
+      "85-90": {
+       "n": 5,
+       "stated": 0.866,
+       "hit": 0.4
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.926,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": -0.0432,
+      "b": 0.9582,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.6013,
+     "hit_same": 0.5993,
+     "l10_hit": 0.5314,
+     "l10_n": 1415,
+     "brier": 0.2359,
+     "brier_l10": 0.2537,
+     "cal_slope": 0.9445,
+     "cal_int": 0.0337,
+     "cal_slope_over": 1.0511,
+     "over_rate": 0.4804,
+     "always_under": 0.5196,
+     "always_over": 0.4804,
+     "model_over_share": 0.5533,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6643,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "50-55": {
+       "n": 603,
+       "stated": 0.531,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 676,
+       "stated": 0.574,
+       "hit": 0.592
+      },
+      "60-65": {
+       "n": 436,
+       "stated": 0.624,
+       "hit": 0.631
+      },
+      "65-70": {
+       "n": 268,
+       "stated": 0.67,
+       "hit": 0.638
+      },
+      "70-75": {
+       "n": 122,
+       "stated": 0.721,
+       "hit": 0.705
+      },
+      "75-80": {
+       "n": 40,
+       "stated": 0.772,
+       "hit": 0.825
+      },
+      "80-85": {
+       "n": 21,
+       "stated": 0.819,
+       "hit": 0.81
+      },
+      "85-90": {
+       "n": 1,
+       "stated": 0.852,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0507,
+      "b": 0.7311,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "blend": {
+    "all": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5802,
+     "hit_same": 0.58,
+     "l10_hit": 0.5169,
+     "l10_n": 6185,
+     "brier": 0.2391,
+     "brier_l10": 0.2573,
+     "cal_slope": 0.9061,
+     "cal_int": 0.0052,
+     "cal_slope_over": 0.9811,
+     "over_rate": 0.4638,
+     "always_under": 0.5362,
+     "always_over": 0.4638,
+     "model_over_share": 0.5494,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6706,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "45-50": {
+       "n": 584,
+       "stated": 0.493,
+       "hit": 0.503
+      },
+      "50-55": {
+       "n": 2874,
+       "stated": 0.525,
+       "hit": 0.524
+      },
+      "55-60": {
+       "n": 2262,
+       "stated": 0.574,
+       "hit": 0.564
+      },
+      "60-65": {
+       "n": 1534,
+       "stated": 0.623,
+       "hit": 0.615
+      },
+      "65-70": {
+       "n": 915,
+       "stated": 0.673,
+       "hit": 0.661
+      },
+      "70-75": {
+       "n": 455,
+       "stated": 0.721,
+       "hit": 0.703
+      },
+      "75-80": {
+       "n": 215,
+       "stated": 0.773,
+       "hit": 0.749
+      },
+      "80-85": {
+       "n": 77,
+       "stated": 0.82,
+       "hit": 0.766
+      },
+      "85-90": {
+       "n": 17,
+       "stated": 0.869,
+       "hit": 0.941
+      },
+      "90-95": {
+       "n": 6,
+       "stated": 0.928,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5904,
+     "hit_same": 0.5888,
+     "l10_hit": 0.5171,
+     "l10_n": 2286,
+     "brier": 0.2366,
+     "brier_l10": 0.2558,
+     "cal_slope": 0.8806,
+     "cal_int": 0.021,
+     "cal_slope_over": 0.9805,
+     "over_rate": 0.4557,
+     "always_under": 0.5443,
+     "always_over": 0.4557,
+     "model_over_share": 0.5474,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6653,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "45-50": {
+       "n": 256,
+       "stated": 0.491,
+       "hit": 0.492
+      },
+      "50-55": {
+       "n": 893,
+       "stated": 0.525,
+       "hit": 0.532
+      },
+      "55-60": {
+       "n": 744,
+       "stated": 0.574,
+       "hit": 0.574
+      },
+      "60-65": {
+       "n": 575,
+       "stated": 0.622,
+       "hit": 0.603
+      },
+      "65-70": {
+       "n": 350,
+       "stated": 0.673,
+       "hit": 0.654
+      },
+      "70-75": {
+       "n": 204,
+       "stated": 0.721,
+       "hit": 0.691
+      },
+      "75-80": {
+       "n": 127,
+       "stated": 0.773,
+       "hit": 0.756
+      },
+      "80-85": {
+       "n": 52,
+       "stated": 0.82,
+       "hit": 0.827
+      },
+      "85-90": {
+       "n": 11,
+       "stated": 0.87,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.93,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5738,
+     "hit_same": 0.5782,
+     "l10_hit": 0.5221,
+     "l10_n": 2423,
+     "brier": 0.2405,
+     "brier_l10": 0.2577,
+     "cal_slope": 0.9271,
+     "cal_int": -0.0233,
+     "cal_slope_over": 0.9502,
+     "over_rate": 0.4625,
+     "always_under": 0.5375,
+     "always_over": 0.4625,
+     "model_over_share": 0.5423,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6738,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 148,
+       "stated": 0.496,
+       "hit": 0.5
+      },
+      "50-55": {
+       "n": 1192,
+       "stated": 0.525,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 952,
+       "stated": 0.574,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 637,
+       "stated": 0.623,
+       "hit": 0.622
+      },
+      "65-70": {
+       "n": 381,
+       "stated": 0.672,
+       "hit": 0.69
+      },
+      "70-75": {
+       "n": 172,
+       "stated": 0.72,
+       "hit": 0.698
+      },
+      "75-80": {
+       "n": 54,
+       "stated": 0.776,
+       "hit": 0.685
+      },
+      "80-85": {
+       "n": 14,
+       "stated": 0.817,
+       "hit": 0.5
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.872,
+       "hit": 0.75
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.925,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.5754,
+     "hit_same": 0.5691,
+     "l10_hit": 0.5081,
+     "l10_n": 1476,
+     "brier": 0.2404,
+     "brier_l10": 0.2589,
+     "cal_slope": 0.9369,
+     "cal_int": 0.0218,
+     "cal_slope_over": 1.0462,
+     "over_rate": 0.4781,
+     "always_under": 0.5219,
+     "always_over": 0.4781,
+     "model_over_share": 0.5639,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6732,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "45-50": {
+       "n": 180,
+       "stated": 0.494,
+       "hit": 0.522
+      },
+      "50-55": {
+       "n": 789,
+       "stated": 0.524,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 566,
+       "stated": 0.573,
+       "hit": 0.569
+      },
+      "60-65": {
+       "n": 322,
+       "stated": 0.623,
+       "hit": 0.624
+      },
+      "65-70": {
+       "n": 184,
+       "stated": 0.673,
+       "hit": 0.614
+      },
+      "70-75": {
+       "n": 79,
+       "stated": 0.721,
+       "hit": 0.747
+      },
+      "75-80": {
+       "n": 34,
+       "stated": 0.767,
+       "hit": 0.824
+      },
+      "80-85": {
+       "n": 11,
+       "stated": 0.825,
+       "hit": 0.818
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.862,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5802,
+     "hit_same": 0.58,
+     "l10_hit": 0.5169,
+     "l10_n": 6185,
+     "brier": 0.2394,
+     "brier_l10": 0.2573,
+     "cal_slope": 0.8661,
+     "cal_int": -0.0392,
+     "cal_slope_over": 0.8669,
+     "over_rate": 0.4638,
+     "always_under": 0.5362,
+     "always_over": 0.4638,
+     "model_over_share": 0.5494,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6713,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "50-55": {
+       "n": 2753,
+       "stated": 0.524,
+       "hit": 0.521
+      },
+      "55-60": {
+       "n": 2283,
+       "stated": 0.574,
+       "hit": 0.538
+      },
+      "60-65": {
+       "n": 1711,
+       "stated": 0.623,
+       "hit": 0.608
+      },
+      "65-70": {
+       "n": 1062,
+       "stated": 0.673,
+       "hit": 0.634
+      },
+      "70-75": {
+       "n": 675,
+       "stated": 0.721,
+       "hit": 0.683
+      },
+      "75-80": {
+       "n": 296,
+       "stated": 0.772,
+       "hit": 0.74
+      },
+      "80-85": {
+       "n": 121,
+       "stated": 0.819,
+       "hit": 0.793
+      },
+      "85-90": {
+       "n": 29,
+       "stated": 0.871,
+       "hit": 0.897
+      },
+      "90-95": {
+       "n": 8,
+       "stated": 0.923,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5904,
+     "hit_same": 0.5888,
+     "l10_hit": 0.5171,
+     "l10_n": 2286,
+     "brier": 0.2367,
+     "brier_l10": 0.2558,
+     "cal_slope": 0.9173,
+     "cal_int": -0.0241,
+     "cal_slope_over": 0.9488,
+     "over_rate": 0.4557,
+     "always_under": 0.5443,
+     "always_over": 0.4557,
+     "model_over_share": 0.5474,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6654,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "50-55": {
+       "n": 981,
+       "stated": 0.524,
+       "hit": 0.524
+      },
+      "55-60": {
+       "n": 803,
+       "stated": 0.574,
+       "hit": 0.559
+      },
+      "60-65": {
+       "n": 637,
+       "stated": 0.623,
+       "hit": 0.609
+      },
+      "65-70": {
+       "n": 366,
+       "stated": 0.673,
+       "hit": 0.628
+      },
+      "70-75": {
+       "n": 229,
+       "stated": 0.721,
+       "hit": 0.694
+      },
+      "75-80": {
+       "n": 133,
+       "stated": 0.774,
+       "hit": 0.744
+      },
+      "80-85": {
+       "n": 52,
+       "stated": 0.82,
+       "hit": 0.865
+      },
+      "85-90": {
+       "n": 11,
+       "stated": 0.869,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.927,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5738,
+     "hit_same": 0.5782,
+     "l10_hit": 0.5221,
+     "l10_n": 2423,
+     "brier": 0.2409,
+     "brier_l10": 0.2577,
+     "cal_slope": 0.8599,
+     "cal_int": -0.0593,
+     "cal_slope_over": 0.8228,
+     "over_rate": 0.4625,
+     "always_under": 0.5375,
+     "always_over": 0.4625,
+     "model_over_share": 0.5423,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6747,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "50-55": {
+       "n": 1072,
+       "stated": 0.524,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 922,
+       "stated": 0.574,
+       "hit": 0.529
+      },
+      "60-65": {
+       "n": 695,
+       "stated": 0.623,
+       "hit": 0.597
+      },
+      "65-70": {
+       "n": 442,
+       "stated": 0.672,
+       "hit": 0.658
+      },
+      "70-75": {
+       "n": 290,
+       "stated": 0.721,
+       "hit": 0.69
+      },
+      "75-80": {
+       "n": 88,
+       "stated": 0.771,
+       "hit": 0.727
+      },
+      "80-85": {
+       "n": 37,
+       "stated": 0.815,
+       "hit": 0.622
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.866,
+       "hit": 0.857
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.93,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.5754,
+     "hit_same": 0.5691,
+     "l10_hit": 0.5081,
+     "l10_n": 1476,
+     "brier": 0.2411,
+     "brier_l10": 0.2589,
+     "cal_slope": 0.796,
+     "cal_int": -0.027,
+     "cal_slope_over": 0.8108,
+     "over_rate": 0.4781,
+     "always_under": 0.5219,
+     "always_over": 0.4781,
+     "model_over_share": 0.5639,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6746,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "50-55": {
+       "n": 700,
+       "stated": 0.525,
+       "hit": 0.529
+      },
+      "55-60": {
+       "n": 558,
+       "stated": 0.574,
+       "hit": 0.522
+      },
+      "60-65": {
+       "n": 379,
+       "stated": 0.622,
+       "hit": 0.625
+      },
+      "65-70": {
+       "n": 254,
+       "stated": 0.673,
+       "hit": 0.598
+      },
+      "70-75": {
+       "n": 156,
+       "stated": 0.721,
+       "hit": 0.654
+      },
+      "75-80": {
+       "n": 75,
+       "stated": 0.771,
+       "hit": 0.747
+      },
+      "80-85": {
+       "n": 32,
+       "stated": 0.82,
+       "hit": 0.875
+      },
+      "85-90": {
+       "n": 11,
+       "stated": 0.876,
+       "hit": 0.818
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.909,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.5738,
+     "hit_same": 0.5782,
+     "l10_hit": 0.5221,
+     "l10_n": 2423,
+     "brier": 0.2403,
+     "brier_l10": 0.2577,
+     "cal_slope": 0.9374,
+     "cal_int": -0.0367,
+     "cal_slope_over": 0.9364,
+     "over_rate": 0.4625,
+     "always_under": 0.5375,
+     "always_over": 0.4625,
+     "model_over_share": 0.5423,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6733,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 163,
+       "stated": 0.497,
+       "hit": 0.479
+      },
+      "50-55": {
+       "n": 1135,
+       "stated": 0.525,
+       "hit": 0.518
+      },
+      "55-60": {
+       "n": 930,
+       "stated": 0.574,
+       "hit": 0.545
+      },
+      "60-65": {
+       "n": 663,
+       "stated": 0.623,
+       "hit": 0.621
+      },
+      "65-70": {
+       "n": 392,
+       "stated": 0.674,
+       "hit": 0.671
+      },
+      "70-75": {
+       "n": 189,
+       "stated": 0.719,
+       "hit": 0.698
+      },
+      "75-80": {
+       "n": 66,
+       "stated": 0.773,
+       "hit": 0.697
+      },
+      "80-85": {
+       "n": 13,
+       "stated": 0.824,
+       "hit": 0.692
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.866,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.92,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.0241,
+      "b": 0.9173,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.5754,
+     "hit_same": 0.5691,
+     "l10_hit": 0.5081,
+     "l10_n": 1476,
+     "brier": 0.2401,
+     "brier_l10": 0.2589,
+     "cal_slope": 0.9965,
+     "cal_int": 0.0005,
+     "cal_slope_over": 1.0693,
+     "over_rate": 0.4781,
+     "always_under": 0.5219,
+     "always_over": 0.4781,
+     "model_over_share": 0.5639,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6727,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "45-50": {
+       "n": 124,
+       "stated": 0.496,
+       "hit": 0.484
+      },
+      "50-55": {
+       "n": 819,
+       "stated": 0.524,
+       "hit": 0.537
+      },
+      "55-60": {
+       "n": 584,
+       "stated": 0.573,
+       "hit": 0.558
+      },
+      "60-65": {
+       "n": 339,
+       "stated": 0.623,
+       "hit": 0.631
+      },
+      "65-70": {
+       "n": 181,
+       "stated": 0.672,
+       "hit": 0.619
+      },
+      "70-75": {
+       "n": 78,
+       "stated": 0.721,
+       "hit": 0.756
+      },
+      "75-80": {
+       "n": 29,
+       "stated": 0.767,
+       "hit": 0.862
+      },
+      "80-85": {
+       "n": 11,
+       "stated": 0.823,
+       "hit": 0.818
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.86,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.0276,
+      "b": 0.7988,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "szn": {
+    "all": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5764,
+     "hit_same": 0.5764,
+     "l10_hit": 0.5194,
+     "l10_n": 6506,
+     "brier": 0.2404,
+     "brier_l10": 0.2591,
+     "cal_slope": 0.8378,
+     "cal_int": 0.0306,
+     "cal_slope_over": 0.9428,
+     "over_rate": 0.4646,
+     "always_under": 0.5354,
+     "always_over": 0.4646,
+     "model_over_share": 0.547,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6732,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "45-50": {
+       "n": 703,
+       "stated": 0.484,
+       "hit": 0.532
+      },
+      "50-55": {
+       "n": 2994,
+       "stated": 0.525,
+       "hit": 0.527
+      },
+      "55-60": {
+       "n": 2243,
+       "stated": 0.573,
+       "hit": 0.564
+      },
+      "60-65": {
+       "n": 1502,
+       "stated": 0.623,
+       "hit": 0.596
+      },
+      "65-70": {
+       "n": 799,
+       "stated": 0.671,
+       "hit": 0.66
+      },
+      "70-75": {
+       "n": 392,
+       "stated": 0.721,
+       "hit": 0.691
+      },
+      "75-80": {
+       "n": 194,
+       "stated": 0.774,
+       "hit": 0.789
+      },
+      "80-85": {
+       "n": 76,
+       "stated": 0.82,
+       "hit": 0.763
+      },
+      "85-90": {
+       "n": 28,
+       "stated": 0.868,
+       "hit": 0.857
+      },
+      "90-95": {
+       "n": 7,
+       "stated": 0.926,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.964,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5832,
+     "hit_same": 0.584,
+     "l10_hit": 0.5148,
+     "l10_n": 2370,
+     "brier": 0.2376,
+     "brier_l10": 0.2578,
+     "cal_slope": 0.8295,
+     "cal_int": 0.03,
+     "cal_slope_over": 0.9319,
+     "over_rate": 0.4572,
+     "always_under": 0.5428,
+     "always_over": 0.4572,
+     "model_over_share": 0.5481,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6672,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "45-50": {
+       "n": 444,
+       "stated": 0.478,
+       "hit": 0.525
+      },
+      "50-55": {
+       "n": 852,
+       "stated": 0.525,
+       "hit": 0.523
+      },
+      "55-60": {
+       "n": 659,
+       "stated": 0.574,
+       "hit": 0.555
+      },
+      "60-65": {
+       "n": 521,
+       "stated": 0.622,
+       "hit": 0.595
+      },
+      "65-70": {
+       "n": 312,
+       "stated": 0.673,
+       "hit": 0.644
+      },
+      "70-75": {
+       "n": 211,
+       "stated": 0.722,
+       "hit": 0.701
+      },
+      "75-80": {
+       "n": 132,
+       "stated": 0.774,
+       "hit": 0.773
+      },
+      "80-85": {
+       "n": 55,
+       "stated": 0.82,
+       "hit": 0.782
+      },
+      "85-90": {
+       "n": 25,
+       "stated": 0.869,
+       "hit": 0.88
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.928,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.964,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.571,
+     "hit_same": 0.571,
+     "l10_hit": 0.5256,
+     "l10_n": 2555,
+     "brier": 0.2419,
+     "brier_l10": 0.2587,
+     "cal_slope": 0.8372,
+     "cal_int": 0.0159,
+     "cal_slope_over": 0.916,
+     "over_rate": 0.4594,
+     "always_under": 0.5406,
+     "always_over": 0.4594,
+     "model_over_share": 0.5342,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6766,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 214,
+       "stated": 0.494,
+       "hit": 0.537
+      },
+      "50-55": {
+       "n": 1221,
+       "stated": 0.525,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 953,
+       "stated": 0.573,
+       "hit": 0.566
+      },
+      "60-65": {
+       "n": 647,
+       "stated": 0.624,
+       "hit": 0.601
+      },
+      "65-70": {
+       "n": 321,
+       "stated": 0.671,
+       "hit": 0.676
+      },
+      "70-75": {
+       "n": 134,
+       "stated": 0.719,
+       "hit": 0.664
+      },
+      "75-80": {
+       "n": 48,
+       "stated": 0.775,
+       "hit": 0.792
+      },
+      "80-85": {
+       "n": 12,
+       "stated": 0.821,
+       "hit": 0.583
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.865,
+       "hit": 0.667
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.924,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.575,
+     "hit_same": 0.5737,
+     "l10_hit": 0.5161,
+     "l10_n": 1581,
+     "brier": 0.2419,
+     "brier_l10": 0.2615,
+     "cal_slope": 0.889,
+     "cal_int": 0.0455,
+     "cal_slope_over": 1.0362,
+     "over_rate": 0.4841,
+     "always_under": 0.5159,
+     "always_over": 0.4841,
+     "model_over_share": 0.5667,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6764,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "45-50": {
+       "n": 45,
+       "stated": 0.497,
+       "hit": 0.578
+      },
+      "50-55": {
+       "n": 921,
+       "stated": 0.525,
+       "hit": 0.543
+      },
+      "55-60": {
+       "n": 631,
+       "stated": 0.573,
+       "hit": 0.571
+      },
+      "60-65": {
+       "n": 334,
+       "stated": 0.622,
+       "hit": 0.587
+      },
+      "65-70": {
+       "n": 166,
+       "stated": 0.67,
+       "hit": 0.657
+      },
+      "70-75": {
+       "n": 47,
+       "stated": 0.72,
+       "hit": 0.723
+      },
+      "75-80": {
+       "n": 14,
+       "stated": 0.768,
+       "hit": 0.929
+      },
+      "80-85": {
+       "n": 9,
+       "stated": 0.821,
+       "hit": 0.889
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 4.243,
+     "mae_mean": 4.345,
+     "rmse": 5.446,
+     "mae_l10": 4.41,
+     "rmse_l10": 5.662,
+     "mae_szn": 4.354,
+     "hit": 0.5764,
+     "hit_same": 0.5764,
+     "l10_hit": 0.5194,
+     "l10_n": 6506,
+     "brier": 0.2407,
+     "brier_l10": 0.2591,
+     "cal_slope": 0.8353,
+     "cal_int": -0.0346,
+     "cal_slope_over": 0.8325,
+     "over_rate": 0.4646,
+     "always_under": 0.5354,
+     "always_over": 0.4646,
+     "model_over_share": 0.547,
+     "mean_actual": 14.209,
+     "mean_proj_mean": 15.174,
+     "logloss": 0.6738,
+     "actual_over_known_mean": 1.0039,
+     "reliability": {
+      "50-55": {
+       "n": 2804,
+       "stated": 0.525,
+       "hit": 0.524
+      },
+      "55-60": {
+       "n": 2332,
+       "stated": 0.574,
+       "hit": 0.544
+      },
+      "60-65": {
+       "n": 1693,
+       "stated": 0.623,
+       "hit": 0.589
+      },
+      "65-70": {
+       "n": 1078,
+       "stated": 0.673,
+       "hit": 0.621
+      },
+      "70-75": {
+       "n": 622,
+       "stated": 0.721,
+       "hit": 0.686
+      },
+      "75-80": {
+       "n": 263,
+       "stated": 0.772,
+       "hit": 0.757
+      },
+      "80-85": {
+       "n": 110,
+       "stated": 0.819,
+       "hit": 0.809
+      },
+      "85-90": {
+       "n": 28,
+       "stated": 0.871,
+       "hit": 0.929
+      },
+      "90-95": {
+       "n": 8,
+       "stated": 0.923,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 4.104,
+     "mae_mean": 4.215,
+     "rmse": 5.229,
+     "mae_l10": 4.293,
+     "rmse_l10": 5.485,
+     "mae_szn": 4.258,
+     "hit": 0.5832,
+     "hit_same": 0.584,
+     "l10_hit": 0.5148,
+     "l10_n": 2370,
+     "brier": 0.2374,
+     "brier_l10": 0.2578,
+     "cal_slope": 0.9669,
+     "cal_int": -0.0657,
+     "cal_slope_over": 0.9334,
+     "over_rate": 0.4572,
+     "always_under": 0.5428,
+     "always_over": 0.4572,
+     "model_over_share": 0.5481,
+     "mean_actual": 14.077,
+     "mean_proj_mean": 15.214,
+     "logloss": 0.6668,
+     "actual_over_known_mean": 1.0063,
+     "reliability": {
+      "50-55": {
+       "n": 1032,
+       "stated": 0.524,
+       "hit": 0.519
+      },
+      "55-60": {
+       "n": 793,
+       "stated": 0.574,
+       "hit": 0.544
+      },
+      "60-65": {
+       "n": 620,
+       "stated": 0.623,
+       "hit": 0.602
+      },
+      "65-70": {
+       "n": 356,
+       "stated": 0.673,
+       "hit": 0.626
+      },
+      "70-75": {
+       "n": 219,
+       "stated": 0.722,
+       "hit": 0.726
+      },
+      "75-80": {
+       "n": 127,
+       "stated": 0.774,
+       "hit": 0.732
+      },
+      "80-85": {
+       "n": 53,
+       "stated": 0.82,
+       "hit": 0.849
+      },
+      "85-90": {
+       "n": 12,
+       "stated": 0.868,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.927,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.571,
+     "hit_same": 0.571,
+     "l10_hit": 0.5256,
+     "l10_n": 2555,
+     "brier": 0.2424,
+     "brier_l10": 0.2587,
+     "cal_slope": 0.7865,
+     "cal_int": -0.0378,
+     "cal_slope_over": 0.7692,
+     "over_rate": 0.4594,
+     "always_under": 0.5406,
+     "always_over": 0.4594,
+     "model_over_share": 0.5342,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.6777,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "50-55": {
+       "n": 1059,
+       "stated": 0.524,
+       "hit": 0.522
+      },
+      "55-60": {
+       "n": 960,
+       "stated": 0.573,
+       "hit": 0.539
+      },
+      "60-65": {
+       "n": 685,
+       "stated": 0.624,
+       "hit": 0.568
+      },
+      "65-70": {
+       "n": 469,
+       "stated": 0.673,
+       "hit": 0.638
+      },
+      "70-75": {
+       "n": 255,
+       "stated": 0.721,
+       "hit": 0.678
+      },
+      "75-80": {
+       "n": 83,
+       "stated": 0.771,
+       "hit": 0.783
+      },
+      "80-85": {
+       "n": 35,
+       "stated": 0.817,
+       "hit": 0.714
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.866,
+       "hit": 0.857
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.93,
+       "hit": 1.0
+      },
+      "95-100": {
+       "n": 1,
+       "stated": 0.955,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.575,
+     "hit_same": 0.5737,
+     "l10_hit": 0.5161,
+     "l10_n": 1581,
+     "brier": 0.2425,
+     "brier_l10": 0.2615,
+     "cal_slope": 0.6975,
+     "cal_int": 0.0242,
+     "cal_slope_over": 0.7752,
+     "over_rate": 0.4841,
+     "always_under": 0.5159,
+     "always_over": 0.4841,
+     "model_over_share": 0.5667,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6777,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "50-55": {
+       "n": 713,
+       "stated": 0.526,
+       "hit": 0.532
+      },
+      "55-60": {
+       "n": 579,
+       "stated": 0.573,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 388,
+       "stated": 0.623,
+       "hit": 0.606
+      },
+      "65-70": {
+       "n": 253,
+       "stated": 0.671,
+       "hit": 0.581
+      },
+      "70-75": {
+       "n": 148,
+       "stated": 0.721,
+       "hit": 0.642
+      },
+      "75-80": {
+       "n": 53,
+       "stated": 0.77,
+       "hit": 0.774
+      },
+      "80-85": {
+       "n": 22,
+       "stated": 0.821,
+       "hit": 0.864
+      },
+      "85-90": {
+       "n": 9,
+       "stated": 0.877,
+       "hit": 0.889
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.909,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 4.378,
+     "mae_mean": 4.482,
+     "rmse": 5.662,
+     "mae_l10": 4.501,
+     "rmse_l10": 5.807,
+     "mae_szn": 4.454,
+     "hit": 0.571,
+     "hit_same": 0.571,
+     "l10_hit": 0.5256,
+     "l10_n": 2555,
+     "brier": 0.2417,
+     "brier_l10": 0.2587,
+     "cal_slope": 0.8134,
+     "cal_int": 0.0156,
+     "cal_slope_over": 0.8866,
+     "over_rate": 0.4594,
+     "always_under": 0.5406,
+     "always_over": 0.4594,
+     "model_over_share": 0.5342,
+     "mean_actual": 14.245,
+     "mean_proj_mean": 15.134,
+     "logloss": 0.676,
+     "actual_over_known_mean": 1.007,
+     "reliability": {
+      "45-50": {
+       "n": 374,
+       "stated": 0.492,
+       "hit": 0.503
+      },
+      "50-55": {
+       "n": 1078,
+       "stated": 0.525,
+       "hit": 0.528
+      },
+      "55-60": {
+       "n": 864,
+       "stated": 0.573,
+       "hit": 0.56
+      },
+      "60-65": {
+       "n": 609,
+       "stated": 0.624,
+       "hit": 0.589
+      },
+      "65-70": {
+       "n": 371,
+       "stated": 0.672,
+       "hit": 0.658
+      },
+      "70-75": {
+       "n": 175,
+       "stated": 0.719,
+       "hit": 0.68
+      },
+      "75-80": {
+       "n": 61,
+       "stated": 0.773,
+       "hit": 0.82
+      },
+      "80-85": {
+       "n": 18,
+       "stated": 0.821,
+       "hit": 0.667
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.867,
+       "hit": 0.667
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.926,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.0657,
+      "b": 0.9669,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 4.228,
+     "mae_mean": 4.314,
+     "rmse": 5.4,
+     "mae_l10": 4.435,
+     "rmse_l10": 5.679,
+     "mae_szn": 4.334,
+     "hit": 0.575,
+     "hit_same": 0.5737,
+     "l10_hit": 0.5161,
+     "l10_n": 1581,
+     "brier": 0.2416,
+     "brier_l10": 0.2615,
+     "cal_slope": 0.9397,
+     "cal_int": 0.043,
+     "cal_slope_over": 1.0865,
+     "over_rate": 0.4841,
+     "always_under": 0.5159,
+     "always_over": 0.4841,
+     "model_over_share": 0.5667,
+     "mean_actual": 14.346,
+     "mean_proj_mean": 15.18,
+     "logloss": 0.6757,
+     "actual_over_known_mean": 0.9956,
+     "reliability": {
+      "45-50": {
+       "n": 95,
+       "stated": 0.498,
+       "hit": 0.547
+      },
+      "50-55": {
+       "n": 923,
+       "stated": 0.525,
+       "hit": 0.544
+      },
+      "55-60": {
+       "n": 601,
+       "stated": 0.573,
+       "hit": 0.569
+      },
+      "60-65": {
+       "n": 328,
+       "stated": 0.622,
+       "hit": 0.588
+      },
+      "65-70": {
+       "n": 155,
+       "stated": 0.67,
+       "hit": 0.677
+      },
+      "70-75": {
+       "n": 43,
+       "stated": 0.721,
+       "hit": 0.744
+      },
+      "75-80": {
+       "n": 13,
+       "stated": 0.769,
+       "hit": 0.923
+      },
+      "80-85": {
+       "n": 9,
+       "stated": 0.82,
+       "hit": 0.889
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.02,
+      "b": 0.7423,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "strict": true
+  },
+  "hs_m1": {
+   "l10": {
+    "all": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5982,
+     "hit_same": 0.5958,
+     "l10_hit": 0.5374,
+     "l10_n": 6182,
+     "brier": 0.236,
+     "brier_l10": 0.2543,
+     "cal_slope": 0.9443,
+     "cal_int": 0.0113,
+     "cal_slope_over": 1.0098,
+     "over_rate": 0.4564,
+     "always_under": 0.5436,
+     "always_over": 0.4564,
+     "model_over_share": 0.5291,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6644,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "45-50": {
+       "n": 49,
+       "stated": 0.498,
+       "hit": 0.612
+      },
+      "50-55": {
+       "n": 2387,
+       "stated": 0.527,
+       "hit": 0.534
+      },
+      "55-60": {
+       "n": 2593,
+       "stated": 0.574,
+       "hit": 0.565
+      },
+      "60-65": {
+       "n": 1907,
+       "stated": 0.623,
+       "hit": 0.606
+      },
+      "65-70": {
+       "n": 1095,
+       "stated": 0.672,
+       "hit": 0.697
+      },
+      "70-75": {
+       "n": 581,
+       "stated": 0.722,
+       "hit": 0.707
+      },
+      "75-80": {
+       "n": 243,
+       "stated": 0.771,
+       "hit": 0.733
+      },
+      "80-85": {
+       "n": 74,
+       "stated": 0.818,
+       "hit": 0.797
+      },
+      "85-90": {
+       "n": 10,
+       "stated": 0.869,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.6031,
+     "hit_same": 0.6012,
+     "l10_hit": 0.5261,
+     "l10_n": 2317,
+     "brier": 0.2351,
+     "brier_l10": 0.2569,
+     "cal_slope": 0.9733,
+     "cal_int": 0.002,
+     "cal_slope_over": 1.04,
+     "over_rate": 0.4392,
+     "always_under": 0.5608,
+     "always_over": 0.4392,
+     "model_over_share": 0.5244,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6624,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 710,
+       "stated": 0.53,
+       "hit": 0.554
+      },
+      "55-60": {
+       "n": 1028,
+       "stated": 0.574,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 742,
+       "stated": 0.623,
+       "hit": 0.604
+      },
+      "65-70": {
+       "n": 414,
+       "stated": 0.673,
+       "hit": 0.715
+      },
+      "70-75": {
+       "n": 206,
+       "stated": 0.723,
+       "hit": 0.718
+      },
+      "75-80": {
+       "n": 83,
+       "stated": 0.773,
+       "hit": 0.735
+      },
+      "80-85": {
+       "n": 30,
+       "stated": 0.815,
+       "hit": 0.767
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.877,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5895,
+     "hit_same": 0.5853,
+     "l10_hit": 0.5445,
+     "l10_n": 2426,
+     "brier": 0.237,
+     "brier_l10": 0.2526,
+     "cal_slope": 0.9969,
+     "cal_int": -0.0427,
+     "cal_slope_over": 0.9628,
+     "over_rate": 0.4563,
+     "always_under": 0.5437,
+     "always_over": 0.4563,
+     "model_over_share": 0.5209,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6665,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "45-50": {
+       "n": 6,
+       "stated": 0.498,
+       "hit": 0.667
+      },
+      "50-55": {
+       "n": 1021,
+       "stated": 0.526,
+       "hit": 0.51
+      },
+      "55-60": {
+       "n": 984,
+       "stated": 0.574,
+       "hit": 0.567
+      },
+      "60-65": {
+       "n": 742,
+       "stated": 0.622,
+       "hit": 0.605
+      },
+      "65-70": {
+       "n": 420,
+       "stated": 0.671,
+       "hit": 0.69
+      },
+      "70-75": {
+       "n": 254,
+       "stated": 0.721,
+       "hit": 0.709
+      },
+      "75-80": {
+       "n": 99,
+       "stated": 0.772,
+       "hit": 0.697
+      },
+      "80-85": {
+       "n": 27,
+       "stated": 0.819,
+       "hit": 0.815
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.871,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.605,
+     "hit_same": 0.6046,
+     "l10_hit": 0.5434,
+     "l10_n": 1439,
+     "brier": 0.2358,
+     "brier_l10": 0.2532,
+     "cal_slope": 0.8312,
+     "cal_int": 0.1043,
+     "cal_slope_over": 1.041,
+     "over_rate": 0.4822,
+     "always_under": 0.5178,
+     "always_over": 0.4822,
+     "model_over_share": 0.5496,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6638,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "45-50": {
+       "n": 43,
+       "stated": 0.497,
+       "hit": 0.605
+      },
+      "50-55": {
+       "n": 656,
+       "stated": 0.525,
+       "hit": 0.549
+      },
+      "55-60": {
+       "n": 581,
+       "stated": 0.574,
+       "hit": 0.585
+      },
+      "60-65": {
+       "n": 423,
+       "stated": 0.623,
+       "hit": 0.612
+      },
+      "65-70": {
+       "n": 261,
+       "stated": 0.672,
+       "hit": 0.678
+      },
+      "70-75": {
+       "n": 121,
+       "stated": 0.722,
+       "hit": 0.686
+      },
+      "75-80": {
+       "n": 61,
+       "stated": 0.767,
+       "hit": 0.787
+      },
+      "80-85": {
+       "n": 17,
+       "stated": 0.822,
+       "hit": 0.824
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.862,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5982,
+     "hit_same": 0.5958,
+     "l10_hit": 0.5374,
+     "l10_n": 6182,
+     "brier": 0.2359,
+     "brier_l10": 0.2543,
+     "cal_slope": 0.8556,
+     "cal_int": 0.0198,
+     "cal_slope_over": 0.9278,
+     "over_rate": 0.4564,
+     "always_under": 0.5436,
+     "always_over": 0.4564,
+     "model_over_share": 0.5291,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6641,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "50-55": {
+       "n": 2473,
+       "stated": 0.524,
+       "hit": 0.536
+      },
+      "55-60": {
+       "n": 2246,
+       "stated": 0.574,
+       "hit": 0.561
+      },
+      "60-65": {
+       "n": 1804,
+       "stated": 0.623,
+       "hit": 0.594
+      },
+      "65-70": {
+       "n": 1184,
+       "stated": 0.673,
+       "hit": 0.674
+      },
+      "70-75": {
+       "n": 702,
+       "stated": 0.723,
+       "hit": 0.697
+      },
+      "75-80": {
+       "n": 356,
+       "stated": 0.771,
+       "hit": 0.736
+      },
+      "80-85": {
+       "n": 138,
+       "stated": 0.818,
+       "hit": 0.775
+      },
+      "85-90": {
+       "n": 32,
+       "stated": 0.868,
+       "hit": 0.906
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.907,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.6031,
+     "hit_same": 0.6012,
+     "l10_hit": 0.5261,
+     "l10_n": 2317,
+     "brier": 0.2347,
+     "brier_l10": 0.2569,
+     "cal_slope": 0.8865,
+     "cal_int": 0.0313,
+     "cal_slope_over": 0.993,
+     "over_rate": 0.4392,
+     "always_under": 0.5608,
+     "always_over": 0.4392,
+     "model_over_share": 0.5244,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6614,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 907,
+       "stated": 0.525,
+       "hit": 0.549
+      },
+      "55-60": {
+       "n": 816,
+       "stated": 0.574,
+       "hit": 0.555
+      },
+      "60-65": {
+       "n": 623,
+       "stated": 0.623,
+       "hit": 0.6
+      },
+      "65-70": {
+       "n": 428,
+       "stated": 0.673,
+       "hit": 0.666
+      },
+      "70-75": {
+       "n": 257,
+       "stated": 0.723,
+       "hit": 0.728
+      },
+      "75-80": {
+       "n": 125,
+       "stated": 0.77,
+       "hit": 0.736
+      },
+      "80-85": {
+       "n": 48,
+       "stated": 0.816,
+       "hit": 0.833
+      },
+      "85-90": {
+       "n": 10,
+       "stated": 0.869,
+       "hit": 0.9
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.917,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5895,
+     "hit_same": 0.5853,
+     "l10_hit": 0.5445,
+     "l10_n": 2426,
+     "brier": 0.2371,
+     "brier_l10": 0.2526,
+     "cal_slope": 0.8999,
+     "cal_int": -0.0319,
+     "cal_slope_over": 0.885,
+     "over_rate": 0.4563,
+     "always_under": 0.5437,
+     "always_over": 0.4563,
+     "model_over_share": 0.5209,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6668,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 992,
+       "stated": 0.524,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 892,
+       "stated": 0.574,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 743,
+       "stated": 0.624,
+       "hit": 0.592
+      },
+      "65-70": {
+       "n": 455,
+       "stated": 0.673,
+       "hit": 0.684
+      },
+      "70-75": {
+       "n": 272,
+       "stated": 0.724,
+       "hit": 0.702
+      },
+      "75-80": {
+       "n": 137,
+       "stated": 0.771,
+       "hit": 0.737
+      },
+      "80-85": {
+       "n": 57,
+       "stated": 0.822,
+       "hit": 0.702
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.865,
+       "hit": 0.857
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.605,
+     "hit_same": 0.6046,
+     "l10_hit": 0.5434,
+     "l10_n": 1439,
+     "brier": 0.2358,
+     "brier_l10": 0.2532,
+     "cal_slope": 0.7427,
+     "cal_int": 0.0874,
+     "cal_slope_over": 0.9004,
+     "over_rate": 0.4822,
+     "always_under": 0.5178,
+     "always_over": 0.4822,
+     "model_over_share": 0.5496,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6639,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 574,
+       "stated": 0.525,
+       "hit": 0.549
+      },
+      "55-60": {
+       "n": 538,
+       "stated": 0.574,
+       "hit": 0.584
+      },
+      "60-65": {
+       "n": 438,
+       "stated": 0.623,
+       "hit": 0.589
+      },
+      "65-70": {
+       "n": 301,
+       "stated": 0.673,
+       "hit": 0.671
+      },
+      "70-75": {
+       "n": 173,
+       "stated": 0.721,
+       "hit": 0.642
+      },
+      "75-80": {
+       "n": 94,
+       "stated": 0.773,
+       "hit": 0.734
+      },
+      "80-85": {
+       "n": 33,
+       "stated": 0.815,
+       "hit": 0.818
+      },
+      "85-90": {
+       "n": 15,
+       "stated": 0.868,
+       "hit": 0.933
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5895,
+     "hit_same": 0.5853,
+     "l10_hit": 0.5445,
+     "l10_n": 2426,
+     "brier": 0.237,
+     "brier_l10": 0.2526,
+     "cal_slope": 1.0151,
+     "cal_int": -0.0637,
+     "cal_slope_over": 0.9461,
+     "over_rate": 0.4563,
+     "always_under": 0.5437,
+     "always_over": 0.4563,
+     "model_over_share": 0.5209,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6664,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 945,
+       "stated": 0.528,
+       "hit": 0.516
+      },
+      "55-60": {
+       "n": 1009,
+       "stated": 0.574,
+       "hit": 0.554
+      },
+      "60-65": {
+       "n": 773,
+       "stated": 0.623,
+       "hit": 0.6
+      },
+      "65-70": {
+       "n": 435,
+       "stated": 0.672,
+       "hit": 0.692
+      },
+      "70-75": {
+       "n": 262,
+       "stated": 0.721,
+       "hit": 0.718
+      },
+      "75-80": {
+       "n": 99,
+       "stated": 0.771,
+       "hit": 0.697
+      },
+      "80-85": {
+       "n": 31,
+       "stated": 0.819,
+       "hit": 0.806
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.879,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0313,
+      "b": 0.8865,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.605,
+     "hit_same": 0.6046,
+     "l10_hit": 0.5434,
+     "l10_n": 1439,
+     "brier": 0.2356,
+     "brier_l10": 0.2532,
+     "cal_slope": 0.8665,
+     "cal_int": 0.0923,
+     "cal_slope_over": 1.0596,
+     "over_rate": 0.4822,
+     "always_under": 0.5178,
+     "always_over": 0.4822,
+     "model_over_share": 0.5496,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6633,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "45-50": {
+       "n": 26,
+       "stated": 0.499,
+       "hit": 0.538
+      },
+      "50-55": {
+       "n": 660,
+       "stated": 0.525,
+       "hit": 0.55
+      },
+      "55-60": {
+       "n": 597,
+       "stated": 0.574,
+       "hit": 0.585
+      },
+      "60-65": {
+       "n": 433,
+       "stated": 0.623,
+       "hit": 0.614
+      },
+      "65-70": {
+       "n": 256,
+       "stated": 0.673,
+       "hit": 0.684
+      },
+      "70-75": {
+       "n": 118,
+       "stated": 0.722,
+       "hit": 0.703
+      },
+      "75-80": {
+       "n": 58,
+       "stated": 0.768,
+       "hit": 0.759
+      },
+      "80-85": {
+       "n": 16,
+       "stated": 0.825,
+       "hit": 0.875
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.863,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.0057,
+      "b": 0.8571,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "blend": {
+    "all": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5862,
+     "hit_same": 0.5848,
+     "l10_hit": 0.5234,
+     "l10_n": 6347,
+     "brier": 0.2394,
+     "brier_l10": 0.2579,
+     "cal_slope": 0.9123,
+     "cal_int": 0.0048,
+     "cal_slope_over": 0.9793,
+     "over_rate": 0.4573,
+     "always_under": 0.5427,
+     "always_over": 0.4573,
+     "model_over_share": 0.5362,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6714,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "45-50": {
+       "n": 71,
+       "stated": 0.498,
+       "hit": 0.465
+      },
+      "50-55": {
+       "n": 2419,
+       "stated": 0.528,
+       "hit": 0.538
+      },
+      "55-60": {
+       "n": 2955,
+       "stated": 0.574,
+       "hit": 0.562
+      },
+      "60-65": {
+       "n": 1968,
+       "stated": 0.622,
+       "hit": 0.603
+      },
+      "65-70": {
+       "n": 950,
+       "stated": 0.672,
+       "hit": 0.669
+      },
+      "70-75": {
+       "n": 390,
+       "stated": 0.721,
+       "hit": 0.71
+      },
+      "75-80": {
+       "n": 136,
+       "stated": 0.77,
+       "hit": 0.779
+      },
+      "80-85": {
+       "n": 44,
+       "stated": 0.816,
+       "hit": 0.773
+      },
+      "85-90": {
+       "n": 6,
+       "stated": 0.868,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.6019,
+     "hit_same": 0.597,
+     "l10_hit": 0.5178,
+     "l10_n": 2335,
+     "brier": 0.2368,
+     "brier_l10": 0.2587,
+     "cal_slope": 0.8682,
+     "cal_int": 0.0431,
+     "cal_slope_over": 1.0186,
+     "over_rate": 0.4432,
+     "always_under": 0.5568,
+     "always_over": 0.4432,
+     "model_over_share": 0.5353,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6661,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 580,
+       "stated": 0.529,
+       "hit": 0.574
+      },
+      "55-60": {
+       "n": 1154,
+       "stated": 0.576,
+       "hit": 0.554
+      },
+      "60-65": {
+       "n": 829,
+       "stated": 0.623,
+       "hit": 0.602
+      },
+      "65-70": {
+       "n": 392,
+       "stated": 0.672,
+       "hit": 0.694
+      },
+      "70-75": {
+       "n": 170,
+       "stated": 0.722,
+       "hit": 0.706
+      },
+      "75-80": {
+       "n": 66,
+       "stated": 0.771,
+       "hit": 0.818
+      },
+      "80-85": {
+       "n": 22,
+       "stated": 0.816,
+       "hit": 0.727
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.877,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5789,
+     "hit_same": 0.5764,
+     "l10_hit": 0.5304,
+     "l10_n": 2500,
+     "brier": 0.2403,
+     "brier_l10": 0.2565,
+     "cal_slope": 0.9687,
+     "cal_int": -0.0435,
+     "cal_slope_over": 0.935,
+     "over_rate": 0.4543,
+     "always_under": 0.5457,
+     "always_over": 0.4543,
+     "model_over_share": 0.5235,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6733,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "45-50": {
+       "n": 19,
+       "stated": 0.499,
+       "hit": 0.421
+      },
+      "50-55": {
+       "n": 1028,
+       "stated": 0.529,
+       "hit": 0.516
+      },
+      "55-60": {
+       "n": 1126,
+       "stated": 0.574,
+       "hit": 0.569
+      },
+      "60-65": {
+       "n": 773,
+       "stated": 0.623,
+       "hit": 0.596
+      },
+      "65-70": {
+       "n": 387,
+       "stated": 0.672,
+       "hit": 0.667
+      },
+      "70-75": {
+       "n": 156,
+       "stated": 0.72,
+       "hit": 0.712
+      },
+      "75-80": {
+       "n": 51,
+       "stated": 0.769,
+       "hit": 0.706
+      },
+      "80-85": {
+       "n": 14,
+       "stated": 0.815,
+       "hit": 0.786
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.865,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.575,
+     "hit_same": 0.58,
+     "l10_hit": 0.5205,
+     "l10_n": 1512,
+     "brier": 0.2417,
+     "brier_l10": 0.259,
+     "cal_slope": 0.8756,
+     "cal_int": 0.0318,
+     "cal_slope_over": 0.9895,
+     "over_rate": 0.4832,
+     "always_under": 0.5168,
+     "always_over": 0.4832,
+     "model_over_share": 0.5584,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6761,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "45-50": {
+       "n": 52,
+       "stated": 0.498,
+       "hit": 0.481
+      },
+      "50-55": {
+       "n": 811,
+       "stated": 0.525,
+       "hit": 0.54
+      },
+      "55-60": {
+       "n": 675,
+       "stated": 0.573,
+       "hit": 0.563
+      },
+      "60-65": {
+       "n": 366,
+       "stated": 0.621,
+       "hit": 0.62
+      },
+      "65-70": {
+       "n": 171,
+       "stated": 0.671,
+       "hit": 0.62
+      },
+      "70-75": {
+       "n": 64,
+       "stated": 0.722,
+       "hit": 0.719
+      },
+      "75-80": {
+       "n": 19,
+       "stated": 0.766,
+       "hit": 0.842
+      },
+      "80-85": {
+       "n": 8,
+       "stated": 0.818,
+       "hit": 0.875
+      },
+      "85-90": {
+       "n": 1,
+       "stated": 0.859,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5862,
+     "hit_same": 0.5848,
+     "l10_hit": 0.5234,
+     "l10_n": 6347,
+     "brier": 0.2393,
+     "brier_l10": 0.2579,
+     "cal_slope": 0.8045,
+     "cal_int": 0.023,
+     "cal_slope_over": 0.8951,
+     "over_rate": 0.4573,
+     "always_under": 0.5427,
+     "always_over": 0.4573,
+     "model_over_share": 0.5362,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6712,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "50-55": {
+       "n": 2718,
+       "stated": 0.524,
+       "hit": 0.536
+      },
+      "55-60": {
+       "n": 2430,
+       "stated": 0.574,
+       "hit": 0.562
+      },
+      "60-65": {
+       "n": 1781,
+       "stated": 0.623,
+       "hit": 0.591
+      },
+      "65-70": {
+       "n": 1083,
+       "stated": 0.672,
+       "hit": 0.648
+      },
+      "70-75": {
+       "n": 555,
+       "stated": 0.723,
+       "hit": 0.683
+      },
+      "75-80": {
+       "n": 251,
+       "stated": 0.77,
+       "hit": 0.749
+      },
+      "80-85": {
+       "n": 95,
+       "stated": 0.818,
+       "hit": 0.768
+      },
+      "85-90": {
+       "n": 23,
+       "stated": 0.866,
+       "hit": 0.913
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.6019,
+     "hit_same": 0.597,
+     "l10_hit": 0.5178,
+     "l10_n": 2335,
+     "brier": 0.2363,
+     "brier_l10": 0.2587,
+     "cal_slope": 0.7856,
+     "cal_int": 0.0861,
+     "cal_slope_over": 0.9915,
+     "over_rate": 0.4432,
+     "always_under": 0.5568,
+     "always_over": 0.4432,
+     "model_over_share": 0.5353,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6649,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 965,
+       "stated": 0.524,
+       "hit": 0.559
+      },
+      "55-60": {
+       "n": 851,
+       "stated": 0.574,
+       "hit": 0.564
+      },
+      "60-65": {
+       "n": 618,
+       "stated": 0.624,
+       "hit": 0.604
+      },
+      "65-70": {
+       "n": 395,
+       "stated": 0.673,
+       "hit": 0.646
+      },
+      "70-75": {
+       "n": 224,
+       "stated": 0.723,
+       "hit": 0.723
+      },
+      "75-80": {
+       "n": 109,
+       "stated": 0.77,
+       "hit": 0.752
+      },
+      "80-85": {
+       "n": 45,
+       "stated": 0.816,
+       "hit": 0.822
+      },
+      "85-90": {
+       "n": 8,
+       "stated": 0.865,
+       "hit": 0.875
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5789,
+     "hit_same": 0.5764,
+     "l10_hit": 0.5304,
+     "l10_n": 2500,
+     "brier": 0.2403,
+     "brier_l10": 0.2565,
+     "cal_slope": 0.8502,
+     "cal_int": -0.0242,
+     "cal_slope_over": 0.8534,
+     "over_rate": 0.4543,
+     "always_under": 0.5457,
+     "always_over": 0.4543,
+     "model_over_share": 0.5235,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6734,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 1073,
+       "stated": 0.524,
+       "hit": 0.514
+      },
+      "55-60": {
+       "n": 960,
+       "stated": 0.574,
+       "hit": 0.566
+      },
+      "60-65": {
+       "n": 735,
+       "stated": 0.623,
+       "hit": 0.584
+      },
+      "65-70": {
+       "n": 439,
+       "stated": 0.672,
+       "hit": 0.656
+      },
+      "70-75": {
+       "n": 222,
+       "stated": 0.723,
+       "hit": 0.694
+      },
+      "75-80": {
+       "n": 87,
+       "stated": 0.77,
+       "hit": 0.724
+      },
+      "80-85": {
+       "n": 33,
+       "stated": 0.822,
+       "hit": 0.697
+      },
+      "85-90": {
+       "n": 6,
+       "stated": 0.867,
+       "hit": 0.833
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.575,
+     "hit_same": 0.58,
+     "l10_hit": 0.5205,
+     "l10_n": 1512,
+     "brier": 0.2421,
+     "brier_l10": 0.259,
+     "cal_slope": 0.7444,
+     "cal_int": 0.0125,
+     "cal_slope_over": 0.8051,
+     "over_rate": 0.4832,
+     "always_under": 0.5168,
+     "always_over": 0.4832,
+     "model_over_share": 0.5584,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.677,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 680,
+       "stated": 0.524,
+       "hit": 0.537
+      },
+      "55-60": {
+       "n": 619,
+       "stated": 0.573,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 428,
+       "stated": 0.623,
+       "hit": 0.586
+      },
+      "65-70": {
+       "n": 249,
+       "stated": 0.672,
+       "hit": 0.639
+      },
+      "70-75": {
+       "n": 109,
+       "stated": 0.721,
+       "hit": 0.578
+      },
+      "75-80": {
+       "n": 55,
+       "stated": 0.772,
+       "hit": 0.782
+      },
+      "80-85": {
+       "n": 17,
+       "stated": 0.814,
+       "hit": 0.765
+      },
+      "85-90": {
+       "n": 9,
+       "stated": 0.865,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5789,
+     "hit_same": 0.5764,
+     "l10_hit": 0.5304,
+     "l10_n": 2500,
+     "brier": 0.2402,
+     "brier_l10": 0.2565,
+     "cal_slope": 1.0823,
+     "cal_int": -0.1174,
+     "cal_slope_over": 0.9084,
+     "over_rate": 0.4543,
+     "always_under": 0.5457,
+     "always_over": 0.4543,
+     "model_over_share": 0.5235,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6732,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 776,
+       "stated": 0.535,
+       "hit": 0.508
+      },
+      "55-60": {
+       "n": 1264,
+       "stated": 0.574,
+       "hit": 0.556
+      },
+      "60-65": {
+       "n": 871,
+       "stated": 0.623,
+       "hit": 0.598
+      },
+      "65-70": {
+       "n": 427,
+       "stated": 0.671,
+       "hit": 0.656
+      },
+      "70-75": {
+       "n": 162,
+       "stated": 0.721,
+       "hit": 0.735
+      },
+      "75-80": {
+       "n": 42,
+       "stated": 0.77,
+       "hit": 0.69
+      },
+      "80-85": {
+       "n": 12,
+       "stated": 0.811,
+       "hit": 0.833
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.86,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0861,
+      "b": 0.7856,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.575,
+     "hit_same": 0.58,
+     "l10_hit": 0.5205,
+     "l10_n": 1512,
+     "brier": 0.2414,
+     "brier_l10": 0.259,
+     "cal_slope": 0.9397,
+     "cal_int": -0.0018,
+     "cal_slope_over": 0.9857,
+     "over_rate": 0.4832,
+     "always_under": 0.5168,
+     "always_over": 0.4832,
+     "model_over_share": 0.5584,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6755,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 800,
+       "stated": 0.527,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 700,
+       "stated": 0.573,
+       "hit": 0.563
+      },
+      "60-65": {
+       "n": 403,
+       "stated": 0.622,
+       "hit": 0.61
+      },
+      "65-70": {
+       "n": 168,
+       "stated": 0.67,
+       "hit": 0.631
+      },
+      "70-75": {
+       "n": 65,
+       "stated": 0.721,
+       "hit": 0.754
+      },
+      "75-80": {
+       "n": 21,
+       "stated": 0.763,
+       "hit": 0.762
+      },
+      "80-85": {
+       "n": 8,
+       "stated": 0.812,
+       "hit": 1.0
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.854,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0152,
+      "b": 0.7922,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "szn": {
+    "all": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5796,
+     "hit_same": 0.5773,
+     "l10_hit": 0.5327,
+     "l10_n": 6629,
+     "brier": 0.2404,
+     "brier_l10": 0.2583,
+     "cal_slope": 0.9094,
+     "cal_int": -0.0011,
+     "cal_slope_over": 0.9549,
+     "over_rate": 0.4498,
+     "always_under": 0.5502,
+     "always_over": 0.4498,
+     "model_over_share": 0.5243,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6734,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "45-50": {
+       "n": 80,
+       "stated": 0.496,
+       "hit": 0.525
+      },
+      "50-55": {
+       "n": 2842,
+       "stated": 0.526,
+       "hit": 0.538
+      },
+      "55-60": {
+       "n": 2849,
+       "stated": 0.573,
+       "hit": 0.552
+      },
+      "60-65": {
+       "n": 1762,
+       "stated": 0.623,
+       "hit": 0.601
+      },
+      "65-70": {
+       "n": 834,
+       "stated": 0.672,
+       "hit": 0.673
+      },
+      "70-75": {
+       "n": 389,
+       "stated": 0.721,
+       "hit": 0.694
+      },
+      "75-80": {
+       "n": 127,
+       "stated": 0.771,
+       "hit": 0.827
+      },
+      "80-85": {
+       "n": 49,
+       "stated": 0.818,
+       "hit": 0.735
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.873,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.5972,
+     "hit_same": 0.5938,
+     "l10_hit": 0.5227,
+     "l10_n": 2405,
+     "brier": 0.2366,
+     "brier_l10": 0.2592,
+     "cal_slope": 0.9731,
+     "cal_int": 0.0019,
+     "cal_slope_over": 1.0437,
+     "over_rate": 0.4404,
+     "always_under": 0.5596,
+     "always_over": 0.4404,
+     "model_over_share": 0.5272,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6655,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 777,
+       "stated": 0.529,
+       "hit": 0.553
+      },
+      "55-60": {
+       "n": 1095,
+       "stated": 0.574,
+       "hit": 0.551
+      },
+      "60-65": {
+       "n": 708,
+       "stated": 0.623,
+       "hit": 0.614
+      },
+      "65-70": {
+       "n": 361,
+       "stated": 0.672,
+       "hit": 0.69
+      },
+      "70-75": {
+       "n": 181,
+       "stated": 0.722,
+       "hit": 0.707
+      },
+      "75-80": {
+       "n": 68,
+       "stated": 0.772,
+       "hit": 0.824
+      },
+      "80-85": {
+       "n": 23,
+       "stated": 0.815,
+       "hit": 0.739
+      },
+      "85-90": {
+       "n": 2,
+       "stated": 0.877,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5769,
+     "hit_same": 0.57,
+     "l10_hit": 0.5466,
+     "l10_n": 2609,
+     "brier": 0.2415,
+     "brier_l10": 0.2553,
+     "cal_slope": 0.8005,
+     "cal_int": 0.0259,
+     "cal_slope_over": 0.8761,
+     "over_rate": 0.4419,
+     "always_under": 0.5581,
+     "always_over": 0.4419,
+     "model_over_share": 0.5058,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6758,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "45-50": {
+       "n": 80,
+       "stated": 0.496,
+       "hit": 0.525
+      },
+      "50-55": {
+       "n": 1140,
+       "stated": 0.526,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 1033,
+       "stated": 0.573,
+       "hit": 0.565
+      },
+      "60-65": {
+       "n": 716,
+       "stated": 0.623,
+       "hit": 0.588
+      },
+      "65-70": {
+       "n": 351,
+       "stated": 0.672,
+       "hit": 0.667
+      },
+      "70-75": {
+       "n": 166,
+       "stated": 0.72,
+       "hit": 0.663
+      },
+      "75-80": {
+       "n": 46,
+       "stated": 0.771,
+       "hit": 0.804
+      },
+      "80-85": {
+       "n": 21,
+       "stated": 0.82,
+       "hit": 0.714
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.874,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.5579,
+     "hit_same": 0.5647,
+     "l10_hit": 0.5251,
+     "l10_n": 1615,
+     "brier": 0.2441,
+     "brier_l10": 0.2621,
+     "cal_slope": 0.9686,
+     "cal_int": -0.0407,
+     "cal_slope_over": 0.9256,
+     "over_rate": 0.4767,
+     "always_under": 0.5233,
+     "always_over": 0.4767,
+     "model_over_share": 0.5505,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.681,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 925,
+       "stated": 0.525,
+       "hit": 0.534
+      },
+      "55-60": {
+       "n": 721,
+       "stated": 0.572,
+       "hit": 0.534
+      },
+      "60-65": {
+       "n": 338,
+       "stated": 0.621,
+       "hit": 0.601
+      },
+      "65-70": {
+       "n": 122,
+       "stated": 0.669,
+       "hit": 0.639
+      },
+      "70-75": {
+       "n": 42,
+       "stated": 0.722,
+       "hit": 0.762
+      },
+      "75-80": {
+       "n": 13,
+       "stated": 0.768,
+       "hit": 0.923
+      },
+      "80-85": {
+       "n": 5,
+       "stated": 0.819,
+       "hit": 0.8
+      },
+      "85-90": {
+       "n": 1,
+       "stated": 0.86,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8939,
+     "mae": 2.645,
+     "mae_mean": 2.709,
+     "rmse": 3.359,
+     "mae_l10": 2.739,
+     "rmse_l10": 3.501,
+     "mae_szn": 2.706,
+     "hit": 0.5796,
+     "hit_same": 0.5773,
+     "l10_hit": 0.5327,
+     "l10_n": 6629,
+     "brier": 0.2404,
+     "brier_l10": 0.2583,
+     "cal_slope": 0.8274,
+     "cal_int": -0.001,
+     "cal_slope_over": 0.8699,
+     "over_rate": 0.4498,
+     "always_under": 0.5502,
+     "always_over": 0.4498,
+     "model_over_share": 0.5243,
+     "mean_actual": 7.255,
+     "mean_proj_mean": 7.834,
+     "logloss": 0.6734,
+     "actual_over_known_mean": 0.9933,
+     "reliability": {
+      "50-55": {
+       "n": 2846,
+       "stated": 0.524,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 2483,
+       "stated": 0.574,
+       "hit": 0.555
+      },
+      "60-65": {
+       "n": 1753,
+       "stated": 0.623,
+       "hit": 0.588
+      },
+      "65-70": {
+       "n": 1031,
+       "stated": 0.673,
+       "hit": 0.64
+      },
+      "70-75": {
+       "n": 506,
+       "stated": 0.722,
+       "hit": 0.69
+      },
+      "75-80": {
+       "n": 214,
+       "stated": 0.771,
+       "hit": 0.771
+      },
+      "80-85": {
+       "n": 81,
+       "stated": 0.82,
+       "hit": 0.778
+      },
+      "85-90": {
+       "n": 22,
+       "stated": 0.866,
+       "hit": 0.909
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev_raw": {
+     "n": 3215,
+     "mae": 2.599,
+     "mae_mean": 2.671,
+     "rmse": 3.273,
+     "mae_l10": 2.706,
+     "rmse_l10": 3.428,
+     "mae_szn": 2.689,
+     "hit": 0.5972,
+     "hit_same": 0.5938,
+     "l10_hit": 0.5227,
+     "l10_n": 2405,
+     "brier": 0.2363,
+     "brier_l10": 0.2592,
+     "cal_slope": 0.8789,
+     "cal_int": 0.0397,
+     "cal_slope_over": 1.0058,
+     "over_rate": 0.4404,
+     "always_under": 0.5596,
+     "always_over": 0.4404,
+     "model_over_share": 0.5272,
+     "mean_actual": 7.118,
+     "mean_proj_mean": 7.836,
+     "logloss": 0.6647,
+     "actual_over_known_mean": 0.9888,
+     "reliability": {
+      "50-55": {
+       "n": 1012,
+       "stated": 0.524,
+       "hit": 0.551
+      },
+      "55-60": {
+       "n": 864,
+       "stated": 0.573,
+       "hit": 0.552
+      },
+      "60-65": {
+       "n": 595,
+       "stated": 0.624,
+       "hit": 0.61
+      },
+      "65-70": {
+       "n": 378,
+       "stated": 0.673,
+       "hit": 0.646
+      },
+      "70-75": {
+       "n": 216,
+       "stated": 0.723,
+       "hit": 0.731
+      },
+      "75-80": {
+       "n": 102,
+       "stated": 0.771,
+       "hit": 0.784
+      },
+      "80-85": {
+       "n": 40,
+       "stated": 0.817,
+       "hit": 0.825
+      },
+      "85-90": {
+       "n": 8,
+       "stated": 0.865,
+       "hit": 0.875
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_raw": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5769,
+     "hit_same": 0.57,
+     "l10_hit": 0.5466,
+     "l10_n": 2609,
+     "brier": 0.2415,
+     "brier_l10": 0.2553,
+     "cal_slope": 0.7782,
+     "cal_int": 0.0039,
+     "cal_slope_over": 0.8112,
+     "over_rate": 0.4419,
+     "always_under": 0.5581,
+     "always_over": 0.4419,
+     "model_over_share": 0.5058,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6759,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 1091,
+       "stated": 0.524,
+       "hit": 0.522
+      },
+      "55-60": {
+       "n": 977,
+       "stated": 0.574,
+       "hit": 0.56
+      },
+      "60-65": {
+       "n": 745,
+       "stated": 0.623,
+       "hit": 0.591
+      },
+      "65-70": {
+       "n": 427,
+       "stated": 0.672,
+       "hit": 0.646
+      },
+      "70-75": {
+       "n": 211,
+       "stated": 0.722,
+       "hit": 0.668
+      },
+      "75-80": {
+       "n": 69,
+       "stated": 0.771,
+       "hit": 0.739
+      },
+      "80-85": {
+       "n": 29,
+       "stated": 0.824,
+       "hit": 0.724
+      },
+      "85-90": {
+       "n": 6,
+       "stated": 0.867,
+       "hit": 0.833
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.5579,
+     "hit_same": 0.5647,
+     "l10_hit": 0.5251,
+     "l10_n": 1615,
+     "brier": 0.2448,
+     "brier_l10": 0.2621,
+     "cal_slope": 0.7879,
+     "cal_int": -0.0527,
+     "cal_slope_over": 0.7348,
+     "over_rate": 0.4767,
+     "always_under": 0.5233,
+     "always_over": 0.4767,
+     "model_over_share": 0.5505,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6823,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 743,
+       "stated": 0.524,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 642,
+       "stated": 0.574,
+       "hit": 0.553
+      },
+      "60-65": {
+       "n": 413,
+       "stated": 0.623,
+       "hit": 0.552
+      },
+      "65-70": {
+       "n": 226,
+       "stated": 0.674,
+       "hit": 0.619
+      },
+      "70-75": {
+       "n": 79,
+       "stated": 0.721,
+       "hit": 0.633
+      },
+      "75-80": {
+       "n": 43,
+       "stated": 0.772,
+       "hit": 0.791
+      },
+      "80-85": {
+       "n": 12,
+       "stated": 0.817,
+       "hit": 0.75
+      },
+      "85-90": {
+       "n": 8,
+       "stated": 0.867,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.903,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3557,
+     "mae": 2.709,
+     "mae_mean": 2.777,
+     "rmse": 3.455,
+     "mae_l10": 2.79,
+     "rmse_l10": 3.569,
+     "mae_szn": 2.751,
+     "hit": 0.5769,
+     "hit_same": 0.57,
+     "l10_hit": 0.5466,
+     "l10_n": 2609,
+     "brier": 0.2413,
+     "brier_l10": 0.2553,
+     "cal_slope": 0.8854,
+     "cal_int": -0.0313,
+     "cal_slope_over": 0.8571,
+     "over_rate": 0.4419,
+     "always_under": 0.5581,
+     "always_over": 0.4419,
+     "model_over_share": 0.5058,
+     "mean_actual": 7.272,
+     "mean_proj_mean": 7.817,
+     "logloss": 0.6754,
+     "actual_over_known_mean": 0.996,
+     "reliability": {
+      "50-55": {
+       "n": 1004,
+       "stated": 0.53,
+       "hit": 0.52
+      },
+      "55-60": {
+       "n": 1110,
+       "stated": 0.574,
+       "hit": 0.558
+      },
+      "60-65": {
+       "n": 800,
+       "stated": 0.623,
+       "hit": 0.586
+      },
+      "65-70": {
+       "n": 395,
+       "stated": 0.671,
+       "hit": 0.681
+      },
+      "70-75": {
+       "n": 176,
+       "stated": 0.719,
+       "hit": 0.659
+      },
+      "75-80": {
+       "n": 48,
+       "stated": 0.769,
+       "hit": 0.771
+      },
+      "80-85": {
+       "n": 21,
+       "stated": 0.82,
+       "hit": 0.81
+      },
+      "85-90": {
+       "n": 3,
+       "stated": 0.878,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0397,
+      "b": 0.8789,
+      "n": 3215
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2167,
+     "mae": 2.606,
+     "mae_mean": 2.652,
+     "rmse": 3.325,
+     "mae_l10": 2.705,
+     "rmse_l10": 3.495,
+     "mae_szn": 2.656,
+     "hit": 0.5579,
+     "hit_same": 0.5647,
+     "l10_hit": 0.5251,
+     "l10_n": 1615,
+     "brier": 0.2439,
+     "brier_l10": 0.2621,
+     "cal_slope": 1.0225,
+     "cal_int": -0.0762,
+     "cal_slope_over": 0.9031,
+     "over_rate": 0.4767,
+     "always_under": 0.5233,
+     "always_over": 0.4767,
+     "model_over_share": 0.5505,
+     "mean_actual": 7.429,
+     "mean_proj_mean": 7.859,
+     "logloss": 0.6805,
+     "actual_over_known_mean": 0.9955,
+     "reliability": {
+      "50-55": {
+       "n": 847,
+       "stated": 0.527,
+       "hit": 0.527
+      },
+      "55-60": {
+       "n": 750,
+       "stated": 0.573,
+       "hit": 0.535
+      },
+      "60-65": {
+       "n": 361,
+       "stated": 0.622,
+       "hit": 0.598
+      },
+      "65-70": {
+       "n": 140,
+       "stated": 0.668,
+       "hit": 0.65
+      },
+      "70-75": {
+       "n": 48,
+       "stated": 0.722,
+       "hit": 0.771
+      },
+      "75-80": {
+       "n": 15,
+       "stated": 0.771,
+       "hit": 0.8
+      },
+      "80-85": {
+       "n": 5,
+       "stated": 0.823,
+       "hit": 1.0
+      },
+      "85-90": {
+       "n": 1,
+       "stated": 0.852,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0229,
+      "b": 0.7706,
+      "n": 4499
+     }
+    },
+    "verdict": true
+   },
+   "strict": true
+  },
+  "kills_m12": {
+   "l10": {
+    "all": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.5747,
+     "hit_same": 0.5675,
+     "l10_hit": 0.5211,
+     "l10_n": 5496,
+     "brier": 0.2422,
+     "brier_l10": 0.2552,
+     "cal_slope": 0.7891,
+     "cal_int": 0.0472,
+     "cal_slope_over": 1.0103,
+     "over_rate": 0.4647,
+     "always_under": 0.5353,
+     "always_over": 0.4647,
+     "model_over_share": 0.5939,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6773,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "45-50": {
+       "n": 253,
+       "stated": 0.485,
+       "hit": 0.573
+      },
+      "50-55": {
+       "n": 2762,
+       "stated": 0.528,
+       "hit": 0.52
+      },
+      "55-60": {
+       "n": 2691,
+       "stated": 0.573,
+       "hit": 0.566
+      },
+      "60-65": {
+       "n": 1477,
+       "stated": 0.622,
+       "hit": 0.624
+      },
+      "65-70": {
+       "n": 604,
+       "stated": 0.671,
+       "hit": 0.669
+      },
+      "70-75": {
+       "n": 244,
+       "stated": 0.72,
+       "hit": 0.689
+      },
+      "75-80": {
+       "n": 90,
+       "stated": 0.77,
+       "hit": 0.678
+      },
+      "80-85": {
+       "n": 33,
+       "stated": 0.824,
+       "hit": 0.727
+      },
+      "85-90": {
+       "n": 10,
+       "stated": 0.864,
+       "hit": 0.8
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.916,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5725,
+     "hit_same": 0.5671,
+     "l10_hit": 0.5206,
+     "l10_n": 1938,
+     "brier": 0.2435,
+     "brier_l10": 0.2555,
+     "cal_slope": 0.6011,
+     "cal_int": 0.0703,
+     "cal_slope_over": 0.8299,
+     "over_rate": 0.4467,
+     "always_under": 0.5533,
+     "always_over": 0.4467,
+     "model_over_share": 0.587,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6804,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "45-50": {
+       "n": 184,
+       "stated": 0.48,
+       "hit": 0.576
+      },
+      "50-55": {
+       "n": 785,
+       "stated": 0.527,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 737,
+       "stated": 0.573,
+       "hit": 0.541
+      },
+      "60-65": {
+       "n": 528,
+       "stated": 0.623,
+       "hit": 0.623
+      },
+      "65-70": {
+       "n": 274,
+       "stated": 0.671,
+       "hit": 0.635
+      },
+      "70-75": {
+       "n": 140,
+       "stated": 0.721,
+       "hit": 0.657
+      },
+      "75-80": {
+       "n": 68,
+       "stated": 0.772,
+       "hit": 0.662
+      },
+      "80-85": {
+       "n": 30,
+       "stated": 0.824,
+       "hit": 0.7
+      },
+      "85-90": {
+       "n": 10,
+       "stated": 0.864,
+       "hit": 0.8
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.916,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5679,
+     "hit_same": 0.565,
+     "l10_hit": 0.5268,
+     "l10_n": 2276,
+     "brier": 0.2438,
+     "brier_l10": 0.2541,
+     "cal_slope": 0.8809,
+     "cal_int": 0.0071,
+     "cal_slope_over": 1.0444,
+     "over_rate": 0.4712,
+     "always_under": 0.5288,
+     "always_over": 0.4712,
+     "model_over_share": 0.6037,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6807,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "45-50": {
+       "n": 6,
+       "stated": 0.497,
+       "hit": 0.833
+      },
+      "50-55": {
+       "n": 1178,
+       "stated": 0.532,
+       "hit": 0.525
+      },
+      "55-60": {
+       "n": 1370,
+       "stated": 0.573,
+       "hit": 0.56
+      },
+      "60-65": {
+       "n": 625,
+       "stated": 0.621,
+       "hit": 0.629
+      },
+      "65-70": {
+       "n": 168,
+       "stated": 0.67,
+       "hit": 0.655
+      },
+      "70-75": {
+       "n": 51,
+       "stated": 0.718,
+       "hit": 0.686
+      },
+      "75-80": {
+       "n": 6,
+       "stated": 0.762,
+       "hit": 0.667
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5893,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5117,
+     "l10_n": 1282,
+     "brier": 0.2374,
+     "brier_l10": 0.2566,
+     "cal_slope": 1.2484,
+     "cal_int": -0.0007,
+     "cal_slope_over": 1.3775,
+     "over_rate": 0.4785,
+     "always_under": 0.5215,
+     "always_over": 0.4785,
+     "model_over_share": 0.5868,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6674,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "45-50": {
+       "n": 63,
+       "stated": 0.496,
+       "hit": 0.54
+      },
+      "50-55": {
+       "n": 799,
+       "stated": 0.524,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 584,
+       "stated": 0.573,
+       "hit": 0.613
+      },
+      "60-65": {
+       "n": 324,
+       "stated": 0.621,
+       "hit": 0.617
+      },
+      "65-70": {
+       "n": 162,
+       "stated": 0.672,
+       "hit": 0.741
+      },
+      "70-75": {
+       "n": 53,
+       "stated": 0.72,
+       "hit": 0.774
+      },
+      "75-80": {
+       "n": 16,
+       "stated": 0.767,
+       "hit": 0.75
+      },
+      "80-85": {
+       "n": 3,
+       "stated": 0.818,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.5747,
+     "hit_same": 0.5675,
+     "l10_hit": 0.5211,
+     "l10_n": 5496,
+     "brier": 0.2445,
+     "brier_l10": 0.2552,
+     "cal_slope": 0.587,
+     "cal_int": 0.0026,
+     "cal_slope_over": 0.6757,
+     "over_rate": 0.4647,
+     "always_under": 0.5353,
+     "always_over": 0.4647,
+     "model_over_share": 0.5939,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6831,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "50-55": {
+       "n": 2049,
+       "stated": 0.525,
+       "hit": 0.516
+      },
+      "55-60": {
+       "n": 1858,
+       "stated": 0.574,
+       "hit": 0.543
+      },
+      "60-65": {
+       "n": 1486,
+       "stated": 0.624,
+       "hit": 0.581
+      },
+      "65-70": {
+       "n": 1194,
+       "stated": 0.673,
+       "hit": 0.601
+      },
+      "70-75": {
+       "n": 810,
+       "stated": 0.723,
+       "hit": 0.638
+      },
+      "75-80": {
+       "n": 476,
+       "stated": 0.772,
+       "hit": 0.658
+      },
+      "80-85": {
+       "n": 196,
+       "stated": 0.823,
+       "hit": 0.724
+      },
+      "85-90": {
+       "n": 83,
+       "stated": 0.87,
+       "hit": 0.735
+      },
+      "90-95": {
+       "n": 14,
+       "stated": 0.911,
+       "hit": 0.929
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5725,
+     "hit_same": 0.5671,
+     "l10_hit": 0.5206,
+     "l10_n": 1938,
+     "brier": 0.2449,
+     "brier_l10": 0.2555,
+     "cal_slope": 0.5647,
+     "cal_int": 0.0124,
+     "cal_slope_over": 0.6766,
+     "over_rate": 0.4467,
+     "always_under": 0.5533,
+     "always_over": 0.4467,
+     "model_over_share": 0.587,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6844,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "50-55": {
+       "n": 712,
+       "stated": 0.525,
+       "hit": 0.521
+      },
+      "55-60": {
+       "n": 642,
+       "stated": 0.574,
+       "hit": 0.522
+      },
+      "60-65": {
+       "n": 498,
+       "stated": 0.623,
+       "hit": 0.586
+      },
+      "65-70": {
+       "n": 392,
+       "stated": 0.672,
+       "hit": 0.628
+      },
+      "70-75": {
+       "n": 279,
+       "stated": 0.722,
+       "hit": 0.645
+      },
+      "75-80": {
+       "n": 148,
+       "stated": 0.773,
+       "hit": 0.622
+      },
+      "80-85": {
+       "n": 57,
+       "stated": 0.823,
+       "hit": 0.754
+      },
+      "85-90": {
+       "n": 24,
+       "stated": 0.87,
+       "hit": 0.625
+      },
+      "90-95": {
+       "n": 6,
+       "stated": 0.912,
+       "hit": 0.833
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5679,
+     "hit_same": 0.565,
+     "l10_hit": 0.5268,
+     "l10_n": 2276,
+     "brier": 0.2475,
+     "brier_l10": 0.2541,
+     "cal_slope": 0.5077,
+     "cal_int": 0.0146,
+     "cal_slope_over": 0.6055,
+     "over_rate": 0.4712,
+     "always_under": 0.5288,
+     "always_over": 0.4712,
+     "model_over_share": 0.6037,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6895,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 852,
+       "stated": 0.525,
+       "hit": 0.514
+      },
+      "55-60": {
+       "n": 761,
+       "stated": 0.575,
+       "hit": 0.558
+      },
+      "60-65": {
+       "n": 626,
+       "stated": 0.625,
+       "hit": 0.556
+      },
+      "65-70": {
+       "n": 514,
+       "stated": 0.673,
+       "hit": 0.576
+      },
+      "70-75": {
+       "n": 347,
+       "stated": 0.723,
+       "hit": 0.631
+      },
+      "75-80": {
+       "n": 197,
+       "stated": 0.77,
+       "hit": 0.665
+      },
+      "80-85": {
+       "n": 72,
+       "stated": 0.82,
+       "hit": 0.681
+      },
+      "85-90": {
+       "n": 33,
+       "stated": 0.868,
+       "hit": 0.758
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.904,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5893,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5117,
+     "l10_n": 1282,
+     "brier": 0.2387,
+     "brier_l10": 0.2566,
+     "cal_slope": 0.7286,
+     "cal_int": -0.0205,
+     "cal_slope_over": 0.7793,
+     "over_rate": 0.4785,
+     "always_under": 0.5215,
+     "always_over": 0.4785,
+     "model_over_share": 0.5868,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6703,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "50-55": {
+       "n": 485,
+       "stated": 0.524,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 455,
+       "stated": 0.573,
+       "hit": 0.545
+      },
+      "60-65": {
+       "n": 362,
+       "stated": 0.624,
+       "hit": 0.616
+      },
+      "65-70": {
+       "n": 288,
+       "stated": 0.673,
+       "hit": 0.611
+      },
+      "70-75": {
+       "n": 184,
+       "stated": 0.723,
+       "hit": 0.641
+      },
+      "75-80": {
+       "n": 131,
+       "stated": 0.774,
+       "hit": 0.687
+      },
+      "80-85": {
+       "n": 67,
+       "stated": 0.824,
+       "hit": 0.746
+      },
+      "85-90": {
+       "n": 26,
+       "stated": 0.871,
+       "hit": 0.808
+      },
+      "90-95": {
+       "n": 6,
+       "stated": 0.912,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5679,
+     "hit_same": 0.565,
+     "l10_hit": 0.5268,
+     "l10_n": 2276,
+     "brier": 0.2432,
+     "brier_l10": 0.2541,
+     "cal_slope": 0.899,
+     "cal_int": 0.0034,
+     "cal_slope_over": 1.0442,
+     "over_rate": 0.4712,
+     "always_under": 0.5288,
+     "always_over": 0.4712,
+     "model_over_share": 0.6037,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6794,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 1344,
+       "stated": 0.526,
+       "hit": 0.527
+      },
+      "55-60": {
+       "n": 1101,
+       "stated": 0.573,
+       "hit": 0.56
+      },
+      "60-65": {
+       "n": 631,
+       "stated": 0.622,
+       "hit": 0.612
+      },
+      "65-70": {
+       "n": 249,
+       "stated": 0.669,
+       "hit": 0.671
+      },
+      "70-75": {
+       "n": 67,
+       "stated": 0.721,
+       "hit": 0.687
+      },
+      "75-80": {
+       "n": 12,
+       "stated": 0.766,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0124,
+      "b": 0.5647,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5893,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5117,
+     "l10_n": 1282,
+     "brier": 0.2377,
+     "brier_l10": 0.2566,
+     "cal_slope": 1.3472,
+     "cal_int": 0.0025,
+     "cal_slope_over": 1.4977,
+     "over_rate": 0.4785,
+     "always_under": 0.5215,
+     "always_over": 0.4785,
+     "model_over_share": 0.5868,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6679,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "45-50": {
+       "n": 80,
+       "stated": 0.498,
+       "hit": 0.55
+      },
+      "50-55": {
+       "n": 853,
+       "stated": 0.524,
+       "hit": 0.528
+      },
+      "55-60": {
+       "n": 592,
+       "stated": 0.573,
+       "hit": 0.595
+      },
+      "60-65": {
+       "n": 286,
+       "stated": 0.622,
+       "hit": 0.657
+      },
+      "65-70": {
+       "n": 140,
+       "stated": 0.671,
+       "hit": 0.736
+      },
+      "70-75": {
+       "n": 44,
+       "stated": 0.72,
+       "hit": 0.795
+      },
+      "75-80": {
+       "n": 9,
+       "stated": 0.77,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": -0.0171,
+      "b": 0.5408,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "blend": {
+    "all": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.561,
+     "hit_same": 0.5554,
+     "l10_hit": 0.5055,
+     "l10_n": 5600,
+     "brier": 0.2446,
+     "brier_l10": 0.2583,
+     "cal_slope": 0.7622,
+     "cal_int": 0.0354,
+     "cal_slope_over": 0.9905,
+     "over_rate": 0.4675,
+     "always_under": 0.5325,
+     "always_over": 0.4675,
+     "model_over_share": 0.6051,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6824,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "45-50": {
+       "n": 208,
+       "stated": 0.485,
+       "hit": 0.553
+      },
+      "50-55": {
+       "n": 3425,
+       "stated": 0.528,
+       "hit": 0.519
+      },
+      "55-60": {
+       "n": 2772,
+       "stated": 0.572,
+       "hit": 0.575
+      },
+      "60-65": {
+       "n": 1140,
+       "stated": 0.621,
+       "hit": 0.601
+      },
+      "65-70": {
+       "n": 386,
+       "stated": 0.671,
+       "hit": 0.645
+      },
+      "70-75": {
+       "n": 132,
+       "stated": 0.719,
+       "hit": 0.667
+      },
+      "75-80": {
+       "n": 70,
+       "stated": 0.77,
+       "hit": 0.686
+      },
+      "80-85": {
+       "n": 28,
+       "stated": 0.821,
+       "hit": 0.75
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.877,
+       "hit": 0.75
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.905,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5606,
+     "hit_same": 0.5569,
+     "l10_hit": 0.5067,
+     "l10_n": 1934,
+     "brier": 0.2459,
+     "brier_l10": 0.2575,
+     "cal_slope": 0.5514,
+     "cal_int": 0.0627,
+     "cal_slope_over": 0.7952,
+     "over_rate": 0.45,
+     "always_under": 0.55,
+     "always_over": 0.45,
+     "model_over_share": 0.6008,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6852,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "45-50": {
+       "n": 177,
+       "stated": 0.483,
+       "hit": 0.571
+      },
+      "50-55": {
+       "n": 972,
+       "stated": 0.526,
+       "hit": 0.508
+      },
+      "55-60": {
+       "n": 758,
+       "stated": 0.573,
+       "hit": 0.573
+      },
+      "60-65": {
+       "n": 438,
+       "stated": 0.623,
+       "hit": 0.578
+      },
+      "65-70": {
+       "n": 208,
+       "stated": 0.673,
+       "hit": 0.606
+      },
+      "70-75": {
+       "n": 107,
+       "stated": 0.72,
+       "hit": 0.654
+      },
+      "75-80": {
+       "n": 65,
+       "stated": 0.769,
+       "hit": 0.662
+      },
+      "80-85": {
+       "n": 28,
+       "stated": 0.821,
+       "hit": 0.75
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.877,
+       "hit": 0.75
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.905,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5617,
+     "hit_same": 0.5609,
+     "l10_hit": 0.5157,
+     "l10_n": 2350,
+     "brier": 0.2452,
+     "brier_l10": 0.2569,
+     "cal_slope": 0.8294,
+     "cal_int": 0.0395,
+     "cal_slope_over": 1.1083,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.6031,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6835,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 1508,
+       "stated": 0.53,
+       "hit": 0.534
+      },
+      "55-60": {
+       "n": 1356,
+       "stated": 0.572,
+       "hit": 0.569
+      },
+      "60-65": {
+       "n": 435,
+       "stated": 0.618,
+       "hit": 0.611
+      },
+      "65-70": {
+       "n": 91,
+       "stated": 0.669,
+       "hit": 0.637
+      },
+      "70-75": {
+       "n": 13,
+       "stated": 0.715,
+       "hit": 0.692
+      },
+      "75-80": {
+       "n": 1,
+       "stated": 0.753,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5604,
+     "hit_same": 0.5433,
+     "l10_hit": 0.4856,
+     "l10_n": 1316,
+     "brier": 0.242,
+     "brier_l10": 0.2619,
+     "cal_slope": 1.5815,
+     "cal_int": -0.1438,
+     "cal_slope_over": 1.3802,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.6143,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6768,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "45-50": {
+       "n": 31,
+       "stated": 0.497,
+       "hit": 0.452
+      },
+      "50-55": {
+       "n": 945,
+       "stated": 0.526,
+       "hit": 0.505
+      },
+      "55-60": {
+       "n": 658,
+       "stated": 0.572,
+       "hit": 0.59
+      },
+      "60-65": {
+       "n": 267,
+       "stated": 0.621,
+       "hit": 0.622
+      },
+      "65-70": {
+       "n": 87,
+       "stated": 0.671,
+       "hit": 0.747
+      },
+      "70-75": {
+       "n": 12,
+       "stated": 0.715,
+       "hit": 0.75
+      },
+      "75-80": {
+       "n": 4,
+       "stated": 0.778,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.561,
+     "hit_same": 0.5554,
+     "l10_hit": 0.5055,
+     "l10_n": 5600,
+     "brier": 0.2481,
+     "brier_l10": 0.2583,
+     "cal_slope": 0.5255,
+     "cal_int": -0.0077,
+     "cal_slope_over": 0.6084,
+     "over_rate": 0.4675,
+     "always_under": 0.5325,
+     "always_over": 0.4675,
+     "model_over_share": 0.6051,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6907,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "50-55": {
+       "n": 2210,
+       "stated": 0.525,
+       "hit": 0.511
+      },
+      "55-60": {
+       "n": 1888,
+       "stated": 0.574,
+       "hit": 0.534
+      },
+      "60-65": {
+       "n": 1526,
+       "stated": 0.624,
+       "hit": 0.581
+      },
+      "65-70": {
+       "n": 1152,
+       "stated": 0.672,
+       "hit": 0.574
+      },
+      "70-75": {
+       "n": 765,
+       "stated": 0.722,
+       "hit": 0.622
+      },
+      "75-80": {
+       "n": 398,
+       "stated": 0.772,
+       "hit": 0.651
+      },
+      "80-85": {
+       "n": 161,
+       "stated": 0.822,
+       "hit": 0.677
+      },
+      "85-90": {
+       "n": 53,
+       "stated": 0.868,
+       "hit": 0.736
+      },
+      "90-95": {
+       "n": 13,
+       "stated": 0.91,
+       "hit": 0.923
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5606,
+     "hit_same": 0.5569,
+     "l10_hit": 0.5067,
+     "l10_n": 1934,
+     "brier": 0.2483,
+     "brier_l10": 0.2575,
+     "cal_slope": 0.499,
+     "cal_int": 0.0048,
+     "cal_slope_over": 0.614,
+     "over_rate": 0.45,
+     "always_under": 0.55,
+     "always_over": 0.45,
+     "model_over_share": 0.6008,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6917,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "50-55": {
+       "n": 740,
+       "stated": 0.525,
+       "hit": 0.514
+      },
+      "55-60": {
+       "n": 666,
+       "stated": 0.573,
+       "hit": 0.523
+      },
+      "60-65": {
+       "n": 507,
+       "stated": 0.623,
+       "hit": 0.59
+      },
+      "65-70": {
+       "n": 370,
+       "stated": 0.672,
+       "hit": 0.586
+      },
+      "70-75": {
+       "n": 262,
+       "stated": 0.721,
+       "hit": 0.622
+      },
+      "75-80": {
+       "n": 138,
+       "stated": 0.771,
+       "hit": 0.638
+      },
+      "80-85": {
+       "n": 52,
+       "stated": 0.823,
+       "hit": 0.692
+      },
+      "85-90": {
+       "n": 18,
+       "stated": 0.871,
+       "hit": 0.611
+      },
+      "90-95": {
+       "n": 5,
+       "stated": 0.91,
+       "hit": 0.8
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5617,
+     "hit_same": 0.5609,
+     "l10_hit": 0.5157,
+     "l10_n": 2350,
+     "brier": 0.25,
+     "brier_l10": 0.2569,
+     "cal_slope": 0.3988,
+     "cal_int": 0.0552,
+     "cal_slope_over": 0.5511,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.6031,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6947,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 905,
+       "stated": 0.525,
+       "hit": 0.533
+      },
+      "55-60": {
+       "n": 771,
+       "stated": 0.575,
+       "hit": 0.543
+      },
+      "60-65": {
+       "n": 650,
+       "stated": 0.624,
+       "hit": 0.549
+      },
+      "65-70": {
+       "n": 509,
+       "stated": 0.674,
+       "hit": 0.574
+      },
+      "70-75": {
+       "n": 332,
+       "stated": 0.722,
+       "hit": 0.608
+      },
+      "75-80": {
+       "n": 158,
+       "stated": 0.771,
+       "hit": 0.684
+      },
+      "80-85": {
+       "n": 55,
+       "stated": 0.818,
+       "hit": 0.618
+      },
+      "85-90": {
+       "n": 22,
+       "stated": 0.868,
+       "hit": 0.727
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.904,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5604,
+     "hit_same": 0.5433,
+     "l10_hit": 0.4856,
+     "l10_n": 1316,
+     "brier": 0.2447,
+     "brier_l10": 0.2619,
+     "cal_slope": 0.7511,
+     "cal_int": -0.1181,
+     "cal_slope_over": 0.6907,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.6143,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6828,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "50-55": {
+       "n": 565,
+       "stated": 0.525,
+       "hit": 0.474
+      },
+      "55-60": {
+       "n": 451,
+       "stated": 0.573,
+       "hit": 0.537
+      },
+      "60-65": {
+       "n": 369,
+       "stated": 0.624,
+       "hit": 0.623
+      },
+      "65-70": {
+       "n": 273,
+       "stated": 0.671,
+       "hit": 0.557
+      },
+      "70-75": {
+       "n": 171,
+       "stated": 0.723,
+       "hit": 0.649
+      },
+      "75-80": {
+       "n": 102,
+       "stated": 0.775,
+       "hit": 0.618
+      },
+      "80-85": {
+       "n": 54,
+       "stated": 0.826,
+       "hit": 0.722
+      },
+      "85-90": {
+       "n": 13,
+       "stated": 0.864,
+       "hit": 0.923
+      },
+      "90-95": {
+       "n": 6,
+       "stated": 0.912,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5617,
+     "hit_same": 0.5609,
+     "l10_hit": 0.5157,
+     "l10_n": 2350,
+     "brier": 0.245,
+     "brier_l10": 0.2569,
+     "cal_slope": 0.7992,
+     "cal_int": 0.0514,
+     "cal_slope_over": 1.0918,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.6031,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6831,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 1630,
+       "stated": 0.524,
+       "hit": 0.536
+      },
+      "55-60": {
+       "n": 1114,
+       "stated": 0.573,
+       "hit": 0.564
+      },
+      "60-65": {
+       "n": 515,
+       "stated": 0.619,
+       "hit": 0.614
+      },
+      "65-70": {
+       "n": 118,
+       "stated": 0.667,
+       "hit": 0.627
+      },
+      "70-75": {
+       "n": 25,
+       "stated": 0.718,
+       "hit": 0.76
+      },
+      "75-80": {
+       "n": 2,
+       "stated": 0.755,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": 0.0048,
+      "b": 0.499,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5604,
+     "hit_same": 0.5433,
+     "l10_hit": 0.4856,
+     "l10_n": 1316,
+     "brier": 0.2422,
+     "brier_l10": 0.2619,
+     "cal_slope": 1.7509,
+     "cal_int": -0.1668,
+     "cal_slope_over": 1.4656,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.6143,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6772,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "50-55": {
+       "n": 1009,
+       "stated": 0.527,
+       "hit": 0.501
+      },
+      "55-60": {
+       "n": 679,
+       "stated": 0.571,
+       "hit": 0.596
+      },
+      "60-65": {
+       "n": 239,
+       "stated": 0.621,
+       "hit": 0.636
+      },
+      "65-70": {
+       "n": 69,
+       "stated": 0.67,
+       "hit": 0.754
+      },
+      "70-75": {
+       "n": 6,
+       "stated": 0.724,
+       "hit": 1.0
+      },
+      "75-80": {
+       "n": 2,
+       "stated": 0.754,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": 0.0278,
+      "b": 0.429,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "szn": {
+    "all": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.5601,
+     "hit_same": 0.5566,
+     "l10_hit": 0.5141,
+     "l10_n": 5906,
+     "brier": 0.2449,
+     "brier_l10": 0.2593,
+     "cal_slope": 0.72,
+     "cal_int": 0.0494,
+     "cal_slope_over": 0.9837,
+     "over_rate": 0.4674,
+     "always_under": 0.5326,
+     "always_over": 0.4674,
+     "model_over_share": 0.6046,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6829,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "45-50": {
+       "n": 276,
+       "stated": 0.485,
+       "hit": 0.554
+      },
+      "50-55": {
+       "n": 3525,
+       "stated": 0.526,
+       "hit": 0.526
+      },
+      "55-60": {
+       "n": 2652,
+       "stated": 0.572,
+       "hit": 0.562
+      },
+      "60-65": {
+       "n": 1070,
+       "stated": 0.621,
+       "hit": 0.609
+      },
+      "65-70": {
+       "n": 398,
+       "stated": 0.671,
+       "hit": 0.638
+      },
+      "70-75": {
+       "n": 138,
+       "stated": 0.72,
+       "hit": 0.667
+      },
+      "75-80": {
+       "n": 73,
+       "stated": 0.77,
+       "hit": 0.712
+      },
+      "80-85": {
+       "n": 30,
+       "stated": 0.824,
+       "hit": 0.767
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.876,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5573,
+     "hit_same": 0.5514,
+     "l10_hit": 0.5095,
+     "l10_n": 2002,
+     "brier": 0.246,
+     "brier_l10": 0.2579,
+     "cal_slope": 0.5717,
+     "cal_int": 0.0481,
+     "cal_slope_over": 0.8032,
+     "over_rate": 0.4507,
+     "always_under": 0.5493,
+     "always_over": 0.4507,
+     "model_over_share": 0.607,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6855,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "45-50": {
+       "n": 219,
+       "stated": 0.483,
+       "hit": 0.553
+      },
+      "50-55": {
+       "n": 981,
+       "stated": 0.524,
+       "hit": 0.516
+      },
+      "55-60": {
+       "n": 729,
+       "stated": 0.573,
+       "hit": 0.547
+      },
+      "60-65": {
+       "n": 400,
+       "stated": 0.623,
+       "hit": 0.588
+      },
+      "65-70": {
+       "n": 224,
+       "stated": 0.672,
+       "hit": 0.616
+      },
+      "70-75": {
+       "n": 104,
+       "stated": 0.722,
+       "hit": 0.635
+      },
+      "75-80": {
+       "n": 67,
+       "stated": 0.771,
+       "hit": 0.687
+      },
+      "80-85": {
+       "n": 30,
+       "stated": 0.824,
+       "hit": 0.767
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.876,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5588,
+     "hit_same": 0.5622,
+     "l10_hit": 0.5239,
+     "l10_n": 2485,
+     "brier": 0.2453,
+     "brier_l10": 0.2584,
+     "cal_slope": 0.8601,
+     "cal_int": 0.0292,
+     "cal_slope_over": 1.0956,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.5896,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6837,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "45-50": {
+       "n": 56,
+       "stated": 0.497,
+       "hit": 0.554
+      },
+      "50-55": {
+       "n": 1565,
+       "stated": 0.528,
+       "hit": 0.53
+      },
+      "55-60": {
+       "n": 1258,
+       "stated": 0.572,
+       "hit": 0.568
+      },
+      "60-65": {
+       "n": 410,
+       "stated": 0.619,
+       "hit": 0.624
+      },
+      "65-70": {
+       "n": 94,
+       "stated": 0.671,
+       "hit": 0.585
+      },
+      "70-75": {
+       "n": 19,
+       "stated": 0.714,
+       "hit": 0.737
+      },
+      "75-80": {
+       "n": 2,
+       "stated": 0.759,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5664,
+     "hit_same": 0.5539,
+     "l10_hit": 0.5032,
+     "l10_n": 1419,
+     "brier": 0.2427,
+     "brier_l10": 0.2627,
+     "cal_slope": 1.2498,
+     "cal_int": -0.0349,
+     "cal_slope_over": 1.366,
+     "over_rate": 0.4805,
+     "always_under": 0.5195,
+     "always_over": 0.4805,
+     "model_over_share": 0.6267,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6782,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "45-50": {
+       "n": 1,
+       "stated": 0.495,
+       "hit": 1.0
+      },
+      "50-55": {
+       "n": 979,
+       "stated": 0.525,
+       "hit": 0.529
+      },
+      "55-60": {
+       "n": 665,
+       "stated": 0.572,
+       "hit": 0.568
+      },
+      "60-65": {
+       "n": 260,
+       "stated": 0.62,
+       "hit": 0.619
+      },
+      "65-70": {
+       "n": 80,
+       "stated": 0.67,
+       "hit": 0.762
+      },
+      "70-75": {
+       "n": 15,
+       "stated": 0.717,
+       "hit": 0.8
+      },
+      "75-80": {
+       "n": 4,
+       "stated": 0.766,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 6.337,
+     "mae_mean": 6.463,
+     "rmse": 8.016,
+     "mae_l10": 6.424,
+     "rmse_l10": 8.153,
+     "mae_szn": 6.351,
+     "hit": 0.5601,
+     "hit_same": 0.5566,
+     "l10_hit": 0.5141,
+     "l10_n": 5906,
+     "brier": 0.2484,
+     "brier_l10": 0.2593,
+     "cal_slope": 0.5168,
+     "cal_int": -0.0054,
+     "cal_slope_over": 0.6072,
+     "over_rate": 0.4674,
+     "always_under": 0.5326,
+     "always_over": 0.4674,
+     "model_over_share": 0.6046,
+     "mean_actual": 28.733,
+     "mean_proj_mean": 30.295,
+     "logloss": 0.6913,
+     "actual_over_known_mean": 1.005,
+     "reliability": {
+      "50-55": {
+       "n": 2147,
+       "stated": 0.525,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 1968,
+       "stated": 0.574,
+       "hit": 0.534
+      },
+      "60-65": {
+       "n": 1564,
+       "stated": 0.624,
+       "hit": 0.563
+      },
+      "65-70": {
+       "n": 1164,
+       "stated": 0.673,
+       "hit": 0.584
+      },
+      "70-75": {
+       "n": 723,
+       "stated": 0.721,
+       "hit": 0.628
+      },
+      "75-80": {
+       "n": 380,
+       "stated": 0.772,
+       "hit": 0.655
+      },
+      "80-85": {
+       "n": 159,
+       "stated": 0.822,
+       "hit": 0.654
+      },
+      "85-90": {
+       "n": 50,
+       "stated": 0.87,
+       "hit": 0.74
+      },
+      "90-95": {
+       "n": 11,
+       "stated": 0.911,
+       "hit": 0.909
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 6.215,
+     "mae_mean": 6.35,
+     "rmse": 7.863,
+     "mae_l10": 6.282,
+     "rmse_l10": 7.97,
+     "mae_szn": 6.229,
+     "hit": 0.5573,
+     "hit_same": 0.5514,
+     "l10_hit": 0.5095,
+     "l10_n": 2002,
+     "brier": 0.2486,
+     "brier_l10": 0.2579,
+     "cal_slope": 0.5324,
+     "cal_int": -0.0241,
+     "cal_slope_over": 0.6224,
+     "over_rate": 0.4507,
+     "always_under": 0.5493,
+     "always_over": 0.4507,
+     "model_over_share": 0.607,
+     "mean_actual": 28.657,
+     "mean_proj_mean": 30.341,
+     "logloss": 0.6921,
+     "actual_over_known_mean": 1.0097,
+     "reliability": {
+      "50-55": {
+       "n": 736,
+       "stated": 0.526,
+       "hit": 0.5
+      },
+      "55-60": {
+       "n": 670,
+       "stated": 0.573,
+       "hit": 0.536
+      },
+      "60-65": {
+       "n": 508,
+       "stated": 0.624,
+       "hit": 0.579
+      },
+      "65-70": {
+       "n": 387,
+       "stated": 0.672,
+       "hit": 0.576
+      },
+      "70-75": {
+       "n": 246,
+       "stated": 0.721,
+       "hit": 0.626
+      },
+      "75-80": {
+       "n": 137,
+       "stated": 0.773,
+       "hit": 0.65
+      },
+      "80-85": {
+       "n": 52,
+       "stated": 0.822,
+       "hit": 0.692
+      },
+      "85-90": {
+       "n": 18,
+       "stated": 0.871,
+       "hit": 0.611
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.911,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5588,
+     "hit_same": 0.5622,
+     "l10_hit": 0.5239,
+     "l10_n": 2485,
+     "brier": 0.2497,
+     "brier_l10": 0.2584,
+     "cal_slope": 0.451,
+     "cal_int": 0.0196,
+     "cal_slope_over": 0.5522,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.5896,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6942,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "50-55": {
+       "n": 858,
+       "stated": 0.525,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 827,
+       "stated": 0.575,
+       "hit": 0.538
+      },
+      "60-65": {
+       "n": 672,
+       "stated": 0.624,
+       "hit": 0.548
+      },
+      "65-70": {
+       "n": 512,
+       "stated": 0.673,
+       "hit": 0.596
+      },
+      "70-75": {
+       "n": 304,
+       "stated": 0.721,
+       "hit": 0.632
+      },
+      "75-80": {
+       "n": 153,
+       "stated": 0.77,
+       "hit": 0.654
+      },
+      "80-85": {
+       "n": 58,
+       "stated": 0.82,
+       "hit": 0.534
+      },
+      "85-90": {
+       "n": 18,
+       "stated": 0.868,
+       "hit": 0.833
+      },
+      "90-95": {
+       "n": 2,
+       "stated": 0.904,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5664,
+     "hit_same": 0.5539,
+     "l10_hit": 0.5032,
+     "l10_n": 1419,
+     "brier": 0.246,
+     "brier_l10": 0.2627,
+     "cal_slope": 0.5955,
+     "cal_int": -0.0162,
+     "cal_slope_over": 0.6788,
+     "over_rate": 0.4805,
+     "always_under": 0.5195,
+     "always_over": 0.4805,
+     "model_over_share": 0.6267,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6854,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "50-55": {
+       "n": 553,
+       "stated": 0.524,
+       "hit": 0.537
+      },
+      "55-60": {
+       "n": 471,
+       "stated": 0.574,
+       "hit": 0.524
+      },
+      "60-65": {
+       "n": 384,
+       "stated": 0.624,
+       "hit": 0.568
+      },
+      "65-70": {
+       "n": 265,
+       "stated": 0.673,
+       "hit": 0.574
+      },
+      "70-75": {
+       "n": 173,
+       "stated": 0.722,
+       "hit": 0.624
+      },
+      "75-80": {
+       "n": 90,
+       "stated": 0.774,
+       "hit": 0.667
+      },
+      "80-85": {
+       "n": 49,
+       "stated": 0.823,
+       "hit": 0.755
+      },
+      "85-90": {
+       "n": 14,
+       "stated": 0.869,
+       "hit": 0.786
+      },
+      "90-95": {
+       "n": 5,
+       "stated": 0.914,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 6.441,
+     "mae_mean": 6.568,
+     "rmse": 8.137,
+     "mae_l10": 6.488,
+     "rmse_l10": 8.258,
+     "mae_szn": 6.42,
+     "hit": 0.5588,
+     "hit_same": 0.5622,
+     "l10_hit": 0.5239,
+     "l10_n": 2485,
+     "brier": 0.245,
+     "brier_l10": 0.2584,
+     "cal_slope": 0.8472,
+     "cal_int": 0.0401,
+     "cal_slope_over": 1.1002,
+     "over_rate": 0.4733,
+     "always_under": 0.5267,
+     "always_over": 0.4733,
+     "model_over_share": 0.5896,
+     "mean_actual": 28.677,
+     "mean_proj_mean": 30.203,
+     "logloss": 0.6831,
+     "actual_over_known_mean": 1.0065,
+     "reliability": {
+      "45-50": {
+       "n": 188,
+       "stated": 0.497,
+       "hit": 0.559
+      },
+      "50-55": {
+       "n": 1550,
+       "stated": 0.524,
+       "hit": 0.524
+      },
+      "55-60": {
+       "n": 1048,
+       "stated": 0.572,
+       "hit": 0.572
+      },
+      "60-65": {
+       "n": 472,
+       "stated": 0.62,
+       "hit": 0.621
+      },
+      "65-70": {
+       "n": 117,
+       "stated": 0.669,
+       "hit": 0.607
+      },
+      "70-75": {
+       "n": 26,
+       "stated": 0.719,
+       "hit": 0.731
+      },
+      "75-80": {
+       "n": 3,
+       "stated": 0.759,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.0241,
+      "b": 0.5324,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 6.328,
+     "mae_mean": 6.441,
+     "rmse": 8.018,
+     "mae_l10": 6.511,
+     "rmse_l10": 8.22,
+     "mae_szn": 6.401,
+     "hit": 0.5664,
+     "hit_same": 0.5539,
+     "l10_hit": 0.5032,
+     "l10_n": 1419,
+     "brier": 0.2428,
+     "brier_l10": 0.2627,
+     "cal_slope": 1.2706,
+     "cal_int": -0.0192,
+     "cal_slope_over": 1.4387,
+     "over_rate": 0.4805,
+     "always_under": 0.5195,
+     "always_over": 0.4805,
+     "model_over_share": 0.6267,
+     "mean_actual": 28.933,
+     "mean_proj_mean": 30.388,
+     "logloss": 0.6784,
+     "actual_over_known_mean": 0.9962,
+     "reliability": {
+      "50-55": {
+       "n": 1060,
+       "stated": 0.524,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 623,
+       "stated": 0.571,
+       "hit": 0.575
+      },
+      "60-65": {
+       "n": 233,
+       "stated": 0.619,
+       "hit": 0.618
+      },
+      "65-70": {
+       "n": 72,
+       "stated": 0.669,
+       "hit": 0.792
+      },
+      "70-75": {
+       "n": 14,
+       "stated": 0.719,
+       "hit": 0.786
+      },
+      "75-80": {
+       "n": 2,
+       "stated": 0.768,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": 0.0024,
+      "b": 0.4687,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "strict": false
+  },
+  "hs_m12": {
+   "l10": {
+    "all": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.567,
+     "hit_same": 0.5717,
+     "l10_hit": 0.5254,
+     "l10_n": 5512,
+     "brier": 0.2428,
+     "brier_l10": 0.2554,
+     "cal_slope": 0.9529,
+     "cal_int": -0.0098,
+     "cal_slope_over": 1.0775,
+     "over_rate": 0.4566,
+     "always_under": 0.5434,
+     "always_over": 0.4566,
+     "model_over_share": 0.5823,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6786,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "45-50": {
+       "n": 277,
+       "stated": 0.491,
+       "hit": 0.48
+      },
+      "50-55": {
+       "n": 2997,
+       "stated": 0.53,
+       "hit": 0.518
+      },
+      "55-60": {
+       "n": 2874,
+       "stated": 0.573,
+       "hit": 0.576
+      },
+      "60-65": {
+       "n": 1350,
+       "stated": 0.621,
+       "hit": 0.62
+      },
+      "65-70": {
+       "n": 417,
+       "stated": 0.672,
+       "hit": 0.676
+      },
+      "70-75": {
+       "n": 170,
+       "stated": 0.721,
+       "hit": 0.688
+      },
+      "75-80": {
+       "n": 53,
+       "stated": 0.771,
+       "hit": 0.642
+      },
+      "80-85": {
+       "n": 18,
+       "stated": 0.816,
+       "hit": 0.667
+      },
+      "85-90": {
+       "n": 9,
+       "stated": 0.868,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.914,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5653,
+     "hit_same": 0.5719,
+     "l10_hit": 0.512,
+     "l10_n": 1955,
+     "brier": 0.2459,
+     "brier_l10": 0.2581,
+     "cal_slope": 0.5306,
+     "cal_int": 0.0736,
+     "cal_slope_over": 0.8272,
+     "over_rate": 0.4315,
+     "always_under": 0.5685,
+     "always_over": 0.4315,
+     "model_over_share": 0.579,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6849,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 831,
+       "stated": 0.533,
+       "hit": 0.537
+      },
+      "55-60": {
+       "n": 1067,
+       "stated": 0.573,
+       "hit": 0.558
+      },
+      "60-65": {
+       "n": 525,
+       "stated": 0.621,
+       "hit": 0.579
+      },
+      "65-70": {
+       "n": 175,
+       "stated": 0.672,
+       "hit": 0.623
+      },
+      "70-75": {
+       "n": 96,
+       "stated": 0.722,
+       "hit": 0.646
+      },
+      "75-80": {
+       "n": 39,
+       "stated": 0.773,
+       "hit": 0.59
+      },
+      "80-85": {
+       "n": 15,
+       "stated": 0.814,
+       "hit": 0.667
+      },
+      "85-90": {
+       "n": 9,
+       "stated": 0.868,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.914,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5626,
+     "hit_same": 0.571,
+     "l10_hit": 0.5253,
+     "l10_n": 2254,
+     "brier": 0.2431,
+     "brier_l10": 0.255,
+     "cal_slope": 1.4655,
+     "cal_int": -0.1342,
+     "cal_slope_over": 1.2705,
+     "over_rate": 0.4621,
+     "always_under": 0.5379,
+     "always_over": 0.4621,
+     "model_over_share": 0.5875,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6791,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "45-50": {
+       "n": 4,
+       "stated": 0.496,
+       "hit": 0.5
+      },
+      "50-55": {
+       "n": 1448,
+       "stated": 0.531,
+       "hit": 0.51
+      },
+      "55-60": {
+       "n": 1303,
+       "stated": 0.572,
+       "hit": 0.579
+      },
+      "60-65": {
+       "n": 529,
+       "stated": 0.62,
+       "hit": 0.628
+      },
+      "65-70": {
+       "n": 108,
+       "stated": 0.671,
+       "hit": 0.722
+      },
+      "70-75": {
+       "n": 11,
+       "stated": 0.718,
+       "hit": 0.727
+      },
+      "75-80": {
+       "n": 1,
+       "stated": 0.76,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5768,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5457,
+     "l10_n": 1303,
+     "brier": 0.2383,
+     "brier_l10": 0.2524,
+     "cal_slope": 1.3025,
+     "cal_int": -0.0257,
+     "cal_slope_over": 1.3454,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.5778,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6691,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "45-50": {
+       "n": 273,
+       "stated": 0.491,
+       "hit": 0.48
+      },
+      "50-55": {
+       "n": 718,
+       "stated": 0.525,
+       "hit": 0.51
+      },
+      "55-60": {
+       "n": 504,
+       "stated": 0.573,
+       "hit": 0.603
+      },
+      "60-65": {
+       "n": 296,
+       "stated": 0.622,
+       "hit": 0.679
+      },
+      "65-70": {
+       "n": 134,
+       "stated": 0.672,
+       "hit": 0.709
+      },
+      "70-75": {
+       "n": 63,
+       "stated": 0.721,
+       "hit": 0.746
+      },
+      "75-80": {
+       "n": 13,
+       "stated": 0.765,
+       "hit": 0.769
+      },
+      "80-85": {
+       "n": 3,
+       "stated": 0.824,
+       "hit": 0.667
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.567,
+     "hit_same": 0.5717,
+     "l10_hit": 0.5254,
+     "l10_n": 5512,
+     "brier": 0.245,
+     "brier_l10": 0.2554,
+     "cal_slope": 0.6409,
+     "cal_int": -0.0284,
+     "cal_slope_over": 0.6964,
+     "over_rate": 0.4566,
+     "always_under": 0.5434,
+     "always_over": 0.4566,
+     "model_over_share": 0.5823,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6838,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "50-55": {
+       "n": 2214,
+       "stated": 0.524,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 2023,
+       "stated": 0.575,
+       "hit": 0.527
+      },
+      "60-65": {
+       "n": 1535,
+       "stated": 0.624,
+       "hit": 0.591
+      },
+      "65-70": {
+       "n": 1128,
+       "stated": 0.674,
+       "hit": 0.594
+      },
+      "70-75": {
+       "n": 736,
+       "stated": 0.723,
+       "hit": 0.659
+      },
+      "75-80": {
+       "n": 327,
+       "stated": 0.772,
+       "hit": 0.667
+      },
+      "80-85": {
+       "n": 156,
+       "stated": 0.821,
+       "hit": 0.712
+      },
+      "85-90": {
+       "n": 43,
+       "stated": 0.869,
+       "hit": 0.767
+      },
+      "90-95": {
+       "n": 4,
+       "stated": 0.915,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5653,
+     "hit_same": 0.5719,
+     "l10_hit": 0.512,
+     "l10_n": 1955,
+     "brier": 0.2487,
+     "brier_l10": 0.2581,
+     "cal_slope": 0.4058,
+     "cal_int": 0.0733,
+     "cal_slope_over": 0.6193,
+     "over_rate": 0.4315,
+     "always_under": 0.5685,
+     "always_over": 0.4315,
+     "model_over_share": 0.579,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6918,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 752,
+       "stated": 0.525,
+       "hit": 0.537
+      },
+      "55-60": {
+       "n": 679,
+       "stated": 0.575,
+       "hit": 0.529
+      },
+      "60-65": {
+       "n": 533,
+       "stated": 0.624,
+       "hit": 0.593
+      },
+      "65-70": {
+       "n": 376,
+       "stated": 0.674,
+       "hit": 0.569
+      },
+      "70-75": {
+       "n": 253,
+       "stated": 0.724,
+       "hit": 0.632
+      },
+      "75-80": {
+       "n": 103,
+       "stated": 0.772,
+       "hit": 0.612
+      },
+      "80-85": {
+       "n": 39,
+       "stated": 0.819,
+       "hit": 0.641
+      },
+      "85-90": {
+       "n": 22,
+       "stated": 0.872,
+       "hit": 0.773
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.914,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5626,
+     "hit_same": 0.571,
+     "l10_hit": 0.5253,
+     "l10_n": 2254,
+     "brier": 0.2454,
+     "brier_l10": 0.255,
+     "cal_slope": 0.676,
+     "cal_int": -0.0548,
+     "cal_slope_over": 0.6958,
+     "over_rate": 0.4621,
+     "always_under": 0.5379,
+     "always_over": 0.4621,
+     "model_over_share": 0.5875,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6845,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 943,
+       "stated": 0.524,
+       "hit": 0.494
+      },
+      "55-60": {
+       "n": 856,
+       "stated": 0.574,
+       "hit": 0.546
+      },
+      "60-65": {
+       "n": 637,
+       "stated": 0.624,
+       "hit": 0.579
+      },
+      "65-70": {
+       "n": 472,
+       "stated": 0.674,
+       "hit": 0.593
+      },
+      "70-75": {
+       "n": 297,
+       "stated": 0.723,
+       "hit": 0.657
+      },
+      "75-80": {
+       "n": 128,
+       "stated": 0.771,
+       "hit": 0.664
+      },
+      "80-85": {
+       "n": 58,
+       "stated": 0.82,
+       "hit": 0.741
+      },
+      "85-90": {
+       "n": 13,
+       "stated": 0.865,
+       "hit": 0.769
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5768,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5457,
+     "l10_n": 1303,
+     "brier": 0.2393,
+     "brier_l10": 0.2524,
+     "cal_slope": 0.8885,
+     "cal_int": -0.1183,
+     "cal_slope_over": 0.7906,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.5778,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6715,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "50-55": {
+       "n": 519,
+       "stated": 0.524,
+       "hit": 0.513
+      },
+      "55-60": {
+       "n": 488,
+       "stated": 0.575,
+       "hit": 0.492
+      },
+      "60-65": {
+       "n": 365,
+       "stated": 0.623,
+       "hit": 0.608
+      },
+      "65-70": {
+       "n": 280,
+       "stated": 0.674,
+       "hit": 0.629
+      },
+      "70-75": {
+       "n": 186,
+       "stated": 0.722,
+       "hit": 0.699
+      },
+      "75-80": {
+       "n": 96,
+       "stated": 0.773,
+       "hit": 0.729
+      },
+      "80-85": {
+       "n": 59,
+       "stated": 0.822,
+       "hit": 0.729
+      },
+      "85-90": {
+       "n": 8,
+       "stated": 0.868,
+       "hit": 0.75
+      },
+      "90-95": {
+       "n": 3,
+       "stated": 0.916,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5626,
+     "hit_same": 0.571,
+     "l10_hit": 0.5253,
+     "l10_n": 2254,
+     "brier": 0.2433,
+     "brier_l10": 0.255,
+     "cal_slope": 1.6659,
+     "cal_int": -0.1769,
+     "cal_slope_over": 1.3195,
+     "over_rate": 0.4621,
+     "always_under": 0.5379,
+     "always_over": 0.4621,
+     "model_over_share": 0.5875,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6795,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 1425,
+       "stated": 0.533,
+       "hit": 0.505
+      },
+      "55-60": {
+       "n": 1435,
+       "stated": 0.571,
+       "hit": 0.584
+      },
+      "60-65": {
+       "n": 453,
+       "stated": 0.618,
+       "hit": 0.642
+      },
+      "65-70": {
+       "n": 87,
+       "stated": 0.665,
+       "hit": 0.713
+      },
+      "70-75": {
+       "n": 4,
+       "stated": 0.706,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": 0.0733,
+      "b": 0.4058,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5768,
+     "hit_same": 0.5725,
+     "l10_hit": 0.5457,
+     "l10_n": 1303,
+     "brier": 0.2386,
+     "brier_l10": 0.2524,
+     "cal_slope": 1.4737,
+     "cal_int": -0.0492,
+     "cal_slope_over": 1.4706,
+     "over_rate": 0.482,
+     "always_under": 0.518,
+     "always_over": 0.482,
+     "model_over_share": 0.5778,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6697,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "45-50": {
+       "n": 212,
+       "stated": 0.494,
+       "hit": 0.495
+      },
+      "50-55": {
+       "n": 808,
+       "stated": 0.524,
+       "hit": 0.504
+      },
+      "55-60": {
+       "n": 530,
+       "stated": 0.573,
+       "hit": 0.611
+      },
+      "60-65": {
+       "n": 290,
+       "stated": 0.622,
+       "hit": 0.69
+      },
+      "65-70": {
+       "n": 115,
+       "stated": 0.672,
+       "hit": 0.713
+      },
+      "70-75": {
+       "n": 43,
+       "stated": 0.715,
+       "hit": 0.767
+      },
+      "75-80": {
+       "n": 5,
+       "stated": 0.776,
+       "hit": 0.8
+      },
+      "80-85": {
+       "n": 1,
+       "stated": 0.821,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": -0.0469,
+      "b": 0.6029,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "blend": {
+    "all": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.5524,
+     "hit_same": 0.5582,
+     "l10_hit": 0.5143,
+     "l10_n": 5645,
+     "brier": 0.2456,
+     "brier_l10": 0.2578,
+     "cal_slope": 0.8149,
+     "cal_int": 0.0161,
+     "cal_slope_over": 1.0299,
+     "over_rate": 0.458,
+     "always_under": 0.542,
+     "always_over": 0.458,
+     "model_over_share": 0.5926,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6843,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "45-50": {
+       "n": 309,
+       "stated": 0.497,
+       "hit": 0.502
+      },
+      "50-55": {
+       "n": 3944,
+       "stated": 0.525,
+       "hit": 0.519
+      },
+      "55-60": {
+       "n": 2528,
+       "stated": 0.572,
+       "hit": 0.574
+      },
+      "60-65": {
+       "n": 946,
+       "stated": 0.62,
+       "hit": 0.601
+      },
+      "65-70": {
+       "n": 273,
+       "stated": 0.672,
+       "hit": 0.652
+      },
+      "70-75": {
+       "n": 106,
+       "stated": 0.722,
+       "hit": 0.642
+      },
+      "75-80": {
+       "n": 37,
+       "stated": 0.774,
+       "hit": 0.622
+      },
+      "80-85": {
+       "n": 16,
+       "stated": 0.816,
+       "hit": 0.75
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.868,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5511,
+     "hit_same": 0.5574,
+     "l10_hit": 0.5018,
+     "l10_n": 1977,
+     "brier": 0.2473,
+     "brier_l10": 0.2598,
+     "cal_slope": 0.5814,
+     "cal_int": 0.0211,
+     "cal_slope_over": 0.8051,
+     "over_rate": 0.434,
+     "always_under": 0.566,
+     "always_over": 0.434,
+     "model_over_share": 0.5892,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6878,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 1105,
+       "stated": 0.528,
+       "hit": 0.518
+      },
+      "55-60": {
+       "n": 931,
+       "stated": 0.572,
+       "hit": 0.557
+      },
+      "60-65": {
+       "n": 418,
+       "stated": 0.621,
+       "hit": 0.567
+      },
+      "65-70": {
+       "n": 153,
+       "stated": 0.673,
+       "hit": 0.601
+      },
+      "70-75": {
+       "n": 92,
+       "stated": 0.722,
+       "hit": 0.641
+      },
+      "75-80": {
+       "n": 36,
+       "stated": 0.774,
+       "hit": 0.611
+      },
+      "80-85": {
+       "n": 16,
+       "stated": 0.816,
+       "hit": 0.75
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.868,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5532,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5184,
+     "l10_n": 2315,
+     "brier": 0.2455,
+     "brier_l10": 0.2571,
+     "cal_slope": 1.043,
+     "cal_int": 0.0061,
+     "cal_slope_over": 1.2662,
+     "over_rate": 0.4639,
+     "always_under": 0.5361,
+     "always_over": 0.4639,
+     "model_over_share": 0.5934,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.684,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "45-50": {
+       "n": 157,
+       "stated": 0.498,
+       "hit": 0.516
+      },
+      "50-55": {
+       "n": 1820,
+       "stated": 0.524,
+       "hit": 0.526
+      },
+      "55-60": {
+       "n": 1028,
+       "stated": 0.571,
+       "hit": 0.577
+      },
+      "60-65": {
+       "n": 325,
+       "stated": 0.619,
+       "hit": 0.612
+      },
+      "65-70": {
+       "n": 69,
+       "stated": 0.67,
+       "hit": 0.71
+      },
+      "70-75": {
+       "n": 5,
+       "stated": 0.717,
+       "hit": 0.6
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5529,
+     "hit_same": 0.5565,
+     "l10_hit": 0.5255,
+     "l10_n": 1353,
+     "brier": 0.2434,
+     "brier_l10": 0.2565,
+     "cal_slope": 1.5172,
+     "cal_int": -0.0892,
+     "cal_slope_over": 1.428,
+     "over_rate": 0.481,
+     "always_under": 0.519,
+     "always_over": 0.481,
+     "model_over_share": 0.5958,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6798,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "45-50": {
+       "n": 152,
+       "stated": 0.495,
+       "hit": 0.487
+      },
+      "50-55": {
+       "n": 1019,
+       "stated": 0.524,
+       "hit": 0.508
+      },
+      "55-60": {
+       "n": 569,
+       "stated": 0.571,
+       "hit": 0.596
+      },
+      "60-65": {
+       "n": 203,
+       "stated": 0.62,
+       "hit": 0.655
+      },
+      "65-70": {
+       "n": 51,
+       "stated": 0.671,
+       "hit": 0.725
+      },
+      "70-75": {
+       "n": 9,
+       "stated": 0.715,
+       "hit": 0.667
+      },
+      "75-80": {
+       "n": 1,
+       "stated": 0.787,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.5524,
+     "hit_same": 0.5582,
+     "l10_hit": 0.5143,
+     "l10_n": 5645,
+     "brier": 0.2486,
+     "brier_l10": 0.2578,
+     "cal_slope": 0.5634,
+     "cal_int": -0.0326,
+     "cal_slope_over": 0.6247,
+     "over_rate": 0.458,
+     "always_under": 0.542,
+     "always_over": 0.458,
+     "model_over_share": 0.5926,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6913,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "50-55": {
+       "n": 2367,
+       "stated": 0.524,
+       "hit": 0.506
+      },
+      "55-60": {
+       "n": 2136,
+       "stated": 0.574,
+       "hit": 0.528
+      },
+      "60-65": {
+       "n": 1609,
+       "stated": 0.623,
+       "hit": 0.575
+      },
+      "65-70": {
+       "n": 1045,
+       "stated": 0.673,
+       "hit": 0.584
+      },
+      "70-75": {
+       "n": 609,
+       "stated": 0.723,
+       "hit": 0.632
+      },
+      "75-80": {
+       "n": 258,
+       "stated": 0.772,
+       "hit": 0.655
+      },
+      "80-85": {
+       "n": 114,
+       "stated": 0.821,
+       "hit": 0.675
+      },
+      "85-90": {
+       "n": 27,
+       "stated": 0.869,
+       "hit": 0.741
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.931,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5511,
+     "hit_same": 0.5574,
+     "l10_hit": 0.5018,
+     "l10_n": 1977,
+     "brier": 0.2505,
+     "brier_l10": 0.2598,
+     "cal_slope": 0.4571,
+     "cal_int": 0.0028,
+     "cal_slope_over": 0.597,
+     "over_rate": 0.434,
+     "always_under": 0.566,
+     "always_over": 0.434,
+     "model_over_share": 0.5892,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6953,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 778,
+       "stated": 0.524,
+       "hit": 0.519
+      },
+      "55-60": {
+       "n": 723,
+       "stated": 0.574,
+       "hit": 0.519
+      },
+      "60-65": {
+       "n": 544,
+       "stated": 0.623,
+       "hit": 0.572
+      },
+      "65-70": {
+       "n": 347,
+       "stated": 0.674,
+       "hit": 0.568
+      },
+      "70-75": {
+       "n": 223,
+       "stated": 0.724,
+       "hit": 0.632
+      },
+      "75-80": {
+       "n": 88,
+       "stated": 0.772,
+       "hit": 0.625
+      },
+      "80-85": {
+       "n": 39,
+       "stated": 0.82,
+       "hit": 0.641
+      },
+      "85-90": {
+       "n": 16,
+       "stated": 0.872,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5532,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5184,
+     "l10_n": 2315,
+     "brier": 0.2489,
+     "brier_l10": 0.2571,
+     "cal_slope": 0.5183,
+     "cal_int": -0.0067,
+     "cal_slope_over": 0.6061,
+     "over_rate": 0.4639,
+     "always_under": 0.5361,
+     "always_over": 0.4639,
+     "model_over_share": 0.5934,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6919,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 1008,
+       "stated": 0.523,
+       "hit": 0.507
+      },
+      "55-60": {
+       "n": 877,
+       "stated": 0.574,
+       "hit": 0.54
+      },
+      "60-65": {
+       "n": 673,
+       "stated": 0.623,
+       "hit": 0.562
+      },
+      "65-70": {
+       "n": 442,
+       "stated": 0.673,
+       "hit": 0.593
+      },
+      "70-75": {
+       "n": 248,
+       "stated": 0.722,
+       "hit": 0.617
+      },
+      "75-80": {
+       "n": 105,
+       "stated": 0.771,
+       "hit": 0.657
+      },
+      "80-85": {
+       "n": 44,
+       "stated": 0.82,
+       "hit": 0.705
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.864,
+       "hit": 0.714
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5529,
+     "hit_same": 0.5565,
+     "l10_hit": 0.5255,
+     "l10_n": 1353,
+     "brier": 0.2455,
+     "brier_l10": 0.2565,
+     "cal_slope": 0.8018,
+     "cal_int": -0.1295,
+     "cal_slope_over": 0.6933,
+     "over_rate": 0.481,
+     "always_under": 0.519,
+     "always_over": 0.481,
+     "model_over_share": 0.5958,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6846,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "50-55": {
+       "n": 581,
+       "stated": 0.524,
+       "hit": 0.485
+      },
+      "55-60": {
+       "n": 536,
+       "stated": 0.575,
+       "hit": 0.519
+      },
+      "60-65": {
+       "n": 392,
+       "stated": 0.623,
+       "hit": 0.602
+      },
+      "65-70": {
+       "n": 256,
+       "stated": 0.673,
+       "hit": 0.59
+      },
+      "70-75": {
+       "n": 138,
+       "stated": 0.722,
+       "hit": 0.659
+      },
+      "75-80": {
+       "n": 65,
+       "stated": 0.771,
+       "hit": 0.692
+      },
+      "80-85": {
+       "n": 31,
+       "stated": 0.824,
+       "hit": 0.677
+      },
+      "85-90": {
+       "n": 4,
+       "stated": 0.869,
+       "hit": 0.75
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.931,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5532,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5184,
+     "l10_n": 2315,
+     "brier": 0.2454,
+     "brier_l10": 0.2571,
+     "cal_slope": 1.1339,
+     "cal_int": -0.0099,
+     "cal_slope_over": 1.314,
+     "over_rate": 0.4639,
+     "always_under": 0.5361,
+     "always_over": 0.4639,
+     "model_over_share": 0.5934,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6839,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 2006,
+       "stated": 0.524,
+       "hit": 0.528
+      },
+      "55-60": {
+       "n": 1047,
+       "stated": 0.571,
+       "hit": 0.571
+      },
+      "60-65": {
+       "n": 285,
+       "stated": 0.618,
+       "hit": 0.632
+      },
+      "65-70": {
+       "n": 64,
+       "stated": 0.666,
+       "hit": 0.672
+      },
+      "70-75": {
+       "n": 2,
+       "stated": 0.711,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": 0.0028,
+      "b": 0.4571,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5529,
+     "hit_same": 0.5565,
+     "l10_hit": 0.5255,
+     "l10_n": 1353,
+     "brier": 0.2436,
+     "brier_l10": 0.2565,
+     "cal_slope": 1.634,
+     "cal_int": -0.0956,
+     "cal_slope_over": 1.5211,
+     "over_rate": 0.481,
+     "always_under": 0.519,
+     "always_over": 0.481,
+     "model_over_share": 0.5958,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6801,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "45-50": {
+       "n": 142,
+       "stated": 0.497,
+       "hit": 0.451
+      },
+      "50-55": {
+       "n": 1078,
+       "stated": 0.524,
+       "hit": 0.515
+      },
+      "55-60": {
+       "n": 560,
+       "stated": 0.571,
+       "hit": 0.602
+      },
+      "60-65": {
+       "n": 177,
+       "stated": 0.619,
+       "hit": 0.667
+      },
+      "65-70": {
+       "n": 43,
+       "stated": 0.671,
+       "hit": 0.698
+      },
+      "70-75": {
+       "n": 3,
+       "stated": 0.718,
+       "hit": 1.0
+      },
+      "75-80": {
+       "n": 1,
+       "stated": 0.779,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": -0.0207,
+      "b": 0.4907,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "szn": {
+    "all": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.5545,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5287,
+     "l10_n": 5932,
+     "brier": 0.2465,
+     "brier_l10": 0.2581,
+     "cal_slope": 0.6216,
+     "cal_int": 0.0762,
+     "cal_slope_over": 1.0055,
+     "over_rate": 0.4559,
+     "always_under": 0.5441,
+     "always_over": 0.4559,
+     "model_over_share": 0.5889,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6861,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "50-55": {
+       "n": 4411,
+       "stated": 0.527,
+       "hit": 0.53
+      },
+      "55-60": {
+       "n": 2716,
+       "stated": 0.571,
+       "hit": 0.575
+      },
+      "60-65": {
+       "n": 703,
+       "stated": 0.619,
+       "hit": 0.599
+      },
+      "65-70": {
+       "n": 187,
+       "stated": 0.67,
+       "hit": 0.578
+      },
+      "70-75": {
+       "n": 98,
+       "stated": 0.723,
+       "hit": 0.643
+      },
+      "75-80": {
+       "n": 30,
+       "stated": 0.773,
+       "hit": 0.6
+      },
+      "80-85": {
+       "n": 14,
+       "stated": 0.815,
+       "hit": 0.714
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.868,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5446,
+     "hit_same": 0.5513,
+     "l10_hit": 0.5069,
+     "l10_n": 2026,
+     "brier": 0.2487,
+     "brier_l10": 0.2606,
+     "cal_slope": 0.5002,
+     "cal_int": 0.0291,
+     "cal_slope_over": 0.7658,
+     "over_rate": 0.4293,
+     "always_under": 0.5707,
+     "always_over": 0.4293,
+     "model_over_share": 0.5968,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6907,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 1192,
+       "stated": 0.529,
+       "hit": 0.516
+      },
+      "55-60": {
+       "n": 958,
+       "stated": 0.571,
+       "hit": 0.562
+      },
+      "60-65": {
+       "n": 331,
+       "stated": 0.621,
+       "hit": 0.559
+      },
+      "65-70": {
+       "n": 130,
+       "stated": 0.673,
+       "hit": 0.523
+      },
+      "70-75": {
+       "n": 96,
+       "stated": 0.722,
+       "hit": 0.635
+      },
+      "75-80": {
+       "n": 30,
+       "stated": 0.773,
+       "hit": 0.6
+      },
+      "80-85": {
+       "n": 14,
+       "stated": 0.815,
+       "hit": 0.714
+      },
+      "85-90": {
+       "n": 7,
+       "stated": 0.868,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5541,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5331,
+     "l10_n": 2435,
+     "brier": 0.2462,
+     "brier_l10": 0.2573,
+     "cal_slope": 0.9025,
+     "cal_int": 0.0482,
+     "cal_slope_over": 1.2744,
+     "over_rate": 0.4586,
+     "always_under": 0.5414,
+     "always_over": 0.4586,
+     "model_over_share": 0.5761,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6855,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 2094,
+       "stated": 0.525,
+       "hit": 0.534
+      },
+      "55-60": {
+       "n": 1044,
+       "stated": 0.57,
+       "hit": 0.575
+      },
+      "60-65": {
+       "n": 226,
+       "stated": 0.617,
+       "hit": 0.606
+      },
+      "65-70": {
+       "n": 39,
+       "stated": 0.664,
+       "hit": 0.744
+      },
+      "70-75": {
+       "n": 1,
+       "stated": 0.71,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true
+    },
+    "holdout": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5689,
+     "hit_same": 0.5717,
+     "l10_hit": 0.5513,
+     "l10_n": 1471,
+     "brier": 0.2438,
+     "brier_l10": 0.2559,
+     "cal_slope": 1.3914,
+     "cal_int": -0.009,
+     "cal_slope_over": 1.5123,
+     "over_rate": 0.488,
+     "always_under": 0.512,
+     "always_over": 0.488,
+     "model_over_share": 0.5998,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6806,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "50-55": {
+       "n": 1125,
+       "stated": 0.529,
+       "hit": 0.538
+      },
+      "55-60": {
+       "n": 714,
+       "stated": 0.57,
+       "hit": 0.594
+      },
+      "60-65": {
+       "n": 146,
+       "stated": 0.617,
+       "hit": 0.678
+      },
+      "65-70": {
+       "n": 18,
+       "stated": 0.669,
+       "hit": 0.611
+      },
+      "70-75": {
+       "n": 1,
+       "stated": 0.746,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "all_raw": {
+     "n": 8166,
+     "mae": 3.946,
+     "mae_mean": 4.018,
+     "rmse": 4.974,
+     "mae_l10": 3.99,
+     "rmse_l10": 5.078,
+     "mae_szn": 3.949,
+     "hit": 0.5545,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5287,
+     "l10_n": 5932,
+     "brier": 0.2495,
+     "brier_l10": 0.2581,
+     "cal_slope": 0.4347,
+     "cal_int": 0.0368,
+     "cal_slope_over": 0.5984,
+     "over_rate": 0.4559,
+     "always_under": 0.5441,
+     "always_over": 0.4559,
+     "model_over_share": 0.5889,
+     "mean_actual": 14.716,
+     "mean_proj_mean": 15.652,
+     "logloss": 0.6932,
+     "actual_over_known_mean": 0.9967,
+     "reliability": {
+      "50-55": {
+       "n": 2434,
+       "stated": 0.524,
+       "hit": 0.526
+      },
+      "55-60": {
+       "n": 2214,
+       "stated": 0.574,
+       "hit": 0.528
+      },
+      "60-65": {
+       "n": 1600,
+       "stated": 0.623,
+       "hit": 0.581
+      },
+      "65-70": {
+       "n": 994,
+       "stated": 0.673,
+       "hit": 0.566
+      },
+      "70-75": {
+       "n": 577,
+       "stated": 0.722,
+       "hit": 0.624
+      },
+      "75-80": {
+       "n": 229,
+       "stated": 0.771,
+       "hit": 0.633
+      },
+      "80-85": {
+       "n": 94,
+       "stated": 0.821,
+       "hit": 0.649
+      },
+      "85-90": {
+       "n": 23,
+       "stated": 0.87,
+       "hit": 0.739
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.931,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "dev_raw": {
+     "n": 2758,
+     "mae": 4.003,
+     "mae_mean": 4.093,
+     "rmse": 5.004,
+     "mae_l10": 4.024,
+     "rmse_l10": 5.085,
+     "mae_szn": 3.988,
+     "hit": 0.5446,
+     "hit_same": 0.5513,
+     "l10_hit": 0.5069,
+     "l10_n": 2026,
+     "brier": 0.2521,
+     "brier_l10": 0.2606,
+     "cal_slope": 0.4171,
+     "cal_int": -0.002,
+     "cal_slope_over": 0.5673,
+     "over_rate": 0.4293,
+     "always_under": 0.5707,
+     "always_over": 0.4293,
+     "model_over_share": 0.5968,
+     "mean_actual": 14.507,
+     "mean_proj_mean": 15.661,
+     "logloss": 0.6987,
+     "actual_over_known_mean": 0.9908,
+     "reliability": {
+      "50-55": {
+       "n": 795,
+       "stated": 0.525,
+       "hit": 0.517
+      },
+      "55-60": {
+       "n": 758,
+       "stated": 0.574,
+       "hit": 0.521
+      },
+      "60-65": {
+       "n": 530,
+       "stated": 0.623,
+       "hit": 0.56
+      },
+      "65-70": {
+       "n": 321,
+       "stated": 0.674,
+       "hit": 0.558
+      },
+      "70-75": {
+       "n": 219,
+       "stated": 0.724,
+       "hit": 0.612
+      },
+      "75-80": {
+       "n": 82,
+       "stated": 0.772,
+       "hit": 0.646
+      },
+      "80-85": {
+       "n": 37,
+       "stated": 0.819,
+       "hit": 0.568
+      },
+      "85-90": {
+       "n": 16,
+       "stated": 0.872,
+       "hit": 0.75
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_raw": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5541,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5331,
+     "l10_n": 2435,
+     "brier": 0.2501,
+     "brier_l10": 0.2573,
+     "cal_slope": 0.3871,
+     "cal_int": 0.0566,
+     "cal_slope_over": 0.5627,
+     "over_rate": 0.4586,
+     "always_under": 0.5414,
+     "always_over": 0.4586,
+     "model_over_share": 0.5761,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6944,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "50-55": {
+       "n": 1013,
+       "stated": 0.524,
+       "hit": 0.531
+      },
+      "55-60": {
+       "n": 919,
+       "stated": 0.574,
+       "hit": 0.528
+      },
+      "60-65": {
+       "n": 676,
+       "stated": 0.623,
+       "hit": 0.578
+      },
+      "65-70": {
+       "n": 435,
+       "stated": 0.673,
+       "hit": 0.577
+      },
+      "70-75": {
+       "n": 223,
+       "stated": 0.722,
+       "hit": 0.583
+      },
+      "75-80": {
+       "n": 97,
+       "stated": 0.771,
+       "hit": 0.619
+      },
+      "80-85": {
+       "n": 35,
+       "stated": 0.821,
+       "hit": 0.771
+      },
+      "85-90": {
+       "n": 6,
+       "stated": 0.866,
+       "hit": 0.667
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "holdout_raw": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5689,
+     "hit_same": 0.5717,
+     "l10_hit": 0.5513,
+     "l10_n": 1471,
+     "brier": 0.245,
+     "brier_l10": 0.2559,
+     "cal_slope": 0.5649,
+     "cal_int": 0.0484,
+     "cal_slope_over": 0.7147,
+     "over_rate": 0.488,
+     "always_under": 0.512,
+     "always_over": 0.488,
+     "model_over_share": 0.5998,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6837,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "50-55": {
+       "n": 626,
+       "stated": 0.525,
+       "hit": 0.53
+      },
+      "55-60": {
+       "n": 537,
+       "stated": 0.575,
+       "hit": 0.54
+      },
+      "60-65": {
+       "n": 394,
+       "stated": 0.623,
+       "hit": 0.614
+      },
+      "65-70": {
+       "n": 238,
+       "stated": 0.673,
+       "hit": 0.559
+      },
+      "70-75": {
+       "n": 135,
+       "stated": 0.722,
+       "hit": 0.711
+      },
+      "75-80": {
+       "n": 50,
+       "stated": 0.769,
+       "hit": 0.64
+      },
+      "80-85": {
+       "n": 22,
+       "stated": 0.826,
+       "hit": 0.591
+      },
+      "85-90": {
+       "n": 1,
+       "stated": 0.875,
+       "hit": 1.0
+      },
+      "90-95": {
+       "n": 1,
+       "stated": 0.931,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false
+    },
+    "split2_cutoff": {
+     "n": 3404,
+     "mae": 3.956,
+     "mae_mean": 4.022,
+     "rmse": 5.001,
+     "mae_l10": 3.986,
+     "rmse_l10": 5.101,
+     "mae_szn": 3.951,
+     "hit": 0.5541,
+     "hit_same": 0.5598,
+     "l10_hit": 0.5331,
+     "l10_n": 2435,
+     "brier": 0.2463,
+     "brier_l10": 0.2573,
+     "cal_slope": 0.9281,
+     "cal_int": 0.0585,
+     "cal_slope_over": 1.358,
+     "over_rate": 0.4586,
+     "always_under": 0.5414,
+     "always_over": 0.4586,
+     "model_over_share": 0.5761,
+     "mean_actual": 14.698,
+     "mean_proj_mean": 15.59,
+     "logloss": 0.6857,
+     "actual_over_known_mean": 0.9997,
+     "reliability": {
+      "45-50": {
+       "n": 25,
+       "stated": 0.5,
+       "hit": 0.52
+      },
+      "50-55": {
+       "n": 2210,
+       "stated": 0.523,
+       "hit": 0.534
+      },
+      "55-60": {
+       "n": 949,
+       "stated": 0.57,
+       "hit": 0.583
+      },
+      "60-65": {
+       "n": 191,
+       "stated": 0.617,
+       "hit": 0.607
+      },
+      "65-70": {
+       "n": 29,
+       "stated": 0.663,
+       "hit": 0.793
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": true,
+      "brier": true
+     },
+     "pass": true,
+     "cal": {
+      "a": -0.002,
+      "b": 0.4171,
+      "n": 2758
+     }
+    },
+    "holdout_cutoff": {
+     "n": 2004,
+     "mae": 3.849,
+     "mae_mean": 3.907,
+     "rmse": 4.883,
+     "mae_l10": 3.948,
+     "rmse_l10": 5.027,
+     "mae_szn": 3.892,
+     "hit": 0.5689,
+     "hit_same": 0.5717,
+     "l10_hit": 0.5513,
+     "l10_n": 1471,
+     "brier": 0.2441,
+     "brier_l10": 0.2559,
+     "cal_slope": 1.5182,
+     "cal_int": -0.004,
+     "cal_slope_over": 1.6752,
+     "over_rate": 0.488,
+     "always_under": 0.512,
+     "always_over": 0.488,
+     "model_over_share": 0.5998,
+     "mean_actual": 15.036,
+     "mean_proj_mean": 15.744,
+     "logloss": 0.6812,
+     "actual_over_known_mean": 0.9994,
+     "reliability": {
+      "50-55": {
+       "n": 1255,
+       "stated": 0.528,
+       "hit": 0.54
+      },
+      "55-60": {
+       "n": 635,
+       "stated": 0.569,
+       "hit": 0.606
+      },
+      "60-65": {
+       "n": 103,
+       "stated": 0.616,
+       "hit": 0.67
+      },
+      "65-70": {
+       "n": 10,
+       "stated": 0.661,
+       "hit": 0.7
+      },
+      "70-75": {
+       "n": 1,
+       "stated": 0.732,
+       "hit": 1.0
+      }
+     },
+     "criteria": {
+      "mae": true,
+      "hit": true,
+      "slope": false,
+      "brier": true
+     },
+     "pass": false,
+     "cal": {
+      "a": 0.0345,
+      "b": 0.3721,
+      "n": 4271
+     }
+    },
+    "verdict": false
+   },
+   "strict": false
+  }
+ },
+ "generated": "2026-11-25T03:18:19+00:00",
+ "model_version": "cs2-2026.11.24-v1",
+ "opts": {
+  "structure": "v1",
+  "use_tau": false,
+  "use_sigma_series": false,
+  "use_sigma_map": false,
+  "use_frailty": false,
+  "gamma": 0.3,
+  "form_weight": 0.25,
+  "use_maps": true,
+  "disp_mult": 1.0
+ },
+ "fits": [],
+ "refs_last": {
+  "kpr": 0.6627904061956504,
+  "win_ratio": 1.1094162600825903,
+  "loss_ratio": 0.8902569953654835,
+  "hs_pct": 0.5171399652770273,
+  "dispersion": 1.270156828484458,
+  "by_role": {
+   "rifler": {
+    "rows": 25902,
+    "kpr": 0.6565128438281428,
+    "win_ratio": 1.10560365389618,
+    "loss_ratio": 0.8920203221926276
+   },
+   "support": {
+    "rows": 2682,
+    "kpr": 0.5971720454270454,
+    "win_ratio": 1.110254974046805,
+    "loss_ratio": 0.8855144609013301
+   },
+   "entry": {
+    "rows": 8925,
+    "kpr": 0.6930987961809879,
+    "win_ratio": 1.115236850838371,
+    "loss_ratio": 0.8852643345955332
+   },
+   "star": {
+    "rows": 847,
+    "kpr": 0.789291217257319,
+    "win_ratio": 1.0920822662211078,
+    "loss_ratio": 0.8991702369647127
+   }
+  },
+  "round": {
+   "_all": {
+    "a": 1.40776,
+    "b": 0.58742,
+    "rows": 38206
+   },
+   "rifler": {
+    "a": 1.39496,
+    "b": 0.59985,
+    "rows": 25823
+   },
+   "support": {
+    "a": 1.40854,
+    "b": 0.58406,
+    "rows": 2673
+   },
+   "entry": {
+    "a": 1.44789,
+    "b": 0.55056,
+    "rows": 8834
+   },
+   "star": {
+    "a": 1.37163,
+    "b": 0.61372,
+    "rows": 876
+   }
+  }
+ },
+ "periods": {
+  "eval_from": "2026-09-23",
+  "split2_from": "2026-10-13",
+  "holdout_from": "2026-11-03",
+  "end": null
+ },
+ "window": [
+  "2026-09-23T01:15:00Z",
+  "2026-11-24T12:10:00Z"
+ ],
+ "elo": {
+  "dev": {
+   "n": 853,
+   "logloss": 0.68591
+  },
+  "split2": {
+   "n": 942,
+   "logloss": 0.67483
+  },
+  "holdout": {
+   "n": 603,
+   "logloss": 0.66805
+  }
+ },
+ "production_calibration": {
+  "l10": {
+   "kills_m1": {
+    "a": 0.0561,
+    "b": 0.7445,
+    "n": 3251
+   },
+   "hs_m1": {
+    "a": 0.008,
+    "b": 0.8878,
+    "n": 3251
+   },
+   "kills_m12": {
+    "a": -0.07,
+    "b": 0.7735,
+    "n": 3229
+   },
+   "hs_m12": {
+    "a": -0.147,
+    "b": 0.9053,
+    "n": 3229
+   }
+  },
+  "blend": {
+   "kills_m1": {
+    "a": -0.0585,
+    "b": 0.8731,
+    "n": 3251
+   },
+   "hs_m1": {
+    "a": -0.0144,
+    "b": 0.8563,
+    "n": 3251
+   },
+   "kills_m12": {
+    "a": -0.0811,
+    "b": 0.6931,
+    "n": 3229
+   },
+   "hs_m12": {
+    "a": -0.0878,
+    "b": 0.7271,
+    "n": 3229
+   }
+  },
+  "szn": {
+   "kills_m1": {
+    "a": -0.0099,
+    "b": 0.7891,
+    "n": 3251
+   },
+   "hs_m1": {
+    "a": -0.0145,
+    "b": 0.8096,
+    "n": 3251
+   },
+   "kills_m12": {
+    "a": -0.0391,
+    "b": 0.6276,
+    "n": 3229
+   },
+   "hs_m12": {
+    "a": 0.0351,
+    "b": 0.5257,
+    "n": 3229
+   }
+  }
+ },
+ "real_lines": {
+  "n": 108,
+  "model_hit": 65,
+  "skeleton_hit": 68,
+  "l10_n": 89,
+  "l10_hit": 62,
+  "by_market": {
+   "kills_m1": {
+    "n": 40,
+    "model_hit": 24,
+    "skeleton_hit": 27,
+    "l10_n": 37,
+    "l10_hit": 30
+   },
+   "hs_m1": {
+    "n": 39,
+    "model_hit": 22,
+    "skeleton_hit": 21,
+    "l10_n": 29,
+    "l10_hit": 14
+   },
+   "kills_m12": {
+    "n": 17,
+    "model_hit": 13,
+    "skeleton_hit": 13,
+    "l10_n": 14,
+    "l10_hit": 11
+   },
+   "hs_m12": {
+    "n": 12,
+    "model_hit": 6,
+    "skeleton_hit": 7,
+    "l10_n": 9,
+    "l10_hit": 7
+   }
+  }
+ }
+}

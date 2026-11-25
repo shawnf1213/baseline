@@ -333,6 +333,157 @@ def ready() -> bool:
     return ok
 
 
+# ── the live record: shadow log and grading (the Valorant pattern) ──────────
+def _et_date(iso: str = None) -> str:
+    try:
+        from zoneinfo import ZoneInfo
+        d = (_dt.datetime.fromisoformat(iso.replace("Z", "+00:00")) if iso else _dt.datetime.now(_dt.timezone.utc))
+        return d.astimezone(ZoneInfo("America/New_York")).date().isoformat()
+    except Exception:  # noqa: BLE001
+        return _dt.date.today().isoformat()
+
+
+def run_shadow(books=None) -> dict:
+    """Project every Dota 2 line the books post (lines.fetch_lines, through
+    the books layer) with the path the Board uses — project(): the cached
+    context, the same model and model.CALIB — and log it to dota2_shadow under
+    MODEL_VERSION: the Dota 2 record, every market (live or not). A map-3
+    line is priced as the Board prices it (a best-of-three unless told
+    otherwise). Never posts, never raises. (Not scheduled by this package: the
+    lead wires the job, as for Valorant in src/model_jobs.py.)"""
+    rep = {"offers": 0, "projected": 0, "logged": 0, "unpriced": 0}
+    try:
+        from . import store
+        from src.books.schema import player_key
+        if not store.ready() and store.init() is None:
+            return dict(rep, error="no store")
+        offers, fetch_rep = lines.fetch_lines(books or lines.BOOKS)
+        rep.update(books=fetch_rep, offers=len(offers))
+        out = []
+        for off in offers:
+            pr = project(off.get("player"), off.get("market"), off.get("line"), team=off.get("team"),
+                         opponent=off.get("opponent"))
+            if not pr or pr.get("lean") is None:
+                rep["unpriced"] += 1
+                continue
+            rep["projected"] += 1
+            out.append({"slate_date": _et_date(off.get("start")), "book": off.get("book"), "player": off.get("player"),
+                        "player_key": off.get("player_key") or player_key(off.get("player")),
+                        "player_id": pr.get("player_id"), "team": off.get("team"), "opponent": off.get("opponent"),
+                        "series_id": None, "start": off.get("start"), "market": off.get("market"), "line": pr["line"],
+                        "mean": pr["projection_mean"], "p_over": pr["p_over"], "p_under": pr["p_under"],
+                        "p_push": pr["p_push"], "lean": pr["lean"], "model_version": pr["model_version"],
+                        "inputs": dict(pr.get("drivers") or {}, projection=pr["projection"],
+                                       confidence=pr["confidence"], edge=pr["edge"])})
+        rep["logged"] = store.log_shadow(out)
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        log.warning("dota2 run_shadow failed: %s", str(exc)[:200])
+        rep["error"] = str(exc)[:200]
+    return rep
+
+
+MATCH_BEFORE_H = 3.0          # a series may start up to 3 h before the book's listed start
+MATCH_AFTER_H = 12.0          # ... or up to 12 h after it (delays, a day's earlier series overrunning)
+
+
+def _ts(iso: str) -> float:
+    return _dt.datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+
+
+def pick_series(games: list, slate_date: str, start: str = None):
+    """The series a shadow row settles on, from the player's stored games
+    around the slate: the series whose first game is nearest the book's listed
+    start (within -MATCH_BEFORE_H / +MATCH_AFTER_H); without a start, the
+    earliest series whose first game falls on the slate's ET date. Returns
+    (series_id, {game_number: row}) or (None, None)."""
+    by = defaultdict(dict)
+    first = {}
+    for g in games or []:
+        sid, num = g.get("series_id"), g.get("game_number")
+        if not sid or num is None or not g.get("date"):
+            continue
+        by[sid][num] = g
+        if sid not in first or g["date"] < first[sid]:
+            first[sid] = g["date"]
+    if not by:
+        return None, None
+    if start:
+        try:
+            st = _ts(start)
+        except ValueError:
+            st = None
+        if st is not None:
+            cands = [(abs(_ts(t) - st), t, sid) for sid, t in first.items()
+                     if -MATCH_BEFORE_H * 3600 <= _ts(t) - st <= MATCH_AFTER_H * 3600]
+            if not cands:
+                return None, None
+            _, _, sid = min(cands)
+            return sid, by[sid]
+    same_day = sorted((t, sid) for sid, t in first.items() if _et_date(t) == slate_date)
+    if not same_day:
+        return None, None
+    sid = same_day[0][1]
+    return sid, by[sid]
+
+
+def grade_pending(days_back: int = 10) -> dict:
+    """Grade dota2_shadow rows from the store, from the lean's side:
+      - maps 1-2 markets: games 1 + 2 of the series, once both are stored;
+      - kills_m3: game 3's kills once stored; VOID once the series is stored
+        complete without a game 3 (books void a map-3 line after a 2-0);
+    a row whose series is not in the store yet, or whose game 3 / completeness
+    is still unknown, stays PENDING for a later pass (the data job refreshes
+    every 6 h). Rows older than days_back are left alone."""
+    rep = {"checked": 0, "graded": 0, "void": 0, "unmatched": 0, "waiting": 0}
+    try:
+        from . import store
+        if not store.ready() and store.init() is None:
+            return {"error": "no store"}
+        today = _dt.datetime.now(_dt.timezone.utc).date()
+        series_rows = {}
+        for r in store.shadow_rows(result="PENDING"):
+            try:
+                d = _dt.date.fromisoformat(r.get("slate_date") or "")
+            except ValueError:
+                continue
+            mk = r.get("market")
+            if d > today or (today - d).days > days_back or not r.get("player_id") or mk not in stats.MARKET_STAT:
+                continue
+            rep["checked"] += 1
+            stat, nums = stats.MARKET_STAT[mk]
+            lo = (d - _dt.timedelta(days=1)).isoformat()
+            hi = (d + _dt.timedelta(days=2)).isoformat() + "T23:59:59Z"
+            games = [g for g in store.player_games(account_id=r["player_id"], since=lo) if (g.get("date") or "") <= hi]
+            sid, gs = pick_series(games, r.get("slate_date"), r.get("start"))
+            if not sid:
+                rep["unmatched"] += 1
+                continue
+            if nums == (3,):
+                if 3 in gs and isinstance(gs[3].get(stat), (int, float)):
+                    if store.grade_shadow(r["id"], float(gs[3][stat]), series_id=sid):
+                        rep["graded"] += 1
+                    continue
+                if sid not in series_rows:
+                    srow = store.rows("series", {"id": int(sid)})
+                    series_rows[sid] = srow[0] if srow else {}
+                s = series_rows[sid]
+                if s.get("complete") and (s.get("games") or 0) < 3:
+                    if store.grade_shadow(r["id"], None, void=True, series_id=sid):
+                        rep["void"] += 1
+                    continue
+                rep["waiting"] += 1
+                continue
+            if all(n in gs and isinstance(gs[n].get(stat), (int, float)) for n in nums):
+                if store.grade_shadow(r["id"], float(sum(gs[n][stat] for n in nums)), series_id=sid):
+                    rep["graded"] += 1
+            else:
+                rep["waiting"] += 1
+    except Exception as exc:  # noqa: BLE001 — rule 2
+        log.warning("dota2 grade_pending failed: %s", str(exc)[:200])
+        rep["error"] = str(exc)[:200]
+    return rep
+
+
 def _f(v, nd=2, unit=""):
     if isinstance(v, bool) or v is None:
         return None
