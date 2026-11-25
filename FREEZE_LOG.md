@@ -8973,3 +8973,5 @@ Its verification is recorded below once it is checked.
 **Not changed (operator's call).** The Board's TG lean and confidence still come from the mean-v-line framework: OVER on ~89% of lines, shown at 60-80 against a 50% record. An honest display (~50%, balanced leans) is the open choice. It does not pass "hit rate better" (it ties), so it was not shipped without his word.
 
 **Tests:** 3 (`tests/test_tg_market.py`); the backend suite passes. Probes: `analysis/bp_level/` (tg_fix_test.py, tg_feature_scan.py).
+
+**Deployed 2026-11-24 23:26 ET** (Railway `c9135671`, SUCCESS). First logger run: 186 tennis games on the sharp board, 35 pending TG priced plays, 15 matched and logged under `tgsharp:`.
