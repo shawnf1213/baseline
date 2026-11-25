@@ -121,13 +121,16 @@ def start(enabled: bool = None) -> bool:
                 except Exception as exc:  # noqa: BLE001
                     _state["errors"] += 1
                     _state["last_error"] = f"shadow: {str(exc)[:160]}"
-                # FREEZE_LOG 115: the dark v2's real-line record beside v1's
-                # (cs2_shadow rows are keyed by model version, never pooled)
+                # FREEZE_LOG 115 / 117: the structure that is NOT live keeps its
+                # real-line record beside the live one's (cs2_shadow rows are
+                # keyed by model version, never pooled)
                 try:
-                    _note("shadow_v2", model.run_shadow_v2())
+                    from esports.cs2 import service as _svc
+                    alt = "v1" if _svc.STRUCTURE == "v2" else "v2"
+                    _note("shadow_alt", dict(model.run_shadow(structure=alt), structure=alt))
                 except Exception as exc:  # noqa: BLE001
                     _state["errors"] += 1
-                    _state["last_error"] = f"shadow_v2: {str(exc)[:160]}"
+                    _state["last_error"] = f"shadow_alt: {str(exc)[:160]}"
                 last_shadow = now
             time.sleep(60)
 

@@ -33,14 +33,17 @@ from . import lines, model, stats
 log = logging.getLogger("baseline.esports.cs2.service")
 
 SPORT = "cs2"
-# The structure production prices with: "v1" (cs2-2026.11.24-v1, live) unless
-# CS2_STRUCTURE=v2 names the dark cs2-2026.11.25-v2 (analysis/cs2_backtest/
-# report.md: under the strict bar v2 misses one Kills Map 1 cell that v1
-# passes, so it ships only on the operator's word). The record is kept per
-# model version, so a switch never pools the two.
-STRUCTURE = (os.getenv("CS2_STRUCTURE") or "v1").strip().lower()
+# The structure production prices with: "v2" (cs2-2026.11.25-v2) since the
+# operator's 2026-11-24 word "cs2 should be on the best performing version"
+# (FREEZE_LOG 117): v2 beats v1 on error, Brier and log loss in all 36
+# backtest cells and on hit rate in 31 (analysis/cs2_backtest/report.md),
+# though under the strict bar it misses one Kills Map 1 cell by 0.002.
+# CS2_STRUCTURE=v1 restores cs2-2026.11.24-v1. The other structure keeps
+# being logged in shadow (esports/jobs.py), and the record is kept per model
+# version, so the two are never pooled.
+STRUCTURE = (os.getenv("CS2_STRUCTURE") or "v2").strip().lower()
 if STRUCTURE not in ("v1", "v2"):
-    STRUCTURE = "v1"
+    STRUCTURE = "v2"
 MODEL_VERSION = model.V2_MODEL_VERSION if STRUCTURE == "v2" else model.V1_MODEL_VERSION
 MARKETS = {"kills_m1": "Kills Map 1", "kills_m12": "Kills Maps 1-2",
            "hs_m1": "Headshots Map 1", "hs_m12": "Headshots Maps 1-2"}

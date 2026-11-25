@@ -479,15 +479,16 @@ class Service(unittest.TestCase):
             self.assertEqual(self.service.search("afr")[0]["name"], "afro")
             self.assertEqual(len(self.service.player_log("afro")), 14)
 
-    def test_v2_is_dark_and_selectable(self):
+    def test_v2_is_live_and_v1_selectable(self):
+        # FREEZE_LOG 117 (operator 11/24): "cs2 should be on the best performing version"
         with mock.patch.object(self.service, "SINCE_DAYS", 10000):
-            self.assertEqual(self.service.STRUCTURE, "v1")
-            self.assertEqual(self.service.MODEL_VERSION, model.V1_MODEL_VERSION)
-            self.assertFalse(hasattr(self.service, "display_drivers"))         # the live output is untouched
-            v1 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR")
+            self.assertEqual(self.service.STRUCTURE, "v2")
+            self.assertEqual(self.service.MODEL_VERSION, model.V2_MODEL_VERSION)
+            self.assertTrue(hasattr(self.service, "display_drivers"))          # v2's labelled list is live
+            v1 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR", structure="v1")
             self.assertEqual(v1["model_version"], model.V1_MODEL_VERSION)
             self.assertIn("win_ratio", v1["drivers"])
-            v2 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR", structure="v2")
+            v2 = self.service.project("afro", "kills_m1", 16.5, opponent="MIBR")
             self.assertEqual(v2["model_version"], model.V2_MODEL_VERSION)
             self.assertEqual(v2["lean"] == "OVER", v2["projection"] > 16.5)
             for k in ("kills_per_won_round", "kills_per_lost_round", "tau", "sigma_series", "exp_rounds_map"):
@@ -501,8 +502,8 @@ class Service(unittest.TestCase):
             offer = {"book": "underdog", "sport": "cs2", "market": "kills_m12", "player": "afro", "player_key": "afro",
                      "line": 30.5, "team": "Luminosity", "opponent": "MIBR", "start": "2026-11-20T15:00:00Z"}
             with mock.patch.object(lines, "fetch_lines", return_value=([offer], {"underdog": {"cs2_kept": 1}})):
-                rep = model.run_shadow_v2()
-                rep1 = model.run_shadow()
+                rep = model.run_shadow()                        # the live structure (v2)
+                rep1 = model.run_shadow(structure="v1")         # the other one, in shadow
             self.assertEqual((rep["projected"], rep["logged"], rep1["logged"]), (1, 1, 1))
             versions = sorted(r["model_version"] for r in store.shadow_rows())
             self.assertEqual(versions, sorted([model.V1_MODEL_VERSION, model.V2_MODEL_VERSION]))

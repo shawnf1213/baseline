@@ -8908,3 +8908,31 @@ Walk-forward 2026 replay, ATP best of three, calibrated win probability, trailin
 - **Women's Break Points Won, C-v-C only** (the opponent-adjusted rate × a WTA C-v-C cell, the live elastic mixture). On the live version (n=27, over-rate 0.296): chain hit 48.1% / Brier 0.2435 → 51.9% / 0.2572 (worse Brier). On 10.26 (n=8) it was better. Both bases say P(over) ≈ 0.51-0.53 against 0.30. Too few lines and inconsistent, so the chain stays. The WTA 125 guard remains the operator's call.
 
 **Tests:** 14 in `tests/test_bp_level.py` (C-v-C cell rules, a tour-event qualifier detected as C-v-C, results without statistics counting for levels only); the backend suite is 680, OK. Scripts: `analysis/bp_level/` (bp_cvc_test.py, cvc_cal_test.py, realline_wta_cvc.py, verify_cvc.py).
+
+## Entry 117 — CS2 on v2, the best-performing version (`cs2-2026.11.25-v2`); the release deployed (operator 2026-11-24)
+
+**Operator words (2026-11-24).** "deploy, skip step 2, find a different fix for step 3 that keeps total games on the board, cs2 should be on the best performing version, what licensing would i need for LOL and ios 1.5 can go out".
+
+**CS2.**
+- `esports/cs2/service.py` now prices with v2 by default. `CS2_STRUCTURE=v1` restores v1.
+- **Why v2 is the best performer:**
+  - Against v1 on the same walk-forward harness (FREEZE_LOG 115), v2 is better on MAE, Brier and log loss in all 36 cells and on hit rate in 31.
+  - It removes v1's +6.8% / +5.4% high bias on Kills / Headshots Map 1.
+  - On the 108 real lines graded from 11/23 the two tie (65/108).
+  - Under the strict bar v2 misses one Kills Map 1 cell by 0.002 where v1 passes. The operator chose the better performer; this entry records that.
+- **Live markets are unchanged:** Kills Map 1 and Headshots Map 1. Maps 1-2 stay held: they still fail at the season line under v2.
+- **What members see:**
+  - Projections drop (the high bias goes).
+  - OVER leans fall from 53-59% of lines to 33-38%.
+  - Confidence goes through CALIB_V2.
+  - "What the model used" shows v2's labelled list.
+- **v1 keeps a shadow record:** the esports job logs the structure that is not live (now v1) beside the live one every 30 minutes. cs2_shadow is unique per model version, never pooled. The 300-graded-line real-line re-read now compares v2 (live) against v1 and the L10 lean.
+
+**Step 2 (the WTA 125 Break Points OVER guard): skipped**, by the operator's word.
+
+**The deploy.**
+- Tennis `2026.11.24-bp-level` (FREEZE_LOG 114 + 116).
+- The esports wiring (FREEZE_LOG 115).
+- CS2 v2 (this entry).
+
+Its verification is recorded below once it is checked.
