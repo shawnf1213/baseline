@@ -24,6 +24,15 @@ export const SORTS = [
 
 export function edgeOf(row, side) {
   const o = row?.ours
+  // A goblin / demon (FREEZE_LOG 120): the OVER only, our projection against
+  // its line even where the model's side is the under (a negative edge)
+  if (row?.over_only) {
+    if (side !== 'over') return null
+    if (o?.projection != null && o?.line != null) {
+      const v = o.projection - o.line
+      return { v, pct: v / Math.max(1, Math.abs(o.line)), src: 'proj', ref: o.projection, at: o.line }
+    }
+  }
   if (o?.edge != null && o?.line) {
     const v = side === 'under' ? -o.edge : o.edge
     return { v, pct: v / Math.max(1, Math.abs(o.line)), src: 'proj', ref: o.projection, at: o.line }
@@ -40,6 +49,11 @@ export function edgeOf(row, side) {
 
 export function chanceOf(row, side) {
   const o = row?.ours
+  // A goblin / demon (FREEZE_LOG 120): our chance of the OVER, the only side
+  if (row?.over_only) {
+    if (side !== 'over') return null
+    if (o?.over_chance != null) return { p: o.over_chance, src: 'conf' }
+  }
   if (o?.confidence != null) {
     const p = o.confidence / 100
     return { p: !o.lean || o.lean.toLowerCase() === side ? p : 1 - p, src: 'conf' }
@@ -65,6 +79,7 @@ export function evOf(row, side) {
 }
 
 export function windowRate(row, key, side) {
+  if (row?.over_only && side !== 'over') return null
   const w = row?.hits?.[key]
   if (!w?.n || w.pct == null) return null
   return side === 'under' ? 100 - w.pct : w.pct

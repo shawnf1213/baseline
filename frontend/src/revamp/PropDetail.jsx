@@ -149,7 +149,13 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
               </div>
             </div>
           ) : null}
-          <div style={{ marginLeft: 'auto' }}><SideSwitch side={side} onChange={setSide} size="lg" /></div>
+          <div style={{ marginLeft: 'auto' }}>
+            {row.over_only ? (
+              <span title="PrizePicks takes goblins and demons on the More only" style={{
+                padding: '6px 12px', borderRadius: 999, fontSize: 12, fontWeight: 800, letterSpacing: 0.6,
+                border: `1px solid ${T.glassLineHi}`, color: T.muted }}>OVER ONLY</span>
+            ) : <SideSwitch side={side} onChange={setSide} size="lg" />}
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 16, position: 'relative', flexWrap: 'wrap' }}>
           <button onClick={() => onPick?.(row, side, row.best?.[side])} style={{
@@ -222,6 +228,38 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
           </div>
         </Glass>
       </Section>
+
+      {(row.specials || []).length ? (
+        // FREEZE_LOG 120: every PrizePicks goblin / demon line of this prop with
+        // our price at its own line. Both are played More only.
+        <Section title="Goblins & demons · PrizePicks">
+          <Glass style={{ padding: 6 }}>
+            {row.specials.map(x => {
+              const so = x.ours
+              const oc = so?.over_chance
+              const lean = so?.model_lean
+              return (
+                <div key={`${x.kind}${x.line}`} style={{ display: 'grid', gridTemplateColumns: '92px 54px 1fr 1fr', gap: 8,
+                                                          padding: '9px 10px', borderBottom: `1px solid ${T.glassLine}`, alignItems: 'center',
+                                                          background: x.line === row.line ? tint(th.primary, 0.12) : 'transparent' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 800, color: x.kind === 'goblin' ? LEAN.over : LEAN.under }}>{x.label}</span>
+                  <span style={{ fontFamily: T.cond, fontWeight: 900, fontSize: 17 }}>O {fmtLine(x.line)}</span>
+                  <span style={{ fontSize: 12.5, color: T.muted }}>
+                    {so ? <>Baseline <b style={{ color: T.white }}>{fmtLine(so.projection)}</b>{lean ? <span style={{ color: lean === 'OVER' ? LEAN.over : LEAN.under, fontWeight: 800 }}> {lean === 'OVER' ? 'over' : 'under'}</span> : null}</>
+                      : <span style={{ color: T.muted2 }}>not priced yet</span>}
+                  </span>
+                  <span style={{ fontSize: 12.5, color: T.muted, textAlign: 'right' }}>
+                    {oc != null ? <>Over <b style={{ color: oc >= 0.5 ? LEAN.over : T.white }}>{pct(oc)}</b></> : null}
+                  </span>
+                </div>
+              )
+            })}
+            <div style={{ fontSize: 11.5, color: T.muted2, padding: '10px 10px 6px' }}>
+              A goblin pays less and a demon pays more than a standard line; PrizePicks takes both on the More only. Over is our chance the more hits at that line.
+            </div>
+          </Glass>
+        </Section>
+      ) : null}
 
       {alts.length > 1 ? (
         <Section title="Alt lines · best price">

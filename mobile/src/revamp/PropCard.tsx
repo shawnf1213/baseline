@@ -60,7 +60,9 @@ function PropCardInner({ row, onOpen, onPick, picked, prefBooks, sort }:
 
       <View style={s.lineRow}>
         <Text style={s.line}>{fmtLine(row.line)}</Text>
-        <SideSwitch side={side} onChange={setSideOverride} />
+        {row.over_only ? (
+          <View style={s.overOnly}><Text style={s.overOnlyText}>OVER ONLY</Text></View>
+        ) : <SideSwitch side={side} onChange={setSideOverride} />}
         {o?.projection != null ? (
           <View style={{ marginLeft: 'auto', alignItems: 'flex-end' }}>
             <Text style={s.k}>BASELINE</Text>
@@ -137,4 +139,6 @@ const s = StyleSheet.create({
   ev: { alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, marginTop: 2 },
   btn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1 },
   btnText: { fontFamily: F.condHeavy, fontSize: 13, color: T.white },
+  overOnly: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: T.glassLineHi },
+  overOnlyText: { fontFamily: F.condBold, fontSize: 11, color: T.muted, letterSpacing: 0.6 },
 })

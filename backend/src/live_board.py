@@ -13,6 +13,11 @@ live lines dropped. One deliberate difference: the bot's per-book EXCLUDED
 props are not applied, because this is the market view the website's Board
 shows, not the board that gets posted.
 
+GOBLINS AND DEMONS (FREEZE_LOG 120) are parsed from the same PrizePicks
+request into a SEPARATE list, live_specials(): the board pricer prices them
+(never recorded as priced plays) so the Board can show them. `rows` stays
+standard-only, so every reader of live_board sees exactly what it saw before.
+
 NOTHING IS PRICED HERE. Rows carry names, the line, and what the slate knows
 (tour, surface, tournament, start time); the app prices each row on demand
 through /api/prop/calculate, exactly as the website does.
@@ -146,10 +151,25 @@ def _enrich(rows: list, maps: dict) -> list:
 
 
 # ── PrizePicks ───────────────────────────────────────────────────────────────
-def _prizepicks_rows() -> list:
+# Goblins and demons (FREEZE_LOG 120): PrizePicks' easier / harder alternate
+# lines, "more" only. Parsed into their OWN list (live_specials) for the Board's
+# goblin/demon prices — never into `rows`, which the board pricer's standard
+# pass, the classic board and every other reader see exactly as before.
+SPECIAL_KINDS = ("goblin", "demon")
+
+
+def _prizepicks_fetch() -> dict:
     r = requests.get(PRIZEPICKS_URL, headers=_HEADERS, timeout=FETCH_TIMEOUT)
     r.raise_for_status()
-    board = r.json() or {}
+    return r.json() or {}
+
+
+def _prizepicks_rows(board: dict = None, odds_types: tuple = ("standard",)) -> list:
+    """The tennis rows of one PrizePicks board. The default reads standard
+    lines only, as it always has; odds_types=SPECIAL_KINDS reads the goblins
+    and demons, each row keeping its own odds_type."""
+    if board is None:
+        board = _prizepicks_fetch()
     included = {(i.get("type"), i.get("id")): i for i in board.get("included", [])}
     out, seen = [], set()
     for proj in board.get("data", []) or []:
@@ -157,7 +177,8 @@ def _prizepicks_rows() -> list:
         prop_type = PP_PROP_MAP.get((attr.get("stat_type") or "").strip().lower())
         if not prop_type:
             continue
-        if (attr.get("odds_type") or "standard").lower() != "standard":
+        odds_type = (attr.get("odds_type") or "standard").lower()
+        if odds_type not in odds_types:
             continue
         line = attr.get("line_score")
         if line is None:
@@ -182,7 +203,7 @@ def _prizepicks_rows() -> list:
             continue
         seen.add(key)
         out.append({"player": pname, "opponent": opponent, "prop_type": prop_type,
-                    "line": line_f, "odds_type": "standard",
+                    "line": line_f, "odds_type": odds_type,
                     "starts_at": attr.get("start_time")})
     return out
 
@@ -274,8 +295,20 @@ def live_board(book: str) -> dict:
     hit = _get_cached(f"board:{book}")
     if hit is not None:
         return hit
+    specials = []
     try:
-        rows = _underdog_rows() if book == "underdog" else _prizepicks_rows()
+        if book == "underdog":
+            rows = _underdog_rows()
+        else:
+            # ONE request serves both lists (FREEZE_LOG 120): the standard rows,
+            # parsed exactly as before, and the goblins/demons beside them.
+            board = _prizepicks_fetch()
+            rows = _prizepicks_rows(board)
+            try:
+                specials = _prizepicks_rows(board, odds_types=SPECIAL_KINDS)
+            except Exception as exc:  # noqa: BLE001 — never costs the standard rows
+                logger.warning("live board: goblin/demon parse failed: %s", str(exc)[:160])
+                specials = []
         available = True
     except Exception as exc:  # noqa: BLE001 — Rule 2: never raise at the edge
         logger.warning("live board fetch failed (%s): %s", book, str(exc)[:160])
@@ -288,4 +321,27 @@ def live_board(book: str) -> dict:
            "fetched_at": datetime.utcnow().isoformat() + "Z"}
     # A failed fetch is cached only briefly, so the next reader retries soon.
     _set_cached(f"board:{book}", out, TTL_SECONDS if available else 30)
+    if book != "underdog":
+        specials = _enrich(specials, maps)
+        specials.sort(key=lambda r: (r.get("start_timestamp") or 1e12, r["player"], r["prop_type"], r["line"]))
+        _set_cached(f"specials:{book}", {"book": book, "rows": specials, "count": len(specials),
+                                         "available": available, "fetched_at": out["fetched_at"]},
+                    TTL_SECONDS if available else 30)
     return out
+
+
+def live_specials(book: str = "prizepicks") -> dict:
+    """The goblin and demon tennis rows (FREEZE_LOG 120): {book, rows, count,
+    available}. Same fetch and cache life as live_board; read by the board
+    pricer's goblin/demon pass and the Board feed only — nothing posted to
+    Discord reads it (the bot parses its own board and drops them)."""
+    book = (book or "prizepicks").lower()
+    if book == "underdog":
+        return {"book": book, "rows": [], "count": 0, "available": True}
+    hit = _get_cached(f"specials:{book}")
+    if hit is not None:
+        return hit
+    with _lock:
+        _cache.pop(f"board:{book}", None)        # refetch: both lists come from one request
+    live_board(book)
+    return _get_cached(f"specials:{book}") or {"book": book, "rows": [], "count": 0, "available": False}

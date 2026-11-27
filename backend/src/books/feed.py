@@ -21,6 +21,7 @@ import time
 
 from core import hitrate as H
 
+from . import specials as SP
 from .schema import player_key
 
 log = logging.getLogger("baseline.books.feed")
@@ -506,6 +507,8 @@ def cards(sport: str, groups: list, budget_s: float = 40.0, mine: dict = None) -
     on the next call (memoised 5 min)."""
     mine = ours(sport, groups) if mine is None else mine
     t_end = time.time() + budget_s
+    # the goblin/demon cards' prices get their own share of the time (FREEZE_LOG 120)
+    sp_end = time.time() + min(15.0, budget_s / 2.0)
     out = []
     for g in groups or []:
         c = dict(g)
@@ -513,15 +516,22 @@ def cards(sport: str, groups: list, budget_s: float = 40.0, mine: dict = None) -
         o = mine.get((g["player_key"], base)) or mine.get((player_key(g["player"]), base))
         if only and o and o.get("book") != only:
             o = None                         # our fantasy number is on another app's formula
+        # GOBLINS AND DEMONS (FREEZE_LOG 120): a prop no book prices at a main
+        # line ("—" until now) shows its PrizePicks goblin/demon line, labelled,
+        # with our model's price at THAT line (src/books/specials.py).
+        pick = SP.card_line(g)
+        if pick:
+            SP.as_card(c, pick)
+            o = SP.price(sport, g, [pick], max(0.0, sp_end - time.time())).get((pick["line"], pick["kind"]))
         c["ours"] = o
         opp = (o or {}).get("opponent") or g.get("opponent")
         hit_market = base if (not only or only == "prizepicks") else None
         if sport == "tennis":
             # our line where we priced it: the windows describe the number on the row
-            at = (o or {}).get("line") or g.get("line")
+            at = (o or {}).get("line") or c.get("line")
             c["hits"] = _tennis_windows(g["player"], g["market"], at, o) if time.time() < t_end else None
         else:
-            at = g.get("line")
+            at = c.get("line")
             c["hits"] = (windows(sport, g["player"], hit_market, at, opp, g.get("team"))
                          if hit_market and time.time() < t_end else None)
         if isinstance(c["hits"], dict):

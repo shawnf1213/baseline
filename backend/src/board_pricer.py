@@ -43,6 +43,19 @@ PERSIST_TTL_S = 12 * 3600
 
 _priced: dict = {}      # key -> {projection, confidence, lean, edge, player_id, opponent_id,
                         #         surface, tour, line, priced_at, status: priced|failed}
+
+# GOBLINS AND DEMONS (FREEZE_LOG 120; operator 2026-11-27: "they should always
+# be priced signifying they're goblins or demons for all sports but should not
+# populate boards posted in discord at this time"). After the standard pass,
+# the PrizePicks goblin/demon rows (live_board.live_specials) are priced through
+# the same endpoint function with priced_play=False: never recorded, never
+# graded, never in the bias correction, and kept in their OWN dict so the
+# standard board (`_priced`, `merge`) is untouched. The bot never reads any of
+# it. BOARD_PRICER_SPECIALS=0 turns the pass off.
+SPECIALS = (os.getenv("BOARD_PRICER_SPECIALS", "1") or "1").lower() not in ("0", "false", "no", "off")
+MAX_SPECIALS_PER_PASS = int(os.getenv("BOARD_PRICER_MAX_SPECIALS", "150") or 150)
+PERSIST_SP_KEY = "board_pricer:specials:v1"
+_priced_sp: dict = {}   # special_key -> the same record shape, plus p_over and odds_type
 _players: dict = {}     # norm name -> (at, {id, tour, rank} | None)
 _ctx: dict = {}         # player id -> (at, {opponent_id, surface, tournament} | None)
 _status = {"enabled": ENABLED, "running": False, "last_pass_started": None,
@@ -79,6 +92,11 @@ def _same_player(a: str, b: str) -> bool:
 
 def key_of(row: dict) -> str:
     return f"{_norm(row.get('player'))}|{row.get('prop_type')}|{row.get('line')}"
+
+
+def special_key(row: dict) -> str:
+    """A goblin/demon row's key: the standard key plus its odds_type."""
+    return f"{key_of(row)}|{(row.get('odds_type') or '').lower()}"
 
 
 # ── persistence ──────────────────────────────────────────────────────────────
@@ -133,6 +151,33 @@ def persist() -> None:
         database.cache_set(PERSIST_KEY, _priced, ttl_seconds=PERSIST_TTL_S)
     except Exception as exc:  # noqa: BLE001
         logger.warning("board pricer persist failed: %s", exc)
+
+
+def restore_specials() -> int:
+    """The goblin/demon prices saved before a restart: kept while fresh and
+    priced under the running MODEL_VERSION, re-priced otherwise."""
+    try:
+        from . import database
+        saved = database.cache_get(PERSIST_SP_KEY)
+        if isinstance(saved, dict):
+            now = time.time()
+            for k, v in saved.items():
+                if (isinstance(v, dict) and (now - float(v.get("priced_at") or 0)) < PERSIST_TTL_S
+                        and v.get("model_version") == database.MODEL_VERSION):
+                    _priced_sp[k] = v
+        _status["specials_priced_total"] = sum(1 for v in _priced_sp.values() if v.get("status") == "priced")
+        return len(_priced_sp)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("board pricer specials restore failed: %s", exc)
+        return 0
+
+
+def persist_specials() -> None:
+    try:
+        from . import database
+        database.cache_set(PERSIST_SP_KEY, _priced_sp, ttl_seconds=PERSIST_TTL_S)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("board pricer specials persist failed: %s", exc)
 
 
 # ── lookups (cached, sequential) ─────────────────────────────────────────────
@@ -221,16 +266,21 @@ def _internal_request():
 
 
 # ── one row ──────────────────────────────────────────────────────────────────
-async def price_row(row: dict) -> dict:
+async def price_row(row: dict, record: bool = True, into: dict = None, key: str = None) -> dict:
     """Price one board row through the existing projection endpoint function.
-    Returns the record stored in _priced (status priced|failed)."""
-    key = key_of(row)
+    Returns the record stored in _priced (status priced|failed).
+
+    The goblin/demon pass (FREEZE_LOG 120) calls it with record=False, its own
+    dict and key: the same projection call, never a priced play, never in
+    _priced. The defaults are the standard path, exactly as before."""
+    _store = _priced if into is None else into
+    key = key_of(row) if key is None else key
     rec = {"line": row.get("line"), "priced_at": time.time(), "status": "failed"}
     try:
         p = await _resolve(row.get("player", ""), row.get("tour") or "")
         if not p:
             rec["reason"] = "player not found"
-            _priced[key] = rec
+            _store[key] = rec
             return rec
         ctx = await _context(p["id"], p["tour"])
         # THE SCHEDULED MATCH MUST BE THE ROW'S MATCH (FREEZE_LOG 26). The
@@ -252,7 +302,7 @@ async def price_row(row: dict) -> dict:
             opponent_id = o["id"] if o else None
         if not opponent_id:
             rec["reason"] = "opponent not found"
-            _priced[key] = rec
+            _store[key] = rec
             return rec
         # The endpoint function itself — same cache, same model, same answer.
         from main import prop_calculate, PropRequest
@@ -265,25 +315,32 @@ async def price_row(row: dict) -> dict:
                           # priced Brest, Bergamo, Helsinki, Metz... outdoors.
                           indoor=_indoor,
                           # Every board pricing is a priced play (FREEZE_LOG 29):
-                          # recorded and graded for the bias correction.
-                          priced_play=True,
+                          # recorded and graded for the bias correction. A
+                          # goblin/demon pricing is not (record=False, FREEZE_LOG 120).
+                          priced_play=bool(record),
                           start_timestamp=((ctx or {}).get("start_timestamp") or None))
         data = await prop_calculate(req, _internal_request())
         if not isinstance(data, dict) or data.get("data_unavailable"):
             rec["reason"] = "data unavailable"
             rec["transient"] = True
-            _priced[key] = rec
+            _store[key] = rec
             return rec
         proj = data.get("model_projection")
         if not isinstance(proj, (int, float)):
             rec["reason"] = "no projection"
-            _priced[key] = rec
+            _store[key] = rec
             return rec
         line = float(row.get("line") or 0)
         edge = round(float(proj) - line, 1)
         lean = str(data.get("lean") or "").upper()
         if lean not in ("OVER", "UNDER"):
             lean = "OVER" if edge > 0 else "UNDER" if edge < 0 else ""
+        if not record:
+            # the model's own P(over) at this line, for the over-only display
+            _po = next((data.get(k) for k in ("bp_p_over", "fs_p_over", "ptgw_p_over", "p_over")
+                        if isinstance(data.get(k), (int, float))), None)
+            rec["p_over"] = round(float(_po), 4) if _po is not None else None
+            rec["odds_type"] = row.get("odds_type")
         rec.update({
             "status": "priced",
             "projection": round(float(proj), 2),
@@ -298,7 +355,7 @@ async def price_row(row: dict) -> dict:
         except Exception:  # noqa: BLE001
             pass
         rec.pop("reason", None)
-        _priced[key] = rec
+        _store[key] = rec
         return rec
     except Exception as exc:  # noqa: BLE001 — one row must never stop the pass
         # SAID OUT LOUD: a failure that only lived in rec["reason"] hid the
@@ -306,7 +363,7 @@ async def price_row(row: dict) -> dict:
         # live board returns (pricer.last_error).
         rec["reason"] = str(exc)[:120]
         rec["transient"] = True
-        _priced[key] = rec
+        _store[key] = rec
         _status["last_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
         logger.warning("board pricer: %s %s failed: %s: %s", row.get("player"), row.get("prop_type"),
                        type(exc).__name__, str(exc)[:160])
@@ -367,6 +424,12 @@ async def run_pass() -> dict:
                 persist()
             await asyncio.sleep(GAP_S)
         persist()
+        # The goblins and demons, after every standard row (FREEZE_LOG 120).
+        if SPECIALS:
+            try:
+                await _specials_pass(loop)
+            except Exception as exc:  # noqa: BLE001 — never costs the standard board
+                logger.warning("board pricer: goblin/demon pass failed: %s", str(exc)[:160])
         _status.update({"running": False, "last_pass_finished": time.time(),
                         "last_pass_priced": priced, "last_pass_failed": failed,
                         "priced_total": sum(1 for v in _priced.values() if v.get("status") == "priced")})
@@ -375,9 +438,57 @@ async def run_pass() -> dict:
         return dict(_status)
 
 
+def _due_special(row: dict, now: float) -> bool:
+    rec = _priced_sp.get(special_key(row))
+    if not rec:
+        return True
+    age = now - float(rec.get("priced_at") or 0)
+    if rec.get("status") == "priced":
+        return age > PRICE_TTL_S
+    return age > (600 if rec.get("transient") else FAIL_RETRY_S)
+
+
+async def _specials_pass(loop) -> dict:
+    """Price the PrizePicks goblin/demon rows not priced yet (or priced too
+    long ago), soonest start first, through the same endpoint function as the
+    standard rows but with priced_play=False (price_row(record=False))."""
+    from . import live_board
+    b = await loop.run_in_executor(None, live_board.live_specials, "prizepicks")
+    rows = list(b.get("rows") or [])
+    now = time.time()
+    rows.sort(key=lambda r: (r.get("start_timestamp") or 1e12))
+    todo = [r for r in rows if _due_special(r, now)
+            and not ((r.get("start_timestamp") or 0) and (r["start_timestamp"] + 600) < now)]
+    todo = todo[:MAX_SPECIALS_PER_PASS]
+    priced = failed = 0
+    logger.info("board pricer: goblin/demon pass — %d rows, %d to price", len(rows), len(todo))
+    for i, r in enumerate(todo):
+        rec = await price_row(r, record=False, into=_priced_sp, key=special_key(r))
+        if rec.get("status") == "priced":
+            priced += 1
+        else:
+            failed += 1
+        if i % 5 == 4:
+            persist_specials()
+        await asyncio.sleep(GAP_S)
+    if todo:
+        persist_specials()
+    # forget rows the board no longer lists once they are a day old
+    live = {special_key(r) for r in rows}
+    for k in [k for k, v in _priced_sp.items()
+              if k not in live and now - float(v.get("priced_at") or 0) > 86400]:
+        _priced_sp.pop(k, None)
+    _status.update({"specials_rows": len(rows), "last_pass_specials_priced": priced,
+                    "last_pass_specials_failed": failed,
+                    "specials_priced_total": sum(1 for v in _priced_sp.values() if v.get("status") == "priced")})
+    return {"rows": len(rows), "priced": priced, "failed": failed}
+
+
 async def loop_forever() -> None:
     await asyncio.sleep(START_DELAY_S)
     restored = restore()
+    if SPECIALS:
+        restore_specials()
     logger.info("board pricer: started (interval %ss, gap %ss, restored %d)", INTERVAL_S, GAP_S, restored)
     while True:
         try:
@@ -414,6 +525,26 @@ def merge(rows: list) -> list:
                       "priced_at": rec.get("priced_at"), "pricing": "priced"})
         else:
             r.update({"projection": None, "confidence": None, "lean": "", "edge": None,
+                      "player_id": None, "opponent_id": None, "surface_used": None, "priced_at": None,
+                      "pricing": "failed" if (rec and not rec.get("transient")) else ("started" if started else "pending")})
+    return rows
+
+
+def merge_specials(rows: list) -> list:
+    """The goblin/demon rows with their stored price (FREEZE_LOG 120): the
+    same fields as merge(), plus p_over and odds_type."""
+    now = time.time()
+    for r in rows:
+        rec = _priced_sp.get(special_key(r))
+        started = bool(r.get("start_timestamp")) and (r["start_timestamp"] + 600) < now
+        if rec and rec.get("status") == "priced":
+            r.update({"projection": rec.get("projection"), "confidence": rec.get("confidence"),
+                      "lean": rec.get("lean"), "edge": rec.get("edge"), "p_over": rec.get("p_over"),
+                      "player_id": rec.get("player_id"), "opponent_id": rec.get("opponent_id"),
+                      "surface_used": rec.get("surface"), "tour": r.get("tour") or rec.get("tour"),
+                      "priced_at": rec.get("priced_at"), "pricing": "priced"})
+        else:
+            r.update({"projection": None, "confidence": None, "lean": "", "edge": None, "p_over": None,
                       "player_id": None, "opponent_id": None, "surface_used": None, "priced_at": None,
                       "pricing": "failed" if (rec and not rec.get("transient")) else ("started" if started else "pending")})
     return rows

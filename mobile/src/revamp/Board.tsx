@@ -25,7 +25,8 @@ export function Board() {
 
   const markets = useMemo(() => {
     const m = new Map<string, { key: string; label: string; n: number }>()
-    for (const r of rows || []) m.set(r.market, { key: r.market, label: r.market_label, n: (m.get(r.market)?.n || 0) + 1 })
+    // a goblin / demon card's label names it (FREEZE_LOG 120); the filter keeps the market's own name
+    for (const r of rows || []) m.set(r.market, { key: r.market, label: r.market_label_base || r.market_label, n: (m.get(r.market)?.n || 0) + 1 })
     return [{ key: 'all', label: 'All props', n: 0 }, ...[...m.values()].sort((a, b) => b.n - a.n)].slice(0, 14)
   }, [rows])
   const bookOpts = useMemo(() => {

@@ -9061,3 +9061,63 @@ Its verification is recorded below once it is checked.
 - **Record.** No Break Points Won line had been priced on the new version when checked (9 rows on it, none BP), so no row carries the chain from the minutes before the rebuild.
 - **Rollback:** `BP_WTA_CVC=0` (set with `--skip-deploys`, then deploy) or `scripts/rollback.sh`.
 - **Real-line read:** at ~300 graded women's C-v-C lines on `2026.11.27-wta-cvc`, against the earlier versions' records, never pooled.
+
+---
+
+## Entry 120 — PrizePicks goblins and demons priced on the Board, labelled, kept out of Discord (operator 2026-11-27)
+
+**Operator words (2026-11-27, with a screenshot of the app's tennis Board).** "goblins and demons are being shown but not being priced they should always be priced signifying they're goblins or demons for all sports but should not populate boards posted in discord at this time". The screenshot shows Sweeny, Schoolkate and Jodar Break Points Won cards with "—" for the line and no price.
+
+**What was wrong (live Board, 11/27 ~18:00 ET).**
+- The books layer keeps a PrizePicks goblin (easier line, pays less) or demon (harder line, pays more) as an alternate of the PrizePicks entry; only a standard line is its main line.
+- When PrizePicks lists only goblins/demons for a prop and no other book has a main line, the card's consensus line is None: it shows "—", and no model prices it (every sport's pricing reads the card's line).
+- Cards like this, out of the cards members get:
+
+  | Sport | Cards | Of these, "—" |
+  |---|---|---|
+  | Tennis | 33 | 7 |
+  | NHL | 400 | 81 |
+  | NFL | 400 | 7 |
+  | NBA, NCAAB, NCAAF | 400 each | 0 (ranked below the 400 cut) |
+
+- Across whole boards, goblin/demon lines: NBA ~7,900, NCAAF ~5,800, NFL ~4,200, NCAAB ~1,800, NHL ~1,300, tennis 11.
+- Where another book sets the line, the PrizePicks goblins/demons appear only in the prop page's alternates, unpriced.
+
+**The rule.** Goblins and demons are played MORE only (FREEZE_LOG 5: demons are "over-only by platform rule"; goblins are the same on PrizePicks). Their price is our chance of the OVER at their own line.
+
+**What changed (display only; nothing recorded).**
+- **Cards with no main line at any book** (`src/books/specials.py`, called from `feed.cards`):
+  - **The line.** The card takes a PrizePicks goblin/demon line: the highest goblin, else the lowest demon. These are the lines nearest PrizePicks' own missing standard.
+  - **The label.** It is named on the card ("Break Points Won · 👺 Goblin" / "· 😈 Demon"), and `kind`, `over_only` and `market_label_base` are set. The PrizePicks chip shows the line with "goblin"/"demon", which the app already prints.
+  - **The price.** The card is priced by our model at that line.
+  - **The same cards, in the same order of choice.** The feed's ranking and 400-card cut run first, as before; only the cards members already got gain a line and a price. The goblin/demon cards are listed first in the response, because the app names each market filter after the last card of that market.
+- **What the card's price shows.**
+  - The projection, always.
+  - The lean, the confidence and the edge only when the model's side is the OVER. A demon the model has under shows its projection and no tag, so no card offers an unplayable UNDER as a play.
+  - `over_chance` (the Board's chance of the over, read like every other line: confidence on the lean side, 1 − it on the other), `p_over` (the model's raw P(over)) and `model_lean` ride along.
+- **The prop page** (`/api/books/prop`): `specials` lists every goblin/demon line of the prop with our price at its own line.
+- **How each sport prices a line:**
+  - **Tennis.** The board pricer's new goblin/demon pass. `live_board.live_specials` comes from the same PrizePicks request as the standard rows. Rows are priced after the standard pass, through the same endpoint function, with `priced_play=False`, into their own table `_priced_sp` (persisted under `board_pricer:specials:v1`). `BOARD_PRICER_SPECIALS=0` turns the pass off.
+  - **NBA / NFL.** The model's `project()` at the line, with the schedule the backend holds and the injury report the Projections route shares (one schedule refresh at most per 30 minutes when none is held). Players listed Out/Doubtful and lines with no game are not priced, as on the bot's board. NFL confidence is board-identical (`_win_prob`). Results are memoised 20 minutes and shared through projshare like any website projection.
+  - **NHL, NCAAB, NCAAF, CS2, Dota 2.** `sportmodels.price_board` at the line, live markets only.
+  - Markets without a model (e.g. NBA steals/blocks, NHL goals, NCAAF anytime TD) show the line, the label and the hit rates, unpriced. These are the same markets that are unpriced at standard lines.
+- **The website** (deployed with this entry) and **the app** (code in `mobile/src/revamp`, ships with the next build on the operator's word):
+  - **On the Board:** a goblin/demon card reads OVER only. The side is fixed to over, Chance is our over chance and Edge is the projection against the line. The card shows "OVER ONLY" in place of the side switch, and the market filters keep the plain market name.
+  - **On the prop page:** a "Goblins & demons · PrizePicks" list with each line's projection, the model's side and the over chance.
+  - **The app today:** the current app (no release) shows the label, the line, the projection and, where the model likes the over, its lean and confidence.
+
+**Isolation (operator: "should not populate boards posted in discord at this time").**
+- **Discord code untouched.** No bot code changed. The bot parses its own PrizePicks boards and drops goblins/demons before anything is priced (`pick_of_day._parse_board`; `nba/lines.py`, `nfl/lines.py`, `mlb/lines.py`). It reads neither the Board feed, `live_board`, the board pricer nor `specials`.
+- **Nothing recorded.** Nothing is written to the priced-play record, the bias correction, the NBA/NFL priced stores (`nbapp:`/`nflpp:`), the calibration or the books layer's line moves. The cached books board is never mutated; cards are copies.
+- **Tennis is sacred.**
+  - **Standard rows identical.** The standard tennis rows from a live PrizePicks board (11/27 18:40 ET) parsed by the committed `live_board` and the new one are identical: 9 rows. The same board carries 11 goblin/demon rows, the books layer's count.
+  - **Standard pricing unchanged.** `price_row`'s defaults are the standard path unchanged: `priced_play=True`, `_priced`, no new fields; tested.
+
+**Tests.** `tests/test_goblins_demons.py` (14) covers:
+- the standard rows unchanged, the goblins/demons in their own list, and one request serving both;
+- a goblin never a priced play and never in `_priced`, the standard row as before, and merge;
+- the lines and the card line, the cached group never touched, and the over-only presentation;
+- tennis read from the pricer, and a new sport priced at the goblin line;
+- the prop page list, the "—" card becoming the priced goblin with hit windows at its line, and standard cards unchanged.
+
+Backend suite: 707 pass. The website builds and lints; the app type-checks.

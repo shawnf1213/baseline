@@ -160,7 +160,9 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
             </View>
           ) : null}
           <View style={{ marginLeft: 'auto' }}>
-            <SideSwitch big side={side} onChange={sd => setSidePick({ key: propKey, side: sd })} />
+            {row.over_only ? (
+              <View style={s.overOnly}><Text style={s.overOnlyText}>OVER ONLY</Text></View>
+            ) : <SideSwitch big side={side} onChange={sd => setSidePick({ key: propKey, side: sd })} />}
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
@@ -231,6 +233,36 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
           </Text>
         </Glass>
       </Section>
+
+      {(row.specials || []).length ? (
+        // FREEZE_LOG 120: every PrizePicks goblin / demon line of this prop with
+        // our price at its own line. Both are played More only.
+        <Section title="Goblins & demons · PrizePicks">
+          <Glass style={{ paddingVertical: 4 }}>
+            {row.specials.map((x: any) => {
+              const so = x.ours
+              const oc = so?.over_chance
+              const lean = so?.model_lean
+              return (
+                <View key={`${x.kind}${x.line}`} style={[s.altRow, x.line === row.line && { backgroundColor: tint(th.primary, 0.12) }]}>
+                  <Text style={{ width: 84, fontFamily: F.bodySemi, fontSize: 12.5, color: x.kind === 'goblin' ? LEAN.over : LEAN.under }}>{x.label}</Text>
+                  <Text style={[s.bookLine, { width: 52, textAlign: 'left' }]}>O {fmtLine(x.line)}</Text>
+                  <Text style={[s.small, { flex: 1 }]}>
+                    {so ? <>Baseline <Text style={s.b}>{fmtLine(so.projection)}</Text>{lean ? <Text style={{ color: lean === 'OVER' ? LEAN.over : LEAN.under, fontFamily: F.bodySemi }}> {lean === 'OVER' ? 'over' : 'under'}</Text> : null}</>
+                      : 'not priced yet'}
+                  </Text>
+                  <Text style={[s.small, { textAlign: 'right' }]}>
+                    {oc != null ? <>Over <Text style={[s.b, oc >= 0.5 && { color: LEAN.over }]}>{pct(oc)}</Text></> : ''}
+                  </Text>
+                </View>
+              )
+            })}
+            <Text style={[s.small2, { padding: 10 }]}>
+              A goblin pays less and a demon pays more than a standard line; PrizePicks takes both on the More only. Over is our chance the more hits at that line.
+            </Text>
+          </Glass>
+        </Section>
+      ) : null}
 
       {alts.length > 1 ? (
         <Section title="Alt lines · best price">
@@ -308,6 +340,8 @@ const s = StyleSheet.create({
   bookLine: { fontFamily: F.condHeavy, fontSize: 17, color: T.white, width: 48, textAlign: 'right' },
   bookPrice: { fontFamily: F.bodySemi, fontSize: 14, color: T.white },
   ev: { width: 54, textAlign: 'right', fontFamily: F.condHeavy, fontSize: 12 },
+  overOnly: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: T.glassLineHi },
+  overOnlyText: { fontFamily: F.condBold, fontSize: 12, color: T.muted, letterSpacing: 0.6 },
   altRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10,
             borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: T.glassLine },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10,

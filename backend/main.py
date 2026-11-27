@@ -730,12 +730,21 @@ async def books_prop_get(sport: str, player: str, market: str, hours: float = 72
     loop = asyncio.get_event_loop()
     hist = await loop.run_in_executor(None, _bstore.history, s, k, market, max(1.0, min(float(hours), 336.0)))
     if g:
+        g0 = g
         # the prop page's full row: our projection and the hit windows with the
         # last 20 games (the feed sends neither the games nor the alternates)
         try:
             g = (await asyncio.wait_for(loop.run_in_executor(None, _bfeed.cards, s, [g], 20.0), timeout=30.0))[0]
         except Exception as exc:  # noqa: BLE001
             logger.warning("books prop: card failed (%s %s): %s", s, player, exc)
+        # FREEZE_LOG 120: every PrizePicks goblin/demon line of this prop, each
+        # with our model's price at its own line (display only, never recorded)
+        try:
+            from src.books import specials as _bsp
+            sp = await asyncio.wait_for(loop.run_in_executor(None, _bsp.priced_lines, s, g0, 12.0), timeout=20.0)
+            g = dict(g, specials=sp)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("books prop: goblin/demon prices failed (%s %s): %s", s, player, exc)
     return {"sport": s, "player_key": k, "market": market, "row": _books_row(g, 40) if g else None,
             "history": hist, "at": b.get("at")}
 
@@ -849,6 +858,10 @@ async def _feed_props_compute(s: str, market, lim: int) -> dict:
     except Exception as exc:  # noqa: BLE001 — never raise at the edge
         logger.warning("feed props failed (%s): %s", s, exc)
         cards = [dict(g, ours=None, hits=None) for g in rows]
+    # FREEZE_LOG 120: the goblin/demon cards first. The same cards, re-sorted by
+    # every client; but the app labels each market's filter with the LAST row of
+    # that market, so a plain card must come last wherever one exists.
+    cards = [c for c in cards if c.get("over_only")] + [c for c in cards if not c.get("over_only")]
     return {"sport": s, "at": b.get("at"), "n": len(cards), "total": total,
             "rows": [_books_row(c, 0) for c in cards], "status": b.get("status") or {}}
 

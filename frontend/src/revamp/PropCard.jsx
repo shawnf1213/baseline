@@ -26,8 +26,12 @@ function PropCard({ row, onOpen, onPick, picked, prefBooks, wide }) {
     : row.team && row.opponent ? `${row.team} vs ${row.opponent}` : (row.opponent ? `vs ${row.opponent}` : '')
   const l10 = row.hits?.l10?.pct
   const l10Side = l10 == null ? null : (side === 'under' ? 100 - l10 : l10) / 100
-  const conf = o?.confidence != null ? o.confidence / 100 : (fairP ?? l10Side)
-  const ringLabel = o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
+  // A PrizePicks goblin / demon (FREEZE_LOG 120): our chance of the OVER, the only side
+  const overOnly = !!row.over_only
+  const conf = overOnly ? (o?.over_chance ?? l10Side)
+    : o?.confidence != null ? o.confidence / 100 : (fairP ?? l10Side)
+  const ringLabel = overOnly ? (o?.over_chance != null ? 'OVER' : 'L10')
+    : o?.confidence != null ? 'CONF' : fairP != null ? 'FAIR' : 'L10'
 
   return (
     <Glass style={{ padding: wide ? '20px 22px' : 14, position: 'relative', overflow: 'hidden',
@@ -66,7 +70,11 @@ function PropCard({ row, onOpen, onPick, picked, prefBooks, wide }) {
         <div style={{ fontFamily: T.cond, fontWeight: 900, fontSize: wide ? 32 : 26, letterSpacing: 0.3 }}>
           {fmtLine(row.line)}
         </div>
-        <SideSwitch side={side} onChange={setSideOverride} />
+        {overOnly ? (
+          <span title="PrizePicks takes goblins and demons on the More only" style={{
+            padding: '4px 10px', borderRadius: 999, fontSize: 11, fontWeight: 800, letterSpacing: 0.6,
+            border: `1px solid ${T.glassLineHi}`, color: T.muted }}>OVER ONLY</span>
+        ) : <SideSwitch side={side} onChange={setSideOverride} />}
         {o?.projection != null ? (
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
             <div style={{ fontSize: 10, color: T.muted, letterSpacing: 1, fontWeight: 700 }}>BASELINE</div>

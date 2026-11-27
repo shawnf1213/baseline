@@ -84,6 +84,8 @@ export function startLabel(iso?: string | null) {
 // else the other sportsbooks' `fair_book`) when it leans; else the last 10.
 // A coin-flip price (Bovada's -120/-120) does not pick the side (FREEZE_LOG 106).
 export function leadSide(row: any): 'over' | 'under' {
+  // A PrizePicks goblin or demon is played MORE only (FREEZE_LOG 120)
+  if (row?.over_only) return 'over'
   const o = row?.ours
   if (o?.lean === 'OVER' || o?.lean === 'UNDER') return o.lean.toLowerCase()
   const f = row?.fair || row?.fair_book

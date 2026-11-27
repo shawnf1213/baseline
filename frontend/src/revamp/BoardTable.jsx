@@ -42,7 +42,9 @@ function boardRow(r) {
   const ev = evOf(r, lean)
   return {
     r, key: `${r.player_key}|${r.market}`, lean, line,
-    proj: o?.projection ?? null, edge: o ? (o.projection - o.line) : null, conf: o?.confidence ?? null,
+    proj: o?.projection ?? null, edge: o ? (o.projection - o.line) : null,
+    // a goblin / demon (FREEZE_LOG 120): our chance of the OVER, its only side
+    conf: r.over_only ? (o?.over_chance != null ? Math.round(o.over_chance * 100) : null) : (o?.confidence ?? null),
     edgeM: edgeOf(r, lean), chance: chanceOf(r, lean),
     best: bestSide, bestEv: ev?.ev ?? null, evSrc: ev?.src || null,
     nBooks: r.n_books || Object.keys(r.books || {}).length, lo, hi,
@@ -177,7 +179,8 @@ export default function BoardTable({ rows, total, loading, error, slip, onPick, 
 
   const markets = useMemo(() => {
     const m = new Map()
-    for (const r of rows || []) m.set(r.market, { key: r.market, label: r.market_label, n: (m.get(r.market)?.n || 0) + 1 })
+    // a goblin / demon card's label names it (FREEZE_LOG 120); the filter keeps the market's own name
+    for (const r of rows || []) m.set(r.market, { key: r.market, label: r.market_label_base || r.market_label, n: (m.get(r.market)?.n || 0) + 1 })
     return [{ key: 'all', label: 'All props' }, ...[...m.values()].sort((a, b) => b.n - a.n)]
   }, [rows])
   const bookOpts = useMemo(() => {
