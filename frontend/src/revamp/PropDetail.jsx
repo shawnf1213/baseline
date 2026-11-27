@@ -205,7 +205,8 @@ export default function PropDetail({ row: feedRow, siblings = [], onBack, onSwit
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 800, fontSize: 14 }}>{bookMeta(b).label}</div>
                   <div style={{ fontSize: 11.5, color: T.muted }}>
-                    {e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}` : e.kind === 'main' ? 'main line' : e.kind || 'ladder'}
+                    {e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}` : e.kind === 'main' ? 'main line'
+                      : e.line == null && (row.specials || []).some(x => x.book === b) ? "pick'em · goblins & demons only" : e.kind || 'ladder'}
                     {(e.n_alts ?? (e.alts || []).length) ? ` · ${e.n_alts ?? (e.alts || []).length} alt` : ''}
                   </div>
                 </div>

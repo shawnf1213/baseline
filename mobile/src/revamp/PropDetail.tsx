@@ -206,7 +206,8 @@ export function PropDetail({ feedRow, siblings }: { feedRow: any; siblings: any[
             const ev = row.ev?.[b]?.[side]?.ev ?? row.ev_book?.[b]?.[side]?.ev
             const isBest = row.best?.[side]?.book === b
             const kind = e.kind === 'standard' || e.kind === 'goblin' || e.kind === 'demon' ? `pick'em · ${e.kind}`
-              : e.kind === 'main' ? 'main line' : e.kind || 'ladder'
+              : e.kind === 'main' ? 'main line'
+              : e.line == null && (row.specials || []).some((x: any) => x.book === b) ? "pick'em · goblins & demons only" : e.kind || 'ladder'
             const nAlts = e.n_alts ?? (e.alts || []).length
             return (
               <View key={b} style={s.bookRow}>
