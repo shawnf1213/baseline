@@ -9047,3 +9047,17 @@ Its verification is recorded below once it is checked.
 - Turning it on = `BP_WTA_CVC` default "1" plus a MODEL_VERSION bump (the record splits by version), deployed through `scripts/deploy.sh`.
 - Under the one-model-release-per-sport-per-week rule (FREEZE_LOG 82), the earliest is 12/01 (the last tennis release was 11/24 23:11 ET), unless he says ship now.
 - Rollback: `BP_WTA_CVC=0`.
+
+**RELEASED 2026-11-27 16:12 ET** (operator: "ship it now", overriding the one-release-per-week rule; the last tennis release was 11/24). `BP_WTA_CVC` defaults on, MODEL_VERSION `2026.11.27-wta-cvc` (commit 52ebbaf), Railway `f11e516f` SUCCESS.
+- **Package.** Rebuilt at startup with the women's rows by 16:15 ET (the `_stale()` rule): 121,498 matches with statistics, 412,980 results, 25,599 returners, 11,285 player levels.
+- **Men's numbers.** The rate before calibration is unchanged: Alvarez Valdes v Nefve 0.2834 before and after.
+  - The men's Challenger-v-Challenger cell read 1.0495 at the 06:30 build and 1.0491 at the 16:15 one. That is today's finished men's matches and a 60-day window ending ten hours later, not the women's rows, which the corpus check showed cannot reach the men's cells.
+  - Cells 0, 1 and 3 are identical.
+- **Production what-ifs** (`/api/prop/calculate`, nothing recorded):
+  - Lepchenko v Samson: the adjusted level 4.03 against the chain's 4.38 (`bp_points.wta_cvc` true, cell cvc, no calibration).
+  - Herrero Linana v Riera: 4.59 against the chain's 6.47.
+  - Sierra v Monnet (mixed level): the chain, as designed.
+  - Alvarez Valdes v Nefve (ATP): the men's path unchanged.
+- **Record.** No Break Points Won line had been priced on the new version when checked (9 rows on it, none BP), so no row carries the chain from the minutes before the rebuild.
+- **Rollback:** `BP_WTA_CVC=0` (set with `--skip-deploys`, then deploy) or `scripts/rollback.sh`.
+- **Real-line read:** at ~300 graded women's C-v-C lines on `2026.11.27-wta-cvc`, against the earlier versions' records, never pooled.
