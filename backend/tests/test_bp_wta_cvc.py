@@ -1,5 +1,5 @@
 """FREEZE_LOG 119 — women's Challenger v Challenger Break Points Won read off the
-opponent-adjusted break rate (src/bp_points), behind BP_WTA_CVC (off by default).
+opponent-adjusted break rate (src/bp_points), switch BP_WTA_CVC (on since 2026-11-27).
 
 Run: cd backend && python -m unittest discover -s tests
 """
@@ -62,10 +62,11 @@ class _Pkg:
 
 class SwitchAndScope(unittest.TestCase):
 
-    def test_off_by_default(self):
+    def test_on_by_default(self):
+        # released 2026-11-27 (operator: "ship it now"); BP_WTA_CVC=0 is the rollback
         if os.getenv("BP_WTA_CVC") is None:
-            self.assertFalse(BP.WTA_CVC)
-            self.assertEqual(BP.BUILD_TOURS, ("ATP",))
+            self.assertTrue(BP.WTA_CVC)
+            self.assertEqual(BP.BUILD_TOURS, ("ATP", "WTA"))
 
     def test_off_reads_no_women(self):
         with _Pkg(_package(("ATP", "WTA")), on=False):

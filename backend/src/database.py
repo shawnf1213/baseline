@@ -99,7 +99,12 @@ DATABASE_URL = _RAW_URL
 # CHALLENGER v CHALLENGER — both players' 365-day level (every result) below
 # 1.5, detected by the players, so tour-event qualifying counts — has its own
 # calibration cell.
-MODEL_VERSION = "2026.11.24-bp-level"
+# 2026-11-27 (FREEZE_LOG 119; operator: "ship it now"): WOMEN'S Challenger v
+# Challenger Break Points Won (both players below level 1.5, qualifying rounds
+# included) takes the opponent-adjusted break rate instead of the C1-C6 chain,
+# with no level calibration. Every other WTA match, every ATP number and every
+# other prop unchanged; the bias correction carries per prop as before.
+MODEL_VERSION = "2026.11.27-wta-cvc"
 
 # When the NBA published projection became the fair line (commit bfdf9ed,
 # 2026-10-12 12:07 ET, deployed within the half hour). nba_picks rows older

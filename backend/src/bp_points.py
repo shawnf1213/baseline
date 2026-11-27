@@ -92,8 +92,8 @@ rate is already calibrated there (actual / predicted breaks 0.987 per return
 game, 1.011 per match), and the rolling factor, an event-conditions factor and
 a level split were each tested and added nothing. The build reads WTA rows only
 while this is on, and never into the men's calibration cells.
-BP_WTA_CVC=1 turns it on (off = the chain for every WTA match, and the build is
-exactly the men's).
+Released 2026-11-27 (operator: "ship it now"), 2026.11.27-wta-cvc. BP_WTA_CVC=0
+turns it off (the chain for every WTA match, and the build is exactly the men's).
 """
 from __future__ import annotations
 
@@ -123,9 +123,10 @@ LEVEL_WINDOW_S = 365 * 86400
 SET_RE = re.compile(r"(\d+)-(\d+)")
 GS = ("australian open", "roland garros", "french open", "wimbledon", "us open")
 TOURS = ("ATP",)                              # shipped where it won (every ATP match)
-# FREEZE_LOG 119: women's Challenger v Challenger only. Off by default until the
-# operator releases it; while off the build reads the men's rows alone, as before.
-WTA_CVC = (os.getenv("BP_WTA_CVC", "0") or "0").strip().lower() in ("1", "true", "yes", "on")
+# FREEZE_LOG 119: women's Challenger v Challenger only. Released 2026-11-27
+# (operator: "ship it now"); BP_WTA_CVC=0 turns it off, and the build then reads
+# the men's rows alone, exactly as before.
+WTA_CVC = (os.getenv("BP_WTA_CVC", "1") or "1").strip().lower() in ("1", "true", "yes", "on")
 BUILD_TOURS = TOURS + (("WTA",) if WTA_CVC else ())
 
 
