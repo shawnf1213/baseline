@@ -70,6 +70,30 @@ tour event between two Challenger-level players is one. Those matches have a
 calibration cell of their own ("cvc"); every other match keeps its mean-level
 band, so a tour player against a local wildcard is no longer averaged into the
 Challenger band.
+
+WOMEN'S CHALLENGER v CHALLENGER (2026-11-27, FREEZE_LOG 119; operator: "womens
+low tier challenger break points needs to be looked at and calibrated"). The
+WTA kept the chain above because it lost overall on the posted picks. Below tour
+level the chain's returner and server factors are measured against the WTA TOUR
+average (32% return games won, 68% hold, "ranked outside 100"), while both
+players' histories were earned against 125/ITF-level opposition. A Challenger-
+level returner who breaks a lot against Challenger-level servers therefore reads
+as an elite returner: walk-forward replay of the chain (2025-07..2026-11, women's
+Challenger v Challenger, 8,594 player-matches), actual over the chain's mixture
+mean ran 1.033 for its weakest returner factor and 0.923 for its strongest,
+where this rate stays 0.958-1.029 across the same groups. On 2026 (5,521 player-
+matches, the same win probability and trailing line for both), this rate scored
+hit 65.7% v 62.9%, Brier 0.2177 v 0.2263 and mean absolute error 1.649 v 1.702
+breaks, ahead in all eleven months, at WTA 125 events and in tour-event
+qualifying alike. So a WTA match with BOTH players below level 1.5 (the same
+detection as FREEZE_LOG 116, so qualifying rounds count) now takes this rate;
+every other WTA match keeps the chain. No level calibration for the women: the
+rate is already calibrated there (actual / predicted breaks 0.987 per return
+game, 1.011 per match), and the rolling factor, an event-conditions factor and
+a level split were each tested and added nothing. The build reads WTA rows only
+while this is on, and never into the men's calibration cells.
+BP_WTA_CVC=1 turns it on (off = the chain for every WTA match, and the build is
+exactly the men's).
 """
 from __future__ import annotations
 
@@ -98,7 +122,19 @@ LEVEL_MIN_N = 5                               # matches in the 365 days before a
 LEVEL_WINDOW_S = 365 * 86400
 SET_RE = re.compile(r"(\d+)-(\d+)")
 GS = ("australian open", "roland garros", "french open", "wimbledon", "us open")
-TOURS = ("ATP",)                              # shipped where it won
+TOURS = ("ATP",)                              # shipped where it won (every ATP match)
+# FREEZE_LOG 119: women's Challenger v Challenger only. Off by default until the
+# operator releases it; while off the build reads the men's rows alone, as before.
+WTA_CVC = (os.getenv("BP_WTA_CVC", "0") or "0").strip().lower() in ("1", "true", "yes", "on")
+BUILD_TOURS = TOURS + (("WTA",) if WTA_CVC else ())
+
+
+def _ns(tour, pid) -> str:
+    """A women's player's key (FREEZE_LOG 119). The source reuses some player ids
+    across tours (48 in the corpus through 11/27: ITF Women rows carrying an id
+    that also appears in men's rows), so every tour outside TOURS keeps its
+    players' sums and levels under "<tour>:<id>", where a man's can never be."""
+    return f"{tour}:{pid}"
 H_DAYS = 365.0
 LAM = math.log(2) / (H_DAYS * 86400.0)
 LV = {"ATP": 2, "WTA": 2, "Challenger": 1, "WTA 125": 1, "ITF Men": 0, "ITF Women": 0}
@@ -158,13 +194,16 @@ class Replay:
     """analysis/bp_points/replay.py's joint accumulators, line for line — plus
     (FREEZE_LOG 114) every player's 365-day level and the level calibration's
     sums: per match-level band, the breaks and the rate's own pre-match
-    prediction for best-of-three matches since `cal_since`."""
+    prediction for best-of-three matches since `cal_since`. `tours` are the
+    tours replayed (FREEZE_LOG 119: the WTA too while BP_WTA_CVC is on); the
+    calibration sums are the men's alone whatever is replayed."""
 
-    def __init__(self, cal_since: float = None):
+    def __init__(self, cal_since: float = None, tours=None):
         self.JR, self.JS, self.POP = {}, {}, {}
         self.LVQ = collections.defaultdict(collections.deque)
         self.LVC = collections.defaultdict(lambda: [0, 0, 0])
         self.cal_since = cal_since
+        self.tours = tuple(tours) if tours else BUILD_TOURS
         self.CAL = {}                      # band -> [breaks, predicted breaks, records]
 
     def levels(self, pid, ts) -> list:
@@ -218,8 +257,10 @@ class Replay:
         return (b + K_ACC * 0.25) / (e + K_ACC * 0.25)
 
     def update(self, x: dict) -> None:
-        if x.get("sc") != 100 or x.get("tour") not in TOURS or x.get("w") not in (1, 2):
+        if x.get("sc") != 100 or x.get("tour") not in self.tours or x.get("w") not in (1, 2):
             return
+        if x.get("tour") not in TOURS:                        # FREEZE_LOG 119: see _ns
+            x = dict(x, h=_ns(x["tour"], x["h"]), a=_ns(x["tour"], x["a"]))
         h, a, ts = x["h"], x["a"], x["ts"]
         lv_ev = LV.get(x.get("cat") or x["tour"], 2)
         pre = (self.levels(h, ts), self.levels(a, ts))        # 365-day levels BEFORE this match
@@ -251,8 +292,8 @@ class Replay:
             sides.append((R, S, float(faced - saved), float(rg)))
         # ── the level calibration's sums: the rate's PRE-MATCH prediction, in the
         # match's cell (Challenger v Challenger, or its mean-level band) ──
-        if (self.cal_since is not None and ts >= self.cal_since and SET_RE.search(x.get("score") or "")
-                and not _bo5(x)):
+        if (self.cal_since is not None and ts >= self.cal_since and tour in TOURS
+                and SET_RE.search(x.get("score") or "") and not _bo5(x)):
             key, _ = _cell(pre[0], pre[1], fallback=lv_ev)
             cell = self.CAL.setdefault(key, [0.0, 0.0, 0])
             for R, S, B, RG in sides:
@@ -285,7 +326,7 @@ class Replay:
             c = self.levels(pid, now)
             if sum(c) > 0:
                 lv[str(pid)] = c
-        return {"version": 2, "built_at": now, "JR": enc(self.JR), "JS": enc(self.JS),
+        return {"version": 2, "built_at": now, "tours": list(self.tours), "JR": enc(self.JR), "JS": enc(self.JS),
                 "POP": {f"{t}|{k}": v for (t, k), v in self.POP.items()},
                 "LV": lv,
                 "CAL": {str(b): round((v[0] + CAL_K) / (v[1] + CAL_K), 5) for b, v in self.CAL.items()},
@@ -312,7 +353,7 @@ def _db_rows():
             if not ms:
                 return
             last_ts, last_e = ms[-1].start_timestamp or 0, ms[-1].event_id
-            keep = [m for m in ms if m.status_code == 100 and m.tour in TOURS and m.winner in (1, 2)]
+            keep = [m for m in ms if m.status_code == 100 and m.tour in BUILD_TOURS and m.winner in (1, 2)]
             keys = [f"ss_stats_{m.event_id}" for m in keep]
             cached = {}
             if keys:
@@ -337,7 +378,7 @@ def build() -> dict:
     if not getattr(db, "_READY", False) or db.TennisMatch is None:
         return {"ok": False, "error": "database not ready"}
     t0 = time.time()
-    rp = Replay(cal_since=t0 - CAL_DAYS * 86400)
+    rp = Replay(cal_since=t0 - CAL_DAYS * 86400, tours=BUILD_TOURS)
     n = n_all = 0
     for r in _db_rows():
         rp.update(r)
@@ -414,13 +455,20 @@ def _factor(pk, side, pid, surf, io, now):
 def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=False,
             now: float = None) -> dict | None:
     """The matchup break level for the props.bp_scenario_mixture scale, or None
-    (tour not shipped, package not built, or no statistics for a side)."""
+    (tour not shipped, package not built, or no statistics for a side). A WTA
+    match is read only while BP_WTA_CVC is on and only when both players are
+    Challenger-level, best of three (FREEZE_LOG 119); otherwise the chain stands."""
     t = (tour or "").upper()
-    if not ENABLED or t not in TOURS or not returner_id or not server_id:
+    wta = t == "WTA" and WTA_CVC
+    if not ENABLED or (t not in TOURS and not wta) or not returner_id or not server_id:
         return None
     pk = _pkg()
     if not pk:
         return None
+    if wta:
+        returner_id, server_id = _ns("WTA", returner_id), _ns("WTA", server_id)
+        if best_of_5 or _match_cell(pk, returner_id, server_id)[0] != "cvc":
+            return None                      # a women's match that is not Challenger v Challenger
     now = time.time() if now is None else now
     surf = surface if surface in SURFS else None
     io = _io(surf, indoor)
@@ -432,10 +480,11 @@ def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=Fa
     rate = math.exp(W[0] + W[1] * math.log(max(fr, 0.05)) + W[2] * math.log(max(fs, 0.05))
                     + W[3] * math.log(mu_io) + W[4] * (t == "WTA"))
     # FREEZE_LOG 114: the rolling level calibration (best of three only) and the
-    # match level handed on to the mixture's level split.
+    # match level handed on to the mixture's level split. The cells are the
+    # men's: the women's Challenger v Challenger rate takes none (FREEZE_LOG 119).
     band, la = _match_cell(pk, returner_id, server_id)
     cal = 1.0
-    if LEVEL_CAL and not best_of_5 and band is not None and pk.get("CAL"):
+    if LEVEL_CAL and not wta and not best_of_5 and band is not None and pk.get("CAL"):
         cal = float(pk["CAL"].get(str(band), 1.0))
     rate_c = rate * cal
     from .calculations import props as P
@@ -445,17 +494,26 @@ def matchup(returner_id, server_id, surface, tour, *, indoor=False, best_of_5=Fa
             "returner_factor": fr, "server_factor": fs, "returner_games": round(n_r, 1),
             "server_games": round(n_s, 1), "built_at": pk.get("built_at"),
             "rate_uncalibrated": rate, "level_cal": cal, "level_band": band, "level_avg": la,
-            "challenger_v_challenger": band == "cvc"}
+            "challenger_v_challenger": band == "cvc", "wta_cvc": wta}
 
 
 def status() -> dict:
     pk = _pkg() or {}
-    return {"enabled": ENABLED, "tours": list(TOURS), "built_at": pk.get("built_at"),
+    return {"enabled": ENABLED, "tours": list(TOURS), "wta_cvc_on": WTA_CVC,
+            "package_tours": pk.get("tours") or ["ATP"], "built_at": pk.get("built_at"),
             "version": pk.get("version", 1), "matches": pk.get("matches"), "results": pk.get("results"),
             "returners": len(pk.get("JR") or {}), "levels": len(pk.get("LV") or {}),
             "level_cal_on": LEVEL_CAL, "level_cal": pk.get("CAL"), "level_cal_sums": pk.get("CAL_SUMS"),
             "building": _state["building"], "last_build": _state["last_build"],
             "last_error": _state["last_error"], "daily": _state["daily"]}
+
+
+def _stale(pk) -> bool:
+    """Build at startup: no package, a v1 package, one older than 36 h, or (FREEZE_LOG
+    119) one built without the women's rows while BP_WTA_CVC is on."""
+    return (not pk or int(pk.get("version") or 1) < 2
+            or (WTA_CVC and "WTA" not in (pk.get("tours") or ["ATP"]))
+            or (time.time() - float(pk.get("built_at") or 0)) > 36 * 3600)
 
 
 def start_daily() -> None:
@@ -487,9 +545,7 @@ def start_daily() -> None:
             _state["building"] = False
 
     def _loop():
-        pk = _pkg()
-        if (not pk or int(pk.get("version") or 1) < 2
-                or (time.time() - float(pk.get("built_at") or 0)) > 36 * 3600):
+        if _stale(_pkg()):
             time.sleep(70)                 # after the ace-points / level builds have begun
             _once()
         while True:

@@ -7633,6 +7633,11 @@ async def prop_calculate(req: PropRequest, request: Request):
                 # is not applied on top. The chain still runs: its number is
                 # logged (bp_chain_base) and stands whenever a side has no
                 # statistics. BP_POINTS=0 restores the chain everywhere.
+                # FREEZE_LOG 119: with BP_WTA_CVC on, a WOMEN'S Challenger v
+                # Challenger match (both players below level 1.5, qualifying
+                # rounds included) takes this rate too; matchup() returns None
+                # for every other WTA match, so the chain stands there. The
+                # WTA elastic mixture below is unchanged (no level split).
                 _bp_joint = None
                 _bp_level = None          # FREEZE_LOG 114: the match level for the mixture's split
                 try:

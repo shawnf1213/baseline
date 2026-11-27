@@ -8975,3 +8975,75 @@ Its verification is recorded below once it is checked.
 **Tests:** 3 (`tests/test_tg_market.py`); the backend suite passes. Probes: `analysis/bp_level/` (tg_fix_test.py, tg_feature_scan.py).
 
 **Deployed 2026-11-24 23:26 ET** (Railway `c9135671`, SUCCESS). First logger run: 186 tennis games on the sharp board, 35 pending TG priced plays, 15 matched and logged under `tgsharp:`.
+
+## Entry 119 — Women's Challenger v Challenger Break Points Won on the opponent-adjusted break rate (built DARK, `BP_WTA_CVC`; operator 2026-11-27)
+
+**Operator words (2026-11-27).** "womens low tier challenger break points needs to be looked at and calibrated, these were all lines posted on the app not all of them are finished but they can be used as a reference". The reference was a four-pick entry from the WTA 125 in Buenos Aires: Erjavec OVER 4.5 (DNP), Lepchenko UNDER 3.5 (4 breaks by the third set), Maristany UNDER 5.5, Herrero Linana OVER 4.
+
+**What the real lines show (graded WTA Break Points Won priced plays, each version on its own).**
+- At WTA 125 events the live P(over) sits at 0.48-0.50 at every event while the results swing by event:
+  - Colina (clay, `2026.11.03-bp-elastic`, n=17): 18% over, 3.24 breaks against a 4.41 line.
+  - Buenos Aires (clay, `2026.11.24-bp-level`, n=10): 80% over, 6.40 breaks against a 4.50 line.
+- Live hit rate at 125s: 44-52% per version.
+- The confidence shown on these lines averages 68-71. The model's own P(side) is 59-64%, and the lines won 44-52%. Calibrated confidence remains the FREEZE_LOG 33 shadow program; this entry does not touch it.
+
+**Diagnosis: the women's chain measures low-tier players against the TOUR.**
+- The live WTA level is the C1-C6 chain (`props.project_break_points`; the WTA kept it in FREEZE_LOG 51). Its returner factor is `1 + 0.646 (career return games won / 32 - 1)`, and its forward factor reads the opponent's hold against 68% and "ranked outside 100" as weak.
+- Both players' histories at a 125 were earned against 125/ITF-level opposition. The corpus has 125-level return games won at 39.3% (clay 41.9%) against 34.75% at tour level.
+- So an average 125 returner reads about x1.15 and a good one up to the 1.35 cap, while the opponent's break points faced already reflect the same level.
+- Replayed walk-forward on the stat corpus (2025-07..2026-11, women's Challenger v Challenger, 8,594 player-matches, Elo win probability):
+  - Actual / the chain's mixture mean by its returner factor: 1.033 (< 1.00), 1.016, 0.980, **0.923 (>= 1.25)**.
+  - The opponent-adjusted rate across the same groups: 0.958-1.029.
+- On average the chain is only ~2% high at C-v-C (0.982); the fault is the SPREAD. Strong-looking low-tier returners are over-read and weak ones under-read.
+- The replay matches the live inputs: on 118 posted WTA BP picks, the stored base correlates 0.77 with the replay. Recent C-v-C picks match closely, e.g. Zolotareva 5.93 v 6.00, Romero Gormaz 5.34 v 5.44, Trevisan 5.32 v 5.39.
+- The opponent-adjusted rate (`src/bp_points`) is calibrated at women's C-v-C on its own: actual / predicted breaks 0.987 per return game, 1.011 per match through the mixture. By surface at WTA 125 events: hard 0.975, clay 1.039 per match. Between-event variation is ~4.7% (sd).
+
+**The test (2026, walk-forward, women's C-v-C, 5,521 player-matches; the same Elo win probability and trailing-10 line for both).**
+
+| | live chain (replayed) | opponent-adjusted |
+|---|---|---|
+| hit | 62.9% | **65.7%** |
+| Brier | 0.2263 | **0.2177** |
+| mean absolute error (breaks) | 1.702 | **1.649** |
+| correlation with actual breaks | 0.276 | **0.379** |
+
+- Ahead in all eleven months of 2026, on both hit and Brier.
+- At WTA 125 events: 62.8 -> 64.7%. In tour-event qualifying: 63.1 -> 67.8%. Sep-Nov: 63.7 -> 66.2%.
+- Mixed matches at WTA 125 events also favour it (61.0 -> 64.5%, n=882). They were not switched: not named, and detected by the players only.
+- **Calibration.**
+  - Pooled ECE 2026: live 0.016, opponent-adjusted 0.030. That pooled figure hides two live errors that cancel.
+  - Favourite returners: 60.5% realised over; live 55.5%, adjusted 55.4% (the same shortfall in both).
+  - Underdog returners: 45.5% realised; live 48.7% (high), adjusted **45.9%**.
+  - 2025: pooled ECE live 0.024, adjusted 0.020.
+  - So calibration is no worse where it can be compared fairly, and better for underdogs.
+- **Tested and NOT adopted** (each fitted on 2025, scored on 2026):
+  - The rolling 60-day calibration cell (hit 65.6%, Brier 0.2182).
+  - An in-event conditions factor (65.8%, 0.2181).
+  - A fixed factor (0.999).
+  - The elastic mixture's level split (a = 0.05: 66.0%, 0.2165; ECE unchanged).
+  - A x1.04 win-scenario factor for C-v-C favourites (65.9%, 0.2164; halves the favourite shortfall, ECE unchanged). This is the next candidate, one change at a time.
+- **Real lines** (graded priced plays, C-v-C detected, per version): live v adjusted.
+  - `2026.10.26-fs-scenario` n=8: hit 37.5 v 75.0%, Brier 0.2221 v 0.1900.
+  - `2026.11.03-bp-elastic` n=28: hit 46.4 v 50.0%, Brier 0.2592 v 0.2639.
+  - `2026.11.24-bp-level` n=8 (Buenos Aires): hit 37.5 v 37.5%, Brier 0.2810 v 0.3363.
+  - Too few, and event-clustered, to decide anything. Buenos Aires is running +17% above the players' break records (Lepchenko v Costoulas 17 breaks in 34 games). That is conditions, and no level fix forecasts it; both models leaned UNDER on those lines.
+
+**What was built (`src/bp_points`, switch `BP_WTA_CVC`, default OFF = DARK).**
+- **Build.** While on, the build replays WTA rows too (`BUILD_TOURS`).
+  - Women's players live in their own namespace (`"WTA:<id>"`). The source reuses 48 player ids across tours (e.g. ITF Women rows carrying an id also found in men's rows).
+  - The calibration cells are the men's alone.
+  - Verified on the real corpus through 11/27: the men's package (JR, JS, POP, LV, CAL, CAL_SUMS) is identical with and without the women's rows. Size 1.39 -> 2.62 MB; build ~2x.
+- **matchup().** For `tour="WTA"` it returns the opponent-adjusted level only when both players' 365-day levels are below 1.5 with 5+ matches each (FREEZE_LOG 116's detection, so qualifying rounds count) and the match is best of three; no level calibration (`level_cal` 1.0). Every other WTA match returns None, so the chain stands.
+- **Fallback.** A package built without the women (the first minutes after the switch is turned on) also leaves the chain. `_stale()` rebuilds at startup when the switch is on and the package lacks the WTA.
+- **Unchanged.** `main.py` (comment only), the WTA elastic mixture, Player Total Games Won, every ATP number, and every other WTA match. With the switch off nothing moves at all.
+- **Production code = research.** This week's Buenos Aires lines through production `matchup()` reproduce the study.
+  - Lepchenko UNDER 3.5 (live P(over) 0.498, fair 3.0) reads OVER 0.586, fair 4.0.
+  - Herrero Linana OVER 4: 0.608 -> 0.507.
+  - Maristany UNDER 5.5 on 11/23 (posted at 87, P(over) 0.174) reads 0.453.
+
+**Tests:** `tests/test_bp_wta_cvc.py` (10): off by default, the C-v-C read without the men's cells, every other women's match keeps the chain, the men's package and matchup identical, a shared id stays apart, the startup rebuild rule. Backend suite: 693 tests pass. Research scripts: `analysis/wta_cvc/`.
+
+**Release: awaiting the operator's word.**
+- Turning it on = `BP_WTA_CVC` default "1" plus a MODEL_VERSION bump (the record splits by version), deployed through `scripts/deploy.sh`.
+- Under the one-model-release-per-sport-per-week rule (FREEZE_LOG 82), the earliest is 12/01 (the last tennis release was 11/24 23:11 ET), unless he says ship now.
+- Rollback: `BP_WTA_CVC=0`.
