@@ -9121,3 +9121,30 @@ Its verification is recorded below once it is checked.
 - the prop page list, the "—" card becoming the priced goblin with hit windows at its line, and standard cards unchanged.
 
 Backend suite: 707 pass. The website builds and lints; the app type-checks.
+
+**RELEASED 2026-11-27** (operator: "push out everything").
+- **Website** ~18:55 ET (Vercel `baseline-nq49axkec`). `baselineev.com` and `baselineev.vercel.app` repointed by hand; all three domains serve the same build, with the new strings in the revamp bundle.
+- **Backend:**
+  - `d90f9e01` 18:55 ET, between NBA waves.
+  - `8cfda9af` 19:14. The first NBA/NFL prop pages after `d90f9e01` timed out: a cold NBA/NFL model ran inside the request (20-30 s limits) and cost the NFL prop page its card. NBA/NFL goblin/demon lines are now priced by ONE background worker and never in a request; the prop page waits up to 8 s for its own lines.
+  - `8d2b0b7b` 19:20. **The chance shown is the model's own P(over) at the line.**
+    - The first build read it off the shown confidence.
+    - The NBA's confidence is sigmoid(k · logit p) with k ~0.18, fitted at the market's median. It made Kel'el Ware's demon 13.5 rebounds (projection 6.26, raw P(over) 0.06) a 38% over.
+    - The tennis confidence is the edge-capped framework number, not a probability.
+    - The OVER lean shows when that P(over) is at least 0.5.
+- **iOS 1.5.1 build 23** (EAS `7bf7f345`, the app side; nothing else changed in `mobile/` since build 22): VALID on App Store Connect at 19:12. Submitted for App Review (`c8dab53f-9ddf-48b2-93e2-d360b908bd6f`, WAITING_FOR_REVIEW, release AFTER_APPROVAL).
+- **Production read on `8d2b0b7b`** (19:22-19:28 ET):
+  - **Board pricer:** 11 goblin/demon rows priced (restored after the restart), 0 failed.
+  - **Tennis Board:** 46 cards, 0 "—"; 7 goblin/demon cards, all priced with the model's own P(over).
+    - Schoolkate Break Points Won 👺 2.5: projection 3.0, OVER 57.
+    - Jodar Games Won 👺 12.5: 13.0, OVER 53.
+    - Sweeny Break Points Won 👺 2.5: 2.0, over 44%, so no lean shown.
+    - The demons: 29-39% over.
+  - **NHL:** 115 goblin/demon cards in the 400, all priced, 98 showing the over (mostly Shots goblins).
+    - Goblins sit above the standard lines on Chance. On `d90f9e01`, 17 of the top 20 were goblins (conf median 63 against 56).
+    - That is a ranking question for the operator: a goblin pays less, so a higher chance is not a better play.
+  - **NFL:** Tre' Harris Receptions 👺 1.5 is priced: 2.64, OVER 59. Its prop page lists the demons at 2.5 (46%), 3.5 (35%) and 5.5 (18%).
+  - **NBA:** no goblin/demon card in the 400 (ranked below the cut, as before). Kel'el Ware Rebounds prop page: goblins 4.5 / 5.5 / 6.5 at 69 / 58 / 48% over, demons 9.5 / 13.5 at 23 / 6%.
+  - **Discord:** nothing posted or recorded changed. The bot's 18:53 ET NBA read still logs "skipped 6888 non-standard (demon/goblin) line(s)".
+- **The app until 1.5.1 is approved:** a market with ONLY goblin/demon cards names its filter after the last of them (tennis Games Won reads "Games Won · 😈 Demon" and also holds goblins). The website and 1.5.1 use `market_label_base`.
+- **Machine note:** Node v24.15.0 here cannot inflate vercel.com's gzip ("invalid literal/lengths set"; Python decodes the same bytes). The Vercel and EAS CLIs ran with `NODE_OPTIONS=--require scripts/node-identity-encoding.cjs`.
