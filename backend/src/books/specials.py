@@ -33,11 +33,11 @@ What this module does (display only, nothing is recorded):
   present(...)   the card's `ours`:
                    - the projection, always;
                    - the lean, the confidence and the edge only when the
-                     model's side is the OVER, the one side PrizePicks takes
-                     on these lines;
-                   - over_chance (the Board's chance of the OVER), p_over (the
-                     model's raw P(over)) and model_lean, for the over-only
-                     display.
+                     model makes the OVER the likelier side, the one side
+                     PrizePicks takes on these lines;
+                   - the chance shown is the model's own P(over) at the line
+                     (over_chance), never a confidence calibrated on standard
+                     lines; model_lean and model_confidence ride along.
 
 Isolation (NORTH_STAR rule 2; operator: "should not populate boards posted in
 discord"):
@@ -153,20 +153,25 @@ def present(raw: dict, line: float, kind: str, book: str = "prizepicks"):
     conf = float(conf) if isinstance(conf, (int, float)) and not isinstance(conf, bool) else None
     po = raw.get("p_over")
     po = round(float(po), 4) if isinstance(po, (int, float)) and not isinstance(po, bool) else None
-    # The Board's chance of the OVER, read the way it reads every line
-    # (logic.chanceOf: the confidence on the lean side, 1 - it on the other);
-    # the model's raw P(over) when it gives no confidence.
-    if conf is not None and lean == "OVER":
+    # THE CHANCE OF THE OVER IS THE MODEL'S OWN P(over) AT THIS LINE. Not the
+    # shown confidence: the NBA's is sigmoid(k * logit p) with k ~0.18, fitted on
+    # lines at the market's median, and it read a demon 7 rebounds above the
+    # projection (raw P(over) 0.06) as a 38% over (11/27); the tennis one is the
+    # edge-capped framework number, not a probability. Only a model that gives
+    # no P(over) falls back to its confidence (the lean side, 1 - it otherwise).
+    if po is not None:
+        over = po
+    elif conf is not None and lean == "OVER":
         over = conf / 100.0
     elif conf is not None and lean == "UNDER":
         over = 1.0 - conf / 100.0
     else:
-        over = po
-    is_over = lean == "OVER"
+        over = None
+    is_over = (over >= 0.5) if over is not None else lean == "OVER"
     out = {"projection": round(proj, 2), "line": float(line), "book": book, "kind": kind,
            "over_only": True,
            "lean": "OVER" if is_over else None,
-           "confidence": conf if is_over else None,
+           "confidence": (round(100.0 * over, 1) if over is not None else conf) if is_over else None,
            "edge": round(proj - float(line), 2) if is_over else None,
            "over_chance": round(over, 4) if over is not None else None,
            "p_over": po, "model_lean": lean or None, "model_confidence": conf,

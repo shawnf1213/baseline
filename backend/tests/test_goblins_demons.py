@@ -180,16 +180,24 @@ class Specials(unittest.TestCase):
         self.assertEqual((c["books"]["prizepicks"]["line"], c["books"]["prizepicks"]["kind"]), (4.5, "demon"))
 
     def test_present_over_only(self):
+        # the chance is the model's own P(over) at the line, not its confidence
         o = SP.present({"projection": 3.9, "lean": "OVER", "confidence": 74, "p_over": 0.78}, 2.5, "goblin")
-        self.assertEqual((o["lean"], o["confidence"], o["edge"], o["over_chance"]), ("OVER", 74.0, 1.4, 0.74))
+        self.assertEqual((o["lean"], o["confidence"], o["edge"], o["over_chance"]), ("OVER", 78.0, 1.4, 0.78))
         # the model's side is the under: no lean, no confidence, no edge on the card
         u = SP.present({"projection": 2.6, "lean": "UNDER", "confidence": 71, "p_over": 0.25}, 4.5, "demon")
         self.assertEqual((u["lean"], u["confidence"], u["edge"]), (None, None, None))
-        self.assertEqual((u["model_lean"], u["model_confidence"], u["over_chance"]), ("UNDER", 71.0, 0.29))
+        self.assertEqual((u["model_lean"], u["model_confidence"], u["over_chance"]), ("UNDER", 71.0, 0.25))
         self.assertEqual(u["projection"], 2.6)
-        # no confidence at all: the model's raw P(over)
-        n = SP.present({"projection": 2.6, "lean": "UNDER", "p_over": 0.25}, 4.5, "demon")
-        self.assertEqual(n["over_chance"], 0.25)
+        # 11/27: the NBA's calibrated confidence on a far demon (62 under) is not the
+        # chance; the raw P(over) 0.0597 is
+        far = SP.present({"projection": 6.26, "lean": "UNDER", "confidence": 62, "p_over": 0.0597}, 13.5, "demon")
+        self.assertEqual(far["over_chance"], 0.0597)
+        # no P(over) from the model: its confidence, read on the lean side
+        n = SP.present({"projection": 2.6, "lean": "UNDER", "confidence": 71}, 4.5, "demon")
+        self.assertEqual(n["over_chance"], 0.29)
+        # a lean the model's own P(over) contradicts is not shown as OVER
+        c = SP.present({"projection": 13.0, "lean": "OVER", "confidence": 55, "p_over": 0.45}, 12.5, "demon")
+        self.assertIsNone(c["lean"])
         self.assertIsNone(SP.present({}, 4.5, "demon"))
 
     def test_price_tennis_reads_the_pricer(self):
@@ -210,8 +218,9 @@ class Specials(unittest.TestCase):
         def price_board(sport, rows, budget_s=25.0):
             seen.append((sport, [(r["player_key"], r["market"], r["line"]) for r in rows]))
             r = rows[0]
-            return {(r["player_key"], r["market"]): {"projection": 3.1, "lean": "OVER" if r["line"] < 3.1 else "UNDER",
-                                                     "confidence": 66, "p_over": 0.6, "line": r["line"]}}
+            over = r["line"] < 3.1
+            return {(r["player_key"], r["market"]): {"projection": 3.1, "lean": "OVER" if over else "UNDER",
+                                                     "confidence": 66, "p_over": 0.66 if over else 0.34, "line": r["line"]}}
         with mock.patch("src.sportmodels.price_board", price_board):
             got = SP.price("nhl", g, SP.lines(g))
         self.assertEqual(seen, [("nhl", [("cole caufield", "shots", 2.5)]), ("nhl", [("cole caufield", "shots", 4.5)])])
