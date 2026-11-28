@@ -227,6 +227,33 @@ class Specials(unittest.TestCase):
                          [(2.5, "goblin", "👺 Goblin"), (4.5, "demon", "😈 Demon")])
 
 
+class ClassicWorker(unittest.TestCase):
+    """NBA / NFL lines are priced by the background worker, never in the request."""
+
+    def setUp(self):
+        SP.clear()
+
+    def test_request_never_runs_the_model(self):
+        import threading
+        gate, calls = threading.Event(), []
+
+        def slow(player, prop, line, team):
+            calls.append((player, prop, line, team))
+            gate.wait(5)
+            return {"projection": 9.1, "lean": "OVER", "confidence": 61, "p_over": 0.6}
+        g = {"sport": "nba", "player": "Kel'el Ware", "player_key": "kelel ware", "market": "rebounds", "team": "MIA"}
+        items = [{"book": "prizepicks", "line": 7.5, "kind": "goblin"}]
+        with mock.patch.object(SP, "_nba_price", slow):
+            first = SP.price("nba", g, items)                 # queued: answers at once, unpriced
+            self.assertIsNone(first[(7.5, "goblin")])
+            gate.set()
+            got = SP.priced_lines("nba", dict(g, books={"prizepicks": {"alts": [{"line": 7.5, "kind": "goblin"}]}}),
+                                  wait_s=5.0)
+        self.assertEqual(calls, [("Kel'el Ware", "reb", 7.5, "MIA")])          # once, by the worker
+        self.assertEqual(got[0]["ours"]["projection"], 9.1)
+        self.assertEqual(got[0]["ours"]["lean"], "OVER")
+
+
 class FeedCards(unittest.TestCase):
 
     def setUp(self):

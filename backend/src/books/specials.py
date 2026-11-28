@@ -26,7 +26,8 @@ What this module does (display only, nothing is recorded):
                    nba, nfl  the model's project() at the line, with the
                              schedule this process holds and the injury
                              report the Projections route shares. No game
-                             means no price, as on the bot's board.
+                             means no price, as on the bot's board. Run by
+                             one background worker, never in a request.
                    others    src/sportmodels at the line, for live sports and
                              markets only.
   present(...)   the card's `ours`:
@@ -50,6 +51,7 @@ discord"):
 from __future__ import annotations
 
 import logging
+import queue
 import sys
 import threading
 import time
@@ -299,22 +301,71 @@ def _nfl_price(player: str, prop: str, line: float, team: str):
                 tipoff=game.get("kickoff") or game.get("tipoff"), prop=prop)
 
 
+# NBA / NFL lines are priced by ONE background worker, never in a request: a
+# cold model (the first read after a restart loads a season of logs) took
+# longer than the prop page's 20-30 s and cost the page its card (11/27 19:05).
+# A request reads the memo; a line not priced yet is queued and shows as
+# unpriced until the worker has it (the next feed read, or the prop page's
+# short wait in priced_lines).
+_jobs: "queue.Queue" = queue.Queue(maxsize=800)
+_queued: set = set()
+_worker = {"thread": None}
+
+
+def _ckey(sport: str, g: dict, base: str, line: float) -> tuple:
+    return (sport, g.get("player_key") or player_key(g.get("player") or ""), base, float(line), g.get("team") or "")
+
+
+def _run_jobs() -> None:
+    while True:
+        key, sport, player, prop, line, team = _jobs.get()
+        try:
+            fn = _nba_price if sport == "nba" else _nfl_price
+            res = fn(player, prop, line, team)
+        except Exception as exc:  # noqa: BLE001 — one line never stops the worker
+            log.warning("specials: %s %s %s @%s failed: %s", sport, player, prop, line, str(exc)[:160])
+            res = None
+        _mput(key, res)
+        with _lock:
+            _queued.discard(key)
+
+
+def _ensure_worker() -> None:
+    t = _worker["thread"]
+    if t is not None and t.is_alive():
+        return
+    t = threading.Thread(target=_run_jobs, name="specials-pricer", daemon=True)
+    _worker["thread"] = t
+    t.start()
+
+
 def _classic(sport: str, g: dict, base: str, line: float):
     from .feed import FROM_MARKET
     prop = (FROM_MARKET.get(sport) or {}).get(base)
     if not prop:
         return None
-    key = (sport, g.get("player_key") or player_key(g.get("player") or ""), base, float(line), g.get("team") or "")
+    key = _ckey(sport, g, base, line)
     hit, ok = _mget(key)
     if ok:
         return hit
+    with _lock:
+        if key in _queued:
+            return None
+        _queued.add(key)
     try:
-        fn = _nba_price if sport == "nba" else _nfl_price
-        res = fn(g.get("player") or "", prop, float(line), (g.get("team") or "").strip())
-    except Exception as exc:  # noqa: BLE001 — one line never costs the card
-        log.warning("specials: %s %s %s @%s failed: %s", sport, g.get("player"), base, line, str(exc)[:160])
-        res = None
-    return _mput(key, res)
+        _jobs.put_nowait((key, sport, g.get("player") or "", prop, float(line), (g.get("team") or "").strip()))
+    except queue.Full:
+        with _lock:
+            _queued.discard(key)
+        return None
+    _ensure_worker()
+    return None
+
+
+def _waiting(sport: str, g: dict, items: list) -> bool:
+    with _lock:
+        return any(_ckey(sport, g, str(g.get("market") or "").partition(":")[0], x["line"]) in _queued
+                   for x in items or [])
 
 
 def _model(sport: str, g: dict, base: str, line: float):
@@ -356,9 +407,17 @@ def price(sport: str, g: dict, items: list, budget_s: float = 10.0) -> dict:
     return out
 
 
-def priced_lines(sport: str, g: dict, budget_s: float = 12.0) -> list:
+def priced_lines(sport: str, g: dict, budget_s: float = 12.0, wait_s: float = 8.0) -> list:
     """Every goblin/demon line of the prop with our price: the prop page's
-    list. [{book, line, kind, label, ours}]."""
+    list. [{book, line, kind, label, ours}]. NBA/NFL lines the worker has not
+    priced yet are waited for up to `wait_s`; any still pending show unpriced."""
     ls = lines(g)
-    pr = price(sport, g, ls, budget_s) if ls else {}
+    if not ls:
+        return []
+    pr = price(sport, g, ls, budget_s)
+    if sport in ("nba", "nfl") and any(v is None for v in pr.values()) and _waiting(sport, g, ls):
+        t_end = time.time() + float(wait_s)
+        while time.time() < t_end and _waiting(sport, g, ls):
+            time.sleep(0.25)
+        pr = price(sport, g, ls, budget_s)
     return [dict(x, label=LABEL[x["kind"]], ours=pr.get((x["line"], x["kind"]))) for x in ls]
