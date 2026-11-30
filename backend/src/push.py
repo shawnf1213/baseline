@@ -49,6 +49,8 @@ def _entitled(sub: str, kind: str) -> bool:
         from . import discord_auth
         if kind == "email":
             return bool(discord_auth.access_for_email(sub).get("active"))
+        if kind == "iap":   # an App Store purchase with no account (FREEZE_LOG 121)
+            return bool(discord_auth.access_for_purchase(sub).get("active"))
         return bool(discord_auth.access_for(sub, "").get("active"))
     except Exception as exc:  # noqa: BLE001 — a lookup failure keeps the token (no false deletions)
         logger.warning("push: entitlement check failed for a token: %s", exc)

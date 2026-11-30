@@ -23,6 +23,14 @@ bot's role sync need no second path:
                          period extends it)
     cancel_at_period_end auto-renew switched off
 
+NO ACCOUNT NEEDED TO BUY (App Review 2026-11-30, guideline 5.1.1(v);
+FREEZE_LOG 121). claim() takes the signed transactions from a purchase or a
+Restore Purchases made with no account, records them with no member link, and
+names the purchase; the app signs in AS the purchase (session kind "iap",
+discord_auth.access_for_purchase). Signing in to an account later is optional:
+the app reports its purchases under the new session (verify_purchase), which
+links the row to the account for the website and the Discord role.
+
 TRUST. Every signed payload (a StoreKit 2 transaction the app sends, and every
 App Store Server Notification) is a JWS whose x5c chain must end in Apple Root
 CA - G3 — the certificate in certs/, pinned by its SHA-256 — with Apple's
@@ -244,6 +252,60 @@ def verify_purchase(signed: list, kind: str, sub: str) -> dict:
             out["errors"].append("server error")
             logger.exception("apple iap: verify failed: %s", exc)
     out["ok"] = out["recorded"] > 0
+    return out
+
+
+def claim(signed: list) -> dict:
+    """A purchase made in the app WITHOUT AN ACCOUNT (App Review 2026-11-30,
+    guideline 5.1.1(v): registration must not be required to buy a
+    subscription; FREEZE_LOG 121). Each StoreKit 2 signed transaction is
+    verified and recorded with no member link, and the purchase that grants
+    access right now is named, so the app can sign in as it (session kind
+    "iap", discord_auth.access_for_purchase).
+
+    The same signed transactions Restore Purchases hands any device on the
+    buyer's Apple ID, so a new iPhone gets the membership back with no account
+    either. A row already linked to an account keeps its link (the upsert
+    never blanks one).
+
+    {ok, otx, recorded, reason, errors[]}: reason "not_verified" (nothing
+    verified) or "ended" (verified, nothing active)."""
+    from . import billing
+    from . import database as db
+    out = {"ok": False, "otx": "", "recorded": 0, "reason": "", "errors": []}
+    seen = []
+    for jws in (signed or [])[:20]:
+        try:
+            tx = verify_jws(jws)
+            _check(tx)
+            rec = _newest_wins(_row_for(tx, None, "iap", ""), revoked=bool(tx.get("revocationDate")))
+            if db.upsert_subscription(rec):
+                out["recorded"] += 1
+            otx = str(tx.get("originalTransactionId"))
+            if otx not in seen:
+                seen.append(otx)
+            logger.warning("apple iap: claim %s %s %s until %s (%s)", rec.get("plan", "-"),
+                           rec.get("status", "link only"), rec["stripe_sub_id"],
+                           rec.get("current_period_end", "unchanged"), tx.get("environment"))
+        except NotVerified as exc:
+            out["errors"].append(str(exc)[:120])
+            logger.warning("apple iap: claim not verified: %s", exc)
+        except Exception as exc:  # noqa: BLE001
+            out["errors"].append("server error")
+            logger.exception("apple iap: claim failed: %s", exc)
+    if not seen:
+        out["reason"] = "not_verified"
+        return out
+    # The purchase that grants access now, the latest paid-through first.
+    best, best_end = "", ""
+    for otx in seen:
+        acc = billing.row_access(db.subscription_by_sub_id(f"apple:{otx}"))
+        if acc.get("active") and (not best or str(acc.get("period_end") or "") > best_end):
+            best, best_end = otx, str(acc.get("period_end") or "")
+    if not best:
+        out["reason"] = "ended"
+        return out
+    out["ok"], out["otx"] = True, best
     return out
 
 

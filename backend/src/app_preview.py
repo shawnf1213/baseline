@@ -105,6 +105,8 @@ def subject(session) -> str:
         return ""
     if (session.get("k") or "discord") == "email":
         return f"email:{sub.lower()}"
+    if session.get("k") == "iap":   # an App Store purchase with no account (FREEZE_LOG 121)
+        return f"iap:{sub}"
     return f"discord:{sub}"
 
 

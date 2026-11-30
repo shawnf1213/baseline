@@ -45,7 +45,8 @@ _tennis_cache = {"at": 0.0, "idx": None}
 
 # ── identity ─────────────────────────────────────────────────────────────────
 def user_key(req) -> str | None:
-    """'discord:<id>' / 'email:<address>' for the request's session, or None."""
+    """'discord:<id>' / 'email:<address>' / 'iap:<purchase>' for the request's
+    session, or None."""
     try:
         from . import discord_auth
         tok = req.headers.get("authorization", "").replace("Bearer ", "").strip()
@@ -54,6 +55,8 @@ def user_key(req) -> str | None:
         if not sub or sub == "state":
             return None
         kind = (data.get("k") or "discord").strip().lower()
+        if kind == "iap":   # an App Store purchase with no account (FREEZE_LOG 121)
+            return f"iap:{sub}"
         return f"email:{sub.lower()}" if kind == "email" else f"discord:{sub}"
     except Exception:  # noqa: BLE001
         return None

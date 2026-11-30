@@ -437,6 +437,55 @@ def access_for_email(email: str) -> dict:
     }
 
 
+def access_for_purchase(original_transaction_id: str) -> dict:
+    """Entitlement for an APP STORE PURCHASE SIGN-IN (session kind "iap",
+    FREEZE_LOG 121): somebody who subscribed in the iPhone app without making
+    an account. App Review 2026-11-30, guideline 5.1.1(v): registration must
+    not be required to buy a subscription, so the purchase itself is the
+    identity.
+
+    The subject is the purchase's original transaction id, proven by an
+    Apple-signed transaction at /api/iap/apple/claim (src/apple_iap.claim), and
+    the subscriptions row `apple:<id>` is the whole membership. No personal
+    data, never the owner, never a reviewer."""
+    otx = str(original_transaction_id or "").strip()
+    base = {"owner": False, "guest": True, "email": "", "username": "Apple purchase",
+            "discord_linked": False}
+    if not otx:
+        return {**base, "active": False, "reason": "no_subscription", "source": None}
+    try:
+        from . import billing, database
+        row = database.subscription_by_sub_id(f"apple:{otx}")
+        sub = billing.row_access(row)
+    except Exception:  # noqa: BLE001
+        logger.exception("purchase entitlement lookup failed — denying")
+        return {**base, "active": False, "reason": "lookup_failed", "source": None}
+    return {
+        **base,
+        "active": bool(sub.get("active")),
+        "reason": "apple_subscription" if sub.get("active") else "no_subscription",
+        "source": "apple" if sub.get("active") else None,
+        "plan": sub.get("plan") or "", "period_end": sub.get("period_end"),
+        "cancels_at_period_end": sub.get("cancels_at_period_end", False),
+        "subscription_status": sub.get("status") or "none",
+        # Linked to a Discord account through a sign-in on some device.
+        "discord_linked": bool((row or {}).get("discord_id")),
+    }
+
+
+def access_for_session(data: dict) -> dict:
+    """The entitlement answer for a verified session payload, by its kind:
+    "email", "iap" (an App Store purchase, FREEZE_LOG 121) or "discord" (the
+    default: sessions issued before `k` existed are Discord ids)."""
+    kind = ((data or {}).get("k") or "discord")
+    sub = str((data or {}).get("sub") or "")
+    if kind == "email":
+        return access_for_email(sub)
+    if kind == "iap":
+        return access_for_purchase(sub)
+    return access_for(sub, (data or {}).get("u", ""))
+
+
 def access_for(discord_id: str, username: str = "") -> dict:
     """Entitlement for a VERIFIED Discord id.
 

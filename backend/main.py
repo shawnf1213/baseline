@@ -4909,11 +4909,10 @@ def auth_me(req: Request):
     data = discord_auth.read_session(tok)
     if not data or data.get("sub") in (None, "", "state"):
         return {"authenticated": False, "active": False}
-    # Sessions issued before `k` existed have no kind and are Discord ids.
-    if (data.get("k") or "discord") == "email":
-        out = discord_auth.access_for_email(str(data["sub"]))
-    else:
-        out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
+    # By the session's kind: email, an App Store purchase with no account
+    # ("iap", FREEZE_LOG 121), or Discord (sessions issued before `k` existed
+    # have no kind and are Discord ids).
+    out = discord_auth.access_for_session(data)
     out["authenticated"] = True
     out["features"] = _account_features(data, out)
     return out
@@ -4966,11 +4965,9 @@ def auth_recheck(req: Request):
     data = discord_auth.read_session(tok)
     if not data or data.get("sub") in (None, "", "state"):
         return {"authenticated": False, "active": False}
-    if (data.get("k") or "discord") == "email":
-        out = discord_auth.access_for_email(str(data["sub"]))
-    else:
+    if (data.get("k") or "discord") == "discord":
         discord_auth.invalidate(str(data["sub"]))
-        out = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
+    out = discord_auth.access_for_session(data)
     out["authenticated"] = True
     out["features"] = _account_features(data, out)
     return out
@@ -5003,7 +5000,9 @@ def account_delete(req: Request, payload: dict = Body(default=None)):
 
     kind = (data.get("k") or "discord")
     sub = str(data["sub"])
+    # "iap": an App Store purchase signed in with no account (FREEZE_LOG 121).
     res = (database.delete_account(email=sub) if kind == "email"
+           else database.delete_account(purchase=sub) if kind == "iap"
            else database.delete_account(discord_id=sub))
     if not res.get("ok"):
         raise HTTPException(status_code=503,
@@ -5021,6 +5020,15 @@ def account_delete(req: Request, payload: dict = Body(default=None)):
     # Say plainly that billing is untouched. Cancelling here would throw away
     # time already paid for; leaving it unsaid would surprise them on the next
     # invoice. Neither is acceptable, so it is reported.
+    if kind == "iap":
+        return {"ok": True, "deleted": {"subscriptions": 0},
+                "billing_still_active": res.get("active_subscription", False),
+                "note": ("This iPhone's purchase sign-in has been removed, with what it "
+                         "stored. Your App Store subscription is NOT cancelled by this — "
+                         "cancel it in your App Store settings, or it will renew. Restore "
+                         "Purchases signs you back in."
+                         if res.get("active_subscription") else
+                         "This iPhone's purchase sign-in has been removed, with what it stored.")}
     return {"ok": True,
             "deleted": {"subscriptions": res.get("subscriptions", 0)},
             **({"apple_tokens_revoked": apple_revoked} if apple_revoked is not None else {}),
@@ -5958,12 +5966,67 @@ async def iap_apple_verify(req: Request, payload: dict = Body(...)):
     gate.forget(tok)
     if kind == "email":
         access = discord_auth.access_for_email(sub)
+    elif kind == "iap":
+        access = discord_auth.access_for_purchase(sub)
     else:
         discord_auth.invalidate(sub)
         data = discord_auth.read_session(tok) or {}
         access = discord_auth.access_for(sub, data.get("u", ""))
     access["authenticated"] = True
     return {"verified": res, "me": access}
+
+
+# A purchase made in the app with NO ACCOUNT (App Review 2026-11-30,
+# guideline 5.1.1(v): "revise the app to not require users to register before
+# purchasing In-App Purchase products that are not account based";
+# FREEZE_LOG 121). No session: the signed transactions are the proof.
+_CLAIM_HITS: dict = {}
+CLAIM_LIMIT, CLAIM_WINDOW_S = 30, 600
+
+
+def _claim_allowed(req: Request) -> bool:
+    """30 claims per address per 10 minutes: each one is a certificate-chain
+    check per transaction, and a buyer needs one or two."""
+    ip = _client_ip(req) or "?"
+    now = time.time()
+    hits = [t for t in _CLAIM_HITS.get(ip, []) if now - t < CLAIM_WINDOW_S]
+    ok = len(hits) < CLAIM_LIMIT
+    if ok:
+        hits.append(now)
+    if len(_CLAIM_HITS) > 5000:
+        _CLAIM_HITS.clear()
+    _CLAIM_HITS[ip] = hits
+    return ok
+
+
+@app.post("/api/iap/apple/claim")
+async def iap_apple_claim(req: Request, payload: dict = Body(...)):
+    """Signed StoreKit 2 transactions from a purchase or a Restore Purchases
+    made WITHOUT an account: verified and recorded (src/apple_iap.claim), then
+    a session for the purchase itself (kind "iap") and the /api/auth/me answer
+    for it. Nothing active, no session: {session: null, me: {reason}}, where
+    reason is "ended" or "not_verified". Signing in to an account later stays
+    optional and links the purchase to it (/api/iap/apple/verify)."""
+    from src import apple_iap, discord_auth
+    if not _claim_allowed(req):
+        raise HTTPException(status_code=429, detail="too many requests, try again in a few minutes")
+    signed = (payload or {}).get("transactions") or []
+    if isinstance(signed, str):
+        signed = [signed]
+    if not isinstance(signed, list):
+        raise HTTPException(status_code=400, detail="transactions must be a list")
+    loop = asyncio.get_running_loop()
+    res = await loop.run_in_executor(None, apple_iap.claim, [str(x) for x in signed if x])
+    verified = {k: v for k, v in res.items() if k != "otx"}
+    if not res.get("ok"):
+        return {"session": None, "verified": verified,
+                "me": {"authenticated": False, "active": False, "reason": res.get("reason") or "not_verified"}}
+    session = {"sub": res["otx"], "u": "", "k": "iap"}
+    access = discord_auth.access_for_purchase(res["otx"])
+    access["authenticated"] = True
+    access["features"] = _account_features(session, access)
+    return {"session": discord_auth.make_session(res["otx"], "", kind="iap"),
+            "verified": verified, "me": access}
 
 
 @app.post("/api/iap/apple/notifications")
@@ -6000,6 +6063,9 @@ async def billing_portal(req: Request):
     if not data or data.get("sub") in (None, "", "state"):
         raise HTTPException(status_code=401, detail="sign in first")
 
+    # An App Store purchase with no account (FREEZE_LOG 121) is Apple's to manage.
+    if data.get("k") == "iap":
+        return {"apple": True, "url": "https://apps.apple.com/account/subscriptions"}
     # Sessions issued before `k` existed have no kind and carry a Discord id.
     sub = (database.find_subscription(email=str(data["sub"]))
            if (data.get("k") or "discord") == "email"

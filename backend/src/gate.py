@@ -54,6 +54,9 @@ PUBLIC_EXACT = {
     # the token/verify routes check the session themselves; Apple's
     # notifications are verified by their signature chain.
     "/api/iap/apple/token", "/api/iap/apple/verify", "/api/iap/apple/notifications",
+    # A purchase made with no account (FREEZE_LOG 121): the caller has no
+    # session yet; the transactions are verified by Apple's signature chain.
+    "/api/iap/apple/claim",
     "/api/player/image",              # a picture, same-origin for the website
     "/api/player/image/credit",       # where that picture came from (attribution)
     "/api/admin/enforce",             # admin-token checked in the handler
@@ -187,6 +190,9 @@ def member_active(req: Request) -> tuple:
             res = (False, False)
         elif (data.get("k") or "discord") == "email":
             res = (True, bool(discord_auth.access_for_email(str(data["sub"])).get("active")))
+        elif data.get("k") == "iap":
+            # An App Store purchase with no account (FREEZE_LOG 121).
+            res = (True, bool(discord_auth.access_for_purchase(str(data["sub"])).get("active")))
         else:
             acc = discord_auth.access_for(str(data["sub"]), data.get("u", ""))
             res = (True, bool(acc.get("active")))

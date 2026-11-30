@@ -3667,11 +3667,17 @@ def nba_board(book: str = None, slate_date: str = None,
 # DELETION DOES NOT CANCEL BILLING, and the caller is told so rather than left
 # to discover it on the next invoice. Cancelling silently would be worse: it
 # throws away time the person has already paid for.
-def delete_account(discord_id: str = "", email: str = "") -> dict:
+def delete_account(discord_id: str = "", email: str = "", purchase: str = "") -> dict:
     """Erase the personal data tied to one identity. Returns what was touched.
 
     The caller MUST have proven this identity — see the endpoint. Nothing here
     authenticates; it does what it is told.
+
+    purchase: an App Store purchase signed in with no account (session kind
+    "iap", FREEZE_LOG 121) — its original transaction id. It holds no personal
+    data: the devices it registered for push, its P/L entries and its preview
+    clock go; the subscription row is Apple's billing record for that purchase
+    and stays, so Restore Purchases still brings the membership back.
     """
     out = {"ok": False, "subscriptions": 0,
            "active_subscription": False, "reason": ""}
@@ -3679,6 +3685,9 @@ def delete_account(discord_id: str = "", email: str = "") -> dict:
         out["reason"] = "database unavailable"
         return out
     did, mail = (discord_id or "").strip(), (email or "").strip().lower()
+    otx = (purchase or "").strip()
+    if otx and not did and not mail:
+        return _delete_purchase_identity(otx, out)
     if not did and not mail:
         out["reason"] = "no identity supplied"
         return out
@@ -3734,6 +3743,47 @@ def delete_account(discord_id: str = "", email: str = "") -> dict:
         return out
     except Exception as exc:  # noqa: BLE001
         logger.exception("delete_account failed: %s", exc)
+        out["reason"] = str(exc)[:200]
+        return out
+
+
+def _delete_purchase_identity(otx: str, out: dict) -> dict:
+    """delete_account for a purchase sign-in (FREEZE_LOG 121)."""
+    try:
+        import datetime
+        now = datetime.datetime.now(datetime.timezone.utc)
+        with _session() as s:
+            r = (s.query(Subscription)
+                  .filter(Subscription.stripe_sub_id == f"apple:{otx}").one_or_none())
+            if r is not None and r.current_period_end is not None:
+                end = r.current_period_end
+                if end.tzinfo is None:
+                    end = end.replace(tzinfo=datetime.timezone.utc)
+                out["active_subscription"] = bool(
+                    end > now and (r.status or "") in ("active", "trialing", "past_due"))
+            try:
+                out["push_tokens"] = s.query(PushToken).filter(PushToken.sub == otx).delete(
+                    synchronize_session=False)
+            except Exception as exc:  # noqa: BLE001 — never block the deletion on this
+                logger.warning("delete_account: push token cleanup failed: %s", exc)
+            try:
+                out["pl_entries"] = s.query(PlEntry).filter(PlEntry.user_key == f"iap:{otx}").delete(
+                    synchronize_session=False)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("delete_account: P/L entry cleanup failed: %s", exc)
+            try:
+                from . import app_preview
+                out["preview_clocks"] = s.query(PreviewSession).filter(
+                    PreviewSession.visitor_key == app_preview.account_key(f"iap:{otx}")).delete(
+                    synchronize_session=False)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("delete_account: preview clock cleanup failed: %s", exc)
+            s.commit()
+        out["ok"] = True
+        logger.warning("account deleted (purchase sign-in): active_sub=%s", out["active_subscription"])
+        return out
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("delete_account (purchase) failed: %s", exc)
         out["reason"] = str(exc)[:200]
         return out
 

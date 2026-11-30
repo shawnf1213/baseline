@@ -541,6 +541,16 @@ def has_access(discord_id: str = "", email: str = "",
         return {"active": False, "status": "lookup_failed"}
     if not row:
         return {"active": False, "status": "none"}
+    return row_access(row)
+
+
+def row_access(row: dict) -> dict:
+    """The entitlement answer for one subscriptions-table row: has_access's
+    rule, shared with the App Store purchase sign-in (src/apple_iap.py,
+    FREEZE_LOG 121), which reads its row by the Apple transaction instead of a
+    person."""
+    if not row:
+        return {"active": False, "status": "none"}
     status = (row.get("status") or "").lower()
     end = row.get("current_period_end")
     if isinstance(end, str):
