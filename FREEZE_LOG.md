@@ -9172,3 +9172,13 @@ Backend suite: 707 pass. The website builds and lints; the app type-checks.
 - **App Review notes** (3,998 → 3,984 characters): the header now explains the change ("NEW IN 1.5.1 ... buying no longer needs an account or any personal information ..."), and paragraph 3 makes Account B optional (to test buying while signed in). The demo-account passages were kept verbatim by the script (`launch/asc_release_151b.py`), never printed.
 
 **Not changed, flagged.** The free 60-second preview still requires an account (Entry 100). It is a free sample of member content behind registration; a reviewer could raise 5.1.1(v) against it too. It stays until the operator rules otherwise.
+
+**RESUBMITTED 2026-11-30 14:12 ET.**
+- Build 25 was uploaded through EAS submission `b47cc939` and was VALID on App Store Connect at ~14:12 ET; it is also in TestFlight's internal group.
+- Applied with `launch/asc_release_151b.py --submit`:
+  - build 25 attached to 1.5.1;
+  - What's New gained "Subscribe without an account ...";
+  - the review notes were rewritten (3,984 characters, and the "a sign-in comes before the purchase" line is gone);
+  - the rejected submission item was marked resolved;
+  - the same submission `c8dab53f` was resubmitted.
+- State: WAITING_FOR_REVIEW (submitted 19:12:52Z). Release stays AFTER_APPROVAL, so 1.5.1 goes live by itself on approval.
