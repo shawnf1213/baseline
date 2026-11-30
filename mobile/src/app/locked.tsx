@@ -41,6 +41,8 @@ export default function Locked() {
   if (status === 'signed-out') return <Redirect href="/welcome" />
   const who = me?.username || me?.email || 'your account'
   const inServer = me?.reason !== 'not_in_server'
+  // Signed in as an App Store purchase (no account, FREEZE_LOG 121) that has ended.
+  const guest = !!me?.guest
 
   return (
     <Screen>
@@ -49,8 +51,11 @@ export default function Locked() {
       </View>
 
       <Card>
-        <Text style={s.h}>No active membership</Text>
-        <Muted size={13}>You're signed in as {who}, but this account doesn't have an active Baseline membership right now.</Muted>
+        <Text style={s.h}>{guest ? 'Your subscription has ended' : 'No active membership'}</Text>
+        <Muted size={13}>
+          {guest ? 'The App Store subscription this iPhone was using is no longer active. Subscribe again below, or sign in to an account that has a membership.'
+                 : `You're signed in as ${who}, but this account doesn't have an active Baseline membership right now.`}
+        </Muted>
       </Card>
 
       <Card style={{ marginTop: T.s3 }}>
@@ -82,6 +87,7 @@ export default function Locked() {
       ) : null}
 
       <Button label="Check again" kind="ghost" onPress={refresh} style={{ marginTop: T.s4 }} />
+      {guest ? <Button label="Sign in or create an account" kind="ghost" onPress={() => router.push('/sign-in')} /> : null}
       <Button label="Sign out" kind="quiet" onPress={async () => { await signOut(); router.replace('/welcome') }} />
 
       <Disclaimer />

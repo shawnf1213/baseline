@@ -10,13 +10,18 @@
 //
 // StoreKit is loaded only on iOS (require inside the iOS-only components), so
 // the web export the store screenshots are rendered from never touches it.
+//
+// NO ACCOUNT NEEDED (App Review 2026-11-30, guideline 5.1.1(v); FREEZE_LOG
+// 121): signed out, Subscribe opens Apple's sheet straight away and the
+// purchase signs the app in (lib/iap.ts claimPurchases); Restore Purchases
+// does the same. Signing in to an account is optional and can come later.
 import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import { router } from 'expo-router'
 import { Button, Card, Muted } from '@/components/ui'
 import { PRIVACY_URL } from '@/components/AccountSheet'
 import { useSession } from '@/lib/session'
-import { accountToken, IAP_ENABLED, IAP_MONTHLY, IAP_SKUS, IAP_WEEKLY, isOurs, reportPurchases, TERMS_URL } from '@/lib/iap'
+import { accountToken, claimPurchases, IAP_ENABLED, IAP_MONTHLY, IAP_SKUS, IAP_WEEKLY, isOurs,
+         reportPurchases, TERMS_URL } from '@/lib/iap'
 import { F, T } from '@/theme'
 
 const PERIOD: Record<string, string> = { day: 'day', week: 'week', month: 'month', year: 'year' }
@@ -32,13 +37,6 @@ function periodText(unit?: string | null, count?: string | number | null, fallba
   if (u === 'day' && n % 7 === 0) { u = 'week'; n = n / 7 }
   return n === 1 ? u : `${n} ${u}s`
 }
-
-// THE PLAN TAPPED BEFORE SIGNING IN. A signed-out tap goes to sign-in and the
-// purchase sheet opens by itself once the account is there (operator
-// 2026-10-27: "Sign in, then straight to Apple"). Ten minutes, then forgotten;
-// never acted on for an account that turns out to be a member already.
-let pending: { sku: string; at: number } | null = null
-const PENDING_MS = 10 * 60 * 1000
 
 function planLines(p: any): { title: string; price: string; trial: string | null } {
   const unit = periodText(p?.subscriptionPeriodUnitIOS, p?.subscriptionPeriodNumberIOS,
@@ -84,27 +82,18 @@ function AppleSubscribeIOS() {
   // The purchase itself is turned into a membership by AppleSync (below, app-wide);
   // this screen leaves on its own once the session turns active.
   useEffect(() => {
-    if (status === 'active') { setBusy(null); pending = null }
+    if (status === 'active') setBusy(null)
   }, [status])
-
-  // Back from sign-in with a plan already chosen: open Apple's sheet for it
-  // once the plans have loaded — the second tap the visitor already made.
-  useEffect(() => {
-    if (!pending || !signedIn || status !== 'locked' || !connected || !(subscriptions || []).length) return
-    const p = pending
-    pending = null
-    if (Date.now() - p.at < PENDING_MS) buy(p.sku)
-  }, [signedIn, status, connected, subscriptions])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const plans = IAP_SKUS.map(id => (subscriptions || []).find((p: any) => p.id === id)).filter(Boolean)
 
+  // Signed out, straight to Apple's sheet: no account is asked for. Signed
+  // in, the purchase carries the account's token, so renewals find it.
   const buy = async (sku: string) => {
     setErr(null); setNote(null)
-    if (!signedIn) { pending = { sku, at: Date.now() }; router.push('/sign-in'); return }
-    pending = null
     setBusy(sku)
     try {
-      const tok = await accountToken()
+      const tok = signedIn ? await accountToken() : null
       // The module's requestPurchase (not this hook's): the success listener
       // that records the purchase is AppleSync's, mounted app-wide.
       await requestPurchase({ request: { apple: { sku, ...(tok ? { appAccountToken: tok } : {}) } }, type: 'subs' })
@@ -114,15 +103,17 @@ function AppleSubscribeIOS() {
     }
   }
 
+  // Signed out, a restore signs in as the purchase (no account); signed in,
+  // it is recorded against the account.
   const restore = async () => {
     setErr(null); setNote(null)
-    if (!signedIn) { router.push('/sign-in'); return }
     setBusy('restore')
     try {
       await restorePurchases()
       const owned = ((await getAvailablePurchases()) || []).filter((p: any) => isOurs(p?.productId))
       if (!owned.length) { setNote('No Baseline subscription was found on this Apple ID.'); return }
-      const me = await reportPurchases(owned.map((p: any) => p.purchaseToken))
+      const tokens = owned.map((p: any) => p.purchaseToken)
+      const me = signedIn ? await reportPurchases(tokens) : (await claimPurchases(tokens)).me
       if (me) apply(me)
       if (!me?.active) setNote('This Apple ID\'s Baseline subscription has ended.')
     } catch {
@@ -135,7 +126,7 @@ function AppleSubscribeIOS() {
       <Text style={s.h}>Subscribe</Text>
       <Muted size={12}>
         {signedIn ? 'Billed through your Apple ID. Unlocks the app on this account right away.'
-                  : 'First sign in or create your account (the membership belongs to your Baseline account), then Apple’s purchase sheet opens.'}
+                  : 'Billed through your Apple ID. No account needed: the app unlocks on this iPhone as soon as you subscribe. You can create an account later to use your membership on the website and in Discord.'}
       </Muted>
       {!connected || plans.length === 0 ? (
         <Muted size={12} style={{ marginTop: 10 }}>{connected ? 'Loading plans…' : 'Connecting to the App Store…'}</Muted>
@@ -191,20 +182,25 @@ function AppleSyncIOS() {
   const { finishTransaction } = useIAP({
     onPurchaseSuccess: async (purchase: any) => {
       if (!isOurs(purchase?.productId) || !purchase?.purchaseToken) return
-      // No account to attach it to yet: left unfinished, StoreKit delivers it
-      // again next launch, after sign-in.
-      if (!authedRef.current) return
       try {
-        const me = await reportPurchases([purchase.purchaseToken])
+        // Signed in: recorded against the account. Signed out: the purchase
+        // signs the app in by itself, with no account (FREEZE_LOG 121).
+        const me = authedRef.current
+          ? await reportPurchases([purchase.purchaseToken])
+          : (await claimPurchases([purchase.purchaseToken])).me
         if (me) apply(me)
         await finishTransaction({ purchase, isConsumable: false })
       } catch { /* not finished: StoreKit delivers it again next launch */ }
     },
   })
-  const done = useRef(false)
+  // Once per launch AND per sign-in: what this Apple ID owns is reported under
+  // the session, which keeps renewals current, restores a reinstall without a
+  // tap, and links a purchase to an account signed in to later.
+  const done = useRef('')
+  const who = authed ? `${me?.guest ? 'iap' : ''}|${me?.discord_id || ''}|${me?.email || ''}` : ''
   useEffect(() => {
-    if (status === 'loading' || !authed || done.current) return
-    done.current = true
+    if (status === 'loading' || !authed || done.current === who) return
+    done.current = who
     ;(async () => {
       try {
         const owned = ((await getAvailablePurchases()) || []).filter((p: any) => isOurs(p?.productId))
@@ -213,7 +209,7 @@ function AppleSyncIOS() {
         if (me) apply(me)
       } catch { /* best effort */ }
     })()
-  }, [status, authed])
+  }, [status, authed, who])
   return null
 }
 

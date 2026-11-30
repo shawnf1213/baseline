@@ -36,6 +36,10 @@ export type Me = {
   email?: string
   source?: string | null
   invite_url?: string
+  // Signed in AS an App Store purchase, with no account (FREEZE_LOG 121, App
+  // Review 5.1.1(v)): username "Apple purchase", no email, no Discord.
+  guest?: boolean
+  discord_linked?: boolean
 }
 
 // ON WEB (used only to render store screenshots and for local checks) the
@@ -46,7 +50,7 @@ export async function getSession(): Promise<string | null> {
   if (WEB) { try { return globalThis.localStorage?.getItem(KEY) ?? null } catch { return null } }
   try { return await SecureStore.getItemAsync(KEY) } catch { return null }
 }
-async function setSession(tok: string) {
+export async function setSession(tok: string) {
   if (WEB) { try { globalThis.localStorage?.setItem(KEY, tok) } catch { /* private mode */ }; return }
   await SecureStore.setItemAsync(KEY, tok, {
     keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,

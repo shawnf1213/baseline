@@ -1,5 +1,11 @@
 // Sign in — both doors the website has, plus Sign in with Apple, which App
 // Review requires beside Discord (guideline 4.8, 2026-11-07).
+//
+// OPTIONAL FOR A BUYER (App Review 2026-11-30, guideline 5.1.1(v); FREEZE_LOG
+// 121): somebody signed in as an App Store purchase (no account) can come here
+// any time; whatever they sign in to, the purchase is reported under it
+// (lib/iap.ts syncOwned), which links the membership to the account for the
+// website and Discord.
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import * as AppleAuthentication from 'expo-apple-authentication'
@@ -7,6 +13,8 @@ import { Redirect, router } from 'expo-router'
 import { Screen } from '@/components/Screen'
 import { Button, Card, Disclaimer, Muted } from '@/components/ui'
 import { appleSignInAvailable, signInWithApple, signInWithDiscord, requestEmailCode, verifyEmailCode } from '@/lib/auth'
+import type { Me } from '@/lib/auth'
+import { syncOwned } from '@/lib/iap'
 import { useSession } from '@/lib/session'
 import { F, T } from '@/theme'
 import { FooterLinks } from './welcome'
@@ -14,7 +22,8 @@ import { FooterLinks } from './welcome'
 type Step = 'choose' | 'email' | 'code'
 
 export default function SignIn() {
-  const { apply, status } = useSession()
+  const { apply, status, me } = useSession()
+  const guest = !!me?.guest
   const [step, setStep] = useState<Step>('choose')
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
@@ -29,9 +38,10 @@ export default function SignIn() {
   const [appleOk, setAppleOk] = useState(false)
   useEffect(() => { appleSignInAvailable().then(setAppleOk) }, [])
   // Already a member (cold start restored a keychain session, or a deep link
-  // landed here) — there is nothing to sign in to.
-  if (status === 'active') return <Redirect href="/(tabs)" />
-  if (status === 'locked') return <Redirect href="/locked" />
+  // landed here) — there is nothing to sign in to. Signed in as a purchase,
+  // the account is optional and stays on offer.
+  if (status === 'active' && !guest) return <Redirect href="/(tabs)" />
+  if (status === 'locked' && !guest) return <Redirect href="/locked" />
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr(null)
@@ -39,23 +49,26 @@ export default function SignIn() {
       setErr(e?.body?.detail || e?.message || 'Something went wrong')
     } finally { setBusy(false) }
   }
-  const discord = (force = false) => run(async () => {
-    const me = await signInWithDiscord(force)
-    apply(me)
-    router.replace(me.active ? '/(tabs)' : '/locked')
-  })
+  // Signed in. Not a member yet? What this Apple ID owns is reported under
+  // the account first, so a subscription bought here (with or without an
+  // account) comes with it before the paywall could show.
+  const land = async (m: Me) => {
+    let res = m
+    if (!res.active) {
+      const linked = await syncOwned()
+      if (linked?.active) res = linked
+    }
+    apply(res)
+    router.replace(res.active ? '/(tabs)' : '/locked')
+  }
+  const discord = (force = false) => run(async () => { await land(await signInWithDiscord(force)) })
   const apple = () => run(async () => {
-    const me = await signInWithApple()
-    if (!me) return            // closed Apple's sheet
-    apply(me)
-    router.replace(me.active ? '/(tabs)' : '/locked')
+    const m = await signInWithApple()
+    if (!m) return            // closed Apple's sheet
+    await land(m)
   })
   const sendCode = () => run(async () => { await requestEmailCode(email); setStep('code') })
-  const finish = async (secret: string) => {
-    const me = await verifyEmailCode(email, secret)
-    apply(me)
-    router.replace(me.active ? '/(tabs)' : '/locked')
-  }
+  const finish = async (secret: string) => { await land(await verifyEmailCode(email, secret)) }
   const checkCode = () => run(() => finish(code))
   const checkPw = () => run(() => finish(pw))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/welcome'))
@@ -64,7 +77,10 @@ export default function SignIn() {
     <Screen>
       <View style={s.brand}>
         <Text style={s.wordmark}>BASE<Text style={{ color: T.green }}>LINE</Text></Text>
-        <Muted size={13}>Sign in or create your account</Muted>
+        <Muted size={13} style={guest ? { textAlign: 'center' } : undefined}>
+          {guest ? 'Optional: an account adds the website and Discord. Your App Store subscription comes with you.'
+                 : 'Sign in or create your account'}
+        </Muted>
       </View>
 
       {step === 'choose' ? (

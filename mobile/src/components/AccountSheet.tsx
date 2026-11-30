@@ -62,6 +62,8 @@ export function AccountSheet({ open, onClose, children }:
   const viaStripe = source === 'stripe'
   const viaApple = source === 'apple'
   const viaWhop = !me?.owner && source === 'discord'
+  // Signed in as an App Store purchase, no account (FREEZE_LOG 121).
+  const guest = !!me?.guest
 
   const check = async () => {
     setBusy('check'); setMsg(null)
@@ -128,6 +130,11 @@ export function AccountSheet({ open, onClose, children }:
       </Card>
 
       <Text style={s.section}>Membership</Text>
+      {guest ? (
+        <Row title="Create an account or sign in"
+             sub="Optional. Use your membership on baselineev.com and in Discord too. Your App Store subscription comes with you."
+             onPress={() => { tap(); onClose(); router.push('/sign-in') }} disabled={!!busy} />
+      ) : null}
       <Row title={busy === 'check' ? 'Checking…' : 'Check membership again'}
            sub="Picks up a new subscription or a Discord role right away." onPress={check} disabled={!!busy} />
       {viaStripe ? (
@@ -162,7 +169,9 @@ export function AccountSheet({ open, onClose, children }:
       <Row title="Support" sub="Get help or ask a question." onPress={() => openUrl(SUPPORT_URL)} />
 
       <Text style={s.section}>This device</Text>
-      <Row title="Sign out" sub="Signs out of this device only. Does not cancel your subscription."
+      <Row title="Sign out"
+           sub={guest ? 'Signs out of this iPhone. Does not cancel your subscription: Restore Purchases signs you back in.'
+                      : 'Signs out of this device only. Does not cancel your subscription.'}
            onPress={out} disabled={!!busy} />
       <Row title={busy === 'delete' ? 'Deleting…' : 'Delete account'}
            sub="Removes your personal data. Cannot be undone." onPress={del} disabled={!!busy} danger />

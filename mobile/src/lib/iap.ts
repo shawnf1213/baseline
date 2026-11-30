@@ -11,12 +11,19 @@
 // (backend/src/apple_iap.py), so the member gate and /api/auth/me need no
 // second path.
 //
-// THE MEMBERSHIP IS THE ACCOUNT'S, so buying needs a signed-in account (the
-// same email or Discord sign-in the website uses): the purchase carries the
-// account's appAccountToken, and Apple's renewal notices find it by that.
+// NO ACCOUNT NEEDED TO BUY (App Review 2026-11-30, guideline 5.1.1(v):
+// "revise the app to not require users to register before purchasing In-App
+// Purchase products that are not account based"; FREEZE_LOG 121). Signed out,
+// the purchase goes straight to Apple's sheet, and the app signs in AS the
+// purchase (claimPurchases: the backend's session kind "iap", no personal
+// data). Restore Purchases does the same on any iPhone with the Apple ID.
+// Signing in to an account stays optional, any time: the app then reports its
+// purchases under the account (syncOwned), which links the membership to it
+// for the website and the Discord role. Signed in, a purchase carries the
+// account's appAccountToken as before.
 import { Platform } from 'react-native'
 import { api } from './api'
-import type { Me } from './auth'
+import { setSession, type Me } from './auth'
 
 export const IAP_WEEKLY = 'com.baselineev.app.weekly'
 export const IAP_MONTHLY = 'com.baselineev.app.monthly'
@@ -45,6 +52,41 @@ export async function reportPurchases(jws: string[]): Promise<Me | null> {
   const r = await api.post<{ me?: Me; verified?: { ok?: boolean; errors?: string[] } }>(
     '/api/iap/apple/verify', { transactions: list })
   return r?.me ?? null
+}
+
+// SIGNED OUT: the purchase is the sign-in. The backend verifies the signed
+// transactions and, when one is active, answers with a session for the
+// purchase itself, kept in the keychain like any other. `ended`: verified,
+// nothing active on this Apple ID; `not_verified`: nothing Apple-signed.
+export async function claimPurchases(jws: string[]): Promise<{ me: Me | null; reason?: string }> {
+  const list = jws.filter(Boolean)
+  if (!list.length) return { me: null, reason: 'not_verified' }
+  const r = await api.post<{ session?: string | null; me?: Me & { reason?: string } }>(
+    '/api/iap/apple/claim', { transactions: list })
+  if (!r?.session) return { me: null, reason: r?.me?.reason || 'not_verified' }
+  await setSession(r.session)
+  return { me: r.me ?? null }
+}
+
+// What this Apple ID owns of ours, as signed transactions. StoreKit is loaded
+// lazily (iOS only), and the connection is the one AppleSync keeps open.
+export async function ownedPurchaseTokens(): Promise<string[]> {
+  if (!IAP_ENABLED) return []
+  const { getAvailablePurchases } = require('expo-iap')
+  const owned = ((await getAvailablePurchases()) || []).filter((p: any) => isOurs(p?.productId))
+  return owned.map((p: any) => p.purchaseToken).filter(Boolean)
+}
+
+// SIGNED IN (after signing in from a purchase sign-in, or once per launch):
+// report what this Apple ID owns under the account, which links the purchase
+// to it. Null when there is nothing to report or StoreKit is unavailable.
+export async function syncOwned(): Promise<Me | null> {
+  try {
+    const tokens = await ownedPurchaseTokens()
+    return tokens.length ? await reportPurchases(tokens) : null
+  } catch {
+    return null
+  }
 }
 
 export const isOurs = (productId?: string | null) => !!productId && IAP_SKUS.includes(productId)

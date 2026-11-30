@@ -1,8 +1,9 @@
 // Welcome — the first screen a brand-new download sees. Reachable with no
 // session at all: what Baseline does, the public record, and the way in —
-// Apple In-App Purchase on every storefront (App Review 3.1.1, 2026-10-27; it
-// asks for a sign-in first, because the membership is the account's — see
-// lib/iap.ts), plus, on the US storefront only, the website's Stripe checkout.
+// Apple In-App Purchase on every storefront (App Review 3.1.1, 2026-10-27),
+// with NO ACCOUNT NEEDED to buy (App Review 5.1.1(v), 2026-11-30; FREEZE_LOG
+// 121 — see lib/iap.ts), plus, on the US storefront only, the website's
+// Stripe checkout.
 //
 // THE RECORD IS THE PUBLIC ONE. /api/results/summary is the endpoint the
 // landing page reads, deliberately public, a few hundred bytes. Pick of the
