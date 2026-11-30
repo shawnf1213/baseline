@@ -64,6 +64,9 @@ function AppleSubscribeIOS() {
   const { status, apply, me } = useSession()
   // By the account, not the screen state: a preview runs signed in or out.
   const signedIn = !!me?.authenticated
+  // Signed in AS a purchase (no account): a purchase or restore re-claims, so
+  // a new subscription replaces an ended one (FREEZE_LOG 121).
+  const account = signedIn && !me?.guest
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -93,7 +96,7 @@ function AppleSubscribeIOS() {
     setErr(null); setNote(null)
     setBusy(sku)
     try {
-      const tok = signedIn ? await accountToken() : null
+      const tok = account ? await accountToken() : null
       // The module's requestPurchase (not this hook's): the success listener
       // that records the purchase is AppleSync's, mounted app-wide.
       await requestPurchase({ request: { apple: { sku, ...(tok ? { appAccountToken: tok } : {}) } }, type: 'subs' })
@@ -113,7 +116,7 @@ function AppleSubscribeIOS() {
       const owned = ((await getAvailablePurchases()) || []).filter((p: any) => isOurs(p?.productId))
       if (!owned.length) { setNote('No Baseline subscription was found on this Apple ID.'); return }
       const tokens = owned.map((p: any) => p.purchaseToken)
-      const me = signedIn ? await reportPurchases(tokens) : (await claimPurchases(tokens)).me
+      const me = account ? await reportPurchases(tokens) : (await claimPurchases(tokens)).me
       if (me) apply(me)
       if (!me?.active) setNote('This Apple ID\'s Baseline subscription has ended.')
     } catch {
@@ -125,7 +128,7 @@ function AppleSubscribeIOS() {
     <Card style={{ marginTop: 12 }}>
       <Text style={s.h}>Subscribe</Text>
       <Muted size={12}>
-        {signedIn ? 'Billed through your Apple ID. Unlocks the app on this account right away.'
+        {account ? 'Billed through your Apple ID. Unlocks the app on this account right away.'
                   : 'Billed through your Apple ID. No account needed: the app unlocks on this iPhone as soon as you subscribe. You can create an account later to use your membership on the website and in Discord.'}
       </Muted>
       {!connected || plans.length === 0 ? (
@@ -177,15 +180,18 @@ function AppleSyncIOS() {
   const { useIAP, getAvailablePurchases } = require('expo-iap')
   const { status, apply, me } = useSession()
   const authed = !!me?.authenticated
-  const authedRef = useRef(authed)
-  authedRef.current = authed
+  // An account (not a purchase sign-in): purchases are recorded against it.
+  // Signed out or signed in as a purchase: they are claimed (FREEZE_LOG 121).
+  const account = authed && !me?.guest
+  const accountRef = useRef(account)
+  accountRef.current = account
   const { finishTransaction } = useIAP({
     onPurchaseSuccess: async (purchase: any) => {
       if (!isOurs(purchase?.productId) || !purchase?.purchaseToken) return
       try {
         // Signed in: recorded against the account. Signed out: the purchase
         // signs the app in by itself, with no account (FREEZE_LOG 121).
-        const me = authedRef.current
+        const me = accountRef.current
           ? await reportPurchases([purchase.purchaseToken])
           : (await claimPurchases([purchase.purchaseToken])).me
         if (me) apply(me)
@@ -205,11 +211,12 @@ function AppleSyncIOS() {
       try {
         const owned = ((await getAvailablePurchases()) || []).filter((p: any) => isOurs(p?.productId))
         if (!owned.length) return
-        const me = await reportPurchases(owned.map((p: any) => p.purchaseToken))
+        const tokens = owned.map((p: any) => p.purchaseToken)
+        const me = account ? await reportPurchases(tokens) : (await claimPurchases(tokens)).me
         if (me) apply(me)
       } catch { /* best effort */ }
     })()
-  }, [status, authed, who])
+  }, [status, authed, who])  // eslint-disable-line react-hooks/exhaustive-deps
   return null
 }
 
