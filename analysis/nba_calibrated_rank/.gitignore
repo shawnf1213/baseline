@@ -1,0 +1,2 @@
+# Raw rows pulled from the database by fetch_rows.py: re-fetchable, ~6 MB each.
+rows*.json

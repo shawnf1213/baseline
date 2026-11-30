@@ -31,3 +31,12 @@
 - line − ours (n 9237): unlisted teammate out (min/48) +0.053 (t +11.6); unlisted opp out (min/48) +0.007 (t +2.7); promoted to starter +0.083 (t +14.6); dropped to bench -0.075 (t -9.0); line move after first pricing +0.383 (t +18.9); listed questionable +0.038 (t +4.8); under 10 games +0.004 (t +1.3)
 - actual − ours (n 9237): unlisted teammate out (min/48) +0.186 (t +9.6); unlisted opp out (min/48) +0.003 (t +0.3); promoted to starter +0.261 (t +10.9); dropped to bench -0.226 (t -6.4); line move after first pricing +0.201 (t +2.3); listed questionable -0.037 (t -1.1); under 10 games -0.046 (t -4.0)
 - actual − ours on (line − ours): slope +0.777; with the inputs above beside it: +0.648 (1 = the book's number is right, 0 = ours is). The share of the book's edge the inputs explain: 17%
+
+# F. Were the unlisted absences missing from the injury feed? (live tracker's status events)
+- NEW absences (a regular who played the team's previous game, out tonight, not out on our report at
+  the LAST pricing): 64 player-nights.
+  - listed Out/Doubtful by ESPN AFTER our last pricing but before tip: 45 (70%)
+  - never listed out for that slate (coach's decision, late scratch): 14
+  - listed out BEFORE our last pricing (our record missed it — the stored teammate list is cut at six): 5
+- The injury gap is TIMING: the news lands in the last hour before tip, after our last pricing (median 68
+  minutes before tip) — and hours after an 11:00 post. The books move on it up to tip.

@@ -1,0 +1,326 @@
+{
+ "2026.10.16-early-season": {
+  "list": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": -6.2,
+    "ci95_pts": [
+     -10.0,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 32,
+    "nB_WL": 32,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 9,
+    "diff_pts": -6.2,
+    "ci95_pts": [
+     -10.6,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 32,
+    "nB_WL": 32,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": -15.4,
+    "ci95_pts": [
+     -16.7,
+     -14.3
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 13,
+    "nB_WL": 13,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 8,
+    "diff_pts": -15.4,
+    "ci95_pts": [
+     -38.5,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 13,
+    "nB_WL": 13,
+    "thin": false
+   }
+  }
+ },
+ "2026.10.21-points-by-shot": {
+  "list": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": 3.4,
+    "ci95_pts": [
+     0.0,
+     5.3
+    ],
+    "p_B_better": 0.761,
+    "nA_WL": 29,
+    "nB_WL": 29,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 10,
+    "diff_pts": 3.4,
+    "ci95_pts": [
+     0.0,
+     10.5
+    ],
+    "p_B_better": 0.897,
+    "nA_WL": 29,
+    "nB_WL": 29,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": 0.0,
+    "ci95_pts": [
+     0.0,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 10,
+    "nB_WL": 10,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 8,
+    "diff_pts": 0.0,
+    "ci95_pts": [
+     -7.5,
+     7.5
+    ],
+    "p_B_better": 0.324,
+    "nA_WL": 10,
+    "nB_WL": 10,
+    "thin": false
+   }
+  }
+ },
+ "2026.10.22-fair-edge": {
+  "list": {
+   "by_slate": {
+    "clusters": 6,
+    "diff_pts": 0.9,
+    "ci95_pts": [
+     -4.4,
+     7.5
+    ],
+    "p_B_better": 0.574,
+    "nA_WL": 111,
+    "nB_WL": 111,
+    "thin": false
+   },
+   "by_game": {
+    "clusters": 36,
+    "diff_pts": 0.9,
+    "ci95_pts": [
+     -10.9,
+     13.0
+    ],
+    "p_B_better": 0.544,
+    "nA_WL": 111,
+    "nB_WL": 111,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 6,
+    "diff_pts": 9.9,
+    "ci95_pts": [
+     -5.9,
+     26.1
+    ],
+    "p_B_better": 0.886,
+    "nA_WL": 39,
+    "nB_WL": 41,
+    "thin": false
+   },
+   "by_game": {
+    "clusters": 33,
+    "diff_pts": 9.9,
+    "ci95_pts": [
+     -9.6,
+     29.2
+    ],
+    "p_B_better": 0.838,
+    "nA_WL": 39,
+    "nB_WL": 41,
+    "thin": false
+   }
+  }
+ },
+ "2026.10.27-opponent-absences": {
+  "list": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": 7.5,
+    "ci95_pts": [
+     -5.0,
+     20.0
+    ],
+    "p_B_better": 0.759,
+    "nA_WL": 40,
+    "nB_WL": 40,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 14,
+    "diff_pts": 7.5,
+    "ci95_pts": [
+     -10.1,
+     20.0
+    ],
+    "p_B_better": 0.83,
+    "nA_WL": 40,
+    "nB_WL": 40,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 2,
+    "diff_pts": -6.2,
+    "ci95_pts": [
+     -12.5,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 16,
+    "nB_WL": 16,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 9,
+    "diff_pts": -6.2,
+    "ci95_pts": [
+     -18.8,
+     0.0
+    ],
+    "p_B_better": 0.0,
+    "nA_WL": 16,
+    "nB_WL": 16,
+    "thin": false
+   }
+  }
+ },
+ "2026.10.28-absence-fit": {
+  "list": {
+   "by_slate": {
+    "clusters": 4,
+    "diff_pts": 8.4,
+    "ci95_pts": [
+     -7.1,
+     23.4
+    ],
+    "p_B_better": 0.859,
+    "nA_WL": 74,
+    "nB_WL": 77,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 26,
+    "diff_pts": 8.4,
+    "ci95_pts": [
+     -4.0,
+     22.5
+    ],
+    "p_B_better": 0.896,
+    "nA_WL": 74,
+    "nB_WL": 77,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 4,
+    "diff_pts": 6.7,
+    "ci95_pts": [
+     -28.6,
+     43.3
+    ],
+    "p_B_better": 0.601,
+    "nA_WL": 30,
+    "nB_WL": 30,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 22,
+    "diff_pts": 6.7,
+    "ci95_pts": [
+     -13.3,
+     27.9
+    ],
+    "p_B_better": 0.731,
+    "nA_WL": 30,
+    "nB_WL": 30,
+    "thin": false
+   }
+  }
+ },
+ "2026.10.31-matchup": {
+  "list": {
+   "by_slate": {
+    "clusters": 3,
+    "diff_pts": 4.5,
+    "ci95_pts": [
+     -5.3,
+     13.3
+    ],
+    "p_B_better": 0.847,
+    "nA_WL": 58,
+    "nB_WL": 54,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 21,
+    "diff_pts": 4.5,
+    "ci95_pts": [
+     -11.6,
+     21.9
+    ],
+    "p_B_better": 0.708,
+    "nA_WL": 58,
+    "nB_WL": 54,
+    "thin": false
+   }
+  },
+  "legs": {
+   "by_slate": {
+    "clusters": 3,
+    "diff_pts": -8.3,
+    "ci95_pts": [
+     -25.0,
+     12.5
+    ],
+    "p_B_better": 0.147,
+    "nA_WL": 24,
+    "nB_WL": 24,
+    "thin": true
+   },
+   "by_game": {
+    "clusters": 19,
+    "diff_pts": -8.3,
+    "ci95_pts": [
+     -30.3,
+     13.0
+    ],
+    "p_B_better": 0.224,
+    "nA_WL": 24,
+    "nB_WL": 24,
+    "thin": false
+   }
+  }
+ }
+}

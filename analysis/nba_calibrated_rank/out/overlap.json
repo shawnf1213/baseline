@@ -1,0 +1,32 @@
+{
+ "2026.10.16-early-season": {
+  "same_star": "3/4",
+  "list_shared": "29/32",
+  "legs_shared": "11/13"
+ },
+ "2026.10.21-points-by-shot": {
+  "same_star": "4/4",
+  "list_shared": "30/32",
+  "legs_shared": "11/12"
+ },
+ "2026.10.22-fair-edge": {
+  "same_star": "3/12",
+  "list_shared": "56/114",
+  "legs_shared": "14/42"
+ },
+ "2026.10.27-opponent-absences": {
+  "same_star": "2/4",
+  "list_shared": "19/40",
+  "legs_shared": "6/16"
+ },
+ "2026.10.28-absence-fit": {
+  "same_star": "2/7",
+  "list_shared": "41/77",
+  "legs_shared": "9/30"
+ },
+ "2026.10.31-matchup": {
+  "same_star": "2/6",
+  "list_shared": "25/60",
+  "legs_shared": "8/24"
+ }
+}
